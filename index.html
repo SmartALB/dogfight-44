@@ -400,7 +400,10 @@
             <option value="practice">Übungsmodus (Zieltraining)</option>
           </select>
         </label>
-        <label class="opt-label"><span id="lbl-opt-bots">Piloten:</span>
+        <label class="opt-label" id="wrap-duel-rival" style="display:none;"><span id="lbl-opt-rival">Gegner:</span>
+          <select id="opt-rival" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:3px 6px;"></select>
+        </label>
+        <label class="opt-label" id="wrap-bots"><span id="lbl-opt-bots">Piloten:</span>
           <select id="opt-bots" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:3px 6px;">
             <option value="4">8 Piloten (4v4 / FFA)</option>
             <option value="6" selected>12 Piloten (6v6 / FFA)</option>
@@ -453,6 +456,8 @@ const I18N = {
     optInfAmmo: 'Unbegrenzte Munition',
     optControl: 'Steuerung:',
     optMode: 'Modus:',
+    optRival: 'Gegner:',
+    rivalRandom: 'Zufällig (Gegner-Fraktion)',
     optBots: 'Piloten:',
     ctrlKeyboard: 'Nur Tastatur',
     ctrlMousejoy: 'Maus-Joystick (Sim-Stick)',
@@ -553,6 +558,8 @@ const I18N = {
     optInfAmmo: 'Unlimited ammo',
     optControl: 'Controls:',
     optMode: 'Mode:',
+    optRival: 'Opponent:',
+    rivalRandom: 'Random (Opposing Faction)',
     optBots: 'Pilots:',
     ctrlKeyboard: 'Keyboard only',
     ctrlMousejoy: 'Mouse-Joystick (Sim-Stick)',
@@ -3748,9 +3755,12 @@ function startArena() {
 
   let nextId = 1;
   if (gameMode === 'duel') {
+    const rivalChoice = document.getElementById('opt-rival').value;
     const rivalPool = pSpec.side === 'allied' ? axisPool : alliedPool;
-    const rivalSpec = rivalPool[Math.floor(Math.random() * rivalPool.length)];
-    const rivalName = (pSpec.side === 'allied' ? CALLSIGNS_AXIS : CALLSIGNS_ALLIED)[0];
+    const rivalSpec = (rivalChoice && rivalChoice !== 'random' && AIRCRAFT_SPECS[rivalChoice])
+      ? AIRCRAFT_SPECS[rivalChoice]
+      : rivalPool[Math.floor(Math.random() * rivalPool.length)];
+    const rivalName = (rivalSpec.side === 'axis' ? CALLSIGNS_AXIS : CALLSIGNS_ALLIED)[0];
     const ai = new Aircraft(nextId++, rivalSpec, false, rivalName);
     spawnPlaneInArena(ai);
     planes.push(ai);
@@ -3988,7 +3998,20 @@ function applyLanguage(lang) {
   document.getElementById('lbl-opt-inf-ammo').textContent = tr.optInfAmmo;
   document.getElementById('lbl-opt-control').textContent = tr.optControl;
   document.getElementById('lbl-opt-mode').textContent = tr.optMode;
+  document.getElementById('lbl-opt-rival').textContent = tr.optRival;
   document.getElementById('lbl-opt-bots').textContent = tr.optBots;
+
+  const rivalSel = document.getElementById('opt-rival');
+  const prevRival = rivalSel.value || 'random';
+  rivalSel.innerHTML = `<option value="random">${tr.rivalRandom}</option>`;
+  for (const id of Object.keys(AIRCRAFT_SPECS)) {
+    const sp = AIRCRAFT_SPECS[id];
+    const opt = document.createElement('option');
+    opt.value = id;
+    opt.textContent = sp.name;
+    rivalSel.appendChild(opt);
+  }
+  rivalSel.value = prevRival;
 
   const ctrlSel = document.getElementById('opt-control');
   ctrlSel.options[0].textContent = tr.ctrlKeyboard;
@@ -4048,7 +4071,14 @@ for (const f of ['all', 'allied', 'axis']) {
     buildMenuCards();
   });
 }
+function syncModeOptionVisibility() {
+  const m = document.getElementById('opt-mode').value;
+  document.getElementById('wrap-duel-rival').style.display = m === 'duel' ? 'flex' : 'none';
+  document.getElementById('wrap-bots').style.display = (m === 'team' || m === 'ffa') ? 'flex' : 'none';
+}
+document.getElementById('opt-mode').addEventListener('change', syncModeOptionVisibility);
 applyLanguage(currentLang);
+syncModeOptionVisibility();
 
 document.getElementById('btn-launch').addEventListener('click', startArena);
 document.getElementById('btn-respawn').addEventListener('click', respawnPlayer);
