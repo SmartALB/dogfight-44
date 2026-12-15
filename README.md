@@ -29,7 +29,7 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 - **Simulation-Oriented Flight Physics:** Energy management (climb vs. dive), aerodynamic stalls & wing drop, G-force blackout/redout, engine temperature & WEP (110%), combat flaps, and mid-air collisions.
 - **3D Cockpit:** WWII reflector gunsight with concentric 50/100-mil deflection rings, animated control stick, and live analog instruments (IAS, artificial horizon, altimeter, RPM, G-meter, engine temp, stall lamp).
 - **Modular Hit-Zone Damage Model:** Engine, cockpit, left/right wings, tail, and fuselage with realistic flight consequences (thrust loss, overheating/oil smoke, asymmetric wing roll, sluggish controls) and varied crash behaviors (mid-air explosion, engine fire, wing-loss spin, control loss).
-- **3 Game Modes:** Team Arena (Allies vs. Axis), Free-for-All (FFA), and Practice Mode (unarmed target drones with live hit accuracy).
+- **4 Game Modes:** Team Arena (Allies vs. Axis), **1 vs 1 Duel**, Free-for-All (FFA), and Practice Mode (unarmed target drones with live hit accuracy).
 - **3 Control Modes** (switchable anytime in flight with `M`): Keyboard-only, Mouse-Joystick (Sim-Stick), and Mouse-Aim, plus scroll-wheel throttle.
 - **Procedural 3D Audio:** Per-aircraft engine & gun signatures (V12, radial, jet turbine), stereo Doppler flybys of nearby aircraft, distant gunfire, and incoming bullet whizzes.
 

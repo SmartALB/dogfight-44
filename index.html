@@ -395,6 +395,7 @@
         <label class="opt-label"><span id="lbl-opt-mode">Modus:</span>
           <select id="opt-mode" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:3px 6px;">
             <option value="team">Team (Alliierte vs. Achse)</option>
+            <option value="duel">1 gegen 1 (Duell)</option>
             <option value="ffa">Jeder gegen Jeden (FFA)</option>
             <option value="practice">Übungsmodus (Zieltraining)</option>
           </select>
@@ -458,6 +459,7 @@ const I18N = {
     ctrlMouseaim: 'Maus-Zielsteuerung (Mouse-Aim)',
     ctrlShort: { keyboard: 'Tastatur', mousejoy: 'Maus-Stick', mouseaim: 'Mouse-Aim' },
     modeTeam: 'Team (Alliierte vs. Achse)',
+    modeDuel: '1 gegen 1 (Duell)',
     modeFfa: 'Jeder gegen Jeden (FFA)',
     modePractice: 'Übungsmodus (Zieltraining)',
     bots4: '8 Piloten (4v4 / FFA)',
@@ -557,6 +559,7 @@ const I18N = {
     ctrlMouseaim: 'Mouse-Aim (Instructor)',
     ctrlShort: { keyboard: 'Keyboard', mousejoy: 'Mouse-Stick', mouseaim: 'Mouse-Aim' },
     modeTeam: 'Team (Allies vs. Axis)',
+    modeDuel: '1 vs 1 (Duel)',
     modeFfa: 'Free-for-All (FFA)',
     modePractice: 'Practice Mode (Target Range)',
     bots4: '8 Pilots (4v4 / FFA)',
@@ -3651,11 +3654,24 @@ function lockClosestTargetToCrosshair() {
 function isHostile(a, b) {
   if (!a || !b || a === b) return false;
   if (gameMode === 'practice') return a.isPlayer && !b.isPlayer;
+  if (gameMode === 'duel') return a !== b;
   return gameMode === 'ffa' ? true : (a.side !== b.side);
 }
 
 function spawnPlaneInArena(plane) {
   let pos, heading;
+  if (gameMode === 'duel') {
+    // Classic fair 1v1 head-on pass over the river valley
+    if (plane.isPlayer) {
+      pos = new THREE.Vector3(0, 700, 700);
+      heading = 0; // facing North (-Z)
+    } else {
+      pos = new THREE.Vector3(0, 700, -700);
+      heading = Math.PI; // facing South (+Z)
+    }
+    plane.spawn(pos, heading);
+    return;
+  }
   if (gameMode === 'practice') {
     if (plane.isPlayer) {
       // Spawn behind the training circuit facing straight north toward the first target drone
@@ -3731,7 +3747,15 @@ function startArena() {
   const allNames = [...CALLSIGNS_ALLIED, ...CALLSIGNS_AXIS];
 
   let nextId = 1;
-  if (gameMode === 'practice') {
+  if (gameMode === 'duel') {
+    const rivalPool = pSpec.side === 'allied' ? axisPool : alliedPool;
+    const rivalSpec = rivalPool[Math.floor(Math.random() * rivalPool.length)];
+    const rivalName = (pSpec.side === 'allied' ? CALLSIGNS_AXIS : CALLSIGNS_ALLIED)[0];
+    const ai = new Aircraft(nextId++, rivalSpec, false, rivalName);
+    spawnPlaneInArena(ai);
+    planes.push(ai);
+    lockedTargetId = ai.id;
+  } else if (gameMode === 'practice') {
     const labels = L().practiceLabels;
     for (let i = 0; i < 6; i++) {
       const sp = allPool[i % allPool.length];
@@ -3849,7 +3873,14 @@ function updateScoreUI() {
   const left = document.getElementById('hud-score-left');
   const right = document.getElementById('hud-score-right');
   const tr = L();
-  if (gameMode === 'practice') {
+  if (gameMode === 'duel') {
+    const myKills = playerPlane ? playerPlane.kills : 0;
+    const rival = planes[1];
+    const rivalKills = rival ? rival.kills : 0;
+    const rivalLbl = rival ? rival.spec.name.split(' ')[0].toUpperCase() : 'ACE';
+    left.innerHTML = `${tr.you} <span id="sc-allied">${myKills}</span>`;
+    right.innerHTML = `${rivalLbl} <span id="sc-axis">${rivalKills}</span>`;
+  } else if (gameMode === 'practice') {
     const myKills = playerPlane ? playerPlane.kills : 0;
     const acc = practiceStats.shots > 0 ? Math.min(100, Math.round((practiceStats.hits / practiceStats.shots) * 100)) : 0;
     left.innerHTML = `${tr.hudHits} <span id="sc-allied">${practiceStats.hits}</span> (${acc}%)`;
@@ -3966,8 +3997,9 @@ function applyLanguage(lang) {
 
   const modeSel = document.getElementById('opt-mode');
   modeSel.options[0].textContent = tr.modeTeam;
-  modeSel.options[1].textContent = tr.modeFfa;
-  modeSel.options[2].textContent = tr.modePractice;
+  modeSel.options[1].textContent = tr.modeDuel;
+  modeSel.options[2].textContent = tr.modeFfa;
+  modeSel.options[3].textContent = tr.modePractice;
 
   const botsSel = document.getElementById('opt-bots');
   botsSel.options[0].textContent = tr.bots4;
