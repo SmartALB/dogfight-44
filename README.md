@@ -56,6 +56,11 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 
 No build step or dependencies required — simply open `index.html` in any modern browser.
 
+## Support / Donate
+
+If you enjoy **Dogfight '44**, you can support development via Nostr Zaps:
+⚡ [Support on Nostr (`njump.me`)](https://njump.me/npub1lg7fsn24xm47yx7yr7xl2wgwjw2wcn06daxtverq068dtgwkd98sf6ge63)
+
 ## License & Third-Party Notices
 
 - Project source code: **MIT License** (see [LICENSE](LICENSE)).

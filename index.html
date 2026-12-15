@@ -292,6 +292,12 @@
   .lang-btn.active {
     background: rgba(242, 223, 168, 0.22); color: #f2dfa8; border-color: #f2dfa8;
   }
+  .donate-btn {
+    background: rgba(247, 147, 26, 0.16); color: #ffbe55; border: 1px solid rgba(247, 147, 26, 0.55);
+    border-radius: 4px; padding: 3px 10px; font-size: 11px; font-weight: 700; cursor: pointer;
+    text-decoration: none; letter-spacing: 0.5px; margin-right: 8px; transition: all 0.15s;
+  }
+  .donate-btn:hover { background: rgba(247, 147, 26, 0.30); color: #ffe09e; border-color: #ffbe55; }
 </style>
 </head>
 <body>
@@ -364,6 +370,7 @@
     <div class="menu-header">
       <div class="menu-title">Dogfight '44</div>
       <div class="lang-switch">
+        <a class="donate-btn" id="btn-donate" href="https://njump.me/npub1lg7fsn24xm47yx7yr7xl2wgwjw2wcn06daxtverq068dtgwkd98sf6ge63" target="_blank" rel="noopener noreferrer">⚡ Spenden</a>
         <button class="lang-btn" id="lang-de">DE</button>
         <button class="lang-btn" id="lang-en">EN</button>
       </div>
@@ -472,6 +479,7 @@ const I18N = {
     bots8: '16 Piloten (8v8 / FFA)',
     controlsSummary: '<b>Flugphysik:</b> Geschwindigkeit = Energie. Zu enges Ziehen oder zu wenig Fahrt führt zum <b>Strömungsabriss</b> (Nase runter + Vollgas zum Abfangen!).<br><b>Steuerung:</b> <b>WASD</b>/Pfeiltasten o. Maus (<b>M</b>), <b>Q/E</b> Ruder, <b>R/F</b> o. <b>Mausrad</b> Schub, <b>Tab</b> WEP, <b>G</b> Klappen, <b>Leertaste/LMB</b> MG, <b>X/B/RMB</b> Kanone.',
     btnLaunch: 'Abheben',
+    btnDonate: '⚡ Spenden',
     pauseTitle: 'PAUSIERT',
     pauseSub: 'Drücke <b>P</b> oder <b>Esc</b> zum Weiterfliegen.',
     btnResume: 'Weiterfliegen',
@@ -574,6 +582,7 @@ const I18N = {
     bots8: '16 Pilots (8v8 / FFA)',
     controlsSummary: '<b>Flight Model:</b> Speed is energy. Pulling too hard or flying too slow causes a <b>stall</b> (push nose down + full throttle to recover!).<br><b>Controls:</b> <b>WASD</b>/Arrows or Mouse (<b>M</b>), <b>Q/E</b> Rudder, <b>R/F</b> or <b>Scroll Wheel</b> Throttle, <b>Tab</b> WEP, <b>G</b> Flaps, <b>Space/LMB</b> MG, <b>X/B/RMB</b> Cannon.',
     btnLaunch: 'Take Off',
+    btnDonate: '⚡ Donate',
     pauseTitle: 'PAUSED',
     pauseSub: 'Press <b>P</b> or <b>Esc</b> to resume.',
     btnResume: 'Resume',
@@ -4031,6 +4040,7 @@ function applyLanguage(lang) {
 
   document.getElementById('controls-summary').innerHTML = tr.controlsSummary;
   document.getElementById('btn-launch').textContent = tr.btnLaunch;
+  document.getElementById('btn-donate').textContent = tr.btnDonate;
   document.getElementById('pause-title').textContent = tr.pauseTitle;
   document.getElementById('pause-sub').innerHTML = tr.pauseSub;
   document.getElementById('btn-resume').textContent = tr.btnResume;
