@@ -1,49 +1,52 @@
 # Dogfight '44
 
-Ein leichtgewichtiges **WWII-Cockpit-Dogfight-Spiel** für den Browser (Three.js / WebGL & prozedurales Web Audio) – inspiriert von klassischen 3D-Flugkampf-Simulationen der späten 90er und frühen 2000er Jahre.
+A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / WebGL & procedural Web Audio), inspired by classic late-90s / early-2000s online WWII flight sims.
 
-Läuft ohne Build-Schritt direkt im Browser (auch lokal per `index.html` oder gehostet über **GitHub Pages**).
+**Play directly in your browser (no download or install required):**
+👉 **https://smartalb.github.io/dogfight-44/**
+
+*(Built-in **English / German** UI with automatic browser language detection and in-hangar `DE | EN` toggle.)*
 
 ## Features
 
-- **6 historische WWII-Jagdflugzeuge** mit eigenem Flugverhalten, Trägheitsmoment, Bewaffnung und Panzerung:
-  - **Spitfire Mk.IX** – wendiger Kurvenjäger, leichte Panzerung, 4× .303 MG + 2× 20mm Hispano
-  - **Bf 109 G-6** – starke Steigrate, bissiger Abriss, mittlere Panzerung, 2× 13mm MG + 1× 20mm MG151
-  - **P-51D Mustang** – höchste Kolbenmotor-Geschwindigkeit & Energieerhalt, mittlere Panzerung, 6× .50 cal
-  - **Fw 190 A-8** – Sternmotor, extreme Rollrate, schwere Panzerung, 2× 13mm MG + 4× 20mm MG151
-  - **P-47D Thunderbolt** – schweres 6,5-Tonnen-Sturzflug-Monster, sehr schwere Panzerung, 8× .50 cal
-  - **Me 262 A-1a** – gepfeilter Strahljäger (~870 km/h), Boom-&-Zoom-Profil, 4× 30mm MK 108
-- **Simulationsorientierte Flugphysik:** Energiemanagement (Steig-/Sturzflug), Strömungsabriss (Stall), G-Kräfte (Blackout/Redout), Motortemperatur & WEP (110 %), Kampfklappen und Luftkollisionen.
-- **3D-Cockpit:** Reflexvisier, beweglicher Steuerknüppel und live aktualisierte analoge Instrumente (IAS, künstlicher Horizont, Höhenmesser, RPM, G-Meter, Temperatur, Stall-Warnlampe).
-- **Trefferzonen-Schadensmodell:** Motor, Cockpit, linker/rechter Flügel, Leitwerk und Rumpf mit realistischen Folgen (Leistungsverlust, Ölrauch/Brand, Wegrollen, schwammige Steuerung) und unterschiedlichen Absturzursachen (Explosion, Motorbrand, Trudeln, Kontrollverlust).
-- **3 Spielmodi:** Team-Arena (Alliierte vs. Achse), Jeder gegen Jeden (FFA) und Übungsmodus (Zieltraining mit unbewaffneten Zielmaschinen & Trefferquote).
-- **3 Steuerungsarten** (jederzeit per `M` umschaltbar): Nur Tastatur, Maus-Joystick (Sim-Stick) und Maus-Zielsteuerung (Mouse-Aim) + Schub per Mausrad.
-- **Prozedurales 3D-Audio:** Eigene Motor- und Waffensounds pro Flugzeugtyp, Doppler-Vorbeiflüge der anderen Maschinen, entferntes Waffenfeuer und vorbeizischende Geschosse.
+- **6 Historical WWII Fighters** with distinct flight models, rotational inertia, armor, dispersion, and weapon ballistics:
+  - **Spitfire Mk.IX** – nimble turn-fighter, light armor, 4× .303 MG (wide spread) + 2× 20mm Hispano
+  - **Bf 109 G-6** – strong climb rate, sharp stall behavior, medium armor, tight nose-mounted 2× 13mm MG + 1× 20mm MG151
+  - **P-51D Mustang** – top piston speed & energy retention, medium armor, flat-shooting 6× .50 cal Browning M2
+  - **Fw 190 A-8** – air-cooled radial engine, extreme roll rate, heavy armor, 2× 13mm MG + 4× 20mm MG151
+  - **P-47D Thunderbolt** – heavy 6.5-ton dive monster, very heavy armor, 8× .50 cal wide-spread barrage
+  - **Me 262 A-1a** – swept-wing jet fighter (~870 km/h), Boom & Zoom profile, nose-mounted 4× 30mm MK 108 (steep ballistic arc, devastating explosive shells)
+- **Simulation-Oriented Flight Physics:** Energy management (climb vs. dive), aerodynamic stalls & wing drop, G-force blackout/redout, engine temperature & WEP (110%), combat flaps, and mid-air collisions.
+- **3D Cockpit:** WWII reflector gunsight with concentric 50/100-mil deflection rings, animated control stick, and live analog instruments (IAS, artificial horizon, altimeter, RPM, G-meter, engine temp, stall lamp).
+- **Modular Hit-Zone Damage Model:** Engine, cockpit, left/right wings, tail, and fuselage with realistic flight consequences (thrust loss, overheating/oil smoke, asymmetric wing roll, sluggish controls) and varied crash behaviors (mid-air explosion, engine fire, wing-loss spin, control loss).
+- **3 Game Modes:** Team Arena (Allies vs. Axis), Free-for-All (FFA), and Practice Mode (unarmed target drones with live hit accuracy).
+- **3 Control Modes** (switchable anytime in flight with `M`): Keyboard-only, Mouse-Joystick (Sim-Stick), and Mouse-Aim, plus scroll-wheel throttle.
+- **Procedural 3D Audio:** Per-aircraft engine & gun signatures (V12, radial, jet turbine), stereo Doppler flybys of nearby aircraft, distant gunfire, and incoming bullet whizzes.
 
-## Steuerung
+## Controls
 
-| Taste / Eingabe | Funktion |
+| Key / Input | Action |
 |---|---|
-| `W / S` oder `↑ / ↓` | Nick (Höhenruder) |
-| `A / D` oder `← / →` | Roll (Querruder) |
-| `Q / E` | Seitenruder |
-| `R / F`, `Shift / Strg` oder **Mausrad** | Schub (über 100 % = WEP) |
-| `Tab` | WEP (Notleistung 110 %) umschalten |
-| `G` | Kampfklappen |
-| `Leertaste` / `Linksklick` | Maschinengewehre (MG) |
-| `X` / `B` / `Rechtsklick` | Kanonen (20mm / 30mm) |
-| `T` / `Mittelklick` | Ziel vor dem Visier aufschalten |
-| `M` | Steuerung wechseln (Tastatur / Maus-Stick / Mouse-Aim) |
-| `C` | Ansicht wechseln (Cockpit / Verfolger) |
-| `H` | Zielmarker & Vorhaltepunkt ein/aus |
-| `U` | Ton stumm schalten |
+| `W / S` or `↑ / ↓` | Pitch (Elevator) |
+| `A / D` or `← / →` | Roll (Ailerons) |
+| `Q / E` | Rudder (Yaw) |
+| `R / F`, `Shift / Ctrl`, or **Scroll Wheel** | Throttle (scroll past 100% for WEP) |
+| `Tab` | Toggle WEP (110% War Emergency Power) |
+| `G` | Toggle Combat Flaps |
+| `Space` / `Left Click` | Machine Guns (MG) |
+| `X` / `B` / `Right Click` | Cannons (20mm / 30mm) |
+| `T` / `Middle Click` | Lock target closest to crosshair |
+| `M` | Cycle controls (Keyboard / Mouse-Stick / Mouse-Aim) |
+| `C` | Toggle camera (Cockpit / Chase) |
+| `H` | Toggle HUD target markers & lead indicator |
+| `U` | Mute / unmute audio |
 | `P` / `Esc` | Pause / Hangar |
 
-## Lokal starten
+## Running Locally
 
-Einfach `index.html` direkt im Browser öffnen – es werden keine externen Server oder Pakete benötigt.
+No build step or dependencies required — simply open `index.html` in any modern browser.
 
-## Lizenz & Drittanbieter
+## License & Third-Party Notices
 
-- Projektcode: **MIT-Lizenz** (siehe [LICENSE](LICENSE)).
-- Enthält `three.min.js` (Three.js, MIT-Lizenz, Copyright © Three.js Authors).
+- Project source code: **MIT License** (see [LICENSE](LICENSE)).
+- Bundles `three.min.js` (Three.js, MIT License, Copyright © Three.js Authors).
