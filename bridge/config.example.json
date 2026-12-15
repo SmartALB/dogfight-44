@@ -1,0 +1,12 @@
+{
+  "bind_host": "0.0.0.0",
+  "bind_port": 8044,
+  "static_dir": "..",
+  "stratum_host": "127.0.0.1",
+  "stratum_port": 3333,
+  "worker_user": "bc1qYOUR_BITCOIN_ADDRESS.dogfight44",
+  "worker_pass": "x",
+  "suggest_difficulty": 9,
+  "default_burst_hashes": 50000,
+  "max_burst_hashes": 250000
+}

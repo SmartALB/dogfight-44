@@ -432,6 +432,14 @@ function applyLanguage(lang) {
   document.getElementById('lbl-opt-invert').textContent = tr.optInvert;
   document.getElementById('lbl-opt-markers').textContent = tr.optMarkers;
   document.getElementById('lbl-opt-inf-ammo').textContent = tr.optInfAmmo;
+  const kmLbl = document.getElementById('lbl-opt-killminer');
+  if (kmLbl) kmLbl.textContent = tr.kmLabel;
+  const kmSel = document.getElementById('opt-killminer-mode');
+  if (kmSel && kmSel.options.length >= 2) {
+    kmSel.options[0].textContent = tr.kmBurst;
+    kmSel.options[1].textContent = tr.kmSingle;
+  }
+  if (typeof updateKillMinerUI === 'function') updateKillMinerUI();
   document.getElementById('lbl-opt-control').textContent = tr.optControl;
   document.getElementById('lbl-opt-mode').textContent = tr.optMode;
   document.getElementById('lbl-opt-rival').textContent = tr.optRival;

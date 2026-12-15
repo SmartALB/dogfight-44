@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'dogfight44-v1';
+const CACHE_NAME = 'dogfight44-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -21,6 +21,7 @@ const ASSETS = [
   './js/input.js',
   './js/game.js',
   './js/hud.js',
+  './js/killminer.js',
   './js/main.js'
 ];
 
@@ -48,6 +49,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.includes('/api/')) return;
 
   event.respondWith(
     fetch(event.request)

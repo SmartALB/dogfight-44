@@ -30,7 +30,9 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 - **3D Cockpit:** WWII reflector gunsight with concentric 50/100-mil deflection rings, animated control stick, and live analog instruments (IAS, artificial horizon, altimeter, RPM, G-meter, engine temp, stall lamp).
 - **Modular Hit-Zone Damage Model:** Engine, cockpit, left/right wings, tail, and fuselage with realistic flight consequences (thrust loss, overheating/oil smoke, asymmetric wing roll, sluggish controls) and varied crash behaviors (mid-air explosion, engine fire, wing-loss spin, control loss).
 - **4 Game Modes:** Team Arena (Allies vs. Axis), **1 vs 1 Duel**, Free-for-All (FFA), and Practice Mode (unarmed target drones with live hit accuracy).
-- **3 Control Modes** (switchable anytime in flight with `M`): Keyboard-only, Mouse-Joystick (Sim-Stick), and Mouse-Aim, plus scroll-wheel throttle.
+- **6 Control Modes** (switchable anytime in flight with `M` or in the Hangar): **Keyboard**, **Mouse-Joystick (Sim-Stick)**, **Mouse-Aim**, **Touch-Joystick** (auto-selected on touch devices), **Touch + Tilt (Gyroscope)**, and **Gamepad / Controller** (Web Gamepad API, Xbox / PlayStation / Bluetooth).
+- **Installable PWA & Offline Play:** Includes `manifest.webmanifest`, app icons, and a Service Worker (`sw.js`) so you can install Dogfight '44 to your phone's home screen and play offline in fullscreen landscape.
+- **Optional Local Bitcoin Kill-Mining (`ckpool` / Stratum v1):** When self-hosted via the included Python Stratum bridge (`bridge/server.py`), each player kill seeds `extranonce2` and starting `nonce` from the kill's telemetry & fired shot count to compute real Bitcoin mainnet double-SHA256 block-header hashes and submit valid shares directly to your local pool (stays completely hidden on GitHub Pages).
 - **Procedural 3D Audio:** Per-aircraft engine & gun signatures (V12, radial, jet turbine), stereo Doppler flybys of nearby aircraft, distant gunfire, and incoming bullet whizzes.
 
 ## Controls
@@ -46,38 +48,68 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 | `Space` / `Left Click` | Machine Guns (MG) |
 | `X` / `B` / `Right Click` | Cannons (20mm / 30mm) |
 | `T` / `Middle Click` | Lock target closest to crosshair |
-| `M` | Cycle controls (Keyboard / Mouse-Stick / Mouse-Aim) |
+| `M` | Cycle controls (Keyboard / Mouse-Stick / Mouse-Aim / Touch / Gyro / Gamepad) |
 | `C` | Toggle camera (Cockpit / Chase) |
 | `H` | Toggle HUD target markers & lead indicator |
 | `U` | Mute / unmute audio |
 | `P` / `Esc` | Pause / Hangar |
 
+### Smartphone & Gamepad Controls
+- **Touch-Joystick (auto-selected on mobile):** Left virtual stick (Pitch/Roll), vertical Throttle/WEP slider, `< / >` rudder pedals, right-thumb **MG** & **Cannon** buttons, and compact top-left action buttons (**Pause**, **Cam**, **Flaps**, **Lock**, **Mute**).
+- **Touch + Tilt (Gyroscope):** Tilt the phone to pitch & roll; tap **LEVEL / KALIBR.** to re-center your holding angle *(requires HTTPS on mobile browsers, e.g., GitHub Pages or Tailscale Serve)*.
+- **Gamepad / Controller:** Plug-and-play via the browser Gamepad API — **Left Stick** Pitch/Roll, **Right Stick X / L1·R1** Rudder, **Right Stick Y / D-Pad ↑↓** Throttle/WEP, **R2 / A (✕)** MG, **L2 / B (○)** Cannon, **X (□)** Flaps, **Y (△)** Lock Target, **L3** WEP, **Select / R3** Camera, **Start** Pause.
+
 ## Project Structure
 
 ```text
 dogfight-44/
-├── index.html          # Main entry point (works via HTTP/GitHub Pages and offline file://)
-├── three.min.js        # Bundled Three.js 0.180.0 (MIT)
+├── index.html              # Main entry point (works via HTTP/GitHub Pages and offline file://)
+├── manifest.webmanifest    # PWA manifest (fullscreen landscape home-screen install)
+├── sw.js                   # Offline Service Worker (excludes /api/*)
+├── three.min.js            # Bundled Three.js 0.180.0 (MIT)
+├── icons/                  # PWA app icons (SVG, 192px & 512px PNG)
 ├── css/
-│   └── style.css       # HUD, hangar menu, radar & overlay styling
-└── js/
-    ├── i18n.js         # German/English (DE/EN) localization & browser auto-detect
-    ├── specs.js        # 14 WWII aircraft specs, performance & ballistics
-    ├── audio.js        # Procedural Web Audio engine (engines, guns, Doppler flybys)
-    ├── world.js        # 3D terrain, patchwork fields, river, airfields, bridges & clouds
-    ├── models.js       # 3D aircraft models, 3D cockpit & live analog gauges
-    ├── aircraft.js     # Flight physics, inertia, stalls, hit-zone damage & crash states
-    ├── combat.js       # Tracer projectiles, hit-zone detection, particles & collisions
-    ├── ai.js           # AI pilots, predictive terrain avoidance & practice drones
-    ├── input.js        # Keyboard, Mouse-Joystick, Mouse-Aim & scroll-wheel throttle
-    ├── game.js         # Arena spawning, game modes, match victory/defeat & hangar UI
-    ├── hud.js          # Radar, target markers, lead connector & flight telemetry
-    └── main.js         # Main animation loop & camera management
+│   └── style.css           # HUD, hangar menu, radar, touch & responsive styling
+├── js/
+│   ├── i18n.js             # German/English (DE/EN) localization & browser auto-detect
+│   ├── specs.js            # 14 WWII aircraft specs, performance & ballistics
+│   ├── audio.js            # Procedural Web Audio engine (engines, guns, Doppler flybys)
+│   ├── world.js            # 3D terrain, patchwork fields, river, airfields, bridges & clouds
+│   ├── models.js           # 3D aircraft models, 3D cockpit & live analog gauges
+│   ├── aircraft.js         # Flight physics, inertia, stalls, hit-zone damage & shot tracking
+│   ├── combat.js           # Tracer projectiles, hit-zone detection, particles & collisions
+│   ├── ai.js               # AI pilots, predictive terrain avoidance & practice drones
+│   ├── input.js            # Keyboard, Mouse-Stick, Mouse-Aim, Touch, Gyro & Gamepad API
+│   ├── game.js             # Arena spawning, game modes, match victory/defeat & hangar UI
+│   ├── hud.js              # Radar, target markers, lead connector & flight telemetry
+│   ├── killminer.js        # Optional local Bitcoin Stratum kill-mining integration
+│   └── main.js             # Main animation loop & camera management
+└── bridge/
+    ├── server.py           # Optional Python 3 Stratum v1 bridge (serves game + /api/kill-mine)
+    └── config.example.json # Example configuration for local ckpool / Stratum v1
 ```
 
 ## Running Locally
 
 No build step or dependencies required — simply open `index.html` in any modern browser.
+
+## Optional: Local Bitcoin Kill-Mining (Stratum v1 / `ckpool`)
+
+When you self-host Dogfight '44 with the optional Python bridge (`bridge/server.py`) next to your own Stratum v1 solo pool (e.g., local `ckpool` + `bitcoind`), every player kill generates real Bitcoin mainnet block-header hashes:
+
+1. **How a Kill-Hash is calculated:**
+   - On each player kill, `js/killminer.js` sends the kill telemetry — aircraft types, 3D crash coordinates, speed, altitude, G-force, **fired shots** (`shotsMG`, `shotsCannon`, `shotsTotal`, `shotsSinceLastKill`), timestamp, and client entropy — to `POST /api/kill-mine`.
+   - `bridge/server.py` hashes this payload with `SHA-256` to derive **`extranonce2`** (8 bytes, embedded in the real coinbase transaction → unique `merkle_root`) and the starting **`nonce`** (4 bytes).
+   - It then hashes the real 80-byte Bitcoin mainnet block header (`SHA256(SHA256(header))`) in either **Burst** mode (default `50,000` consecutive nonces) or **Single-Shot** mode (`1` hash).
+   - Any hash meeting or exceeding the pool's `poolDifficulty` is submitted via `mining.submit` as a real share to your pool, and the best hash + difficulty appear live in the killfeed.
+2. **Setup (Python 3, zero external dependencies):**
+   ```bash
+   cp bridge/config.example.json bridge/config.json
+   # Edit bridge/config.json and set your Bitcoin address in "worker_user"
+   python3 bridge/server.py
+   ```
+   Then open `http://<your-lan-ip>:8044` on any device in your LAN — or expose `http://127.0.0.1:8044` over HTTPS via `tailscale serve --bg --https=8443 http://127.0.0.1:8044` for mobile PWA & gyroscope support across your Tailnet.
+3. **Note:** On GitHub Pages (without a local bridge), the kill-mining UI stays hidden and makes no background mining requests. `bridge/config.json` and `bridge/kill_shares.json` are git-ignored so your Bitcoin address is never committed.
 
 ## Support / Donate
 

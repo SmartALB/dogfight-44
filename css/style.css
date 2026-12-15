@@ -40,6 +40,13 @@
   }
   .kf-item.allied { border-left-color: #5bb8ff; }
   .kf-item.axis { border-left-color: #ff6b5e; }
+  .kf-item.btc {
+    border-left-color: #f7931a;
+    background: rgba(34, 22, 8, 0.84);
+    color: #ffd485;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    font-size: 11px;
+  }
   @keyframes fadeIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 
   /* Radar */
@@ -295,6 +302,11 @@
   .gp-badge {
     background: rgba(65, 190, 95, 0.2); color: #82ef9c;
     border: 1px solid rgba(90, 214, 120, 0.5); border-radius: 4px;
+    padding: 2px 7px; font-size: 11px; font-weight: 700; white-space: nowrap;
+  }
+  .btc-badge {
+    background: rgba(247, 147, 26, 0.16); color: #ffca6b;
+    border: 1px solid rgba(247, 147, 26, 0.5); border-radius: 4px;
     padding: 2px 7px; font-size: 11px; font-weight: 700; white-space: nowrap;
   }
 

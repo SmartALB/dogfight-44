@@ -1,0 +1,4 @@
+bridge/config.json
+bridge/kill_shares.json
+__pycache__/
+*.pyc

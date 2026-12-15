@@ -65,6 +65,9 @@ class Aircraft {
     this.dyingSpinDir = 1;
     this.dyingTimer = 0;
     this.kills = 0;
+    this.shotsMG = 0;
+    this.shotsCannon = 0;
+    this.shotsSinceLastKill = 0;
     this.mgAmmo = spec.mgAmmo;
     this.cannonAmmo = spec.cannonAmmo;
     this.mgCooldown = 0;
@@ -289,7 +292,11 @@ class Aircraft {
     if (this.fireMG && s.mgAmmo > 0 && (this.mgAmmo > 0 || infAmmo) && this.mgCooldown <= 0) {
       this.mgCooldown = s.mgRate;
       if (!infAmmo) this.mgAmmo = Math.max(0, this.mgAmmo - 2);
-      if (this.isPlayer) practiceStats.shots += 2;
+      if (this.isPlayer) {
+        practiceStats.shots += 2;
+        this.shotsMG += 2;
+        this.shotsSinceLastKill += 2;
+      }
       fireProjectile(this, false);
       if (this.isPlayer) sound.playGun(false, s.id);
       else if (playerPlane && playerPlane.alive) {
@@ -304,7 +311,12 @@ class Aircraft {
     if (wantsCannon && s.cannonAmmo > 0 && (this.cannonAmmo > 0 || infAmmo) && this.cannonCooldown <= 0) {
       this.cannonCooldown = s.cannonRate;
       if (!infAmmo) this.cannonAmmo = Math.max(0, this.cannonAmmo - (s.id === 'me262' ? 2 : 1));
-      if (this.isPlayer) practiceStats.shots += (s.id === 'me262' ? 2 : 1);
+      if (this.isPlayer) {
+        const cShots = s.id === 'me262' ? 2 : 1;
+        practiceStats.shots += cShots;
+        this.shotsCannon += cShots;
+        this.shotsSinceLastKill += cShots;
+      }
       fireProjectile(this, true);
       if (this.isPlayer) sound.playGun(true, s.id);
       else if (playerPlane && playerPlane.alive) {
@@ -469,6 +481,10 @@ class Aircraft {
         else scores.axis++;
       }
       addKillFeed(`${attacker.callsign} ✈ ${this.callsign} · ${reason.split(' (')[0]}`, gameMode === 'ffa' ? (attacker.isPlayer ? 'allied' : 'axis') : attacker.side);
+      if (attacker.isPlayer && typeof triggerKillMine === 'function') {
+        triggerKillMine(attacker, this, reason.split(' (')[0]);
+        attacker.shotsSinceLastKill = 0;
+      }
     } else {
       addKillFeed(`${this.callsign} · ${reason}`, this.side);
     }
