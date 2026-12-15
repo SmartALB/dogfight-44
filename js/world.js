@@ -1,0 +1,414 @@
+'use strict';
+
+/* ============================================================================
+   3. THREE.JS SCENE — EUROPEAN FRONT-LINE ARENA
+   ============================================================================ */
+const canvas = document.getElementById('game-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9ec6e6);
+scene.fog = new THREE.FogExp2(0xb6d2e8, 0.00019);
+
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.15, 9500);
+
+// Crisp late-90s daylight lighting
+const hemiLight = new THREE.HemisphereLight(0xd6ecff, 0x4b5c3a, 1.0);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff4dc, 1.75);
+sunLight.position.set(1800, 2100, -1400);
+scene.add(sunLight);
+
+// Classic bright-blue daytime Sky Dome with pale horizon band
+function createSkyDome() {
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 512; skyCanvas.height = 256;
+  const ctx = skyCanvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0.0,  '#1e5094');
+  grad.addColorStop(0.28, '#4e8cc9');
+  grad.addColorStop(0.47, '#a5cde8');
+  grad.addColorStop(0.52, '#d8e7f0');
+  grad.addColorStop(0.58, '#8fa698');
+  grad.addColorStop(1.0,  '#3d5238');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 256);
+
+  const tex = new THREE.CanvasTexture(skyCanvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(8000, 28, 18),
+    new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false })
+  );
+  scene.add(mesh);
+
+  const sunCanvas = document.createElement('canvas');
+  sunCanvas.width = 128; sunCanvas.height = 128;
+  const sctx = sunCanvas.getContext('2d');
+  const sg = sctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  sg.addColorStop(0, 'rgba(255,254,235,1)');
+  sg.addColorStop(0.28, 'rgba(255,240,195,0.65)');
+  sg.addColorStop(1, 'rgba(255,225,160,0)');
+  sctx.fillStyle = sg;
+  sctx.fillRect(0, 0, 128, 128);
+  const sunTex = new THREE.CanvasTexture(sunCanvas);
+  const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, fog: false, transparent: true, blending: THREE.AdditiveBlending }));
+  sunSprite.position.copy(sunLight.position).normalize().multiplyScalar(6000);
+  sunSprite.scale.set(850, 850, 1);
+  scene.add(sunSprite);
+  return mesh;
+}
+const skyDome = createSkyDome();
+
+// Winding Front-Line River separating Allied West & Axis East
+function getRiverCenterX(z) {
+  return Math.sin(z * 0.00075) * 420 + Math.sin(z * 0.0019) * 140;
+}
+
+// Strategic Airfields (Allied West vs Axis East)
+const AIRFIELDS = [
+  { id: 'allied-main', name: 'RAF West',    side: 'allied', x: -1650, z: -200,  y: 26, angle: 0 },
+  { id: 'axis-main',   name: 'Flieger Ost', side: 'axis',   x:  1650, z:  200,  y: 26, angle: 0 },
+  { id: 'allied-fwd',  name: 'RAF Nord',    side: 'allied', x: -1150, z: -1550, y: 26, angle: Math.PI * 0.25 },
+  { id: 'axis-fwd',    name: 'Flieger Süd', side: 'axis',   x:  1150, z:  1550, y: 26, angle: Math.PI * 0.25 }
+];
+
+// Continuous European Countryside Heightmap (rolling hills, river valley, flat airfields)
+function getTerrainHeight(x, z) {
+  // Base gentle European rolling hills
+  let h = 24
+    + Math.sin(x * 0.0011) * Math.cos(z * 0.0011) * 42
+    + Math.sin((x * 0.0023) + (z * 0.0017)) * 24
+    + Math.cos((x * 0.0041) - (z * 0.0036)) * 10;
+
+  // Higher ridges near outer borders (classic valley arena feel)
+  const edgeDist = Math.hypot(x, z);
+  if (edgeDist > 2100) {
+    h += Math.min(260, ((edgeDist - 2100) / 1400) ** 1.5 * 190);
+  }
+
+  // Carve winding front-line river valley
+  const riverX = getRiverCenterX(z);
+  const dRiver = Math.abs(x - riverX);
+  if (dRiver < 240) {
+    const t = Math.max(0, (dRiver - 85) / 155);
+    const smooth = t * t * (3 - 2 * t);
+    h = -10 * (1 - smooth) + h * smooth;
+  }
+
+  // Flatten airfield plateaus
+  for (let i = 0; i < AIRFIELDS.length; i++) {
+    const af = AIRFIELDS[i];
+    const d = Math.hypot(x - af.x, z - af.z);
+    if (d < 340) {
+      const t = Math.max(0, (d - 220) / 120);
+      const smooth = t * t * (3 - 2 * t);
+      h = af.y * (1 - smooth) + h * smooth;
+    }
+  }
+  return h;
+}
+
+// Retro Late-90s Patchwork Agricultural Countryside Texture
+function createPatchworkTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  const palette = [
+    '#55733b', '#496634', '#667f42', '#7a8546',
+    '#8c824c', '#6e6540', '#425e31', '#5f7841',
+    '#7c6c48', '#4f6d3a'
+  ];
+
+  // Deterministic pseudo-random patchwork grid (classic retro flight-sim countryside look)
+  let seed = 1337;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+  ctx.fillStyle = '#4e6b37';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const cell = 64;
+  for (let gx = 0; gx < 512; gx += cell) {
+    for (let gy = 0; gy < 512; gy += cell) {
+      const w = (rand() > 0.6 && gx + cell * 2 <= 512) ? cell * 2 : cell;
+      const h = (rand() > 0.6 && gy + cell * 2 <= 512) ? cell * 2 : cell;
+      ctx.fillStyle = palette[Math.floor(rand() * palette.length)];
+      ctx.fillRect(gx, gy, w, h);
+
+      // Subtle crop plow stripes inside each field
+      ctx.fillStyle = 'rgba(0,0,0,0.06)';
+      const horiz = rand() > 0.5;
+      for (let s = 4; s < (horiz ? h : w); s += 8) {
+        if (horiz) ctx.fillRect(gx, gy + s, w, 2);
+        else ctx.fillRect(gx + s, gy, 2, h);
+      }
+
+      // Dark hedgerow border
+      ctx.strokeStyle = 'rgba(28, 42, 20, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(gx + 1, gy + 1, w - 2, h - 2);
+    }
+  }
+
+  // Country dirt road lines
+  ctx.strokeStyle = 'rgba(165, 148, 112, 0.55)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(0, 192); ctx.lineTo(512, 192);
+  ctx.moveTo(320, 0); ctx.lineTo(320, 512);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(22, 22);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Runway texture with threshold stripes & centerline
+function createRunwayTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#3c4044';
+  ctx.fillRect(0, 0, 128, 512);
+  // Subtle concrete wear
+  for (let i = 0; i < 400; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)';
+    ctx.fillRect(Math.random() * 128, Math.random() * 512, 12, 16);
+  }
+  // White edges
+  ctx.fillStyle = '#d8dcd6';
+  ctx.fillRect(6, 0, 3, 512);
+  ctx.fillRect(119, 0, 3, 512);
+  // Threshold bars
+  for (let x = 18; x <= 102; x += 14) {
+    ctx.fillRect(x, 12, 8, 28);
+    ctx.fillRect(x, 472, 8, 28);
+  }
+  // Centerline dashes
+  for (let y = 58; y < 454; y += 34) {
+    ctx.fillRect(61, y, 6, 18);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const radarDishes = [];
+let flakTimer = 1.5;
+
+function createWorld() {
+  // River / Water plane at y = 0
+  const water = new THREE.Mesh(
+    new THREE.PlaneGeometry(14000, 14000),
+    new THREE.MeshStandardMaterial({ color: 0x2d5e80, roughness: 0.35, metalness: 0.22 })
+  );
+  water.rotation.x = -Math.PI / 2;
+  water.position.y = 0;
+  scene.add(water);
+
+  // Continuous Patchwork Terrain Mesh
+  const size = 7600;
+  const segs = 148;
+  const geo = new THREE.PlaneGeometry(size, size, segs, segs);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const colors = [];
+  const cBank = new THREE.Color(0xb6aa84);
+  const cValley = new THREE.Color(0xc8d4b8);
+  const cHill = new THREE.Color(0xaab89c);
+  const cRidge = new THREE.Color(0x9ea398);
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const h = getTerrainHeight(x, z);
+    pos.setY(i, h);
+    if (h < 2.5) tmp.copy(cBank);
+    else if (h < 70) tmp.copy(cValley);
+    else if (h < 150) tmp.copy(cValley).lerp(cHill, (h - 70) / 80);
+    else tmp.copy(cHill).lerp(cRidge, Math.min(1, (h - 150) / 110));
+    colors.push(tmp.r, tmp.g, tmp.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+
+  const terrain = new THREE.Mesh(
+    geo,
+    new THREE.MeshStandardMaterial({
+      map: createPatchworkTexture(),
+      vertexColors: true,
+      roughness: 0.94,
+      metalness: 0.02
+    })
+  );
+  scene.add(terrain);
+
+  // Build Classic WWII Airfields (Runways, Quonset Hangars, Control Towers, Fuel Tanks)
+  const rwTex = createRunwayTexture();
+  const rwMat = new THREE.MeshStandardMaterial({ map: rwTex, roughness: 0.9 });
+  const hangarMat = new THREE.MeshStandardMaterial({ color: 0x5c6058, roughness: 0.85 });
+  const towerMat = new THREE.MeshStandardMaterial({ color: 0xb8b29c, roughness: 0.8 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x6ea6c8, roughness: 0.2, metalness: 0.3 });
+  const tankMat = new THREE.MeshStandardMaterial({ color: 0xd0cec4, roughness: 0.7 });
+
+  for (const af of AIRFIELDS) {
+    const g = new THREE.Group();
+    g.position.set(af.x, af.y, af.z);
+    g.rotation.y = af.angle;
+
+    // Main Runway
+    const rw = new THREE.Mesh(new THREE.BoxGeometry(38, 1.2, 380), rwMat);
+    rw.position.y = 0.6;
+    g.add(rw);
+
+    // Arched Quonset Hangars (3 along east apron)
+    for (let k = -1; k <= 1; k++) {
+      const hg = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 40, 10, 1, false, 0, Math.PI), hangarMat);
+      hg.rotation.z = Math.PI / 2;
+      hg.rotation.y = Math.PI / 2;
+      hg.position.set(42, 0.5, k * 68);
+      g.add(hg);
+    }
+
+    // Control Tower + Rotating Radar Dish
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(11, 22, 11), towerMat);
+    tower.position.set(-36, 11, -30);
+    g.add(tower);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(13, 6, 13), glassMat);
+    cab.position.set(-36, 24, -30);
+    g.add(cab);
+    const dish = new THREE.Mesh(new THREE.BoxGeometry(9, 3.5, 1.2), tankMat);
+    dish.position.set(-36, 30, -30);
+    g.add(dish);
+    radarDishes.push(dish);
+
+    // Fuel Tanks
+    for (let t = 0; t < 3; t++) {
+      const tk = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 10, 10), tankMat);
+      tk.position.set(-42, 5, 35 + t * 18);
+      g.add(tk);
+    }
+
+    // Faction Beacon Marker (subtle blue/red painted roof stripe for quick recognition)
+    const flag = new THREE.Mesh(
+      new THREE.BoxGeometry(16, 0.8, 16),
+      new THREE.MeshBasicMaterial({ color: af.side === 'allied' ? 0x3b8ed6 : 0xc84438 })
+    );
+    flag.position.set(-36, 27.6, -30);
+    g.add(flag);
+
+    scene.add(g);
+  }
+
+  // Steel-Truss Bridges across the Front-Line River
+  const bridgeMat = new THREE.MeshStandardMaterial({ color: 0x4b4f54, roughness: 0.7, metalness: 0.35 });
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x56544e, roughness: 0.95 });
+  for (const bz of [-1100, 0, 1100]) {
+    const bx = getRiverCenterX(bz);
+    const bg = new THREE.Group();
+    bg.position.set(bx, 7, bz);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(220, 2.5, 18), roadMat);
+    bg.add(deck);
+    for (const s of [-8.5, 8.5]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(220, 8, 1.5), bridgeMat);
+      rail.position.set(0, 5, s);
+      bg.add(rail);
+    }
+    for (const px of [-60, 0, 60]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(8, 22, 16), bridgeMat);
+      pier.position.set(px, -10, 0);
+      bg.add(pier);
+    }
+    scene.add(bg);
+  }
+
+  // Scattered European Villages (Pitched-roof houses + church steeple)
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd8d0be, roughness: 0.9 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x8e4232, roughness: 0.85 });
+  const villages = [
+    { x: -420, z: -850 }, { x: 460, z: 820 }, { x: -680, z: 640 },
+    { x: 640, z: -620 }, { x: -240, z: 1250 }, { x: 280, z: -1300 }
+  ];
+  for (const v of villages) {
+    const vy = Math.max(4, getTerrainHeight(v.x, v.z));
+    // Church spire
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(4.5, 22, 4), roofMat);
+    spire.position.set(v.x, vy + 24, v.z);
+    scene.add(spire);
+    const church = new THREE.Mesh(new THREE.BoxGeometry(10, 16, 16), wallMat);
+    church.position.set(v.x, vy + 8, v.z);
+    scene.add(church);
+    for (let h = 0; h < 9; h++) {
+      const ang = (h / 9) * Math.PI * 2;
+      const dist = 24 + (h % 3) * 18;
+      const hx = v.x + Math.cos(ang) * dist;
+      const hz = v.z + Math.sin(ang) * dist;
+      const hy = Math.max(3, getTerrainHeight(hx, hz));
+      const box = new THREE.Mesh(new THREE.BoxGeometry(11, 8, 14), wallMat);
+      box.position.set(hx, hy + 4, hz);
+      box.rotation.y = ang;
+      scene.add(box);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(10, 5.5, 4), roofMat);
+      roof.position.set(hx, hy + 10.5, hz);
+      roof.rotation.y = ang + Math.PI / 4;
+      scene.add(roof);
+    }
+  }
+
+  // Instanced Low-Poly Forest Clusters (high FPS, classic sim look)
+  const treeCount = 420;
+  const treeGeo = new THREE.ConeGeometry(8.5, 24, 6);
+  const treeMat = new THREE.MeshLambertMaterial({ color: 0x2c4b27 });
+  const trees = new THREE.InstancedMesh(treeGeo, treeMat, treeCount);
+  const dummy = new THREE.Object3D();
+  let placed = 0;
+  let attempts = 0;
+  while (placed < treeCount && attempts < 2000) {
+    attempts++;
+    const tx = (Math.random() - 0.5) * 5200;
+    const tz = (Math.random() - 0.5) * 5200;
+    const th = getTerrainHeight(tx, tz);
+    if (th < 8) continue;
+    // Keep clear of airfields
+    let nearAF = false;
+    for (const af of AIRFIELDS) if (Math.hypot(tx - af.x, tz - af.z) < 340) nearAF = true;
+    if (nearAF) continue;
+    const sc = 0.75 + Math.random() * 0.9;
+    dummy.position.set(tx, th + 10 * sc, tz);
+    dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    trees.setMatrixAt(placed++, dummy.matrix);
+  }
+  trees.count = placed;
+  trees.instanceMatrix.needsUpdate = true;
+  scene.add(trees);
+
+  // Classic Stratocumulus Cloud Deck (flat-bottomed puffs at 950–1500m)
+  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xf6f9fc, transparent: true, opacity: 0.84 });
+  const cloudGeo = new THREE.DodecahedronGeometry(1, 1);
+  for (let i = 0; i < 48; i++) {
+    const g = new THREE.Group();
+    const angle = Math.random() * Math.PI * 2;
+    const rad = 250 + Math.random() * 3400;
+    const alt = 950 + Math.random() * 550;
+    g.position.set(Math.cos(angle) * rad, alt, Math.sin(angle) * rad);
+    const puffs = 3 + Math.floor(Math.random() * 4);
+    for (let p = 0; p < puffs; p++) {
+      const m = new THREE.Mesh(cloudGeo, cloudMat);
+      m.scale.set(80 + Math.random() * 95, 22 + Math.random() * 20, 65 + Math.random() * 85);
+      m.position.set((Math.random() - 0.5) * 150, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 120);
+      g.add(m);
+    }
+    scene.add(g);
+  }
+}
+createWorld();

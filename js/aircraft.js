@@ -1,0 +1,483 @@
+'use strict';
+
+/* ============================================================================
+   5. AIRCRAFT ENTITY & SIMULATION FLIGHT MODEL
+   ============================================================================ */
+const _v1 = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
+const _fwd = new THREE.Vector3();
+const _up = new THREE.Vector3();
+const _right = new THREE.Vector3();
+const _qStep = new THREE.Quaternion();
+const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+class Aircraft {
+  constructor(id, spec, isPlayer, callsign) {
+    this.id = id;
+    this.spec = spec;
+    this.isPlayer = isPlayer;
+    this.callsign = callsign;
+    this.side = spec.side;
+
+    const built = buildAircraftMesh(spec);
+    this.mesh = built.root;
+    this.propGroup = built.propGroup;
+    this.canopyMesh = built.canopy;
+    scene.add(this.mesh);
+
+    this.cockpit = null;
+    if (isPlayer) {
+      this.cockpit = buildCockpit();
+      this.mesh.add(this.cockpit.group);
+    }
+
+    // Physics state (cleanly serializable for Stage 2 Multiplayer)
+    this.pos = new THREE.Vector3();
+    this.vel = new THREE.Vector3();
+    this.quat = new THREE.Quaternion();
+    this.speed = spec.cruiseSpeed;
+    this.throttle = 0.82;
+    this.wep = false;
+    this.flaps = false;
+    this.engineTemp = 72;
+    this.aoa = 0;
+    this.stallAmount = 0;
+    this.gForce = 1.0;
+    this.pitchAngle = 0;
+    this.rollAngle = 0;
+    this.angVelP = 0;
+    this.angVelR = 0;
+    this.angVelY = 0;
+
+    // Control inputs (-1..1)
+    this.inPitch = 0;
+    this.inRoll = 0;
+    this.inYaw = 0;
+    this.fireMG = false;
+    this.fireCannon = false;
+
+    // Combat state & modular component health (0..100)
+    this.hp = spec.hp;
+    this.parts = { engine: 100, wingL: 100, wingR: 100, tail: 100 };
+    this.alive = true;
+    this.dyingMode = null; // null | 'engine_fire' | 'wing_loss' | 'control_loss'
+    this.dyingSpinDir = 1;
+    this.dyingTimer = 0;
+    this.kills = 0;
+    this.mgAmmo = spec.mgAmmo;
+    this.cannonAmmo = spec.cannonAmmo;
+    this.mgCooldown = 0;
+    this.cannonCooldown = 0;
+    this.lastAttacker = null;
+    this.smokeTimer = 0;
+    this.respawnTimer = 0;
+
+    // AI state
+    this.aiTargetId = null;
+    this.aiManeuverTimer = 0;
+    this.aiExtendTimer = 0;
+    this.aiBurstTimer = 0;
+    this.aiBreakDir = 1;
+  }
+
+  spawn(pos, headingRad) {
+    this.pos.copy(pos);
+    this.quat.setFromEuler(new THREE.Euler(0, headingRad, 0, 'YXZ'));
+    _fwd.set(0, 0, -1).applyQuaternion(this.quat);
+    this.speed = this.spec.cruiseSpeed;
+    this.vel.copy(_fwd).multiplyScalar(this.speed);
+    this.throttle = 0.82;
+    this.wep = false;
+    this.flaps = false;
+    this.engineTemp = 72;
+    this.aoa = 0;
+    this.stallAmount = 0;
+    this.gForce = 1.0;
+    this.angVelP = 0;
+    this.angVelR = 0;
+    this.angVelY = 0;
+    this.hp = this.spec.hp;
+    this.parts = { engine: 100, wingL: 100, wingR: 100, tail: 100 };
+    this.alive = true;
+    this.dyingMode = null;
+    this.dyingTimer = 0;
+    this.mgAmmo = this.spec.mgAmmo;
+    this.cannonAmmo = this.spec.cannonAmmo;
+    this.lastAttacker = null;
+    this.mesh.visible = true;
+    this.syncMesh();
+  }
+
+  stepPhysics(dt) {
+    if (!this.alive) return;
+
+    const s = this.spec;
+    // Basis vectors of aircraft orientation
+    _fwd.set(0, 0, -1).applyQuaternion(this.quat);
+    _up.set(0, 1, 0).applyQuaternion(this.quat);
+    _right.set(1, 0, 0).applyQuaternion(this.quat);
+
+    // Current velocity decomposed into aircraft local frame
+    const vFwd = this.vel.dot(_fwd);
+    const vUp = this.vel.dot(_up);
+    const vRight = this.vel.dot(_right);
+    this.speed = this.vel.length();
+
+    // Angle of Attack (rad): positive when nose is above velocity vector
+    this.aoa = this.speed > 8 ? Math.atan2(-vUp, Math.max(8, vFwd)) : 0;
+
+    // Control authority scales with dynamic pressure, drops in stall & stiffens above compressSpeed
+    const qNorm = Math.min(1.22, Math.max(0.18, (this.speed / s.cruiseSpeed) ** 1.35));
+    const compress = this.speed > s.compressSpeed
+      ? Math.max(0.55, 1 - (this.speed - s.compressSpeed) / 140)
+      : 1.0;
+    const flapBonus = this.flaps ? 1.20 : 1.0;
+
+    // Stall evaluation (low speed OR excessive AoA)
+    const effectiveStallSpd = s.stallSpeed * (this.flaps ? 0.84 : 1.0);
+    const speedStall = Math.max(0, (effectiveStallSpd - vFwd) / 14);
+    const aoaStall = Math.max(0, (Math.abs(this.aoa) - s.critAoA) / 0.14);
+    const rawStall = Math.min(1, Math.max(speedStall, aoaStall));
+    this.stallAmount += (rawStall - this.stallAmount) * Math.min(1, dt * 6);
+
+    // Component damage effects on flight controls & engine performance
+    const engRatio  = Math.max(0, this.parts.engine / 100);
+    const tailRatio = Math.max(0, this.parts.tail / 100);
+    const avgWing   = Math.max(0, (this.parts.wingL + this.parts.wingR) / 200);
+    const wingImbal = (this.parts.wingR - this.parts.wingL) / 100; // >0 => left wing damaged => rolls left
+
+    // Target rotational rates: crisp & responsive for player while keeping realistic aerodynamic G-limits
+    const gLimiter = Math.abs(this.gForce) > 7.5 ? Math.max(0.55, 1 - (Math.abs(this.gForce) - 7.5) * 0.20) : 1.0;
+    const aiTurnCap = this.isPlayer ? 1.0 : 0.72; // AI flies smoother, wider tactical arcs instead of UFO snaps
+    let tgtP = this.inPitch * s.pitchRate * 0.84 * aiTurnCap * qNorm * compress * flapBonus * gLimiter * (0.48 + 0.52 * tailRatio);
+    let tgtR = this.inRoll  * s.rollRate  * 0.96 * qNorm * compress * (0.55 + 0.45 * avgWing) - wingImbal * 0.55;
+    let tgtY = this.inYaw   * s.yawRate   * 0.94 * qNorm * (0.45 + 0.55 * tailRatio);
+
+    // Stall behavior: nose drops, asymmetric wing drop scaled by aircraft stallSnap!
+    if (this.stallAmount > 0.25) {
+      const st = (this.stallAmount - 0.25) / 0.75;
+      tgtP -= st * 0.85;
+      tgtR += Math.sin(performance.now() * 0.005 + this.id * 2) * st * 1.35 * (s.stallSnap || 1.0);
+      tgtP *= (1 - st * 0.55);
+    }
+
+    const respP = Math.min(1, dt / Math.max(0.06, s.inertia || 0.2));
+    const respR = Math.min(1, dt / Math.max(0.06, s.rollInertia || 0.2));
+    this.angVelP += (tgtP - this.angVelP) * respP;
+    this.angVelR += (tgtR - this.angVelR) * respR;
+    this.angVelY += (tgtY - this.angVelY) * respP;
+
+    const pRate = this.angVelP;
+    const rRate = this.angVelR;
+    const yRate = this.angVelY;
+
+    // Apply local rotation
+    _qStep.setFromEuler(new THREE.Euler(pRate * dt, yRate * dt, -rRate * dt, 'YXZ'));
+    this.quat.multiply(_qStep).normalize();
+
+    // Recompute basis after rotation
+    _fwd.set(0, 0, -1).applyQuaternion(this.quat);
+    _up.set(0, 1, 0).applyQuaternion(this.quat);
+    _right.set(1, 0, 0).applyQuaternion(this.quat);
+
+    // Engine temperature & WEP (damaged engine runs significantly hotter!)
+    const engHeatPenalty = (1 - engRatio) * 44;
+    const targetTemp = (this.wep ? 124 : (50 + this.throttle * 44)) + engHeatPenalty;
+    const coolRate = this.wep ? 0.14 : 0.22;
+    this.engineTemp += (targetTemp - this.engineTemp) * dt * coolRate;
+    if (this.engineTemp > 116) this.wep = false; // auto-cut WEP on overheat
+
+    // Air density drops with altitude (simple exponential atmosphere)
+    const altDensity = Math.exp(-Math.max(0, this.pos.y) / 7500);
+
+    // Thrust force (damaged engine loses significant power!)
+    const effThrottle = this.wep ? s.wepMult : this.throttle;
+    const thrustAccel = effThrottle * s.thrust * (0.45 + 0.55 * altDensity) * (0.35 + 0.65 * engRatio);
+
+    // Lift & Induced Drag
+    // Desired lift aligns velocity smoothly toward forward vector while generating G-force
+    const liftEff = (1 - this.stallAmount * 0.72) * s.liftFactor * (this.flaps ? 1.22 : 1.0) * altDensity;
+    const cl = Math.max(-1.2, Math.min(1.6, this.aoa * 4.8 + (this.flaps ? 0.28 : 0.12)));
+    const liftAccel = 0.0068 * this.speed * this.speed * cl * liftEff;
+
+    // Parasitic + Induced Drag (tight turns bleed energy!)
+    const flapDrag = this.flaps ? 0.00055 : 0;
+    const gTurnLoad = Math.abs(pRate) * (this.speed / s.cruiseSpeed);
+    const dragAccel = (s.dragCoeff + flapDrag) * this.speed * this.speed * altDensity
+                    + s.inducedDrag * (cl * cl + gTurnLoad * gTurnLoad * 0.65) * 9.5;
+
+    // Side-slip restoring force (vertical stabilizer weathercocking)
+    const sideAccel = -vRight * (1.8 + 0.012 * this.speed);
+
+    // Combine accelerations (heavy aircraft like P-47 / Fw 190 accelerate noticeably faster in dives!)
+    const diveBoost = _fwd.y < -0.1 ? (1 + (-_fwd.y) * ((s.diveFactor || 1.0) - 1.0) * 0.75) : 1.0;
+    const acc = _v1.set(0, -9.81 * diveBoost, 0); // Gravity (real energy trade: climb loses speed, dive gains speed!)
+    acc.addScaledVector(_fwd, thrustAccel - dragAccel);
+    acc.addScaledVector(_up, liftAccel);
+    acc.addScaledVector(_right, sideAccel);
+
+    // Also blend velocity gently toward nose direction proportional to lift authority (keeps AoA realistic & prevents sliding sideways)
+    const alignRate = Math.min(1, dt * (2.6 * liftEff));
+    const speedBefore = this.vel.length();
+    this.vel.addScaledVector(acc, dt);
+    if (this.stallAmount < 0.55 && this.vel.length() > 20) {
+      _v2.copy(_fwd).multiplyScalar(this.vel.length());
+      this.vel.lerp(_v2, alignRate * 0.35);
+    }
+
+    // Clamp max dive speed slightly (terminal drag wall)
+    const vne = s.maxSpeed * 1.26;
+    if (this.vel.length() > vne) {
+      this.vel.setLength(vne);
+    }
+
+    // G-Force calculation (normal acceleration felt by pilot in +up axis)
+    const normalAcc = (acc.dot(_up) + 9.81 * _up.y) / 9.81;
+    const pitchG = 1 + (pRate * this.speed) / 9.81;
+    const targetG = Math.max(-4, Math.min(10, normalAcc * 0.4 + pitchG * 0.6));
+    this.gForce += (targetG - this.gForce) * Math.min(1, dt * 8);
+
+    // Integrate position
+    this.pos.addScaledVector(this.vel, dt);
+
+    // Arena soft boundary (turn back if > 3400m from center)
+    const distCenter = Math.hypot(this.pos.x, this.pos.z);
+    if (distCenter > 3400) {
+      const pull = (distCenter - 3400) * 0.02;
+      this.pos.x -= (this.pos.x / distCenter) * pull;
+      this.pos.z -= (this.pos.z / distCenter) * pull;
+    }
+    if (this.pos.y > 2800) {
+      this.pos.y = 2800;
+      if (this.vel.y > 0) this.vel.y *= 0.8;
+    }
+
+    // Terrain & Ocean collision
+    const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
+    if (this.pos.y < groundH + 2.5) {
+      this.kill(this.lastAttacker, L().causes.ground, true);
+      return;
+    }
+
+    // Euler angles for instruments
+    _euler.setFromQuaternion(this.quat, 'YXZ');
+    this.pitchAngle = _euler.x;
+    this.rollAngle = _euler.z;
+
+    // Spin propeller
+    this.propGroup.rotation.z += dt * (28 + this.throttle * 45);
+
+    // Damage smoke trail (triggers on hull OR engine damage!)
+    const badEngine = this.parts.engine < 65;
+    if (this.hp < this.spec.hp * 0.65 || badEngine) {
+      this.smokeTimer -= dt;
+      if (this.smokeTimer <= 0) {
+        const burning = this.hp < this.spec.hp * 0.3 || this.parts.engine < 28;
+        this.smokeTimer = burning ? 0.035 : 0.075;
+        spawnParticle(this.pos, burning ? 'fire' : 'smoke');
+      }
+    }
+
+    // Weapons cooldown & firing
+    if (this.mgCooldown > 0) this.mgCooldown -= dt;
+    if (this.cannonCooldown > 0) this.cannonCooldown -= dt;
+
+    // Me 262 has only 4× 30mm MK 108 cannons — allow firing them with either MG or Cannon trigger!
+    const infAmmo = this.isPlayer && (inputOpts.infiniteAmmo || gameMode === 'practice');
+    const wantsCannon = this.fireCannon || (s.mgAmmo === 0 && this.fireMG);
+    if (this.fireMG && s.mgAmmo > 0 && (this.mgAmmo > 0 || infAmmo) && this.mgCooldown <= 0) {
+      this.mgCooldown = s.mgRate;
+      if (!infAmmo) this.mgAmmo = Math.max(0, this.mgAmmo - 2);
+      if (this.isPlayer) practiceStats.shots += 2;
+      fireProjectile(this, false);
+      if (this.isPlayer) sound.playGun(false, s.id);
+      else if (playerPlane && playerPlane.alive) {
+        const d = this.pos.distanceTo(playerPlane.pos);
+        if (d < 560) {
+          _right.set(1, 0, 0).applyQuaternion(playerPlane.quat);
+          const pan = _v1.copy(this.pos).sub(playerPlane.pos).normalize().dot(_right);
+          sound.playDistantGun(false, s.id, d, pan);
+        }
+      }
+    }
+    if (wantsCannon && s.cannonAmmo > 0 && (this.cannonAmmo > 0 || infAmmo) && this.cannonCooldown <= 0) {
+      this.cannonCooldown = s.cannonRate;
+      if (!infAmmo) this.cannonAmmo = Math.max(0, this.cannonAmmo - (s.id === 'me262' ? 2 : 1));
+      if (this.isPlayer) practiceStats.shots += (s.id === 'me262' ? 2 : 1);
+      fireProjectile(this, true);
+      if (this.isPlayer) sound.playGun(true, s.id);
+      else if (playerPlane && playerPlane.alive) {
+        const d = this.pos.distanceTo(playerPlane.pos);
+        if (d < 560) {
+          _right.set(1, 0, 0).applyQuaternion(playerPlane.quat);
+          const pan = _v1.copy(this.pos).sub(playerPlane.pos).normalize().dot(_right);
+          sound.playDistantGun(true, s.id, d, pan);
+        }
+      }
+    }
+
+    this.syncMesh();
+  }
+
+  stepDying(dt) {
+    if (this.alive || !this.dyingMode) return;
+    this.dyingTimer += dt;
+
+    // Uncontrolled crash physics depending on failure mode
+    this.vel.y -= 13.5 * dt;
+    this.vel.multiplyScalar(1 - dt * 0.12);
+    this.pos.addScaledVector(this.vel, dt);
+
+    let pSpin = -0.45, rSpin = 0.8 * this.dyingSpinDir, ySpin = 0.25 * this.dyingSpinDir;
+    if (this.dyingMode === 'wing_loss') {
+      // Violent flat-spin / corkscrew roll toward the broken wing
+      pSpin = -0.35;
+      rSpin = 3.6 * this.dyingSpinDir;
+      ySpin = 1.4 * this.dyingSpinDir;
+    } else if (this.dyingMode === 'engine_fire') {
+      // Burning nose-heavy spiral dive
+      pSpin = -0.65;
+      rSpin = 1.35 * this.dyingSpinDir;
+      ySpin = 0.4 * this.dyingSpinDir;
+    } else if (this.dyingMode === 'control_loss') {
+      // Uncontrolled heavy nose-down dive / lazy roll
+      pSpin = -0.55;
+      rSpin = 0.55 * this.dyingSpinDir;
+      ySpin = 0.15 * this.dyingSpinDir;
+    }
+    _qStep.setFromEuler(new THREE.Euler(pSpin * dt, ySpin * dt, -rSpin * dt, 'YXZ'));
+    this.quat.multiply(_qStep).normalize();
+    this.propGroup.rotation.z += dt * (this.dyingMode === 'engine_fire' ? 4 : 18);
+
+    // Trailing fire & thick black smoke during descent
+    this.smokeTimer -= dt;
+    if (this.smokeTimer <= 0) {
+      this.smokeTimer = 0.03;
+      spawnParticle(this.pos, this.dyingMode === 'engine_fire' ? 'fire' : 'smoke');
+      if (this.dyingMode === 'engine_fire' && Math.random() < 0.55) spawnParticle(this.pos, 'smoke');
+    }
+
+    this.syncMesh();
+
+    // Impact terrain or timeout -> final crash explosion!
+    const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
+    if (this.pos.y <= groundH + 3.0 || this.dyingTimer > 9.5) {
+      this.dyingMode = null;
+      this.mesh.visible = false;
+      for (let i = 0; i < 20; i++) spawnParticle(this.pos, i < 11 ? 'fire' : 'smoke', true);
+      if (playerPlane) sound.playExplosion(this.pos.distanceTo(playerPlane.pos));
+    }
+  }
+
+  syncMesh() {
+    this.mesh.position.copy(this.pos);
+    this.mesh.quaternion.copy(this.quat);
+  }
+
+  takeDamage(amount, attacker, isCannon = false, zone = 'fuselage') {
+    if (!this.alive) return;
+    // Armor reduces MG damage strongly; 20mm cannons penetrate armor much better
+    const armorFactor = isCannon ? (this.spec.armor * 0.45) : this.spec.armor;
+    let effDmg = amount * (1 - armorFactor);
+
+    // Realistic hit-zone multipliers & component damage
+    if (zone === 'engine') {
+      // Liquid-cooled inline engines suffer heavy damage; air-cooled radials (Fw 190 / P-47) are far tougher!
+      const engMult = this.spec.radial ? 1.05 : 1.48;
+      effDmg *= engMult;
+      const partDrain = effDmg * (this.spec.radial ? 0.55 : 1.05);
+      this.parts.engine = Math.max(0, this.parts.engine - partDrain);
+    } else if (zone === 'cockpit') {
+      effDmg *= 1.65;
+    } else if (zone === 'wingL' || zone === 'wingR') {
+      effDmg *= 0.65; // wing hits are less immediately fatal than engine/cockpit
+      this.parts[zone] = Math.max(0, this.parts[zone] - effDmg * 1.15);
+    } else if (zone === 'tail') {
+      effDmg *= 0.90;
+      this.parts.tail = Math.max(0, this.parts.tail - effDmg * 1.25);
+    }
+
+    this.hp -= effDmg;
+    this.lastAttacker = attacker;
+    if (this.isPlayer) {
+      sound.playHit(true);
+      flashDamage();
+    } else if (attacker && attacker.isPlayer) {
+      practiceStats.hits++;
+      if (gameMode === 'practice') updateScoreUI();
+      sound.playHit(false);
+      showHitMarker(zone);
+    }
+    if (this.hp <= 0) {
+      // Choose realistic death cause & crash behavior based on fatal hit zone & weapon
+      const c = L().causes;
+      let causeLabel = c.structural;
+      let mode = 'control_loss';
+      let explodeNow = false;
+
+      if ((isCannon && (zone === 'engine' || zone === 'fuselage') && Math.random() < 0.55) || this.hp <= -32) {
+        causeLabel = c.explosionAir;
+        explodeNow = true;
+      } else if (zone === 'engine' || this.parts.engine <= 0) {
+        causeLabel = c.engineFire;
+        mode = 'engine_fire';
+      } else if (zone === 'wingL' || zone === 'wingR' || this.parts.wingL <= 0 || this.parts.wingR <= 0) {
+        causeLabel = c.wingLoss;
+        mode = 'wing_loss';
+        this.dyingSpinDir = (zone === 'wingL' || this.parts.wingL <= this.parts.wingR) ? -1 : 1;
+      } else if (zone === 'cockpit') {
+        causeLabel = c.pilotKo;
+        mode = 'control_loss';
+      } else if (zone === 'tail' || this.parts.tail <= 0) {
+        causeLabel = c.controlLoss;
+        mode = 'control_loss';
+      } else {
+        explodeNow = Math.random() < 0.4;
+        causeLabel = explodeNow ? c.explosion : c.structural;
+        mode = 'engine_fire';
+      }
+
+      const reason = attacker ? `${causeLabel} (${attacker.callsign})` : causeLabel;
+      this.kill(attacker, reason, explodeNow, mode);
+    }
+  }
+
+  kill(attacker, reason, explodeNow = true, crashMode = 'engine_fire') {
+    if (!this.alive) return;
+    this.alive = false;
+    this.respawnTimer = gameMode === 'practice' ? 3.5 : 6.5;
+
+    if (explodeNow) {
+      this.dyingMode = null;
+      this.mesh.visible = false;
+      for (let i = 0; i < 20; i++) spawnParticle(this.pos, i < 11 ? 'fire' : 'smoke', true);
+      if (playerPlane) sound.playExplosion(this.pos.distanceTo(playerPlane.pos));
+    } else {
+      // Plane stays visible and spirals/burns down until ground impact!
+      this.dyingMode = crashMode;
+      this.dyingTimer = 0;
+      if (crashMode !== 'wing_loss') this.dyingSpinDir = Math.random() < 0.5 ? -1 : 1;
+      for (let i = 0; i < 6; i++) spawnParticle(this.pos, crashMode === 'engine_fire' ? 'fire' : 'smoke', true);
+    }
+
+    // Score & Killfeed
+    if (attacker && isHostile(attacker, this)) {
+      attacker.kills++;
+      if (gameMode === 'team') {
+        if (attacker.side === 'allied') scores.allied++;
+        else scores.axis++;
+      }
+      addKillFeed(`${attacker.callsign} ✈ ${this.callsign} · ${reason.split(' (')[0]}`, gameMode === 'ffa' ? (attacker.isPlayer ? 'allied' : 'axis') : attacker.side);
+    } else {
+      addKillFeed(`${this.callsign} · ${reason}`, this.side);
+    }
+    updateScoreUI();
+
+    if (this.isPlayer) {
+      showDeathScreen(reason);
+    } else {
+      checkMatchEnd();
+    }
+  }
+}

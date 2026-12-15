@@ -1,0 +1,497 @@
+'use strict';
+
+/* ============================================================================
+   9. GAME STATE, ARENA SPAWNING & UI
+   ============================================================================ */
+let planes = [];
+let playerPlane = null;
+let selectedSpecId = 'spitfire';
+let gameMode = 'team'; // 'team' | 'ffa' | 'practice'
+let scores = { allied: 0, axis: 0 };
+let practiceStats = { shots: 0, hits: 0 };
+let blackoutLevel = 0;
+let lockedTargetId = null;
+let matchEnded = false;
+
+function checkMatchEnd() {
+  if (!gameActive || matchEnded || gameMode === 'practice' || !playerPlane || !playerPlane.alive) return;
+  let hostilesAlive = 0;
+  for (const p of planes) {
+    if (p.alive && isHostile(playerPlane, p)) hostilesAlive++;
+  }
+  if (hostilesAlive === 0) {
+    matchEnded = true;
+    // Brief dramatic delay so the player sees the last enemy burst into flames/spiral!
+    setTimeout(() => {
+      if (!gameActive || !matchEnded) return;
+      showVictoryScreen();
+    }, 1800);
+  }
+}
+
+function lockClosestTargetToCrosshair() {
+  if (!playerPlane) return;
+  let best = null, bestErr = Infinity;
+  for (const other of planes) {
+    if (!other.alive || !isHostile(playerPlane, other)) continue;
+    const dist = playerPlane.pos.distanceTo(other.pos);
+    if (dist > 2200) continue;
+    _v1.copy(other.pos).project(camera);
+    if (_v1.z > 1) continue;
+    const err = Math.hypot(_v1.x, _v1.y);
+    if (err < bestErr) { bestErr = err; best = other; }
+  }
+  lockedTargetId = best ? best.id : null;
+}
+
+function isHostile(a, b) {
+  if (!a || !b || a === b) return false;
+  if (gameMode === 'practice') return a.isPlayer && !b.isPlayer;
+  if (gameMode === 'duel') return a !== b;
+  return gameMode === 'ffa' ? true : (a.side !== b.side);
+}
+
+function spawnPlaneInArena(plane) {
+  let pos, heading;
+  if (gameMode === 'duel') {
+    // Classic fair 1v1 head-on pass over the river valley
+    if (plane.isPlayer) {
+      pos = new THREE.Vector3(0, 700, 700);
+      heading = 0; // facing North (-Z)
+    } else {
+      pos = new THREE.Vector3(0, 700, -700);
+      heading = Math.PI; // facing South (+Z)
+    }
+    plane.spawn(pos, heading);
+    return;
+  }
+  if (gameMode === 'practice') {
+    if (plane.isPlayer) {
+      // Spawn behind the training circuit facing straight north toward the first target drone
+      pos = new THREE.Vector3(0, 630, 1250);
+      heading = 0;
+    } else {
+      const idx = plane.id - 1;
+      const ang = (idx / 6) * Math.PI * 2;
+      pos = new THREE.Vector3(
+        Math.sin(ang) * 700,
+        620 + (idx % 3) * 65,
+        680 - idx * 240
+      );
+      heading = 0;
+      plane.respawnTimer = 3.0;
+    }
+    plane.spawn(pos, heading);
+    return;
+  }
+  if (gameMode === 'ffa') {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 750 + Math.random() * 1200;
+    pos = new THREE.Vector3(
+      Math.cos(angle) * dist,
+      540 + Math.random() * 380,
+      Math.sin(angle) * dist
+    );
+  } else {
+    const isAllied = plane.side === 'allied';
+    const base = isAllied ? AIRFIELDS[0] : AIRFIELDS[1];
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 120 + Math.random() * 380;
+    pos = new THREE.Vector3(
+      base.x + Math.cos(angle) * dist,
+      560 + Math.random() * 320,
+      base.z + Math.sin(angle) * dist
+    );
+  }
+  // Face toward front-line river center
+  heading = Math.atan2(-pos.x, -pos.z);
+  plane.spawn(pos, heading);
+}
+
+function startArena() {
+  sound.init();
+  // Clean old planes & projectiles
+  for (const p of planes) scene.remove(p.mesh);
+  planes = [];
+  for (const pr of projectiles) scene.remove(pr.mesh);
+  projectiles.length = 0;
+
+  inputOpts.controlMode = document.getElementById('opt-control').value || 'keyboard';
+  inputOpts.invertPitch = document.getElementById('opt-invert').checked;
+  inputOpts.showMarkers = document.getElementById('opt-markers').checked;
+  inputOpts.infiniteAmmo = document.getElementById('opt-inf-ammo').checked;
+  gameMode = document.getElementById('opt-mode').value || 'team';
+  const perSide = parseInt(document.getElementById('opt-bots').value, 10) || 6;
+
+  scores = { allied: 0, axis: 0 };
+  practiceStats = { shots: 0, hits: 0 };
+  lockedTargetId = null;
+  matchEnded = false;
+  document.getElementById('killfeed').innerHTML = '';
+
+  const pSpec = AIRCRAFT_SPECS[selectedSpecId];
+  sound.setAircraft(pSpec.id);
+  playerPlane = new Aircraft(0, pSpec, true, L().you + ' (' + pSpec.name.split(' ')[0] + ')');
+  spawnPlaneInArena(playerPlane);
+  planes.push(playerPlane);
+
+  const alliedPool = [AIRCRAFT_SPECS.spitfire, AIRCRAFT_SPECS.hurricane, AIRCRAFT_SPECS.p51, AIRCRAFT_SPECS.p47, AIRCRAFT_SPECS.corsair, AIRCRAFT_SPECS.yak3, AIRCRAFT_SPECS.la7];
+  const axisPool = [AIRCRAFT_SPECS.bf109, AIRCRAFT_SPECS.fw190, AIRCRAFT_SPECS.ta152, AIRCRAFT_SPECS.me262, AIRCRAFT_SPECS.he162, AIRCRAFT_SPECS.zero, AIRCRAFT_SPECS.ki84];
+  const allPool = [...alliedPool, ...axisPool];
+  const allNames = [...CALLSIGNS_ALLIED, ...CALLSIGNS_AXIS];
+
+  let nextId = 1;
+  if (gameMode === 'duel') {
+    const rivalChoice = document.getElementById('opt-rival').value;
+    const rivalPool = pSpec.side === 'allied' ? axisPool : alliedPool;
+    const rivalSpec = (rivalChoice && rivalChoice !== 'random' && AIRCRAFT_SPECS[rivalChoice])
+      ? AIRCRAFT_SPECS[rivalChoice]
+      : rivalPool[Math.floor(Math.random() * rivalPool.length)];
+    const rivalName = (rivalSpec.side === 'axis' ? CALLSIGNS_AXIS : CALLSIGNS_ALLIED)[0];
+    const ai = new Aircraft(nextId++, rivalSpec, false, rivalName);
+    spawnPlaneInArena(ai);
+    planes.push(ai);
+    lockedTargetId = ai.id;
+  } else if (gameMode === 'practice') {
+    const labels = L().practiceLabels;
+    for (let i = 0; i < 6; i++) {
+      const sp = allPool[i % allPool.length];
+      const ai = new Aircraft(nextId++, sp, false, labels[i]);
+      spawnPlaneInArena(ai);
+      planes.push(ai);
+    }
+  } else if (gameMode === 'ffa') {
+    const totalBots = perSide * 2 - 1;
+    for (let i = 0; i < totalBots; i++) {
+      const sp = allPool[i % allPool.length];
+      const ai = new Aircraft(nextId++, sp, false, allNames[i % allNames.length]);
+      spawnPlaneInArena(ai);
+      planes.push(ai);
+    }
+  } else {
+    const alliedBots = pSpec.side === 'allied' ? perSide - 1 : perSide;
+    const axisBots   = pSpec.side === 'axis'   ? perSide - 1 : perSide;
+    for (let i = 0; i < alliedBots; i++) {
+      const sp = alliedPool[i % alliedPool.length];
+      const ai = new Aircraft(nextId++, sp, false, CALLSIGNS_ALLIED[i % CALLSIGNS_ALLIED.length]);
+      spawnPlaneInArena(ai);
+      planes.push(ai);
+    }
+    for (let i = 0; i < axisBots; i++) {
+      const sp = axisPool[i % axisPool.length];
+      const ai = new Aircraft(nextId++, sp, false, CALLSIGNS_AXIS[i % CALLSIGNS_AXIS.length]);
+      spawnPlaneInArena(ai);
+      planes.push(ai);
+    }
+  }
+  updateScoreUI();
+
+  document.getElementById('hud-plane-name').textContent = pSpec.name.toUpperCase();
+  document.getElementById('menu-overlay').style.display = 'none';
+  document.getElementById('death-overlay').style.display = 'none';
+  document.getElementById('pause-overlay').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+  document.getElementById('markers-layer').style.display = inputOpts.showMarkers ? 'block' : 'none';
+  mjX = 0; mjY = 0;
+  smoothPitch = 0; smoothRoll = 0; smoothYaw = 0;
+  paused = false;
+  gameActive = true;
+  updateCameraVisibility();
+  updateMouseJoyVisibility();
+}
+
+function togglePause() {
+  if (!gameActive) return;
+  paused = !paused;
+  mouseDownL = false; mouseDownR = false;
+  document.getElementById('pause-overlay').style.display = paused ? 'flex' : 'none';
+  if (paused) sound.updateFlight(0, 0, 0, false);
+}
+
+function respawnPlayer() {
+  if (!playerPlane) return;
+  spawnPlaneInArena(playerPlane);
+  blackoutLevel = 0;
+  mjX = 0; mjY = 0;
+  smoothPitch = 0; smoothRoll = 0; smoothYaw = 0;
+  paused = false;
+  document.getElementById('death-overlay').style.display = 'none';
+  document.getElementById('pause-overlay').style.display = 'none';
+  gameActive = true;
+  updateCameraVisibility();
+}
+
+function openHangar() {
+  gameActive = false;
+  paused = false;
+  sound.updateFlight(0, 0, 0, false);
+  document.getElementById('death-overlay').style.display = 'none';
+  document.getElementById('pause-overlay').style.display = 'none';
+  document.getElementById('hud').style.display = 'none';
+  document.getElementById('menu-overlay').style.display = 'flex';
+}
+
+function showDeathScreen(reason) {
+  gameActive = false;
+  matchEnded = gameMode !== 'practice';
+  const titleEl = document.getElementById('death-title');
+  titleEl.textContent = L().deathTitle;
+  titleEl.style.color = '#ff6b5e';
+  document.getElementById('death-sub').textContent = `${L().deathCause}: ${reason}`;
+  document.getElementById('btn-respawn').textContent = matchEnded ? L().btnNewBattle : L().btnRespawn;
+  document.getElementById('death-overlay').style.display = 'flex';
+}
+
+function showVictoryScreen() {
+  gameActive = false;
+  const tr = L();
+  const titleEl = document.getElementById('death-title');
+  titleEl.textContent = gameMode === 'duel' ? tr.victoryDuel : tr.victoryTitle;
+  titleEl.style.color = '#f2dfa8';
+  const sub = gameMode === 'duel' ? tr.victoryDuelSub
+            : (gameMode === 'ffa' ? tr.victoryFfaSub : tr.victoryTeamSub);
+  const myKills = playerPlane ? playerPlane.kills : 0;
+  document.getElementById('death-sub').textContent = `${sub} (${tr.hudKills}: ${myKills})`;
+  document.getElementById('btn-respawn').textContent = tr.btnNewBattle;
+  document.getElementById('death-overlay').style.display = 'flex';
+}
+
+function updateCameraVisibility() {
+  if (!playerPlane) return;
+  const inCockpit = inputOpts.cameraMode === 'cockpit';
+  if (playerPlane.cockpit) playerPlane.cockpit.group.visible = inCockpit;
+  playerPlane.canopyMesh.visible = !inCockpit;
+}
+
+function updateMouseJoyVisibility() {
+  const mode = inputOpts.controlMode;
+  const ring = document.getElementById('mj-ring');
+  const dot = document.getElementById('mj-dot');
+  const lbl = document.getElementById('hud-ctrl-mode');
+  if (lbl) lbl.textContent = L().ctrlShort[mode] || mode;
+  ring.style.display = (gameActive && mode === 'mousejoy') ? 'block' : 'none';
+  dot.style.display  = (gameActive && mode !== 'keyboard') ? 'block' : 'none';
+  if (mode === 'mouseaim') {
+    dot.style.width = '22px'; dot.style.height = '22px';
+    dot.style.marginLeft = '-11px'; dot.style.marginTop = '-11px';
+    dot.style.borderColor = 'rgba(255, 255, 255, 0.85)';
+    dot.style.background = 'transparent';
+  } else {
+    dot.style.width = '10px'; dot.style.height = '10px';
+    dot.style.marginLeft = '-5px'; dot.style.marginTop = '-5px';
+    dot.style.borderColor = 'rgba(255, 220, 120, 0.85)';
+    dot.style.background = 'rgba(255, 200, 80, 0.25)';
+  }
+}
+
+function updateScoreUI() {
+  const left = document.getElementById('hud-score-left');
+  const right = document.getElementById('hud-score-right');
+  const tr = L();
+  if (gameMode === 'duel') {
+    const myKills = playerPlane ? playerPlane.kills : 0;
+    const rival = planes[1];
+    const rivalKills = rival ? rival.kills : 0;
+    const rivalLbl = rival ? rival.spec.name.split(' ')[0].toUpperCase() : 'ACE';
+    left.innerHTML = `${tr.you} <span id="sc-allied">${myKills}</span>`;
+    right.innerHTML = `${rivalLbl} <span id="sc-axis">${rivalKills}</span>`;
+  } else if (gameMode === 'practice') {
+    const myKills = playerPlane ? playerPlane.kills : 0;
+    const acc = practiceStats.shots > 0 ? Math.min(100, Math.round((practiceStats.hits / practiceStats.shots) * 100)) : 0;
+    left.innerHTML = `${tr.hudHits} <span id="sc-allied">${practiceStats.hits}</span> (${acc}%)`;
+    right.innerHTML = `${tr.hudKills} <span id="sc-axis">${myKills}</span> · ${tr.hudInfAmmo}`;
+  } else if (gameMode === 'ffa') {
+    const myKills = playerPlane ? playerPlane.kills : 0;
+    let aliveCount = 0;
+    for (const p of planes) if (p.alive) aliveCount++;
+    left.innerHTML = `${tr.hudKills} <span id="sc-allied">${myKills}</span>`;
+    right.innerHTML = `${tr.hudRemaining} <span id="sc-axis">${aliveCount}/${planes.length}</span>`;
+  } else {
+    let aAlive = 0, aTotal = 0, xAlive = 0, xTotal = 0;
+    for (const p of planes) {
+      if (p.side === 'allied') { aTotal++; if (p.alive) aAlive++; }
+      else { xTotal++; if (p.alive) xAlive++; }
+    }
+    left.innerHTML = `${tr.hudAllies} <span id="sc-allied">${aAlive}/${aTotal}</span>`;
+    right.innerHTML = `${tr.hudAxis} <span id="sc-axis">${xAlive}/${xTotal}</span>`;
+  }
+}
+
+function addKillFeed(text, side) {
+  const kf = document.getElementById('killfeed');
+  const el = document.createElement('div');
+  el.className = 'kf-item ' + side;
+  el.textContent = text;
+  kf.prepend(el);
+  while (kf.children.length > 5) kf.removeChild(kf.lastChild);
+  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 8000);
+}
+
+let dmgTimer = 0;
+function flashDamage() {
+  dmgTimer = 0.25;
+  document.getElementById('damage-flash').style.opacity = '0.9';
+}
+let hitTimer = 0;
+const ZONE_COLORS = {
+  engine: '#ff6e3a', cockpit: '#ff3b30', wingL: '#ffe078', wingR: '#ffe078', tail: '#ffb84d', fuselage: '#e8e0c8'
+};
+function showHitMarker(zone = 'fuselage') {
+  hitTimer = 0.42;
+  document.getElementById('hit-marker').style.opacity = '1';
+  const toast = document.getElementById('hit-zone-toast');
+  toast.textContent = (L().zones && L().zones[zone]) || L().zones.fuselage;
+  toast.style.color = ZONE_COLORS[zone] || '#e8e0c8';
+  toast.style.opacity = '1';
+}
+
+/* Build Plane Selection Cards */
+const PLANE_SIDE_KEY = {
+  spitfire: 'raf', hurricane: 'raf', p51: 'usaaf', p47: 'usaaf', corsair: 'usn', yak3: 'vvs', la7: 'vvs',
+  bf109: 'lw', fw190: 'lw', ta152: 'lw', me262: 'lwJet', he162: 'lwJet', zero: 'ijn', ki84: 'ija'
+};
+const PLANE_ARMOR_KEY = {
+  spitfire: 'light', hurricane: 'medium', p51: 'medium', p47: 'veryHeavy', corsair: 'heavy', yak3: 'light', la7: 'heavy',
+  bf109: 'medium', fw190: 'heavy', ta152: 'heavy', me262: 'medium', he162: 'light', zero: 'veryLight', ki84: 'medium'
+};
+let factionFilter = 'all';
+
+function buildMenuCards() {
+  const grid = document.getElementById('plane-grid');
+  const tr = L();
+  grid.innerHTML = '';
+  for (const id of Object.keys(AIRCRAFT_SPECS)) {
+    const s = AIRCRAFT_SPECS[id];
+    if (factionFilter !== 'all' && s.side !== factionFilter) continue;
+    const card = document.createElement('div');
+    card.className = 'plane-card' + (id === selectedSpecId ? ' selected' : '');
+    const sideTxt = tr.sides[PLANE_SIDE_KEY[id]] || s.sideLabel;
+    const armorTxt = tr.armor[PLANE_ARMOR_KEY[id]] || s.armorLabel;
+    const gunsTxt = tr.guns[id] || s.gunsDesc;
+    card.innerHTML = `
+      <div class="plane-name">${s.name}</div>
+      <div class="plane-side ${s.side}">${sideTxt}</div>
+      <div class="stat-row">${tr.statSpeed}<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.speed}%"></div></div></div>
+      <div class="stat-row">${tr.statTurn}<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.turn}%"></div></div></div>
+      <div class="stat-row">${tr.statClimb}<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.climb}%"></div></div></div>
+      <div class="stat-row">${tr.statFire}<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.fire}%"></div></div></div>
+      <div class="stat-row">${tr.statArmor} (${armorTxt})<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.armor}%"></div></div></div>
+      <div class="plane-guns">${gunsTxt}</div>
+    `;
+    card.addEventListener('click', () => {
+      selectedSpecId = id;
+      buildMenuCards();
+    });
+    grid.appendChild(card);
+  }
+}
+
+function applyLanguage(lang) {
+  currentLang = (lang === 'de' || lang === 'en') ? lang : 'en';
+  try { localStorage.setItem('dogfight44_lang', currentLang); } catch (_) {}
+  document.documentElement.lang = currentLang;
+  const tr = L();
+
+  document.getElementById('lang-de').classList.toggle('active', currentLang === 'de');
+  document.getElementById('lang-en').classList.toggle('active', currentLang === 'en');
+
+  document.getElementById('menu-sub').textContent = tr.menuSub;
+  document.getElementById('ftab-all').textContent = tr.ftabAll;
+  document.getElementById('ftab-allied').textContent = tr.ftabAllied;
+  document.getElementById('ftab-axis').textContent = tr.ftabAxis;
+  document.getElementById('lbl-opt-invert').textContent = tr.optInvert;
+  document.getElementById('lbl-opt-markers').textContent = tr.optMarkers;
+  document.getElementById('lbl-opt-inf-ammo').textContent = tr.optInfAmmo;
+  document.getElementById('lbl-opt-control').textContent = tr.optControl;
+  document.getElementById('lbl-opt-mode').textContent = tr.optMode;
+  document.getElementById('lbl-opt-rival').textContent = tr.optRival;
+  document.getElementById('lbl-opt-bots').textContent = tr.optBots;
+
+  const rivalSel = document.getElementById('opt-rival');
+  const prevRival = rivalSel.value || 'random';
+  rivalSel.innerHTML = `<option value="random">${tr.rivalRandom}</option>`;
+  for (const id of Object.keys(AIRCRAFT_SPECS)) {
+    const sp = AIRCRAFT_SPECS[id];
+    const opt = document.createElement('option');
+    opt.value = id;
+    opt.textContent = sp.name;
+    rivalSel.appendChild(opt);
+  }
+  rivalSel.value = prevRival;
+
+  const ctrlSel = document.getElementById('opt-control');
+  ctrlSel.options[0].textContent = tr.ctrlKeyboard;
+  ctrlSel.options[1].textContent = tr.ctrlMousejoy;
+  ctrlSel.options[2].textContent = tr.ctrlMouseaim;
+
+  const modeSel = document.getElementById('opt-mode');
+  modeSel.options[0].textContent = tr.modeTeam;
+  modeSel.options[1].textContent = tr.modeDuel;
+  modeSel.options[2].textContent = tr.modeFfa;
+  modeSel.options[3].textContent = tr.modePractice;
+
+  const botsSel = document.getElementById('opt-bots');
+  botsSel.options[0].textContent = tr.bots4;
+  botsSel.options[1].textContent = tr.bots6;
+  botsSel.options[2].textContent = tr.bots8;
+
+  document.getElementById('controls-summary').innerHTML = tr.controlsSummary;
+  document.getElementById('btn-launch').textContent = tr.btnLaunch;
+  document.getElementById('btn-donate').textContent = tr.btnDonate;
+  document.getElementById('pause-title').textContent = tr.pauseTitle;
+  document.getElementById('pause-sub').innerHTML = tr.pauseSub;
+  document.getElementById('btn-resume').textContent = tr.btnResume;
+  document.getElementById('btn-pause-hangar').textContent = tr.btnToHangar;
+  document.getElementById('death-title').textContent = tr.deathTitle;
+  document.getElementById('btn-respawn').textContent = tr.btnRespawn;
+  document.getElementById('btn-hangar').textContent = tr.btnHangar;
+
+  document.getElementById('warn-stall').textContent = tr.warnStall;
+  document.getElementById('warn-overspeed').textContent = tr.warnOverspeed;
+  document.getElementById('warn-temp').textContent = tr.warnTemp;
+  document.getElementById('warn-low').textContent = tr.warnLow;
+
+  document.getElementById('lbl-thr').textContent = tr.lblThr;
+  document.getElementById('lbl-g').textContent = tr.lblG;
+  document.getElementById('lbl-temp').textContent = tr.lblTemp;
+  document.getElementById('lbl-ammo').textContent = tr.lblAmmo;
+  document.getElementById('lbl-hp').textContent = tr.lblHp;
+  document.getElementById('pt-engine').textContent = tr.parts.engine;
+  document.getElementById('pt-wingL').textContent = tr.parts.wingL;
+  document.getElementById('pt-wingR').textContent = tr.parts.wingR;
+  document.getElementById('pt-tail').textContent = tr.parts.tail;
+
+  document.getElementById('controls-hint').innerHTML = tr.controlsHint(tr.ctrlShort[inputOpts.controlMode] || '');
+
+  buildMenuCards();
+  updateScoreUI();
+}
+
+document.getElementById('lang-de').addEventListener('click', () => applyLanguage('de'));
+document.getElementById('lang-en').addEventListener('click', () => applyLanguage('en'));
+for (const f of ['all', 'allied', 'axis']) {
+  document.getElementById('ftab-' + f).addEventListener('click', () => {
+    factionFilter = f;
+    for (const k of ['all', 'allied', 'axis']) {
+      document.getElementById('ftab-' + k).classList.toggle('active', k === f);
+    }
+    buildMenuCards();
+  });
+}
+function syncModeOptionVisibility() {
+  const m = document.getElementById('opt-mode').value;
+  document.getElementById('wrap-duel-rival').style.display = m === 'duel' ? 'flex' : 'none';
+  document.getElementById('wrap-bots').style.display = (m === 'team' || m === 'ffa') ? 'flex' : 'none';
+}
+document.getElementById('opt-mode').addEventListener('change', syncModeOptionVisibility);
+applyLanguage(currentLang);
+syncModeOptionVisibility();
+
+document.getElementById('btn-launch').addEventListener('click', startArena);
+document.getElementById('btn-respawn').addEventListener('click', () => {
+  if (matchEnded) startArena();
+  else respawnPlayer();
+});
+document.getElementById('btn-hangar').addEventListener('click', openHangar);
+document.getElementById('btn-resume').addEventListener('click', togglePause);
+document.getElementById('btn-pause-hangar').addEventListener('click', openHangar);

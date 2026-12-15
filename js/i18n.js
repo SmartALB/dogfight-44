@@ -1,0 +1,237 @@
+'use strict';
+
+/* ============================================================================
+   0. INTERNATIONALIZATION (DE / EN)
+   ============================================================================ */
+const I18N = {
+  de: {
+    menuSub: 'WWII Cockpit-Dogfight · Energiemanagement · Strömungsabriss · G-Kräfte',
+    optInvert: 'Nick-Achse klassisch (W/↑ = Nase runter, S/↓ = hoch)',
+    optMarkers: 'Zielmarker & Vorhaltepunkt',
+    optInfAmmo: 'Unbegrenzte Munition',
+    optControl: 'Steuerung:',
+    optMode: 'Modus:',
+    optRival: 'Gegner:',
+    rivalRandom: 'Zufällig (Gegner-Fraktion)',
+    optBots: 'Piloten:',
+    ctrlKeyboard: 'Nur Tastatur',
+    ctrlMousejoy: 'Maus-Joystick (Sim-Stick)',
+    ctrlMouseaim: 'Maus-Zielsteuerung (Mouse-Aim)',
+    ctrlShort: { keyboard: 'Tastatur', mousejoy: 'Maus-Stick', mouseaim: 'Mouse-Aim' },
+    modeTeam: 'Team (Alliierte vs. Achse)',
+    modeDuel: '1 gegen 1 (Duell)',
+    modeFfa: 'Jeder gegen Jeden (FFA)',
+    modePractice: 'Übungsmodus (Zieltraining)',
+    bots4: '8 Piloten (4v4 / FFA)',
+    bots6: '12 Piloten (6v6 / FFA)',
+    bots8: '16 Piloten (8v8 / FFA)',
+    controlsSummary: '<b>Flugphysik:</b> Geschwindigkeit = Energie. Zu enges Ziehen oder zu wenig Fahrt führt zum <b>Strömungsabriss</b> (Nase runter + Vollgas zum Abfangen!).<br><b>Steuerung:</b> <b>WASD</b>/Pfeiltasten o. Maus (<b>M</b>), <b>Q/E</b> Ruder, <b>R/F</b> o. <b>Mausrad</b> Schub, <b>Tab</b> WEP, <b>G</b> Klappen, <b>Leertaste/LMB</b> MG, <b>X/B/RMB</b> Kanone.',
+    btnLaunch: 'Abheben',
+    btnDonate: '⚡ Spenden',
+    pauseTitle: 'PAUSIERT',
+    pauseSub: 'Drücke <b>P</b> oder <b>Esc</b> zum Weiterfliegen.',
+    btnResume: 'Weiterfliegen',
+    btnToHangar: 'Zum Hangar',
+    deathTitle: 'ABGESCHOSSEN',
+    deathCause: 'Ursache',
+    victoryTitle: 'SIEG!',
+    victoryDuel: 'DUELL GEWONNEN!',
+    victoryTeamSub: 'Alle feindlichen Maschinen wurden ausgeschaltet.',
+    victoryFfaSub: 'Du bist der letzte Überlebende am Himmel!',
+    victoryDuelSub: 'Du hast deinen Rivalen bezwungen!',
+    btnNewBattle: 'Neue Schlacht (Enter)',
+    btnRespawn: 'Sofort neu starten (Enter)',
+    btnHangar: 'Hangar',
+    hudRemaining: 'ÜBRIG',
+    statSpeed: 'Geschwindigkeit',
+    statTurn: 'Wendigkeit',
+    statClimb: 'Steigrate',
+    statFire: 'Feuerkraft',
+    statArmor: 'Panzerung',
+    armor: { veryLight: 'Sehr leicht', light: 'Leicht', medium: 'Mittel', heavy: 'Schwer', veryHeavy: 'Sehr schwer' },
+    ftabAll: 'Alle (14)', ftabAllied: 'Alliierte (7)', ftabAxis: 'Achse (7)',
+    sides: {
+      raf: 'Alliierte · RAF', usaaf: 'Alliierte · USAAF', usn: 'Alliierte · US Navy',
+      vvs: 'Alliierte · UdSSR (WWS)', lw: 'Achse · Luftwaffe', lwJet: 'Achse · Luftwaffe (Jet)',
+      ijn: 'Achse · Japan (IJN)', ija: 'Achse · Japan (IJA)'
+    },
+    guns: {
+      spitfire: '4× .303 MG (breit) + 2× 20mm Hispano',
+      hurricane: '4× 20mm Hispano (Flügel, stark)',
+      p51: '6× .50 cal Browning M2 (flache Bahn)',
+      p47: '8× .50 cal Browning M2 (breite Wolke)',
+      corsair: '6× .50 cal Browning M2 (Flügel)',
+      yak3: '2× 12,7mm UBS + 1× 20mm SchWAK (Nase)',
+      la7: '3× 20mm B-20 (eng/Nase, schnell)',
+      bf109: '2× 13mm MG + 1× 20mm MG151 (eng/Nase)',
+      fw190: '2× 13mm MG + 4× 20mm MG151 (Flügel)',
+      ta152: '2× 20mm MG151 + 1× 30mm MK 108 (Nase)',
+      me262: '4× 30mm MK 108 (Nase, steile Ballistik)',
+      he162: '2× 20mm MG151 (eng/Nase)',
+      zero: '2× 7,7mm MG + 2× 20mm Typ 99',
+      ki84: '2× 12,7mm MG + 2× 20mm Ho-5'
+    },
+    warnStall: 'STRÖMUNGSABRISS / STALL',
+    warnOverspeed: 'ÜBERGESCHWINDIGKEIT',
+    warnTemp: 'MOTOR ÜBERHITZT',
+    warnLow: 'TERRAIN — HOCHZIEHEN!',
+    lblThr: 'SCHUB',
+    lblG: 'G-LAST / AoA',
+    lblTemp: 'TEMP / KLAPPEN',
+    lblAmmo: 'MG / KANONE',
+    lblHp: 'STRUKTUR',
+    flapsOn: 'KAMPF',
+    flapsOff: 'EIN',
+    parts: { engine: 'MOT', wingL: 'FL-L', wingR: 'FL-R', tail: 'HECK' },
+    hudAllies: 'ALLIIERTE',
+    hudAxis: 'ACHSE',
+    hudKills: 'ABSCHÜSSE',
+    hudLeads: 'FÜHRT',
+    hudHits: 'TREFFER',
+    hudInfAmmo: '∞ MUNI',
+    you: 'DU',
+    markerTarget: '◎ ZIEL',
+    markerEnemy: 'FEIND',
+    markerAlly: 'FREUND',
+    zones: {
+      engine: 'MOTOR!', cockpit: 'KRIT · COCKPIT!', wingL: 'FLÜGEL L', wingR: 'FLÜGEL R', tail: 'LEITWERK', fuselage: 'RUMPF'
+    },
+    causes: {
+      explosionAir: 'Explosion in der Luft',
+      explosion: 'Explosion',
+      engineFire: 'Motorbrand',
+      wingLoss: 'Flügelabriss / Trudeln',
+      pilotKo: 'Pilot ausgeschaltet',
+      controlLoss: 'Steuerung zerstört',
+      structural: 'Strukturversagen',
+      ground: 'Bodenkollision',
+      midair: 'Luftkollision mit'
+    },
+    practiceLabels: ['Ziel-1 (Leicht)', 'Ziel-2 (Acht)', 'Ziel-3 (Kurve)', 'Ziel-4 (Leicht)', 'Ziel-5 (Acht)', 'Ziel-6 (Kurve)'],
+    controlsHint: (ctrl) =>
+      `<b>W/S</b> o. <b>↑/↓</b> Nick · <b>A/D</b> o. <b>←/→</b> Roll · <b>Q/E</b> Seitenruder<br>` +
+      `<b>R/F</b> o. <b>Mausrad</b> Schub · <b>Tab</b> WEP · <b>G</b> Kampfklappen<br>` +
+      `<b>Leertaste / LMB</b> MG · <b>X / B / RMB</b> Kanone<br>` +
+      `<b>M</b> Steuerung (<span id="hud-ctrl-mode">${ctrl}</span>) · <b>T</b> Ziel · <b>C</b> Ansicht · <b>H</b> Marker · <b>U</b> Ton · <b>P / Esc</b> Pause`
+  },
+  en: {
+    menuSub: 'WWII Cockpit Dogfight · Energy Management · Stalls · G-Forces',
+    optInvert: 'Classic pitch axis (W/↑ = nose down, S/↓ = pull up)',
+    optMarkers: 'Target markers & lead indicator',
+    optInfAmmo: 'Unlimited ammo',
+    optControl: 'Controls:',
+    optMode: 'Mode:',
+    optRival: 'Opponent:',
+    rivalRandom: 'Random (Opposing Faction)',
+    optBots: 'Pilots:',
+    ctrlKeyboard: 'Keyboard only',
+    ctrlMousejoy: 'Mouse-Joystick (Sim-Stick)',
+    ctrlMouseaim: 'Mouse-Aim (Instructor)',
+    ctrlShort: { keyboard: 'Keyboard', mousejoy: 'Mouse-Stick', mouseaim: 'Mouse-Aim' },
+    modeTeam: 'Team (Allies vs. Axis)',
+    modeDuel: '1 vs 1 (Duel)',
+    modeFfa: 'Free-for-All (FFA)',
+    modePractice: 'Practice Mode (Target Range)',
+    bots4: '8 Pilots (4v4 / FFA)',
+    bots6: '12 Pilots (6v6 / FFA)',
+    bots8: '16 Pilots (8v8 / FFA)',
+    controlsSummary: '<b>Flight Model:</b> Speed is energy. Pulling too hard or flying too slow causes a <b>stall</b> (push nose down + full throttle to recover!).<br><b>Controls:</b> <b>WASD</b>/Arrows or Mouse (<b>M</b>), <b>Q/E</b> Rudder, <b>R/F</b> or <b>Scroll Wheel</b> Throttle, <b>Tab</b> WEP, <b>G</b> Flaps, <b>Space/LMB</b> MG, <b>X/B/RMB</b> Cannon.',
+    btnLaunch: 'Take Off',
+    btnDonate: '⚡ Donate',
+    pauseTitle: 'PAUSED',
+    pauseSub: 'Press <b>P</b> or <b>Esc</b> to resume.',
+    btnResume: 'Resume',
+    btnToHangar: 'To Hangar',
+    deathTitle: 'SHOT DOWN',
+    deathCause: 'Cause',
+    victoryTitle: 'VICTORY!',
+    victoryDuel: 'DUEL VICTORY!',
+    victoryTeamSub: 'All enemy aircraft have been eliminated.',
+    victoryFfaSub: 'You are the last pilot standing!',
+    victoryDuelSub: 'You defeated your rival!',
+    btnNewBattle: 'New Battle (Enter)',
+    btnRespawn: 'Respawn Now (Enter)',
+    btnHangar: 'Hangar',
+    hudRemaining: 'LEFT',
+    statSpeed: 'Top Speed',
+    statTurn: 'Turn Rate',
+    statClimb: 'Climb Rate',
+    statFire: 'Firepower',
+    statArmor: 'Armor',
+    armor: { veryLight: 'Very light', light: 'Light', medium: 'Medium', heavy: 'Heavy', veryHeavy: 'Very heavy' },
+    ftabAll: 'All (14)', ftabAllied: 'Allies (7)', ftabAxis: 'Axis (7)',
+    sides: {
+      raf: 'Allies · RAF', usaaf: 'Allies · USAAF', usn: 'Allies · US Navy',
+      vvs: 'Allies · USSR (VVS)', lw: 'Axis · Luftwaffe', lwJet: 'Axis · Luftwaffe (Jet)',
+      ijn: 'Axis · Japan (IJN)', ija: 'Axis · Japan (IJA)'
+    },
+    guns: {
+      spitfire: '4× .303 MG (wide) + 2× 20mm Hispano',
+      hurricane: '4× 20mm Hispano (wing, heavy)',
+      p51: '6× .50 cal Browning M2 (flat arc)',
+      p47: '8× .50 cal Browning M2 (wide spread)',
+      corsair: '6× .50 cal Browning M2 (wing)',
+      yak3: '2× 12.7mm UBS + 1× 20mm ShVAK (nose)',
+      la7: '3× 20mm B-20 (tight/nose, rapid)',
+      bf109: '2× 13mm MG + 1× 20mm MG151 (tight/nose)',
+      fw190: '2× 13mm MG + 4× 20mm MG151 (wing)',
+      ta152: '2× 20mm MG151 + 1× 30mm MK 108 (nose)',
+      me262: '4× 30mm MK 108 (nose, steep arc)',
+      he162: '2× 20mm MG151 (tight/nose)',
+      zero: '2× 7.7mm MG + 2× 20mm Type 99',
+      ki84: '2× 12.7mm MG + 2× 20mm Ho-5'
+    },
+    warnStall: 'STALL WARNING',
+    warnOverspeed: 'OVERSPEED',
+    warnTemp: 'ENGINE OVERHEAT',
+    warnLow: 'TERRAIN — PULL UP!',
+    lblThr: 'THROTTLE',
+    lblG: 'G-LOAD / AoA',
+    lblTemp: 'TEMP / FLAPS',
+    lblAmmo: 'MG / CANNON',
+    lblHp: 'HULL',
+    flapsOn: 'COMBAT',
+    flapsOff: 'UP',
+    parts: { engine: 'ENG', wingL: 'W-L', wingR: 'W-R', tail: 'TAIL' },
+    hudAllies: 'ALLIES',
+    hudAxis: 'AXIS',
+    hudKills: 'KILLS',
+    hudLeads: 'LEADS',
+    hudHits: 'HITS',
+    hudInfAmmo: '∞ AMMO',
+    you: 'YOU',
+    markerTarget: '◎ TARGET',
+    markerEnemy: 'ENEMY',
+    markerAlly: 'ALLY',
+    zones: {
+      engine: 'ENGINE!', cockpit: 'CRIT · COCKPIT!', wingL: 'WING L', wingR: 'WING R', tail: 'TAIL', fuselage: 'FUSELAGE'
+    },
+    causes: {
+      explosionAir: 'Mid-air Explosion',
+      explosion: 'Explosion',
+      engineFire: 'Engine Fire',
+      wingLoss: 'Wing Loss / Spin',
+      pilotKo: 'Pilot Knocked Out',
+      controlLoss: 'Controls Destroyed',
+      structural: 'Structural Failure',
+      ground: 'Terrain Collision',
+      midair: 'Mid-air Collision with'
+    },
+    practiceLabels: ['Target-1 (Easy)', 'Target-2 (Fig-8)', 'Target-3 (Turn)', 'Target-4 (Easy)', 'Target-5 (Fig-8)', 'Target-6 (Turn)'],
+    controlsHint: (ctrl) =>
+      `<b>W/S</b> or <b>↑/↓</b> Pitch · <b>A/D</b> or <b>←/→</b> Roll · <b>Q/E</b> Rudder<br>` +
+      `<b>R/F</b> or <b>Wheel</b> Throttle · <b>Tab</b> WEP · <b>G</b> Combat Flaps<br>` +
+      `<b>Space / LMB</b> MG · <b>X / B / RMB</b> Cannon<br>` +
+      `<b>M</b> Controls (<span id="hud-ctrl-mode">${ctrl}</span>) · <b>T</b> Lock · <b>C</b> Cam · <b>H</b> HUD · <b>U</b> Mute · <b>P / Esc</b> Pause`
+  }
+};
+
+let currentLang = (() => {
+  try {
+    const saved = localStorage.getItem('dogfight44_lang');
+    if (saved === 'de' || saved === 'en') return saved;
+  } catch (_) {}
+  return (navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en';
+})();
+
+function L() { return I18N[currentLang] || I18N.en; }

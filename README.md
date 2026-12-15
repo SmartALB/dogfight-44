@@ -52,6 +52,29 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 | `U` | Mute / unmute audio |
 | `P` / `Esc` | Pause / Hangar |
 
+## Project Structure
+
+```text
+dogfight-44/
+├── index.html          # Main entry point (works via HTTP/GitHub Pages and offline file://)
+├── three.min.js        # Bundled Three.js 0.180.0 (MIT)
+├── css/
+│   └── style.css       # HUD, hangar menu, radar & overlay styling
+└── js/
+    ├── i18n.js         # German/English (DE/EN) localization & browser auto-detect
+    ├── specs.js        # 14 WWII aircraft specs, performance & ballistics
+    ├── audio.js        # Procedural Web Audio engine (engines, guns, Doppler flybys)
+    ├── world.js        # 3D terrain, patchwork fields, river, airfields, bridges & clouds
+    ├── models.js       # 3D aircraft models, 3D cockpit & live analog gauges
+    ├── aircraft.js     # Flight physics, inertia, stalls, hit-zone damage & crash states
+    ├── combat.js       # Tracer projectiles, hit-zone detection, particles & collisions
+    ├── ai.js           # AI pilots, predictive terrain avoidance & practice drones
+    ├── input.js        # Keyboard, Mouse-Joystick, Mouse-Aim & scroll-wheel throttle
+    ├── game.js         # Arena spawning, game modes, match victory/defeat & hangar UI
+    ├── hud.js          # Radar, target markers, lead connector & flight telemetry
+    └── main.js         # Main animation loop & camera management
+```
+
 ## Running Locally
 
 No build step or dependencies required — simply open `index.html` in any modern browser.

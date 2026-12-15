@@ -1,0 +1,120 @@
+'use strict';
+
+/* ============================================================================
+   11. MAIN ANIMATION LOOP
+   ============================================================================ */
+let lastTime = performance.now();
+let menuOrbitAngle = 0;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (gameActive && paused) {
+    sound.updateFlight(0, 0, 0, false);
+    renderer.render(scene, camera);
+    return;
+  }
+
+  if (gameActive && playerPlane && playerPlane.alive) {
+    readPlayerControls(playerPlane, dt);
+    playerPlane.stepPhysics(dt);
+
+    // Animate 3D cockpit stick & instruments
+    if (playerPlane.cockpit) {
+      playerPlane.cockpit.stickPivot.rotation.x = -playerPlane.inPitch * 0.32;
+      playerPlane.cockpit.stickPivot.rotation.z = -playerPlane.inRoll * 0.32;
+      updateCockpitInstruments(playerPlane.cockpit, playerPlane);
+    }
+
+    // Update AI planes (including visibly spiraling/burning downed planes!)
+    for (let i = 1; i < planes.length; i++) {
+      if (planes[i].alive) {
+        updateAI(planes[i], dt);
+        planes[i].stepPhysics(dt);
+      } else if (planes[i].dyingMode) {
+        planes[i].stepDying(dt);
+      } else {
+        updateAI(planes[i], dt); // handles respawn timer
+      }
+    }
+
+    checkAircraftCollisions();
+    updateProjectiles(dt);
+    updateParticles(dt);
+
+    // Rotate airfield radar dishes & spawn occasional atmospheric flak bursts near enemy airfields
+    for (const dish of radarDishes) dish.rotation.y += dt * 1.4;
+    flakTimer -= dt;
+    if (flakTimer <= 0) {
+      flakTimer = 0.8 + Math.random() * 1.4;
+      for (const af of AIRFIELDS) {
+        if (af.side !== playerPlane.side && Math.hypot(playerPlane.pos.x - af.x, playerPlane.pos.z - af.z) < 1200) {
+          const fp = new THREE.Vector3(
+            playerPlane.pos.x + (Math.random() - 0.5) * 140,
+            playerPlane.pos.y + (Math.random() - 0.5) * 70,
+            playerPlane.pos.z + (Math.random() - 0.5) * 140
+          );
+          spawnParticle(fp, 'smoke', true);
+          spawnParticle(fp, 'fire', false);
+        }
+      }
+    }
+
+    // Camera placement (Cockpit vs Chase) + Buffet shake
+    const shake = (playerPlane.stallAmount > 0.35 ? playerPlane.stallAmount * 0.045 : 0)
+                + (playerPlane.fireMG || playerPlane.fireCannon ? 0.012 : 0)
+                + (playerPlane.speed > playerPlane.spec.maxSpeed * 1.1 ? 0.025 : 0);
+    const sx = (Math.random() - 0.5) * shake;
+    const sy = (Math.random() - 0.5) * shake;
+
+    if (inputOpts.cameraMode === 'cockpit') {
+      _v1.set(sx, 0.96 + sy, 0.08).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
+      camera.position.copy(_v1);
+      camera.quaternion.copy(playerPlane.quat);
+    } else {
+      _v1.set(sx, 3.2 + sy, 14.5).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
+      camera.position.lerp(_v1, Math.min(1, dt * 12));
+      _v2.set(0, 1.0, -8).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
+      camera.lookAt(_v2);
+    }
+
+    skyDome.position.copy(camera.position);
+    sound.updateFlight(playerPlane.throttle, playerPlane.speed / playerPlane.spec.maxSpeed, playerPlane.stallAmount, true);
+    sound.updateNearbyPlanes(playerPlane, planes);
+    updateHUD(dt);
+  } else {
+    // Cinematic flyover camera in Hangar / Death screen
+    menuOrbitAngle += dt * 0.12;
+    if (playerPlane && !playerPlane.alive) {
+      if (playerPlane.dyingMode) playerPlane.stepDying(dt);
+      camera.position.set(
+        playerPlane.pos.x + Math.cos(menuOrbitAngle * 3) * 45,
+        Math.max(40, playerPlane.pos.y + 25),
+        playerPlane.pos.z + Math.sin(menuOrbitAngle * 3) * 45
+      );
+      camera.lookAt(playerPlane.pos);
+      for (let i = 1; i < planes.length; i++) {
+        if (planes[i].dyingMode) planes[i].stepDying(dt);
+      }
+      updateProjectiles(dt);
+      updateParticles(dt);
+    } else {
+      camera.position.set(Math.cos(menuOrbitAngle) * 1100, 380, Math.sin(menuOrbitAngle) * 1100);
+      camera.lookAt(0, 120, 0);
+    }
+    skyDome.position.copy(camera.position);
+    sound.updateFlight(0, 0, 0, false);
+  }
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+requestAnimationFrame(animate);
