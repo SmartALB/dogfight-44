@@ -9,15 +9,23 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 
 ## Features
 
-- **8 Historical WWII Fighters** with distinct flight models, rotational inertia, armor, dispersion, and weapon ballistics:
-  - **Spitfire Mk.IX** – nimble turn-fighter, light armor, 4× .303 MG (wide spread) + 2× 20mm Hispano
-  - **Bf 109 G-6** – strong climb rate, sharp stall behavior, medium armor, tight nose-mounted 2× 13mm MG + 1× 20mm MG151
-  - **P-51D Mustang** – top piston speed & energy retention, medium armor, flat-shooting 6× .50 cal Browning M2
-  - **Fw 190 A-8** – air-cooled radial engine, extreme roll rate, heavy armor, 2× 13mm MG + 4× 20mm MG151
-  - **P-47D Thunderbolt** – heavy 6.5-ton dive monster, very heavy armor, 8× .50 cal wide-spread barrage
-  - **Me 262 A-1a** – swept-wing jet fighter (~870 km/h), Boom & Zoom profile, nose-mounted 4× 30mm MK 108 (steep ballistic arc, devastating explosive shells)
-  - **Yak-3** – ultra-light, razor-sharp Soviet low-altitude turn-fighter, light armor, tight nose-mounted 2× 12.7mm UBS + 1× 20mm ShVAK
-  - **La-7** – fast, agile Soviet radial-engine brawler, heavy armor, rapid-fire nose-mounted 3× 20mm B-20 cannons
+- **14 Historical WWII Fighters (7 Allies vs. 7 Axis)** with distinct flight models, rotational inertia, armor, dispersion, and weapon ballistics:
+  - **Allies (7):**
+    - **Spitfire Mk.IX** (RAF) – nimble turn-fighter, light armor, 4× .303 MG (wide spread) + 2× 20mm Hispano
+    - **Hurricane Mk.IIc** (RAF) – forgiving low-speed turner, medium armor, 4× 20mm Hispano wing cannons
+    - **P-51D Mustang** (USAAF) – top piston speed & energy retention, medium armor, flat-shooting 6× .50 cal Browning M2
+    - **P-47D Thunderbolt** (USAAF) – heavy 6.5-ton dive monster, very heavy armor, 8× .50 cal wide-spread barrage
+    - **F4U-1D Corsair** (US Navy) – fast radial-engine naval fighter, heavy armor, 6× .50 cal Browning M2
+    - **Yak-3** (USSR) – ultra-light, razor-sharp low-altitude turn-fighter, light armor, tight nose-mounted 2× 12.7mm UBS + 1× 20mm ShVAK
+    - **La-7** (USSR) – fast, agile radial-engine brawler, heavy armor, rapid-fire nose-mounted 3× 20mm B-20 cannons
+  - **Axis (7):**
+    - **Bf 109 G-6** (Luftwaffe) – strong climb rate, sharp stall behavior, medium armor, tight nose-mounted 2× 13mm MG + 1× 20mm MG151
+    - **Fw 190 A-8** (Luftwaffe) – air-cooled radial engine, extreme roll rate, heavy armor, 2× 13mm MG + 4× 20mm MG151
+    - **Ta 152 H-1** (Luftwaffe) – long-wing high-altitude super-prop (fastest piston fighter), heavy armor, 2× 20mm MG151 + 1× 30mm MK 108
+    - **Me 262 A-1a** (Luftwaffe Jet) – swept-wing twin-jet (~870 km/h), Boom & Zoom profile, nose-mounted 4× 30mm MK 108
+    - **He 162 A-2** (Luftwaffe Jet) – ultra-compact dorsal-jet Volksjäger, snappy roll rate, light armor, nose-mounted 2× 20mm MG151
+    - **A6M5 Zero** (IJN) – ultimate featherweight turn-fighter, very light armor, 2× 7.7mm MG + 2× 20mm Type 99
+    - **Ki-84 Hayate** (IJA) – fast, agile radial-engine late-war fighter, medium armor, 2× 12.7mm MG + 2× 20mm Ho-5
 - **Simulation-Oriented Flight Physics:** Energy management (climb vs. dive), aerodynamic stalls & wing drop, G-force blackout/redout, engine temperature & WEP (110%), combat flaps, and mid-air collisions.
 - **3D Cockpit:** WWII reflector gunsight with concentric 50/100-mil deflection rings, animated control stick, and live analog instruments (IAS, artificial horizon, altimeter, RPM, G-meter, engine temp, stall lamp).
 - **Modular Hit-Zone Damage Model:** Engine, cockpit, left/right wings, tail, and fuselage with realistic flight consequences (thrust loss, overheating/oil smoke, asymmetric wing roll, sluggish controls) and varied crash behaviors (mid-air explosion, engine fire, wing-loss spin, control loss).

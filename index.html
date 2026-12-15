@@ -206,19 +206,26 @@
     backdrop-filter: blur(6px);
   }
   .menu-card {
-    width: 100%; max-width: 1080px;
-    background: rgba(18, 24, 32, 0.92);
+    width: 100%; max-width: 1140px; max-height: 94vh; overflow-y: auto;
+    background: rgba(18, 24, 32, 0.94);
     border: 1px solid rgba(215, 195, 145, 0.35);
-    border-radius: 10px; padding: 22px 26px;
+    border-radius: 10px; padding: 20px 24px;
     box-shadow: 0 24px 60px rgba(0,0,0,0.65);
   }
-  .menu-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+  .menu-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
   .menu-title {
-    font-size: 30px; font-weight: 800; letter-spacing: 3px; color: #f2dfa8;
+    font-size: 28px; font-weight: 800; letter-spacing: 3px; color: #f2dfa8;
     text-transform: uppercase;
   }
-  .menu-sub { font-size: 12px; color: #8fa0b2; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 14px; }
-  .plane-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-bottom: 14px; }
+  .menu-sub { font-size: 12px; color: #8fa0b2; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 10px; }
+  .faction-tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+  .ftab-btn {
+    background: rgba(255,255,255,0.06); color: #b8c2cc; border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 5px; padding: 4px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+    letter-spacing: 0.5px;
+  }
+  .ftab-btn.active { background: rgba(242, 223, 168, 0.18); color: #f2dfa8; border-color: #f2dfa8; }
+  .plane-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 8px; margin-bottom: 12px; max-height: 44vh; overflow-y: auto; padding-right: 4px; }
   .plane-card {
     background: rgba(255,255,255,0.04); border: 1.5px solid rgba(255,255,255,0.12);
     border-radius: 8px; padding: 14px; cursor: pointer; transition: all 0.15s;
@@ -363,6 +370,12 @@
     </div>
     <div class="menu-sub" id="menu-sub">WWII Cockpit-Dogfight · Energiemanagement · Strömungsabriss · G-Kräfte</div>
 
+    <div class="faction-tabs">
+      <button class="ftab-btn active" id="ftab-all">Alle (14)</button>
+      <button class="ftab-btn" id="ftab-allied">Alliierte (7)</button>
+      <button class="ftab-btn" id="ftab-axis">Achse (7)</button>
+    </div>
+
     <div class="plane-grid" id="plane-grid"></div>
 
     <div class="menu-options">
@@ -465,17 +478,28 @@ const I18N = {
     statClimb: 'Steigrate',
     statFire: 'Feuerkraft',
     statArmor: 'Panzerung',
-    armor: { light: 'Leicht', medium: 'Mittel', heavy: 'Schwer', veryHeavy: 'Sehr schwer' },
-    sides: { raf: 'Alliierte · RAF', usaaf: 'Alliierte · USAAF', vvs: 'Alliierte · UdSSR (WWS)', lw: 'Achse · Luftwaffe', lwJet: 'Achse · Luftwaffe (Jet)' },
+    armor: { veryLight: 'Sehr leicht', light: 'Leicht', medium: 'Mittel', heavy: 'Schwer', veryHeavy: 'Sehr schwer' },
+    ftabAll: 'Alle (14)', ftabAllied: 'Alliierte (7)', ftabAxis: 'Achse (7)',
+    sides: {
+      raf: 'Alliierte · RAF', usaaf: 'Alliierte · USAAF', usn: 'Alliierte · US Navy',
+      vvs: 'Alliierte · UdSSR (WWS)', lw: 'Achse · Luftwaffe', lwJet: 'Achse · Luftwaffe (Jet)',
+      ijn: 'Achse · Japan (IJN)', ija: 'Achse · Japan (IJA)'
+    },
     guns: {
       spitfire: '4× .303 MG (breit) + 2× 20mm Hispano',
-      bf109: '2× 13mm MG + 1× 20mm MG151 (eng/Nase)',
+      hurricane: '4× 20mm Hispano (Flügel, stark)',
       p51: '6× .50 cal Browning M2 (flache Bahn)',
-      fw190: '2× 13mm MG + 4× 20mm MG151 (Flügel)',
       p47: '8× .50 cal Browning M2 (breite Wolke)',
-      me262: '4× 30mm MK 108 (Nase, steile Ballistik)',
+      corsair: '6× .50 cal Browning M2 (Flügel)',
       yak3: '2× 12,7mm UBS + 1× 20mm SchWAK (Nase)',
-      la7: '3× 20mm B-20 (eng/Nase, schnell)'
+      la7: '3× 20mm B-20 (eng/Nase, schnell)',
+      bf109: '2× 13mm MG + 1× 20mm MG151 (eng/Nase)',
+      fw190: '2× 13mm MG + 4× 20mm MG151 (Flügel)',
+      ta152: '2× 20mm MG151 + 1× 30mm MK 108 (Nase)',
+      me262: '4× 30mm MK 108 (Nase, steile Ballistik)',
+      he162: '2× 20mm MG151 (eng/Nase)',
+      zero: '2× 7,7mm MG + 2× 20mm Typ 99',
+      ki84: '2× 12,7mm MG + 2× 20mm Ho-5'
     },
     warnStall: 'STRÖMUNGSABRISS / STALL',
     warnOverspeed: 'ÜBERGESCHWINDIGKEIT',
@@ -553,17 +577,28 @@ const I18N = {
     statClimb: 'Climb Rate',
     statFire: 'Firepower',
     statArmor: 'Armor',
-    armor: { light: 'Light', medium: 'Medium', heavy: 'Heavy', veryHeavy: 'Very heavy' },
-    sides: { raf: 'Allies · RAF', usaaf: 'Allies · USAAF', vvs: 'Allies · USSR (VVS)', lw: 'Axis · Luftwaffe', lwJet: 'Axis · Luftwaffe (Jet)' },
+    armor: { veryLight: 'Very light', light: 'Light', medium: 'Medium', heavy: 'Heavy', veryHeavy: 'Very heavy' },
+    ftabAll: 'All (14)', ftabAllied: 'Allies (7)', ftabAxis: 'Axis (7)',
+    sides: {
+      raf: 'Allies · RAF', usaaf: 'Allies · USAAF', usn: 'Allies · US Navy',
+      vvs: 'Allies · USSR (VVS)', lw: 'Axis · Luftwaffe', lwJet: 'Axis · Luftwaffe (Jet)',
+      ijn: 'Axis · Japan (IJN)', ija: 'Axis · Japan (IJA)'
+    },
     guns: {
       spitfire: '4× .303 MG (wide) + 2× 20mm Hispano',
-      bf109: '2× 13mm MG + 1× 20mm MG151 (tight/nose)',
+      hurricane: '4× 20mm Hispano (wing, heavy)',
       p51: '6× .50 cal Browning M2 (flat arc)',
-      fw190: '2× 13mm MG + 4× 20mm MG151 (wing)',
       p47: '8× .50 cal Browning M2 (wide spread)',
-      me262: '4× 30mm MK 108 (nose, steep arc)',
+      corsair: '6× .50 cal Browning M2 (wing)',
       yak3: '2× 12.7mm UBS + 1× 20mm ShVAK (nose)',
-      la7: '3× 20mm B-20 (tight/nose, rapid)'
+      la7: '3× 20mm B-20 (tight/nose, rapid)',
+      bf109: '2× 13mm MG + 1× 20mm MG151 (tight/nose)',
+      fw190: '2× 13mm MG + 4× 20mm MG151 (wing)',
+      ta152: '2× 20mm MG151 + 1× 30mm MK 108 (nose)',
+      me262: '4× 30mm MK 108 (nose, steep arc)',
+      he162: '2× 20mm MG151 (tight/nose)',
+      zero: '2× 7.7mm MG + 2× 20mm Type 99',
+      ki84: '2× 12.7mm MG + 2× 20mm Ho-5'
     },
     warnStall: 'STALL WARNING',
     warnOverspeed: 'OVERSPEED',
@@ -987,6 +1022,282 @@ const AIRCRAFT_SPECS = {
     convergence: 480,
     gunsDesc: '3× 20mm B-20 (eng/Nase, schnell)',
     stats: { speed: 90, turn: 84, climb: 92, fire: 92, armor: 80 }
+  },
+  hurricane: {
+    id: 'hurricane',
+    name: 'Hurricane Mk.IIc',
+    side: 'allied',
+    sideLabel: 'Alliierte · RAF',
+    color: 0x5d5846,
+    accent: 0xc9b46c,
+    belly: 0x9aa9b2,
+    roundel: '#2a64c8',
+    maxSpeed: 168,       // langsamer, aber super gutmütig
+    cruiseSpeed: 114,
+    stallSpeed: 36,
+    critAoA: 0.34,
+    stallSnap: 0.72,
+    thrust: 40.5,
+    wepMult: 1.22,
+    dragCoeff: 0.00120,
+    inducedDrag: 0.072,
+    pitchRate: 1.82,
+    rollRate: 2.25,
+    yawRate: 0.78,
+    inertia: 0.16,
+    rollInertia: 0.18,
+    diveFactor: 1.0,
+    compressSpeed: 148,
+    liftFactor: 1.54,
+    hp: 295,
+    armor: 0.24,         // robuster Rohrrahmen
+    armorLabel: 'Mittel',
+    mgAmmo: 0,
+    cannonAmmo: 360,     // 4× 20mm Hispano in den Flächen!
+    mgDmg: 0,
+    cannonDmg: 21,
+    mgRate: 0.145,
+    cannonRate: 0.145,
+    mgSpeed: 700,
+    cannonSpeed: 700,
+    mgSpread: 0.015,
+    cannonSpread: 0.015,
+    mgGravity: 1.12,
+    cannonGravity: 1.12,
+    convergence: 320,
+    gunsDesc: '4× 20mm Hispano (Flügel, stark)',
+    stats: { speed: 66, turn: 92, climb: 74, fire: 90, armor: 66 }
+  },
+  corsair: {
+    id: 'corsair',
+    name: 'F4U-1D Corsair',
+    side: 'allied',
+    sideLabel: 'Alliierte · US Navy',
+    color: 0x263a56,
+    accent: 0xe6e8ec,
+    belly: 0x5c7290,
+    roundel: '#1d4f9c',
+    radial: true,
+    maxSpeed: 204,
+    cruiseSpeed: 136,
+    stallSpeed: 49,
+    critAoA: 0.28,
+    stallSnap: 1.25,
+    thrust: 47.5,
+    wepMult: 1.26,
+    dragCoeff: 0.00083,
+    inducedDrag: 0.118,
+    pitchRate: 1.30,
+    rollRate: 2.85,
+    yawRate: 0.68,
+    inertia: 0.30,
+    rollInertia: 0.22,
+    diveFactor: 1.44,
+    compressSpeed: 202,
+    liftFactor: 1.22,
+    hp: 390,
+    armor: 0.38,         // schwerer Sternmotor-Marinejäger
+    armorLabel: 'Schwer',
+    mgAmmo: 2400,
+    cannonAmmo: 0,
+    mgDmg: 7.6,
+    cannonDmg: 0,
+    mgRate: 0.066,
+    cannonRate: 0.2,
+    mgSpeed: 840,
+    cannonSpeed: 840,
+    mgSpread: 0.019,
+    cannonSpread: 0.019,
+    mgGravity: 0.88,
+    cannonGravity: 0.88,
+    convergence: 350,
+    gunsDesc: '6× .50 cal Browning M2 (Flügel)',
+    stats: { speed: 92, turn: 72, climb: 84, fire: 88, armor: 88 }
+  },
+  zero: {
+    id: 'zero',
+    name: 'A6M5 Zero',
+    side: 'axis',
+    sideLabel: 'Achse · Japan (IJN)',
+    color: 0x3b4d38,
+    accent: 0xcc2222,
+    belly: 0xaab2a8,
+    roundel: '#cc1e1e',
+    radial: true,
+    maxSpeed: 164,       // langsam, aber unschlagbar in engen Kurven!
+    cruiseSpeed: 112,
+    stallSpeed: 34,      // extrem leicht
+    critAoA: 0.36,
+    stallSnap: 0.70,
+    thrust: 42.0,
+    wepMult: 1.22,
+    dragCoeff: 0.00118,
+    inducedDrag: 0.062,
+    pitchRate: 2.06,     // wendigste Maschine im Spiel!
+    rollRate: 2.70,
+    yawRate: 0.86,
+    inertia: 0.11,
+    rollInertia: 0.12,
+    diveFactor: 0.96,
+    compressSpeed: 145,
+    liftFactor: 1.68,
+    hp: 185,
+    armor: 0.08,         // kaum Panzerung, extrem verwundbar!
+    armorLabel: 'Sehr leicht',
+    mgAmmo: 1000,
+    cannonAmmo: 250,
+    mgDmg: 4.0,
+    cannonDmg: 21,
+    mgRate: 0.08,
+    cannonRate: 0.165,
+    mgSpeed: 740,
+    cannonSpeed: 640,
+    mgSpread: 0.008,
+    cannonSpread: 0.012,
+    mgGravity: 1.05,
+    cannonGravity: 1.22,
+    convergence: 300,
+    gunsDesc: '2× 7,7mm MG + 2× 20mm Typ 99',
+    stats: { speed: 62, turn: 100, climb: 82, fire: 74, armor: 28 }
+  },
+  ki84: {
+    id: 'ki84',
+    name: 'Ki-84 Hayate',
+    side: 'axis',
+    sideLabel: 'Achse · Japan (IJA)',
+    color: 0x525842,
+    accent: 0xd63428,
+    belly: 0xa2a89e,
+    roundel: '#cc1e1e',
+    radial: true,
+    maxSpeed: 196,
+    cruiseSpeed: 132,
+    stallSpeed: 43,
+    critAoA: 0.30,
+    stallSnap: 1.05,
+    thrust: 48.0,
+    wepMult: 1.25,
+    dragCoeff: 0.00090,
+    inducedDrag: 0.092,
+    pitchRate: 1.62,
+    rollRate: 2.85,
+    yawRate: 0.76,
+    inertia: 0.19,
+    rollInertia: 0.16,
+    diveFactor: 1.22,
+    compressSpeed: 180,
+    liftFactor: 1.38,
+    hp: 290,
+    armor: 0.24,
+    armorLabel: 'Mittel',
+    mgAmmo: 700,
+    cannonAmmo: 300,
+    mgDmg: 6.8,
+    cannonDmg: 22,
+    mgRate: 0.082,
+    cannonRate: 0.15,
+    mgSpeed: 780,
+    cannonSpeed: 710,
+    mgSpread: 0.007,
+    cannonSpread: 0.011,
+    mgGravity: 0.98,
+    cannonGravity: 1.12,
+    convergence: 350,
+    gunsDesc: '2× 12,7mm MG + 2× 20mm Ho-5',
+    stats: { speed: 88, turn: 86, climb: 90, fire: 86, armor: 64 }
+  },
+  ta152: {
+    id: 'ta152',
+    name: 'Ta 152 H-1',
+    side: 'axis',
+    sideLabel: 'Achse · Luftwaffe',
+    color: 0x505a54,
+    accent: 0xe6c83e,
+    belly: 0x8ea6b5,
+    roundel: '#282c32',
+    longWing: true,
+    maxSpeed: 218,       // schnellster Kolbenjäger im Spiel!
+    cruiseSpeed: 144,
+    stallSpeed: 46,
+    critAoA: 0.28,
+    stallSnap: 1.20,
+    thrust: 49.0,
+    wepMult: 1.27,
+    dragCoeff: 0.00074,
+    inducedDrag: 0.095,
+    pitchRate: 1.44,
+    rollRate: 2.95,
+    yawRate: 0.68,
+    inertia: 0.25,
+    rollInertia: 0.18,
+    diveFactor: 1.36,
+    compressSpeed: 205,
+    liftFactor: 1.34,
+    hp: 345,
+    armor: 0.30,
+    armorLabel: 'Schwer',
+    mgAmmo: 0,
+    cannonAmmo: 280,     // 2× 20mm MG151 + 1× 30mm MK 108
+    mgDmg: 0,
+    cannonDmg: 34,
+    mgRate: 0.14,
+    cannonRate: 0.14,
+    mgSpeed: 640,
+    cannonSpeed: 640,
+    mgSpread: 0.009,
+    cannonSpread: 0.009,
+    mgGravity: 1.28,
+    cannonGravity: 1.28,
+    convergence: 380,
+    gunsDesc: '2× 20mm MG151 + 1× 30mm MK 108 (Nase)',
+    stats: { speed: 98, turn: 78, climb: 94, fire: 96, armor: 78 }
+  },
+  he162: {
+    id: 'he162',
+    name: 'He 162 A-2',
+    side: 'axis',
+    sideLabel: 'Achse · Luftwaffe (Jet)',
+    color: 0x626b66,
+    accent: 0xe6c83e,
+    belly: 0x92a8b8,
+    roundel: '#282c32',
+    jet: true,
+    dorsalJet: true,
+    maxSpeed: 230,       // leichter, wendiger Volksjäger-Jet
+    cruiseSpeed: 158,
+    stallSpeed: 54,
+    critAoA: 0.26,
+    stallSnap: 1.30,
+    thrust: 48.0,
+    wepMult: 1.22,
+    dragCoeff: 0.00068,
+    inducedDrag: 0.130,
+    pitchRate: 1.34,
+    rollRate: 3.35,      // sehr hohe Rollrate
+    yawRate: 0.66,
+    inertia: 0.20,
+    rollInertia: 0.15,
+    diveFactor: 1.34,
+    compressSpeed: 222,
+    liftFactor: 1.20,
+    hp: 235,
+    armor: 0.16,         // leichte Holzbauweise
+    armorLabel: 'Leicht',
+    mgAmmo: 0,
+    cannonAmmo: 240,     // 2× 20mm MG151 in der Nase
+    mgDmg: 0,
+    cannonDmg: 25,
+    mgRate: 0.125,
+    cannonRate: 0.125,
+    mgSpeed: 720,
+    cannonSpeed: 720,
+    mgSpread: 0.006,
+    cannonSpread: 0.006,
+    mgGravity: 1.08,
+    cannonGravity: 1.08,
+    convergence: 450,
+    gunsDesc: '2× 20mm MG151 (eng/Nase)',
+    stats: { speed: 97, turn: 70, climb: 84, fire: 84, armor: 48 }
   }
 };
 
@@ -1053,6 +1364,43 @@ const SOUND_PROFILES = {
     wave1: 'sawtooth', wave2: 'square',
     mg:     { freq: 350,  q: 0.9, dur: 0.12,  vol: 0.34, thumpStart: 168, thumpEnd: 48,  thumpVol: 0.28 },
     cannon: { freq: 350,  q: 0.9, dur: 0.12,  vol: 0.34, thumpStart: 168, thumpEnd: 48,  thumpVol: 0.28 }
+  },
+  hurricane: {
+    engBase: 42, engSpan: 58, harmMult: 2.0, subGain: 0.28, filtBase: 185, filtSpan: 280,
+    wave1: 'sawtooth', wave2: 'triangle',
+    mg:     { freq: 420,  q: 0.95,dur: 0.14,  vol: 0.34, thumpStart: 190, thumpEnd: 54,  thumpVol: 0.28 },
+    cannon: { freq: 420,  q: 0.95,dur: 0.14,  vol: 0.34, thumpStart: 190, thumpEnd: 54,  thumpVol: 0.28 }
+  },
+  corsair: {
+    engBase: 26, engSpan: 44, harmMult: 1.5, subGain: 0.88, filtBase: 118, filtSpan: 220,
+    wave1: 'sawtooth', wave2: 'square',
+    mg:     { freq: 720,  q: 0.95,dur: 0.07,  vol: 0.22, thumpStart: 160, thumpEnd: 58,  thumpVol: 0.18 },
+    cannon: { freq: 720,  q: 0.95,dur: 0.07,  vol: 0.22, thumpStart: 160, thumpEnd: 58,  thumpVol: 0.18 }
+  },
+  zero: {
+    engBase: 36, engSpan: 54, harmMult: 1.5, subGain: 0.48, filtBase: 155, filtSpan: 265,
+    wave1: 'sawtooth', wave2: 'triangle',
+    mg:     { freq: 1480, q: 1.5, dur: 0.048, vol: 0.14, thumpStart: 210, thumpEnd: 90,  thumpVol: 0.06 },
+    cannon: { freq: 330,  q: 0.9, dur: 0.15,  vol: 0.30, thumpStart: 165, thumpEnd: 46,  thumpVol: 0.24 }
+  },
+  ki84: {
+    engBase: 29, engSpan: 48, harmMult: 1.5, subGain: 0.72, filtBase: 132, filtSpan: 245,
+    wave1: 'sawtooth', wave2: 'square',
+    mg:     { freq: 980,  q: 1.2, dur: 0.06,  vol: 0.17, thumpStart: 182, thumpEnd: 74,  thumpVol: 0.11 },
+    cannon: { freq: 340,  q: 0.9, dur: 0.14,  vol: 0.32, thumpStart: 168, thumpEnd: 48,  thumpVol: 0.26 }
+  },
+  ta152: {
+    engBase: 37, engSpan: 58, harmMult: 1.98, subGain: 0.44, filtBase: 160, filtSpan: 285,
+    wave1: 'sawtooth', wave2: 'sawtooth',
+    mg:     { freq: 230,  q: 0.75,dur: 0.18,  vol: 0.40, thumpStart: 142, thumpEnd: 36,  thumpVol: 0.36 },
+    cannon: { freq: 230,  q: 0.75,dur: 0.18,  vol: 0.40, thumpStart: 142, thumpEnd: 36,  thumpVol: 0.36 }
+  },
+  he162: {
+    jet: true,
+    engBase: 34, engSpan: 38, harmMult: 1.5, subGain: 0.35, filtBase: 115, filtSpan: 170,
+    wave1: 'triangle', wave2: 'triangle',
+    mg:     { freq: 310,  q: 0.9, dur: 0.14,  vol: 0.33, thumpStart: 160, thumpEnd: 46,  thumpVol: 0.27 },
+    cannon: { freq: 310,  q: 0.9, dur: 0.14,  vol: 0.33, thumpStart: 160, thumpEnd: 46,  thumpVol: 0.27 }
   }
 };
 
@@ -1920,6 +2268,21 @@ function buildAircraftMesh(spec) {
     );
     propGroup.add(disc);
     root.add(propGroup);
+  } else if (spec.dorsalJet) {
+    // He 162 dorsal-mounted BMW 003 single jet nacelle on top of fuselage!
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xff7722, transparent: true, opacity: 0.78 });
+    const nac = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 3.4, 12), bodyMat);
+    nac.rotation.x = Math.PI / 2;
+    nac.position.set(0, 1.02, 0.85);
+    root.add(nac);
+    const intake = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.2, 12), darkMat);
+    intake.rotation.x = Math.PI / 2;
+    intake.position.set(0, 1.02, -0.88);
+    root.add(intake);
+    const exhaust = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 10), glowMat);
+    exhaust.rotation.x = Math.PI / 2;
+    exhaust.position.set(0, 1.02, 2.95);
+    root.add(exhaust);
   } else {
     // Twin underwing Jumo 004 axial-flow jet nacelles + glowing exhaust nozzles
     const glowMat = new THREE.MeshBasicMaterial({ color: 0xff7722, transparent: true, opacity: 0.78 });
@@ -1939,10 +2302,10 @@ function buildAircraftMesh(spec) {
     }
   }
 
-  // Main Wings (swept-back wings for Me 262!)
-  const wingSpan = spec.id === 'spitfire' ? 11.2 : (spec.id === 'p51' ? 11.3 : (spec.jet ? 12.2 : 10.0));
+  // Main Wings (swept-back wings for Me 262, long high-altitude wings for Ta 152!)
+  const wingSpan = spec.longWing ? 14.2 : (spec.id === 'spitfire' ? 11.2 : (spec.id === 'p51' ? 11.3 : (spec.id === 'me262' ? 12.2 : (spec.id === 'he162' ? 8.6 : 10.4))));
   let wings;
-  if (spec.jet) {
+  if (spec.id === 'me262') {
     wings = new THREE.Group();
     for (const s of [-1, 1]) {
       const half = new THREE.Mesh(new THREE.BoxGeometry(wingSpan * 0.52, 0.16, 1.75), bodyMat);
@@ -2737,8 +3100,8 @@ function fireProjectile(owner, isCannon) {
   _right.set(1, 0, 0).applyQuaternion(owner.quat);
 
   const offsets = isCannon
-    ? (s.id === 'bf109' || s.id === 'yak3' ? [0] : (s.id === 'me262' || s.id === 'la7' ? [-0.28, 0.28] : (s.id === 'fw190' ? [-1.5, -2.8, 1.5, 2.8] : [-1.8, 1.8])))
-    : (s.id === 'p47' ? [-3.4, -2.5, 2.5, 3.4] : (s.id === 'spitfire' ? [-3.1, -2.1, 2.1, 3.1] : (s.id === 'bf109' || s.id === 'fw190' || s.id === 'yak3' ? [-0.35, 0.35] : [-2.6, 2.6])));
+    ? (s.id === 'bf109' || s.id === 'yak3' ? [0] : (s.id === 'me262' || s.id === 'la7' || s.id === 'he162' ? [-0.28, 0.28] : (s.id === 'ta152' ? [-1.3, 0, 1.3] : (s.id === 'fw190' || s.id === 'hurricane' ? [-1.5, -2.8, 1.5, 2.8] : [-1.8, 1.8]))))
+    : (s.id === 'p47' ? [-3.4, -2.5, 2.5, 3.4] : (s.id === 'spitfire' ? [-3.1, -2.1, 2.1, 3.1] : (s.id === 'bf109' || s.id === 'fw190' || s.id === 'yak3' || s.id === 'zero' || s.id === 'ki84' ? [-0.35, 0.35] : [-2.6, 2.6])));
 
   const conv = s.convergence || 360;
   const spread = isCannon ? (s.cannonSpread ?? 0.008) : (s.mgSpread ?? 0.014);
@@ -3362,9 +3725,9 @@ function startArena() {
   spawnPlaneInArena(playerPlane);
   planes.push(playerPlane);
 
-  const alliedPool = [AIRCRAFT_SPECS.spitfire, AIRCRAFT_SPECS.p51, AIRCRAFT_SPECS.p47, AIRCRAFT_SPECS.yak3, AIRCRAFT_SPECS.la7];
-  const axisPool = [AIRCRAFT_SPECS.bf109, AIRCRAFT_SPECS.fw190, AIRCRAFT_SPECS.me262];
-  const allPool = [AIRCRAFT_SPECS.spitfire, AIRCRAFT_SPECS.bf109, AIRCRAFT_SPECS.p51, AIRCRAFT_SPECS.fw190, AIRCRAFT_SPECS.p47, AIRCRAFT_SPECS.me262, AIRCRAFT_SPECS.yak3, AIRCRAFT_SPECS.la7];
+  const alliedPool = [AIRCRAFT_SPECS.spitfire, AIRCRAFT_SPECS.hurricane, AIRCRAFT_SPECS.p51, AIRCRAFT_SPECS.p47, AIRCRAFT_SPECS.corsair, AIRCRAFT_SPECS.yak3, AIRCRAFT_SPECS.la7];
+  const axisPool = [AIRCRAFT_SPECS.bf109, AIRCRAFT_SPECS.fw190, AIRCRAFT_SPECS.ta152, AIRCRAFT_SPECS.me262, AIRCRAFT_SPECS.he162, AIRCRAFT_SPECS.zero, AIRCRAFT_SPECS.ki84];
+  const allPool = [...alliedPool, ...axisPool];
   const allNames = [...CALLSIGNS_ALLIED, ...CALLSIGNS_AXIS];
 
   let nextId = 1;
@@ -3536,8 +3899,15 @@ function showHitMarker(zone = 'fuselage') {
 }
 
 /* Build Plane Selection Cards */
-const PLANE_SIDE_KEY = { spitfire: 'raf', bf109: 'lw', p51: 'usaaf', fw190: 'lw', p47: 'usaaf', me262: 'lwJet', yak3: 'vvs', la7: 'vvs' };
-const PLANE_ARMOR_KEY = { spitfire: 'light', bf109: 'medium', p51: 'medium', fw190: 'heavy', p47: 'veryHeavy', me262: 'medium', yak3: 'light', la7: 'heavy' };
+const PLANE_SIDE_KEY = {
+  spitfire: 'raf', hurricane: 'raf', p51: 'usaaf', p47: 'usaaf', corsair: 'usn', yak3: 'vvs', la7: 'vvs',
+  bf109: 'lw', fw190: 'lw', ta152: 'lw', me262: 'lwJet', he162: 'lwJet', zero: 'ijn', ki84: 'ija'
+};
+const PLANE_ARMOR_KEY = {
+  spitfire: 'light', hurricane: 'medium', p51: 'medium', p47: 'veryHeavy', corsair: 'heavy', yak3: 'light', la7: 'heavy',
+  bf109: 'medium', fw190: 'heavy', ta152: 'heavy', me262: 'medium', he162: 'light', zero: 'veryLight', ki84: 'medium'
+};
+let factionFilter = 'all';
 
 function buildMenuCards() {
   const grid = document.getElementById('plane-grid');
@@ -3545,6 +3915,7 @@ function buildMenuCards() {
   grid.innerHTML = '';
   for (const id of Object.keys(AIRCRAFT_SPECS)) {
     const s = AIRCRAFT_SPECS[id];
+    if (factionFilter !== 'all' && s.side !== factionFilter) continue;
     const card = document.createElement('div');
     card.className = 'plane-card' + (id === selectedSpecId ? ' selected' : '');
     const sideTxt = tr.sides[PLANE_SIDE_KEY[id]] || s.sideLabel;
@@ -3578,6 +3949,9 @@ function applyLanguage(lang) {
   document.getElementById('lang-en').classList.toggle('active', currentLang === 'en');
 
   document.getElementById('menu-sub').textContent = tr.menuSub;
+  document.getElementById('ftab-all').textContent = tr.ftabAll;
+  document.getElementById('ftab-allied').textContent = tr.ftabAllied;
+  document.getElementById('ftab-axis').textContent = tr.ftabAxis;
   document.getElementById('lbl-opt-invert').textContent = tr.optInvert;
   document.getElementById('lbl-opt-markers').textContent = tr.optMarkers;
   document.getElementById('lbl-opt-inf-ammo').textContent = tr.optInfAmmo;
@@ -3633,6 +4007,15 @@ function applyLanguage(lang) {
 
 document.getElementById('lang-de').addEventListener('click', () => applyLanguage('de'));
 document.getElementById('lang-en').addEventListener('click', () => applyLanguage('en'));
+for (const f of ['all', 'allied', 'axis']) {
+  document.getElementById('ftab-' + f).addEventListener('click', () => {
+    factionFilter = f;
+    for (const k of ['all', 'allied', 'axis']) {
+      document.getElementById('ftab-' + k).classList.toggle('active', k === f);
+    }
+    buildMenuCards();
+  });
+}
 applyLanguage(currentLang);
 
 document.getElementById('btn-launch').addEventListener('click', startArena);
