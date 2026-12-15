@@ -291,7 +291,13 @@ function updateMouseJoyVisibility() {
   ring.style.display = (gameActive && mode === 'mousejoy') ? 'block' : 'none';
   dot.style.display  = (gameActive && (mode === 'mousejoy' || mode === 'mouseaim')) ? 'block' : 'none';
   if (touchEl) touchEl.style.display = (gameActive && isTouch) ? 'block' : 'none';
-  if (hintEl) hintEl.style.display = isTouch ? 'none' : 'block';
+  if (hintEl) {
+    hintEl.style.display = isTouch ? 'none' : 'block';
+    const tr = L();
+    hintEl.innerHTML = mode === 'gamepad'
+      ? tr.controlsHintGamepad()
+      : tr.controlsHint(tr.ctrlShort[mode] || mode);
+  }
   document.body.classList.toggle('touch-mode', gameActive && isTouch);
   document.body.classList.toggle('gyro-mode', gameActive && mode === 'gyro');
 
@@ -449,6 +455,7 @@ function applyLanguage(lang) {
   ctrlSel.options[2].textContent = tr.ctrlMouseaim;
   if (ctrlSel.options[3]) ctrlSel.options[3].textContent = tr.ctrlTouch;
   if (ctrlSel.options[4]) ctrlSel.options[4].textContent = tr.ctrlGyro;
+  if (ctrlSel.options[5]) ctrlSel.options[5].textContent = tr.ctrlGamepad;
 
   const modeSel = document.getElementById('opt-mode');
   modeSel.options[0].textContent = tr.modeTeam;
@@ -487,7 +494,10 @@ function applyLanguage(lang) {
   document.getElementById('pt-wingR').textContent = tr.parts.wingR;
   document.getElementById('pt-tail').textContent = tr.parts.tail;
 
-  document.getElementById('controls-hint').innerHTML = tr.controlsHint(tr.ctrlShort[inputOpts.controlMode] || '');
+  document.getElementById('controls-hint').innerHTML = inputOpts.controlMode === 'gamepad'
+    ? tr.controlsHintGamepad()
+    : tr.controlsHint(tr.ctrlShort[inputOpts.controlMode] || '');
+  updateGamepadBadge();
 
   const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
   setTxt('btn-fire-mg', tr.touchMg);

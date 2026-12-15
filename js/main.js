@@ -11,6 +11,8 @@ function animate(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
 
+  pollGamepadGlobal();
+
   if (gameActive && paused) {
     sound.updateFlight(0, 0, 0, false);
     renderer.render(scene, camera);

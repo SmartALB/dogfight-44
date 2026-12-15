@@ -19,7 +19,9 @@ const I18N = {
     ctrlMouseaim: 'Maus-Zielsteuerung (Mouse-Aim)',
     ctrlTouch: 'Touch-Joystick (Smartphone)',
     ctrlGyro: 'Touch + Neigung (Gyroskop)',
-    ctrlShort: { keyboard: 'Tastatur', mousejoy: 'Maus-Stick', mouseaim: 'Mouse-Aim', touch: 'Touch', gyro: 'Gyro' },
+    ctrlGamepad: 'Gamepad / Controller',
+    ctrlShort: { keyboard: 'Tastatur', mousejoy: 'Maus-Stick', mouseaim: 'Mouse-Aim', touch: 'Touch', gyro: 'Gyro', gamepad: 'Gamepad' },
+    gpConnected: '🎮 Verbunden',
     touchMg: 'MG',
     touchCannon: 'KAN',
     touchLock: 'ZIEL',
@@ -124,7 +126,11 @@ const I18N = {
       `<b>W/S</b> o. <b>↑/↓</b> Nick · <b>A/D</b> o. <b>←/→</b> Roll · <b>Q/E</b> Seitenruder<br>` +
       `<b>R/F</b> o. <b>Mausrad</b> Schub · <b>Tab</b> WEP · <b>G</b> Kampfklappen<br>` +
       `<b>Leertaste / LMB</b> MG · <b>X / B / RMB</b> Kanone<br>` +
-      `<b>M</b> Steuerung (<span id="hud-ctrl-mode">${ctrl}</span>) · <b>T</b> Ziel · <b>C</b> Ansicht · <b>H</b> Marker · <b>U</b> Ton · <b>P / Esc</b> Pause`
+      `<b>M</b> Steuerung (<span id="hud-ctrl-mode">${ctrl}</span>) · <b>T</b> Ziel · <b>C</b> Ansicht · <b>H</b> Marker · <b>U</b> Ton · <b>P / Esc</b> Pause`,
+    controlsHintGamepad: () =>
+      `<b>L-Stick</b> Nick & Roll · <b>R-Stick X / L1·R1</b> Ruder · <b>R-Stick Y / D-Pad</b> Schub<br>` +
+      `<b>R2 / A</b> MG · <b>L2 / B</b> Kanone · <b>L3</b> WEP · <b>X</b> Klappen<br>` +
+      `<b>Y</b> Ziel · <b>Select / R3</b> Ansicht · <b>Start</b> Pause (<span id="hud-ctrl-mode">Gamepad</span>)`
   },
   en: {
     menuSub: 'WWII Cockpit Dogfight · Energy Management · Stalls · G-Forces',
@@ -141,7 +147,9 @@ const I18N = {
     ctrlMouseaim: 'Mouse-Aim (Instructor)',
     ctrlTouch: 'Touch Joystick (Smartphone)',
     ctrlGyro: 'Touch + Tilt (Gyroscope)',
-    ctrlShort: { keyboard: 'Keyboard', mousejoy: 'Mouse-Stick', mouseaim: 'Mouse-Aim', touch: 'Touch', gyro: 'Gyro' },
+    ctrlGamepad: 'Gamepad / Controller',
+    ctrlShort: { keyboard: 'Keyboard', mousejoy: 'Mouse-Stick', mouseaim: 'Mouse-Aim', touch: 'Touch', gyro: 'Gyro', gamepad: 'Gamepad' },
+    gpConnected: '🎮 Connected',
     touchMg: 'MG',
     touchCannon: 'CAN',
     touchLock: 'LOCK',
@@ -246,7 +254,11 @@ const I18N = {
       `<b>W/S</b> or <b>↑/↓</b> Pitch · <b>A/D</b> or <b>←/→</b> Roll · <b>Q/E</b> Rudder<br>` +
       `<b>R/F</b> or <b>Wheel</b> Throttle · <b>Tab</b> WEP · <b>G</b> Combat Flaps<br>` +
       `<b>Space / LMB</b> MG · <b>X / B / RMB</b> Cannon<br>` +
-      `<b>M</b> Controls (<span id="hud-ctrl-mode">${ctrl}</span>) · <b>T</b> Lock · <b>C</b> Cam · <b>H</b> HUD · <b>U</b> Mute · <b>P / Esc</b> Pause`
+      `<b>M</b> Controls (<span id="hud-ctrl-mode">${ctrl}</span>) · <b>T</b> Lock · <b>C</b> Cam · <b>H</b> HUD · <b>U</b> Mute · <b>P / Esc</b> Pause`,
+    controlsHintGamepad: () =>
+      `<b>L-Stick</b> Pitch & Roll · <b>R-Stick X / L1·R1</b> Rudder · <b>R-Stick Y / D-Pad</b> Throttle<br>` +
+      `<b>R2 / A</b> MG · <b>L2 / B</b> Cannon · <b>L3</b> WEP · <b>X</b> Flaps<br>` +
+      `<b>Y</b> Lock · <b>Select / R3</b> Cam · <b>Start</b> Pause (<span id="hud-ctrl-mode">Gamepad</span>)`
   }
 };
 

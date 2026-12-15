@@ -292,6 +292,11 @@
     text-decoration: none; letter-spacing: 0.5px; margin-right: 8px; transition: all 0.15s;
   }
   .donate-btn:hover { background: rgba(247, 147, 26, 0.30); color: #ffe09e; border-color: #ffbe55; }
+  .gp-badge {
+    background: rgba(65, 190, 95, 0.2); color: #82ef9c;
+    border: 1px solid rgba(90, 214, 120, 0.5); border-radius: 4px;
+    padding: 2px 7px; font-size: 11px; font-weight: 700; white-space: nowrap;
+  }
 
   /* ==========================================================================
      TOUCH & GYROSCOPE CONTROLS OVERLAY

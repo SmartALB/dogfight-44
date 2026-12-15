@@ -15,7 +15,7 @@ const inputOpts = {
   infiniteAmmo: false,
   cameraMode: 'cockpit' // 'cockpit' | 'chase'
 };
-const CTRL_LABELS = { keyboard: 'Tastatur', mousejoy: 'Maus-Stick', mouseaim: 'Mouse-Aim', touch: 'Touch', gyro: 'Gyro' };
+const CTRL_LABELS = { keyboard: 'Tastatur', mousejoy: 'Maus-Stick', mouseaim: 'Mouse-Aim', touch: 'Touch', gyro: 'Gyro', gamepad: 'Gamepad' };
 let mjX = 0, mjY = 0;           // -1..1 virtual stick deflection
 let mouseNdcX = 0, mouseNdcY = 0; // -1..1 screen NDC for Mouse-Aim
 let mousePxX = window.innerWidth * 0.5, mousePxY = window.innerHeight * 0.5;
@@ -36,6 +36,88 @@ let gyroEnabled = false;
 let gyroZeroPitch = null, gyroZeroRoll = null;
 let gyroRawPitch = 0, gyroRawRoll = 0;
 let gyroSmoothPitch = 0, gyroSmoothRoll = 0;
+
+// Gamepad API state
+let gpPrevButtons = [];
+let gpFireMG = false, gpFireCannon = false;
+
+function getActiveGamepad() {
+  if (!navigator.getGamepads) return null;
+  const pads = navigator.getGamepads();
+  if (!pads) return null;
+  for (let i = 0; i < pads.length; i++) {
+    if (pads[i] && pads[i].connected) return pads[i];
+  }
+  return null;
+}
+
+function updateGamepadBadge() {
+  const badge = document.getElementById('gamepad-badge');
+  if (!badge) return;
+  const gp = getActiveGamepad();
+  if (gp) {
+    badge.textContent = (typeof L === 'function' && L().gpConnected) ? L().gpConnected : '🎮 Connected';
+    badge.title = gp.id || 'Gamepad';
+    badge.style.display = 'inline-block';
+  } else {
+    badge.style.display = 'none';
+  }
+}
+
+window.addEventListener('gamepadconnected', () => {
+  updateGamepadBadge();
+});
+window.addEventListener('gamepaddisconnected', () => {
+  gpPrevButtons = [];
+  gpFireMG = false;
+  gpFireCannon = false;
+  updateGamepadBadge();
+});
+
+function gpBtnDown(gp, idx, threshold = 0.5) {
+  const b = gp && gp.buttons && gp.buttons[idx];
+  return !!(b && (b.pressed || b.value >= threshold));
+}
+
+function gpBtnJustPressed(gp, idx) {
+  const cur = gpBtnDown(gp, idx);
+  const prev = !!gpPrevButtons[idx];
+  return cur && !prev;
+}
+
+function syncGpPrevButtons(gp) {
+  if (!gp || !gp.buttons) { gpPrevButtons = []; return; }
+  for (let i = 0; i < gp.buttons.length; i++) {
+    gpPrevButtons[i] = gpBtnDown(gp, i);
+  }
+}
+
+function pollGamepadGlobal() {
+  const gp = getActiveGamepad();
+  if (!gp) return;
+
+  // Start (9): Pause / Resume in flight
+  if (gameActive && gpBtnJustPressed(gp, 9)) {
+    togglePause();
+    syncGpPrevButtons(gp);
+    return;
+  }
+
+  // Death / Victory screen: Start (9) or A/Cross (0) respawns or starts new battle
+  if (!gameActive && document.getElementById('death-overlay').style.display === 'flex') {
+    if (gpBtnJustPressed(gp, 0) || gpBtnJustPressed(gp, 9)) {
+      if (matchEnded) startArena();
+      else respawnPlayer();
+      syncGpPrevButtons(gp);
+      return;
+    }
+  }
+
+  // If paused or not actively flying, still keep previous button state fresh
+  if (!gameActive || paused || !playerPlane || !playerPlane.alive) {
+    syncGpPrevButtons(gp);
+  }
+}
 
 function isTouchControlMode(mode = inputOpts.controlMode) {
   return mode === 'touch' || mode === 'gyro';
@@ -151,7 +233,7 @@ window.addEventListener('keydown', (e) => {
     updateCameraVisibility();
   }
   if (e.code === 'KeyM') {
-    const order = ['keyboard', 'mousejoy', 'mouseaim', 'touch', 'gyro'];
+    const order = ['keyboard', 'mousejoy', 'mouseaim', 'touch', 'gyro', 'gamepad'];
     const idx = order.indexOf(inputOpts.controlMode);
     inputOpts.controlMode = order[(idx + 1) % order.length];
     document.getElementById('opt-control').value = inputOpts.controlMode;
@@ -330,13 +412,74 @@ function readPlayerControls(p, dt) {
     else if (touchYawR && !touchYawL) outYaw = -1;
   }
 
+  // Gamepad API (active in 'gamepad' mode and plug-and-play whenever a controller is moved)
+  gpFireMG = false;
+  gpFireCannon = false;
+  const gp = getActiveGamepad();
+  if (gp) {
+    const gpDead = 0.12;
+    const normAxis = (v) => {
+      if (v == null || Math.abs(v) < gpDead) return 0;
+      return Math.sign(v) * Math.min(1, (Math.abs(v) - gpDead) / (1 - gpDead));
+    };
+    const axRoll  = normAxis(gp.axes[0]);
+    const axPitch = normAxis(gp.axes[1]);
+    const axYaw   = normAxis(gp.axes[2]);
+    const axThr   = normAxis(gp.axes[3]);
+
+    const gpMode = inputOpts.controlMode === 'gamepad';
+    if (targetRoll === 0 && (gpMode || axRoll !== 0)) {
+      outRoll = curve(axRoll);
+    }
+    if (targetPitch === 0 && (gpMode || axPitch !== 0)) {
+      outPitch = curve(inputOpts.invertPitch ? axPitch : -axPitch);
+    }
+
+    // Yaw: LB (4) / RB (5) or Right Stick X
+    const gpYawL = gpBtnDown(gp, 4);
+    const gpYawR = gpBtnDown(gp, 5);
+    if (targetYaw === 0) {
+      if (gpYawL && !gpYawR) outYaw = 1;
+      else if (gpYawR && !gpYawL) outYaw = -1;
+      else if (axYaw !== 0) outYaw = -curve(axYaw);
+    }
+
+    // Throttle: Right Stick Y (up = negative) or D-Pad Up (12) / Down (13)
+    let thrDelta = 0;
+    if (gpBtnDown(gp, 12)) thrDelta += 1;
+    if (gpBtnDown(gp, 13)) thrDelta -= 1;
+    if (thrDelta === 0 && axThr !== 0) thrDelta = -axThr;
+    if (thrDelta > 0) {
+      if (p.throttle >= 0.995) { p.throttle = 1.0; p.wep = true; }
+      else { p.throttle = Math.min(1, p.throttle + dt * 0.65 * thrDelta); p.wep = false; }
+    } else if (thrDelta < 0) {
+      if (p.wep) { p.wep = false; p.throttle = 1.0; }
+      else { p.throttle = Math.max(0, p.throttle + dt * 0.65 * thrDelta); }
+    }
+
+    // Edge-triggered actions
+    if (gpBtnJustPressed(gp, 2)) { p.flaps = !p.flaps; }                    // X / Square: Flaps
+    if (gpBtnJustPressed(gp, 3)) { lockClosestTargetToCrosshair(); }        // Y / Triangle: Lock target
+    if (gpBtnJustPressed(gp, 10)) { p.wep = !p.wep; }                       // L3: Toggle WEP
+    if (gpBtnJustPressed(gp, 8) || gpBtnJustPressed(gp, 11)) {              // Select / R3: Camera
+      inputOpts.cameraMode = inputOpts.cameraMode === 'cockpit' ? 'chase' : 'cockpit';
+      updateCameraVisibility();
+    }
+
+    // Fire: RT (7) or A/Cross (0) for MG; LT (6) or B/Circle (1) for Cannon
+    gpFireMG = gpBtnDown(gp, 7, 0.25) || gpBtnDown(gp, 0);
+    gpFireCannon = gpBtnDown(gp, 6, 0.25) || gpBtnDown(gp, 1);
+
+    syncGpPrevButtons(gp);
+  }
+
   p.inPitch = Math.max(-1, Math.min(1, outPitch));
   p.inRoll  = Math.max(-1, Math.min(1, outRoll));
   p.inYaw   = Math.max(-1, Math.min(1, outYaw));
 
   const useMouseFire = inputOpts.controlMode === 'mousejoy' || inputOpts.controlMode === 'mouseaim';
-  p.fireMG = (useMouseFire && mouseDownL) || touchFireMG || !!keys['Space'];
-  p.fireCannon = (useMouseFire && mouseDownR) || touchFireCannon || !!(keys['KeyX'] || keys['KeyB']);
+  p.fireMG = (useMouseFire && mouseDownL) || touchFireMG || gpFireMG || !!keys['Space'];
+  p.fireCannon = (useMouseFire && mouseDownR) || touchFireCannon || gpFireCannon || !!(keys['KeyX'] || keys['KeyB']);
 }
 
 /* ============================================================================

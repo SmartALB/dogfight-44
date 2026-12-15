@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#1a2838"/>
+      <stop offset="100%" stop-color="#0b111a"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f5e3ad"/>
+      <stop offset="100%" stop-color="#b88c32"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="186" fill="none" stroke="#f2dfa8" stroke-opacity="0.28" stroke-width="6"/>
+  <circle cx="256" cy="256" r="120" fill="none" stroke="#f2dfa8" stroke-opacity="0.55" stroke-width="5" stroke-dasharray="18 12"/>
+  <line x1="256" y1="48" x2="256" y2="112" stroke="#f2dfa8" stroke-opacity="0.65" stroke-width="5" stroke-linecap="round"/>
+  <line x1="256" y1="400" x2="256" y2="464" stroke="#f2dfa8" stroke-opacity="0.65" stroke-width="5" stroke-linecap="round"/>
+  <line x1="48" y1="256" x2="112" y2="256" stroke="#f2dfa8" stroke-opacity="0.65" stroke-width="5" stroke-linecap="round"/>
+  <line x1="400" y1="256" x2="464" y2="256" stroke="#f2dfa8" stroke-opacity="0.65" stroke-width="5" stroke-linecap="round"/>
+  <!-- Stylized WWII Fighter Silhouette -->
+  <path d="M256 96 L270 162 L274 202 L418 242 L418 264 L274 272 L268 346 L326 376 L326 394 L265 384 L256 406 L247 384 L186 394 L186 376 L244 346 L238 272 L94 264 L94 242 L238 202 L242 162 Z" fill="url(#gold)"/>
+  <circle cx="256" cy="256" r="10" fill="#ff5544" stroke="#fff2c8" stroke-width="3"/>
+</svg>
