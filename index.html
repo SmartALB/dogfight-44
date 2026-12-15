@@ -206,10 +206,10 @@
     backdrop-filter: blur(6px);
   }
   .menu-card {
-    width: 100%; max-width: 960px;
+    width: 100%; max-width: 1080px;
     background: rgba(18, 24, 32, 0.92);
     border: 1px solid rgba(215, 195, 145, 0.35);
-    border-radius: 10px; padding: 24px 28px;
+    border-radius: 10px; padding: 22px 26px;
     box-shadow: 0 24px 60px rgba(0,0,0,0.65);
   }
   .menu-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
@@ -217,8 +217,8 @@
     font-size: 30px; font-weight: 800; letter-spacing: 3px; color: #f2dfa8;
     text-transform: uppercase;
   }
-  .menu-sub { font-size: 12px; color: #8fa0b2; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 16px; }
-  .plane-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+  .menu-sub { font-size: 12px; color: #8fa0b2; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 14px; }
+  .plane-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-bottom: 14px; }
   .plane-card {
     background: rgba(255,255,255,0.04); border: 1.5px solid rgba(255,255,255,0.12);
     border-radius: 8px; padding: 14px; cursor: pointer; transition: all 0.15s;
@@ -466,14 +466,16 @@ const I18N = {
     statFire: 'Feuerkraft',
     statArmor: 'Panzerung',
     armor: { light: 'Leicht', medium: 'Mittel', heavy: 'Schwer', veryHeavy: 'Sehr schwer' },
-    sides: { raf: 'Alliierte · RAF', usaaf: 'Alliierte · USAAF', lw: 'Achse · Luftwaffe', lwJet: 'Achse · Luftwaffe (Jet)' },
+    sides: { raf: 'Alliierte · RAF', usaaf: 'Alliierte · USAAF', vvs: 'Alliierte · UdSSR (WWS)', lw: 'Achse · Luftwaffe', lwJet: 'Achse · Luftwaffe (Jet)' },
     guns: {
       spitfire: '4× .303 MG (breit) + 2× 20mm Hispano',
       bf109: '2× 13mm MG + 1× 20mm MG151 (eng/Nase)',
       p51: '6× .50 cal Browning M2 (flache Bahn)',
       fw190: '2× 13mm MG + 4× 20mm MG151 (Flügel)',
       p47: '8× .50 cal Browning M2 (breite Wolke)',
-      me262: '4× 30mm MK 108 (Nase, steile Ballistik)'
+      me262: '4× 30mm MK 108 (Nase, steile Ballistik)',
+      yak3: '2× 12,7mm UBS + 1× 20mm SchWAK (Nase)',
+      la7: '3× 20mm B-20 (eng/Nase, schnell)'
     },
     warnStall: 'STRÖMUNGSABRISS / STALL',
     warnOverspeed: 'ÜBERGESCHWINDIGKEIT',
@@ -552,14 +554,16 @@ const I18N = {
     statFire: 'Firepower',
     statArmor: 'Armor',
     armor: { light: 'Light', medium: 'Medium', heavy: 'Heavy', veryHeavy: 'Very heavy' },
-    sides: { raf: 'Allies · RAF', usaaf: 'Allies · USAAF', lw: 'Axis · Luftwaffe', lwJet: 'Axis · Luftwaffe (Jet)' },
+    sides: { raf: 'Allies · RAF', usaaf: 'Allies · USAAF', vvs: 'Allies · USSR (VVS)', lw: 'Axis · Luftwaffe', lwJet: 'Axis · Luftwaffe (Jet)' },
     guns: {
       spitfire: '4× .303 MG (wide) + 2× 20mm Hispano',
       bf109: '2× 13mm MG + 1× 20mm MG151 (tight/nose)',
       p51: '6× .50 cal Browning M2 (flat arc)',
       fw190: '2× 13mm MG + 4× 20mm MG151 (wing)',
       p47: '8× .50 cal Browning M2 (wide spread)',
-      me262: '4× 30mm MK 108 (nose, steep arc)'
+      me262: '4× 30mm MK 108 (nose, steep arc)',
+      yak3: '2× 12.7mm UBS + 1× 20mm ShVAK (nose)',
+      la7: '3× 20mm B-20 (tight/nose, rapid)'
     },
     warnStall: 'STALL WARNING',
     warnOverspeed: 'OVERSPEED',
@@ -892,6 +896,97 @@ const AIRCRAFT_SPECS = {
     convergence: 400,
     gunsDesc: '4× 30mm MK 108 (Nase, steile Ballistik)',
     stats: { speed: 100, turn: 58, climb: 88, fire: 100, armor: 68 }
+  },
+  yak3: {
+    id: 'yak3',
+    name: 'Yak-3',
+    side: 'allied',
+    sideLabel: 'Alliierte · UdSSR (WWS)',
+    color: 0x5c6862,
+    accent: 0xc82c24,
+    belly: 0x8eb4cc,
+    roundel: '#cc2424',
+    maxSpeed: 184,       // ~660 km/h, legendär in niedriger/mittlerer Höhe
+    cruiseSpeed: 126,
+    stallSpeed: 37,      // extrem leicht & wendig
+    critAoA: 0.34,       // sehr gutmütiger Abriss
+    stallSnap: 0.80,
+    thrust: 47.5,        // starkes Leistungsgewicht
+    wepMult: 1.24,
+    dragCoeff: 0.00102,
+    inducedDrag: 0.072,
+    pitchRate: 1.92,     // extrem wendiger Kurvenjäger
+    rollRate: 2.80,
+    yawRate: 0.80,
+    inertia: 0.12,       // federleichtes Ansprechen
+    rollInertia: 0.13,
+    diveFactor: 1.02,
+    compressSpeed: 158,
+    liftFactor: 1.60,
+    hp: 225,
+    armor: 0.14,         // leichte Holz-/Mischbauweise
+    armorLabel: 'Leicht',
+    mgAmmo: 500,
+    cannonAmmo: 120,
+    mgDmg: 7.2,
+    cannonDmg: 22,
+    mgRate: 0.08,
+    cannonRate: 0.145,
+    mgSpeed: 810,
+    cannonSpeed: 760,
+    mgSpread: 0.006,     // eng gebündelte Nasenbewaffnung
+    cannonSpread: 0.005,
+    mgGravity: 0.96,
+    cannonGravity: 1.06,
+    convergence: 500,
+    gunsDesc: '2× 12,7mm UBS + 1× 20mm SchWAK (Nase)',
+    stats: { speed: 78, turn: 98, climb: 92, fire: 76, armor: 44 }
+  },
+  la7: {
+    id: 'la7',
+    name: 'La-7',
+    side: 'allied',
+    sideLabel: 'Alliierte · UdSSR (WWS)',
+    color: 0x677278,
+    accent: 0xc82c24,
+    belly: 0x90b4cc,
+    roundel: '#cc2424',
+    radial: true,
+    maxSpeed: 198,       // ~712 km/h, schneller Tiefflug-Brawler
+    cruiseSpeed: 134,
+    stallSpeed: 44,
+    critAoA: 0.29,
+    stallSnap: 1.05,
+    thrust: 48.5,        // starker ASh-82FN Sternmotor
+    wepMult: 1.26,
+    dragCoeff: 0.00090,
+    inducedDrag: 0.098,
+    pitchRate: 1.56,
+    rollRate: 2.95,
+    yawRate: 0.74,
+    inertia: 0.21,
+    rollInertia: 0.17,
+    diveFactor: 1.25,
+    compressSpeed: 182,
+    liftFactor: 1.34,
+    hp: 335,
+    armor: 0.32,         // robuster Sternmotor, schwere Frontpanzerung
+    armorLabel: 'Schwer',
+    mgAmmo: 0,
+    cannonAmmo: 390,     // 3× 20mm B-20 in der Nase (hohe Kadenz!)
+    mgDmg: 0,
+    cannonDmg: 21,
+    mgRate: 0.115,
+    cannonRate: 0.115,
+    mgSpeed: 780,
+    cannonSpeed: 780,
+    mgSpread: 0.007,
+    cannonSpread: 0.007,
+    mgGravity: 1.04,
+    cannonGravity: 1.04,
+    convergence: 480,
+    gunsDesc: '3× 20mm B-20 (eng/Nase, schnell)',
+    stats: { speed: 90, turn: 84, climb: 92, fire: 92, armor: 80 }
   }
 };
 
@@ -944,6 +1039,20 @@ const SOUND_PROFILES = {
     wave1: 'triangle', wave2: 'triangle',
     mg:     { freq: 190,  q: 0.65,dur: 0.22,  vol: 0.46, thumpStart: 125, thumpEnd: 30,  thumpVol: 0.44 },
     cannon: { freq: 190,  q: 0.65,dur: 0.22,  vol: 0.46, thumpStart: 125, thumpEnd: 30,  thumpVol: 0.44 }
+  },
+  yak3: {
+    // Klimov VK-105PF2 V12: crisp, nimble high-revving Soviet inline growl
+    engBase: 43, engSpan: 64, harmMult: 2.02, subGain: 0.26, filtBase: 195, filtSpan: 300,
+    wave1: 'sawtooth', wave2: 'triangle',
+    mg:     { freq: 1020, q: 1.25,dur: 0.06,  vol: 0.18, thumpStart: 190, thumpEnd: 78,  thumpVol: 0.12 },
+    cannon: { freq: 380,  q: 0.95,dur: 0.13,  vol: 0.30, thumpStart: 175, thumpEnd: 52,  thumpVol: 0.25 }
+  },
+  la7: {
+    // Shvetsov ASh-82FN 14-cyl Radial: punchy, compact radial growl + rapid B-20 20mm nose chatter
+    engBase: 32, engSpan: 52, harmMult: 1.5, subGain: 0.66, filtBase: 142, filtSpan: 255,
+    wave1: 'sawtooth', wave2: 'square',
+    mg:     { freq: 350,  q: 0.9, dur: 0.12,  vol: 0.34, thumpStart: 168, thumpEnd: 48,  thumpVol: 0.28 },
+    cannon: { freq: 350,  q: 0.9, dur: 0.12,  vol: 0.34, thumpStart: 168, thumpEnd: 48,  thumpVol: 0.28 }
   }
 };
 
@@ -2628,8 +2737,8 @@ function fireProjectile(owner, isCannon) {
   _right.set(1, 0, 0).applyQuaternion(owner.quat);
 
   const offsets = isCannon
-    ? (s.id === 'bf109' ? [0] : (s.id === 'me262' ? [-0.32, 0.32] : (s.id === 'fw190' ? [-1.5, -2.8, 1.5, 2.8] : [-1.8, 1.8])))
-    : (s.id === 'p47' ? [-3.4, -2.5, 2.5, 3.4] : (s.id === 'spitfire' ? [-3.1, -2.1, 2.1, 3.1] : (s.id === 'bf109' || s.id === 'fw190' ? [-0.35, 0.35] : [-2.6, 2.6])));
+    ? (s.id === 'bf109' || s.id === 'yak3' ? [0] : (s.id === 'me262' || s.id === 'la7' ? [-0.28, 0.28] : (s.id === 'fw190' ? [-1.5, -2.8, 1.5, 2.8] : [-1.8, 1.8])))
+    : (s.id === 'p47' ? [-3.4, -2.5, 2.5, 3.4] : (s.id === 'spitfire' ? [-3.1, -2.1, 2.1, 3.1] : (s.id === 'bf109' || s.id === 'fw190' || s.id === 'yak3' ? [-0.35, 0.35] : [-2.6, 2.6])));
 
   const conv = s.convergence || 360;
   const spread = isCannon ? (s.cannonSpread ?? 0.008) : (s.mgSpread ?? 0.014);
@@ -3253,9 +3362,9 @@ function startArena() {
   spawnPlaneInArena(playerPlane);
   planes.push(playerPlane);
 
-  const alliedPool = [AIRCRAFT_SPECS.spitfire, AIRCRAFT_SPECS.p51, AIRCRAFT_SPECS.p47];
+  const alliedPool = [AIRCRAFT_SPECS.spitfire, AIRCRAFT_SPECS.p51, AIRCRAFT_SPECS.p47, AIRCRAFT_SPECS.yak3, AIRCRAFT_SPECS.la7];
   const axisPool = [AIRCRAFT_SPECS.bf109, AIRCRAFT_SPECS.fw190, AIRCRAFT_SPECS.me262];
-  const allPool = [AIRCRAFT_SPECS.spitfire, AIRCRAFT_SPECS.bf109, AIRCRAFT_SPECS.p51, AIRCRAFT_SPECS.fw190, AIRCRAFT_SPECS.p47, AIRCRAFT_SPECS.me262];
+  const allPool = [AIRCRAFT_SPECS.spitfire, AIRCRAFT_SPECS.bf109, AIRCRAFT_SPECS.p51, AIRCRAFT_SPECS.fw190, AIRCRAFT_SPECS.p47, AIRCRAFT_SPECS.me262, AIRCRAFT_SPECS.yak3, AIRCRAFT_SPECS.la7];
   const allNames = [...CALLSIGNS_ALLIED, ...CALLSIGNS_AXIS];
 
   let nextId = 1;
@@ -3427,8 +3536,8 @@ function showHitMarker(zone = 'fuselage') {
 }
 
 /* Build Plane Selection Cards */
-const PLANE_SIDE_KEY = { spitfire: 'raf', bf109: 'lw', p51: 'usaaf', fw190: 'lw', p47: 'usaaf', me262: 'lwJet' };
-const PLANE_ARMOR_KEY = { spitfire: 'light', bf109: 'medium', p51: 'medium', fw190: 'heavy', p47: 'veryHeavy', me262: 'medium' };
+const PLANE_SIDE_KEY = { spitfire: 'raf', bf109: 'lw', p51: 'usaaf', fw190: 'lw', p47: 'usaaf', me262: 'lwJet', yak3: 'vvs', la7: 'vvs' };
+const PLANE_ARMOR_KEY = { spitfire: 'light', bf109: 'medium', p51: 'medium', fw190: 'heavy', p47: 'veryHeavy', me262: 'medium', yak3: 'light', la7: 'heavy' };
 
 function buildMenuCards() {
   const grid = document.getElementById('plane-grid');

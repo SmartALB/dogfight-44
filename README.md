@@ -9,13 +9,15 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 
 ## Features
 
-- **6 Historical WWII Fighters** with distinct flight models, rotational inertia, armor, dispersion, and weapon ballistics:
+- **8 Historical WWII Fighters** with distinct flight models, rotational inertia, armor, dispersion, and weapon ballistics:
   - **Spitfire Mk.IX** – nimble turn-fighter, light armor, 4× .303 MG (wide spread) + 2× 20mm Hispano
   - **Bf 109 G-6** – strong climb rate, sharp stall behavior, medium armor, tight nose-mounted 2× 13mm MG + 1× 20mm MG151
   - **P-51D Mustang** – top piston speed & energy retention, medium armor, flat-shooting 6× .50 cal Browning M2
   - **Fw 190 A-8** – air-cooled radial engine, extreme roll rate, heavy armor, 2× 13mm MG + 4× 20mm MG151
   - **P-47D Thunderbolt** – heavy 6.5-ton dive monster, very heavy armor, 8× .50 cal wide-spread barrage
   - **Me 262 A-1a** – swept-wing jet fighter (~870 km/h), Boom & Zoom profile, nose-mounted 4× 30mm MK 108 (steep ballistic arc, devastating explosive shells)
+  - **Yak-3** – ultra-light, razor-sharp Soviet low-altitude turn-fighter, light armor, tight nose-mounted 2× 12.7mm UBS + 1× 20mm ShVAK
+  - **La-7** – fast, agile Soviet radial-engine brawler, heavy armor, rapid-fire nose-mounted 3× 20mm B-20 cannons
 - **Simulation-Oriented Flight Physics:** Energy management (climb vs. dive), aerodynamic stalls & wing drop, G-force blackout/redout, engine temperature & WEP (110%), combat flaps, and mid-air collisions.
 - **3D Cockpit:** WWII reflector gunsight with concentric 50/100-mil deflection rings, animated control stick, and live analog instruments (IAS, artificial horizon, altimeter, RPM, G-meter, engine temp, stall lamp).
 - **Modular Hit-Zone Damage Model:** Engine, cockpit, left/right wings, tail, and fuselage with realistic flight consequences (thrust loss, overheating/oil smoke, asymmetric wing roll, sluggish controls) and varied crash behaviors (mid-air explosion, engine fire, wing-loss spin, control loss).
