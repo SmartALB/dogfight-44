@@ -3403,11 +3403,13 @@ function updateAI(ai, dt) {
   const aimPoint = _v3.set(0, 850, 0);
 
   if (terrainDanger) {
-    // Immediate wings-level + pull-up recovery (never pull while inverted!)
+    // Immediate wings-level + pull-up recovery (positive inRoll rolls right, reducing positive rollAngle!)
     const wingsUpright = Math.cos(ai.rollAngle) > 0.35;
-    const emergRoll = Math.max(-1, Math.min(1, -ai.rollAngle * 2.4));
-    const emergPitch = wingsUpright ? 0.95 : 0.0;
-    const fastResp = Math.min(1, dt * 7.0);
+    const emergRoll = Math.abs(ai.rollAngle) > 1.7
+      ? (Math.sign(ai.rollAngle) || 1)
+      : Math.max(-1, Math.min(1, ai.rollAngle * 2.4));
+    const emergPitch = wingsUpright ? 1.0 : 0.0;
+    const fastResp = Math.min(1, dt * 8.0);
     ai.inRoll  += (emergRoll  - ai.inRoll)  * fastResp;
     ai.inPitch += (emergPitch - ai.inPitch) * fastResp;
     ai.inYaw   *= 0.8;
@@ -3450,9 +3452,9 @@ function updateAI(ai, dt) {
     cmdYaw = 0;
     ai.throttle = 1.0;
   } else if (ai.aiExtendTimer > 0 && agl > 220) {
-    // Smooth climbing extension after a head-on pass (no instant 180-deg UFO snap!)
-    cmdPitch = 0.22;
-    cmdRoll = -ai.rollAngle * 0.8;
+    // Smooth climbing extension after a head-on pass (positive rollAngle -> positive roll to level wings)
+    cmdPitch = 0.24;
+    cmdRoll = Math.max(-0.85, Math.min(0.85, ai.rollAngle * 1.1));
     cmdYaw = 0;
     ai.throttle = 0.95;
   } else {
