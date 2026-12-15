@@ -1,0 +1,3635 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dogfight '44 — WWII Cockpit Flight Combat</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0c131d; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: #e8e2d0; }
+  #game-canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+
+  /* Vignette for G-force Blackout / Redout & Damage */
+  #g-overlay {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    transition: opacity 0.08s linear;
+  }
+  #damage-flash {
+    position: fixed; inset: 0; pointer-events: none; z-index: 6;
+    background: radial-gradient(circle, transparent 45%, rgba(210, 30, 20, 0.75) 100%);
+    opacity: 0; transition: opacity 0.12s ease-out;
+  }
+
+  /* HUD Layer */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
+
+  /* Top Bar: Score & Status */
+  .hud-top {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 18px;
+    background: rgba(14, 19, 26, 0.72); border: 1px solid rgba(215, 195, 145, 0.28);
+    padding: 6px 18px; border-radius: 6px; backdrop-filter: blur(4px);
+    font-size: 13px; letter-spacing: 0.6px; text-transform: uppercase;
+  }
+  .score-allied { color: #6ec4ff; font-weight: 700; }
+  .score-axis { color: #ff7a6e; font-weight: 700; }
+  .score-sep { color: rgba(255,255,255,0.3); }
+
+  /* Kill Feed */
+  #killfeed {
+    position: absolute; top: 14px; left: 16px; width: 290px;
+    display: flex; flex-direction: column; gap: 4px; font-size: 12px;
+  }
+  .kf-item {
+    background: rgba(12, 17, 24, 0.68); border-left: 3px solid #d7c391;
+    padding: 4px 8px; border-radius: 0 4px 4px 0;
+    animation: fadeIn 0.2s ease-out;
+  }
+  .kf-item.allied { border-left-color: #5bb8ff; }
+  .kf-item.axis { border-left-color: #ff6b5e; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+
+  /* Radar */
+  #radar-wrap {
+    position: absolute; top: 14px; right: 16px;
+    width: 156px; height: 156px;
+    background: rgba(10, 18, 16, 0.78);
+    border: 2px solid rgba(180, 210, 170, 0.42);
+    border-radius: 50%; overflow: hidden;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.5);
+  }
+  #radar-canvas { width: 100%; height: 100%; display: block; }
+  .radar-label {
+    position: absolute; top: 174px; right: 16px; width: 156px;
+    text-align: center; font-size: 10px; color: rgba(210, 225, 200, 0.7);
+    letter-spacing: 1px; text-transform: uppercase;
+  }
+
+  /* Bottom-Left Flight Data */
+  #flight-panel {
+    position: absolute; bottom: 16px; left: 16px;
+    background: rgba(12, 17, 24, 0.74); border: 1px solid rgba(215, 195, 145, 0.25);
+    border-radius: 6px; padding: 10px 14px; min-width: 220px;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 12px;
+    line-height: 1.55; backdrop-filter: blur(4px);
+  }
+  .fp-row { display: flex; justify-content: space-between; gap: 14px; }
+  .fp-k { color: #9fa8b4; }
+  .fp-v { color: #f0ead6; font-weight: 600; }
+  .fp-v.warn { color: #ffb347; }
+  .fp-v.crit { color: #ff5544; animation: blink 0.4s infinite alternate; }
+  .bar-bg { width: 100%; height: 6px; background: rgba(255,255,255,0.12); border-radius: 3px; margin-top: 3px; overflow: hidden; }
+  .bar-fill { height: 100%; transition: width 0.1s; }
+  @keyframes blink { from { opacity: 1; } to { opacity: 0.35; } }
+
+  /* Bottom-Right Controls Hint */
+  #controls-hint {
+    position: absolute; bottom: 16px; right: 16px;
+    background: rgba(12, 17, 24, 0.65); border: 1px solid rgba(215, 195, 145, 0.2);
+    border-radius: 6px; padding: 8px 12px; font-size: 11px; color: #b8c0c8;
+    line-height: 1.5; text-align: right;
+  }
+  #controls-hint b { color: #e8d7a8; }
+
+  /* Center Warnings (Stall / Overspeed / WEP) */
+  #warnings {
+    position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  .warn-badge {
+    padding: 4px 14px; border-radius: 4px; font-weight: 800; font-size: 14px;
+    letter-spacing: 2px; text-transform: uppercase;
+    background: rgba(180, 25, 15, 0.85); color: #fff; border: 1px solid #ff9988;
+    box-shadow: 0 0 16px rgba(255, 50, 30, 0.5);
+    display: none;
+  }
+  .warn-badge.amber { background: rgba(190, 120, 10, 0.85); border-color: #ffe08a; box-shadow: 0 0 12px rgba(255,180,30,0.4); }
+
+  /* Virtual Mouse-Joy Reticle */
+  #mousejoy-hud {
+    position: absolute; inset: 0; pointer-events: none;
+  }
+  #mj-ring {
+    position: absolute; left: 50%; top: 50%; width: 160px; height: 160px;
+    margin-left: -80px; margin-top: -80px;
+    border: 1px dashed rgba(255, 230, 170, 0.22); border-radius: 50%;
+    display: none;
+  }
+  #mj-dot {
+    position: absolute; left: 50%; top: 50%; width: 10px; height: 10px;
+    margin-left: -5px; margin-top: -5px;
+    border: 2px solid rgba(255, 220, 120, 0.85); border-radius: 50%;
+    background: rgba(255, 200, 80, 0.25);
+    display: none;
+  }
+  #hit-marker {
+    position: absolute; left: 50%; top: 50%; width: 26px; height: 26px;
+    margin-left: -13px; margin-top: -13px; pointer-events: none; opacity: 0;
+    transition: opacity 0.12s;
+  }
+  #hit-zone-toast {
+    position: absolute; left: 50%; top: calc(50% + 22px); transform: translateX(-50%);
+    font-family: monospace; font-size: 11px; font-weight: 800; letter-spacing: 1.2px;
+    text-transform: uppercase; text-shadow: 0 1px 4px #000;
+    opacity: 0; transition: opacity 0.14s; pointer-events: none;
+  }
+  .parts-row {
+    display: flex; justify-content: space-between; gap: 4px; margin-top: 6px;
+  }
+  .part-badge {
+    flex: 1; text-align: center; font-size: 10px; font-weight: 700;
+    padding: 2px 3px; border-radius: 3px;
+    background: rgba(65, 190, 95, 0.22); color: #7ce896;
+    border: 1px solid rgba(90, 214, 120, 0.45);
+  }
+  .part-badge.warn {
+    background: rgba(235, 165, 35, 0.24); color: #ffd066;
+    border-color: rgba(245, 185, 55, 0.6);
+  }
+  .part-badge.crit {
+    background: rgba(220, 45, 35, 0.30); color: #ff7a70;
+    border-color: rgba(255, 85, 70, 0.75);
+  }
+
+  /* Target Markers Container */
+  #markers-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .tgt-marker {
+    position: absolute; transform: translate(-50%, -50%);
+    font-size: 10px; font-family: monospace; font-weight: 700;
+    white-space: nowrap; text-align: center;
+  }
+  .tgt-icon-enemy {
+    width: 14px; height: 14px; margin: 0 auto 4px;
+    border: 2px solid #ff4236; background: rgba(255, 50, 35, 0.16);
+    transform: rotate(45deg);
+    box-shadow: 0 0 8px rgba(255, 60, 45, 0.75);
+  }
+  .tgt-icon-friendly {
+    width: 0; height: 0; margin: 0 auto 4px;
+    border-left: 7px solid transparent; border-right: 7px solid transparent;
+    border-bottom: 12px solid #48b8ff;
+    filter: drop-shadow(0 0 4px rgba(72, 184, 255, 0.75));
+  }
+  .tgt-pill {
+    display: inline-block; padding: 1px 6px; border-radius: 3px;
+    line-height: 1.3; letter-spacing: 0.3px;
+  }
+  .tgt-marker.enemy .tgt-pill {
+    background: rgba(36, 8, 8, 0.78); color: #ff8e85;
+    border: 1px solid rgba(255, 75, 60, 0.65);
+  }
+  .tgt-marker.friendly .tgt-pill {
+    background: rgba(8, 22, 38, 0.66); color: #7ed0ff;
+    border: 1px solid rgba(85, 185, 255, 0.45);
+  }
+  .tgt-hp-bg {
+    width: 44px; height: 3px; margin: 2px auto 0;
+    background: rgba(0, 0, 0, 0.65); border-radius: 2px; overflow: hidden;
+  }
+  .tgt-hp-fill { height: 100%; background: #ff5544; }
+  .tgt-marker.enemy.locked .tgt-icon-enemy {
+    border-color: #ffdd55; background: rgba(255, 220, 80, 0.22);
+    box-shadow: 0 0 12px rgba(255, 220, 80, 0.9);
+  }
+  .tgt-marker.enemy.locked .tgt-pill {
+    border-color: #ffdd55; color: #fff2b8; background: rgba(55, 16, 10, 0.88);
+  }
+  #lead-svg {
+    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  }
+
+  /* Menu / Hangar Overlay */
+  #menu-overlay {
+    position: fixed; inset: 0; z-index: 30;
+    background: radial-gradient(ellipse at center, rgba(16, 24, 34, 0.78) 0%, rgba(8, 12, 18, 0.94) 100%);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+    backdrop-filter: blur(6px);
+  }
+  .menu-card {
+    width: 100%; max-width: 960px;
+    background: rgba(18, 24, 32, 0.92);
+    border: 1px solid rgba(215, 195, 145, 0.35);
+    border-radius: 10px; padding: 24px 28px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+  }
+  .menu-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+  .menu-title {
+    font-size: 30px; font-weight: 800; letter-spacing: 3px; color: #f2dfa8;
+    text-transform: uppercase;
+  }
+  .menu-sub { font-size: 12px; color: #8fa0b2; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 16px; }
+  .plane-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+  .plane-card {
+    background: rgba(255,255,255,0.04); border: 1.5px solid rgba(255,255,255,0.12);
+    border-radius: 8px; padding: 14px; cursor: pointer; transition: all 0.15s;
+  }
+  .plane-card:hover { background: rgba(255,255,255,0.08); border-color: rgba(242, 223, 168, 0.5); }
+  .plane-card.selected {
+    background: rgba(242, 223, 168, 0.12); border-color: #f2dfa8;
+    box-shadow: 0 0 18px rgba(242, 223, 168, 0.18);
+  }
+  .plane-name { font-size: 15px; font-weight: 700; color: #fff; margin-bottom: 2px; }
+  .plane-side { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .plane-side.allied { color: #6ec4ff; }
+  .plane-side.axis { color: #ff7a6e; }
+  .stat-row { font-size: 11px; color: #b8c2cc; margin-bottom: 5px; }
+  .stat-bar { height: 5px; background: rgba(255,255,255,0.1); border-radius: 3px; margin-top: 2px; overflow: hidden; }
+  .stat-fill { height: 100%; background: #e8c97a; }
+  .plane-guns { font-size: 11px; color: #d8c89c; margin-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 6px; }
+
+  .menu-options {
+    display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between;
+    background: rgba(0,0,0,0.25); padding: 12px 16px; border-radius: 6px; margin-bottom: 20px;
+    font-size: 13px;
+  }
+  .opt-group { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .opt-label { display: flex; align-items: center; gap: 6px; cursor: pointer; color: #d6dce4; }
+  .opt-label input { accent-color: #f2dfa8; cursor: pointer; }
+
+  .menu-footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .controls-summary { font-size: 12px; color: #96a4b4; line-height: 1.5; }
+  .controls-summary b { color: #e8d7a8; }
+  .btn-launch {
+    background: linear-gradient(180deg, #e5c46b 0%, #b88c32 100%);
+    color: #14120c; font-weight: 800; font-size: 15px; letter-spacing: 1.5px;
+    text-transform: uppercase; border: none; border-radius: 6px;
+    padding: 13px 32px; cursor: pointer; transition: transform 0.1s, filter 0.15s;
+    box-shadow: 0 4px 20px rgba(229, 196, 107, 0.3);
+  }
+  .btn-launch:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  .btn-launch:active { transform: translateY(1px); }
+
+  /* Death / Pause Overlay */
+  #death-overlay, #pause-overlay {
+    position: fixed; inset: 0; z-index: 25; display: none;
+    align-items: center; justify-content: center; flex-direction: column;
+    background: rgba(10, 14, 20, 0.58); backdrop-filter: blur(4px);
+  }
+  #death-overlay { background: rgba(15, 8, 8, 0.55); }
+  .pause-title { font-size: 36px; font-weight: 800; letter-spacing: 5px; color: #f2dfa8; margin-bottom: 8px; text-transform: uppercase; }
+  .death-title { font-size: 36px; font-weight: 800; letter-spacing: 4px; color: #ff6b5e; margin-bottom: 8px; text-transform: uppercase; }
+  .death-sub { font-size: 14px; color: #e2dcd0; margin-bottom: 20px; }
+  .death-btns { display: flex; gap: 12px; }
+  .btn-sec {
+    background: rgba(255,255,255,0.12); color: #eee; border: 1px solid rgba(255,255,255,0.3);
+    padding: 11px 22px; border-radius: 6px; font-weight: 700; cursor: pointer;
+    text-transform: uppercase; letter-spacing: 1px;
+  }
+  .btn-sec:hover { background: rgba(255,255,255,0.2); }
+</style>
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+<div id="g-overlay"></div>
+<div id="damage-flash"></div>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-top">
+    <span class="score-allied" id="hud-score-left">ALLIIERTE <span id="sc-allied">0</span></span>
+    <span class="score-sep">|</span>
+    <span id="hud-plane-name">SPITFIRE MK.IX</span>
+    <span class="score-sep">|</span>
+    <span class="score-axis" id="hud-score-right">ACHSE <span id="sc-axis">0</span></span>
+  </div>
+
+  <div id="killfeed"></div>
+
+  <div id="radar-wrap">
+    <canvas id="radar-canvas" width="156" height="156"></canvas>
+  </div>
+  <div class="radar-label">RADAR · 3.0 KM</div>
+
+  <div id="warnings">
+    <div id="warn-stall" class="warn-badge">STRÖMUNGSABRISS / STALL</div>
+    <div id="warn-overspeed" class="warn-badge amber">ÜBERGESCHWINDIGKEIT</div>
+    <div id="warn-temp" class="warn-badge amber">MOTOR ÜBERHITZT</div>
+    <div id="warn-low" class="warn-badge">TERRAIN — HOCHZIEHEN!</div>
+  </div>
+
+  <div id="mousejoy-hud">
+    <div id="mj-ring"></div>
+    <div id="mj-dot"></div>
+    <svg id="hit-marker" viewBox="0 0 26 26">
+      <line x1="3" y1="3" x2="9" y2="9" stroke="#ffdd55" stroke-width="2.2"/>
+      <line x1="23" y1="3" x2="17" y2="9" stroke="#ffdd55" stroke-width="2.2"/>
+      <line x1="3" y1="23" x2="9" y2="17" stroke="#ffdd55" stroke-width="2.2"/>
+      <line x1="23" y1="23" x2="17" y2="17" stroke="#ffdd55" stroke-width="2.2"/>
+    </svg>
+    <div id="hit-zone-toast"></div>
+  </div>
+
+  <div id="markers-layer"></div>
+  <svg id="lead-svg"></svg>
+
+  <div id="flight-panel">
+    <div class="fp-row"><span class="fp-k">IAS</span><span class="fp-v" id="fp-ias">320 km/h</span></div>
+    <div class="fp-row"><span class="fp-k">ALT</span><span class="fp-v" id="fp-alt">850 m</span></div>
+    <div class="fp-row"><span class="fp-k">SCHUB</span><span class="fp-v" id="fp-thr">80%</span></div>
+    <div class="fp-row"><span class="fp-k">G-LAST / AoA</span><span class="fp-v" id="fp-g">1.0 G · 2°</span></div>
+    <div class="fp-row"><span class="fp-k">TEMP / KLAPPEN</span><span class="fp-v" id="fp-temp">72°C · EIN</span></div>
+    <div class="fp-row"><span class="fp-k">MG / KANONE</span><span class="fp-v" id="fp-ammo">1200 / 240</span></div>
+    <div class="fp-row" style="margin-top:4px;"><span class="fp-k">STRUKTUR</span><span class="fp-v" id="fp-hp">100%</span></div>
+    <div class="bar-bg"><div class="bar-fill" id="fp-hp-bar" style="width:100%; background:#5bd678;"></div></div>
+    <div class="parts-row">
+      <span class="part-badge" id="pt-engine">MOT</span>
+      <span class="part-badge" id="pt-wingL">FL-L</span>
+      <span class="part-badge" id="pt-wingR">FL-R</span>
+      <span class="part-badge" id="pt-tail">HECK</span>
+    </div>
+  </div>
+
+  <div id="controls-hint">
+    <b>W/S</b> o. <b>↑/↓</b> Nick · <b>A/D</b> o. <b>←/→</b> Roll · <b>Q/E</b> Seitenruder<br>
+    <b>R/F</b> o. <b>Mausrad</b> Schub · <b>Tab</b> WEP · <b>G</b> Kampfklappen<br>
+    <b>Leertaste / LMB</b> MG · <b>X / B / RMB</b> Kanone<br>
+    <b>M</b> Steuerung (<span id="hud-ctrl-mode">Tastatur</span>) · <b>T</b> Ziel · <b>C</b> Ansicht · <b>H</b> Marker · <b>U</b> Ton · <b>P / Esc</b> Pause
+  </div>
+</div>
+
+<!-- Hangar / Start Menu -->
+<div id="menu-overlay">
+  <div class="menu-card">
+    <div class="menu-header">
+      <div class="menu-title">Dogfight '44</div>
+      <div style="font-size:12px; color:#8fa0b2;">STAGE 1 · SOLO ARENA (MULTIPLAYER-READY)</div>
+    </div>
+    <div class="menu-sub">WWII Cockpit-Dogfight · Energiemanagement · Strömungsabriss · G-Kräfte</div>
+
+    <div class="plane-grid" id="plane-grid"></div>
+
+    <div class="menu-options">
+      <div class="opt-group">
+        <label class="opt-label"><input type="checkbox" id="opt-invert" checked> Nick-Achse klassisch (W/↑ = Nase runter, S/↓ = hoch)</label>
+        <label class="opt-label"><input type="checkbox" id="opt-markers" checked> Zielmarker & Vorhaltepunkt</label>
+        <label class="opt-label"><input type="checkbox" id="opt-inf-ammo"> Unbegrenzte Munition</label>
+      </div>
+      <div class="opt-group">
+        <label class="opt-label">Steuerung:
+          <select id="opt-control" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:3px 6px;">
+            <option value="keyboard" selected>Nur Tastatur</option>
+            <option value="mousejoy">Maus-Joystick (Sim-Stick)</option>
+            <option value="mouseaim">Maus-Zielsteuerung (Mouse-Aim)</option>
+          </select>
+        </label>
+        <label class="opt-label">Modus:
+          <select id="opt-mode" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:3px 6px;">
+            <option value="team">Team (Alliierte vs. Achse)</option>
+            <option value="ffa">Jeder gegen Jeden (FFA)</option>
+            <option value="practice">Übungsmodus (Zieltraining)</option>
+          </select>
+        </label>
+        <label class="opt-label">Piloten:
+          <select id="opt-bots" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:3px 6px;">
+            <option value="4">8 Piloten (4v4 / FFA)</option>
+            <option value="6" selected>12 Piloten (6v6 / FFA)</option>
+            <option value="8">16 Piloten (8v8 / FFA)</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="menu-footer">
+      <div class="controls-summary">
+        <b>Flugphysik:</b> Geschwindigkeit = Energie. Zu enges Ziehen oder zu wenig Fahrt führt zum <b>Strömungsabriss</b> (Nase runter + Vollgas zum Abfangen!).<br>
+        <b>Tastatur-Steuerung:</b> <b>WASD</b> oder <b>Pfeiltasten</b> (Nick/Roll), <b>Q/E</b> Seitenruder, <b>R/F</b> (o. Shift/Strg) Schub, <b>Tab</b> WEP, <b>G</b> Klappen, <b>Leertaste</b> MG, <b>X/B</b> Kanone.
+      </div>
+      <button class="btn-launch" id="btn-launch">Abheben</button>
+    </div>
+  </div>
+</div>
+
+<!-- Pause Overlay -->
+<div id="pause-overlay">
+  <div class="pause-title">PAUSIERT</div>
+  <div class="death-sub">Drücke <b>P</b> oder <b>Esc</b> zum Weiterfliegen.</div>
+  <div class="death-btns">
+    <button class="btn-launch" id="btn-resume">Weiterfliegen</button>
+    <button class="btn-sec" id="btn-pause-hangar">Zum Hangar</button>
+  </div>
+</div>
+
+<!-- Death / Respawn Overlay -->
+<div id="death-overlay">
+  <div class="death-title" id="death-title">ABGESCHOSSEN</div>
+  <div class="death-sub" id="death-sub">Deine Maschine ist abgestürzt.</div>
+  <div class="death-btns">
+    <button class="btn-launch" id="btn-respawn">Sofort neu starten (Enter)</button>
+    <button class="btn-sec" id="btn-hangar">Hangar</button>
+  </div>
+</div>
+
+<script src="./three.min.js"></script>
+<script>
+(() => {
+'use strict';
+
+/* ============================================================================
+   1. AIRCRAFT SPECIFICATIONS (Simulation-oriented WWII stats)
+   ============================================================================ */
+const AIRCRAFT_SPECS = {
+  spitfire: {
+    id: 'spitfire',
+    name: 'Spitfire Mk.IX',
+    side: 'allied',
+    sideLabel: 'Alliierte · RAF',
+    color: 0x5c6b53,
+    accent: 0xc9b46c,
+    belly: 0x9aa9b2,
+    roundel: '#2a64c8',
+    maxSpeed: 185,       // m/s (~666 km/h at altitude, ~580 km/h SL)
+    cruiseSpeed: 122,
+    stallSpeed: 38,      // sehr niedrige Flächenbelastung
+    critAoA: 0.33,       // gutmütiger Abriss
+    stallSnap: 0.85,
+    thrust: 43,
+    wepMult: 1.24,
+    dragCoeff: 0.00108,
+    inducedDrag: 0.075,  // hält Fahrt gut im engen Kurvenkampf
+    pitchRate: 1.85,     // wendigster Kurvenjäger
+    rollRate: 2.55,
+    yawRate: 0.78,
+    inertia: 0.13,       // federleichtes, direktes Ansprechen
+    rollInertia: 0.14,
+    diveFactor: 1.0,
+    compressSpeed: 155,  // Ruder verhärten bei sehr hohem Sturzflug
+    liftFactor: 1.56,
+    hp: 230,
+    armor: 0.14,         // leichte Panzerung (flüssigkeitsgekühlter Reihenmotor)
+    armorLabel: 'Leicht',
+    mgAmmo: 1400,
+    cannonAmmo: 240,
+    mgDmg: 4.5,
+    cannonDmg: 20,
+    mgRate: 0.075,
+    cannonRate: 0.17,
+    mgSpeed: 760,
+    cannonSpeed: 680,
+    gunsDesc: '4× .303 MG + 2× 20mm Hispano',
+    stats: { speed: 78, turn: 95, climb: 84, fire: 80, armor: 46 }
+  },
+  bf109: {
+    id: 'bf109',
+    name: 'Bf 109 G-6',
+    side: 'axis',
+    sideLabel: 'Achse · Luftwaffe',
+    color: 0x626b73,
+    accent: 0xd9c74a,
+    belly: 0x8ea8b8,
+    roundel: '#30343a',
+    maxSpeed: 196,
+    cruiseSpeed: 128,
+    stallSpeed: 45,
+    critAoA: 0.25,       // scharfer, bissiger Abriss (typisch 109)
+    stallSnap: 1.65,
+    thrust: 50.0,        // beste Steigleistung (Vertikal-Jäger)
+    wepMult: 1.26,
+    dragCoeff: 0.00096,
+    inducedDrag: 0.112,
+    pitchRate: 1.46,
+    rollRate: 2.30,
+    yawRate: 0.70,
+    inertia: 0.19,
+    rollInertia: 0.20,
+    diveFactor: 1.12,
+    compressSpeed: 168,
+    liftFactor: 1.30,
+    hp: 265,
+    armor: 0.22,         // mittlere Panzerung (kompakter Rumpf, Reihenmotor)
+    armorLabel: 'Mittel',
+    mgAmmo: 600,
+    cannonAmmo: 200,
+    mgDmg: 6.8,
+    cannonDmg: 24,
+    mgRate: 0.09,
+    cannonRate: 0.16,
+    mgSpeed: 740,
+    cannonSpeed: 700,
+    gunsDesc: '2× 13mm MG + 1× 20mm MG151 (Nase)',
+    stats: { speed: 88, turn: 76, climb: 94, fire: 84, armor: 62 }
+  },
+  p51: {
+    id: 'p51',
+    name: 'P-51D Mustang',
+    side: 'allied',
+    sideLabel: 'Alliierte · USAAF',
+    color: 0xb5bec7,
+    accent: 0xc8372d,
+    belly: 0x9aa4ae,
+    roundel: '#1d4f9c',
+    maxSpeed: 214,
+    cruiseSpeed: 138,
+    stallSpeed: 48,
+    critAoA: 0.28,
+    stallSnap: 1.15,
+    thrust: 45.0,
+    wepMult: 1.25,
+    dragCoeff: 0.00076,  // extrem sauberer Energieerhalt
+    inducedDrag: 0.105,
+    pitchRate: 1.38,
+    rollRate: 2.60,
+    yawRate: 0.66,
+    inertia: 0.26,
+    rollInertia: 0.22,
+    diveFactor: 1.26,
+    compressSpeed: 195,  // bleibt im Hochgeschwindigkeitsflug präzise
+    liftFactor: 1.26,
+    hp: 280,
+    armor: 0.24,         // mittlere Panzerung (empfindlicher Bauchkühler)
+    armorLabel: 'Mittel',
+    mgAmmo: 2400,
+    cannonAmmo: 0,
+    mgDmg: 7.4,
+    cannonDmg: 0,
+    mgRate: 0.068,
+    cannonRate: 0.2,
+    mgSpeed: 840,
+    cannonSpeed: 840,
+    gunsDesc: '6× .50 cal Browning M2',
+    stats: { speed: 96, turn: 74, climb: 82, fire: 86, armor: 66 }
+  },
+  fw190: {
+    id: 'fw190',
+    name: 'Fw 190 A-8',
+    side: 'axis',
+    sideLabel: 'Achse · Luftwaffe',
+    color: 0x5c646b,
+    accent: 0xe0c83e,
+    belly: 0x8ea6b5,
+    roundel: '#282c32',
+    radial: true,
+    maxSpeed: 196,
+    cruiseSpeed: 130,
+    stallSpeed: 50,
+    critAoA: 0.26,
+    stallSnap: 1.45,
+    thrust: 46.0,
+    wepMult: 1.25,
+    dragCoeff: 0.00092,
+    inducedDrag: 0.135,  // verliert im engen Kurvenkampf spürbar Energie
+    pitchRate: 1.22,
+    rollRate: 3.65,      // legendäre Rollrate (Scherenmanöver!)
+    yawRate: 0.72,
+    inertia: 0.28,       // schwer in Nick, aber blitzschnell im Rollen
+    rollInertia: 0.12,
+    diveFactor: 1.32,
+    compressSpeed: 190,
+    liftFactor: 1.16,
+    hp: 375,
+    armor: 0.36,         // schwere Panzerung (luftgekühlter Sternmotor)
+    armorLabel: 'Schwer',
+    mgAmmo: 800,
+    cannonAmmo: 320,
+    mgDmg: 6.5,
+    cannonDmg: 26,
+    mgRate: 0.085,
+    cannonRate: 0.14,
+    mgSpeed: 740,
+    cannonSpeed: 700,
+    gunsDesc: '2× 13mm MG + 4× 20mm MG151',
+    stats: { speed: 86, turn: 72, climb: 82, fire: 96, armor: 86 }
+  },
+  p47: {
+    id: 'p47',
+    name: 'P-47D Thunderbolt',
+    side: 'allied',
+    sideLabel: 'Alliierte · USAAF',
+    color: 0x616b55,
+    accent: 0xd8d8d0,
+    belly: 0x9aa4ac,
+    roundel: '#1d4f9c',
+    radial: true,
+    maxSpeed: 206,
+    cruiseSpeed: 134,
+    stallSpeed: 53,      // hohe Flächenbelastung (6,5 Tonnen)
+    critAoA: 0.26,
+    stallSnap: 1.35,
+    thrust: 47.0,
+    wepMult: 1.28,
+    dragCoeff: 0.00085,
+    inducedDrag: 0.155,  // träge im engen Kurvenkampf, frisst dort Fahrt
+    pitchRate: 1.02,     // deutlich träger als Spitfire
+    rollRate: 1.92,
+    yawRate: 0.58,
+    inertia: 0.44,       // spürbare schwere Masse & Schwungmoment
+    rollInertia: 0.40,
+    diveFactor: 1.62,    // brutale Sturzflug-Beschleunigung ("The Jug")
+    compressSpeed: 215,  // kaum Ruderverhärtung im Sturzflug
+    liftFactor: 1.08,
+    hp: 450,
+    armor: 0.44,         // sehr schwere Panzerung ("The Jug")
+    armorLabel: 'Sehr schwer',
+    mgAmmo: 3400,
+    cannonAmmo: 0,
+    mgDmg: 8.8,
+    cannonDmg: 0,
+    mgRate: 0.062,
+    cannonRate: 0.2,
+    mgSpeed: 840,
+    cannonSpeed: 840,
+    gunsDesc: '8× .50 cal Browning M2 (3400 Schuss)',
+    stats: { speed: 92, turn: 64, climb: 76, fire: 94, armor: 98 }
+  },
+  me262: {
+    id: 'me262',
+    name: 'Me 262 A-1a',
+    side: 'axis',
+    sideLabel: 'Achse · Luftwaffe (Jet)',
+    color: 0x56645a,
+    accent: 0xe6c83e,
+    belly: 0x8eaac0,
+    roundel: '#282c32',
+    jet: true,
+    maxSpeed: 242,       // ~870 km/h — schnellster WWII-Jäger!
+    cruiseSpeed: 168,
+    stallSpeed: 58,      // hohe Abrissgeschwindigkeit (kein Kurvenjäger!)
+    critAoA: 0.25,
+    stallSnap: 1.35,
+    thrust: 52.0,        // zwei Jumo-004-Strahltriebwerke
+    wepMult: 1.22,
+    dragCoeff: 0.00062,  // extrem sauberer Energieerhalt
+    inducedDrag: 0.145,  // verliert bei engen Kurven schnell Fahrt
+    pitchRate: 1.18,
+    rollRate: 2.75,
+    yawRate: 0.62,
+    inertia: 0.30,
+    rollInertia: 0.22,
+    diveFactor: 1.48,
+    compressSpeed: 235,
+    liftFactor: 1.14,
+    hp: 295,
+    armor: 0.25,         // mittlere Panzerung, empfindliche Triebwerke
+    armorLabel: 'Mittel',
+    mgAmmo: 0,
+    cannonAmmo: 360,     // 4× 30mm MK 108 in der Nase (langsam, extrem explosiv!)
+    mgDmg: 0,
+    cannonDmg: 48,
+    mgRate: 0.15,
+    cannonRate: 0.15,
+    mgSpeed: 540,
+    cannonSpeed: 540,    // historisch niedrige Mündungsgeschwindigkeit -> großer Vorhalt!
+    gunsDesc: '4× 30mm MK 108 (Nase, extrem stark)',
+    stats: { speed: 100, turn: 58, climb: 88, fire: 100, armor: 68 }
+  }
+};
+
+const CALLSIGNS_ALLIED = ['Red-1', 'Blue-2', 'Eagle-4', 'Spit-7', 'Hawk-3', 'Viper-5', 'Ace-9', 'Falcon-6'];
+const CALLSIGNS_AXIS   = ['Falke-1', 'Adler-2', 'Blitz-4', 'Sturm-3', 'Wolf-6', 'Habicht-5', 'Kranich-7', 'Bär-8'];
+
+/* ============================================================================
+   2. PROCEDURAL WEB AUDIO ENGINE (Per-Aircraft Engine & Weapon Signatures)
+   ============================================================================ */
+const SOUND_PROFILES = {
+  spitfire: {
+    // Rolls-Royce Merlin V12: crisp, tighter mid-high V12 purr
+    engBase: 46, engSpan: 64, harmMult: 2.0, subGain: 0.22, filtBase: 200, filtSpan: 310,
+    wave1: 'sawtooth', wave2: 'triangle',
+    mg:     { freq: 1550, q: 1.6, dur: 0.048, vol: 0.14, thumpStart: 220, thumpEnd: 95,  thumpVol: 0.06 },
+    cannon: { freq: 440,  q: 1.0, dur: 0.135, vol: 0.30, thumpStart: 195, thumpEnd: 58,  thumpVol: 0.24 }
+  },
+  bf109: {
+    // Daimler-Benz DB 605: gritty, aggressive detuned inverted V12 roar
+    engBase: 39, engSpan: 58, harmMult: 1.96, subGain: 0.42, filtBase: 165, filtSpan: 280,
+    wave1: 'sawtooth', wave2: 'sawtooth',
+    mg:     { freq: 940,  q: 1.2, dur: 0.065, vol: 0.17, thumpStart: 185, thumpEnd: 75,  thumpVol: 0.11 },
+    cannon: { freq: 270,  q: 0.85,dur: 0.165, vol: 0.36, thumpStart: 155, thumpEnd: 42,  thumpVol: 0.32 }
+  },
+  p51: {
+    // Packard Merlin V12: deep, smooth baritone V12 hum
+    engBase: 35, engSpan: 54, harmMult: 2.02, subGain: 0.48, filtBase: 150, filtSpan: 260,
+    wave1: 'sawtooth', wave2: 'triangle',
+    mg:     { freq: 780,  q: 1.05,dur: 0.068, vol: 0.21, thumpStart: 170, thumpEnd: 62,  thumpVol: 0.16 },
+    cannon: { freq: 780,  q: 1.05,dur: 0.068, vol: 0.21, thumpStart: 170, thumpEnd: 62,  thumpVol: 0.16 }
+  },
+  fw190: {
+    // BMW 801 14-cyl Radial: choppy, throaty Sternmotor growl
+    engBase: 30, engSpan: 48, harmMult: 1.5, subGain: 0.72, filtBase: 130, filtSpan: 240,
+    wave1: 'sawtooth', wave2: 'square',
+    mg:     { freq: 960,  q: 1.2, dur: 0.062, vol: 0.17, thumpStart: 180, thumpEnd: 72,  thumpVol: 0.11 },
+    cannon: { freq: 240,  q: 0.72,dur: 0.185, vol: 0.42, thumpStart: 145, thumpEnd: 36,  thumpVol: 0.38 }
+  },
+  p47: {
+    // Pratt & Whitney R-2800 18-cyl Radial: massive deep bass thunder
+    engBase: 24, engSpan: 40, harmMult: 1.5, subGain: 0.95, filtBase: 110, filtSpan: 205,
+    wave1: 'sawtooth', wave2: 'square',
+    mg:     { freq: 660,  q: 0.9, dur: 0.072, vol: 0.25, thumpStart: 150, thumpEnd: 52,  thumpVol: 0.21 },
+    cannon: { freq: 660,  q: 0.9, dur: 0.072, vol: 0.25, thumpStart: 150, thumpEnd: 52,  thumpVol: 0.21 }
+  },
+  me262: {
+    // Twin Jumo 004 Jet Turbines: smooth roaring jet rush (no piston buzz, no harsh sine whine!)
+    jet: true,
+    engBase: 28, engSpan: 32, harmMult: 1.5, subGain: 0.45, filtBase: 95, filtSpan: 140,
+    wave1: 'triangle', wave2: 'triangle',
+    mg:     { freq: 190,  q: 0.65,dur: 0.22,  vol: 0.46, thumpStart: 125, thumpEnd: 30,  thumpVol: 0.44 },
+    cannon: { freq: 190,  q: 0.65,dur: 0.22,  vol: 0.46, thumpStart: 125, thumpEnd: 30,  thumpVol: 0.44 }
+  }
+};
+
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.started = false;
+    this.profile = SOUND_PROFILES.spitfire;
+    this.engineOsc1 = null;
+    this.engineOsc2 = null;
+    this.engineSub = null;
+    this.engineSubGain = null;
+    this.engineGain = null;
+    this.engineFilter = null;
+    this.whineOsc = null;
+    this.whineGain = null;
+    this.windGain = null;
+    this.windFilter = null;
+    this.stallOsc = null;
+    this.stallGain = null;
+    this.noiseBuf = null;
+    this.flybys = [];
+    this.lastDistantGunTime = 0;
+    this.lastWhizTime = 0;
+  }
+
+  setAircraft(specId) {
+    this.profile = SOUND_PROFILES[specId] || SOUND_PROFILES.spitfire;
+    if (!this.started || !this.ctx) return;
+    this.engineOsc1.type = this.profile.wave1;
+    this.engineOsc2.type = this.profile.wave2;
+    this.engineSubGain.gain.setTargetAtTime(this.profile.subGain, this.ctx.currentTime, 0.05);
+  }
+
+  init() {
+    if (this.started) {
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.started = true;
+
+    // White noise buffer (2s)
+    const sr = this.ctx.sampleRate;
+    this.noiseBuf = this.ctx.createBuffer(1, sr * 2, sr);
+    const data = this.noiseBuf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+    // Master gain
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.55;
+    this.master.connect(this.ctx.destination);
+
+    // Piston engine (3-layer: primary + harmonic + radial sub-rumble)
+    this.engineFilter = this.ctx.createBiquadFilter();
+    this.engineFilter.type = 'lowpass';
+    this.engineFilter.frequency.value = 220;
+    this.engineGain = this.ctx.createGain();
+    this.engineGain.gain.value = 0.0;
+    this.engineFilter.connect(this.engineGain);
+    this.engineGain.connect(this.master);
+
+    this.engineOsc1 = this.ctx.createOscillator();
+    this.engineOsc1.type = this.profile.wave1;
+    this.engineOsc1.frequency.value = 52;
+    this.engineOsc1.connect(this.engineFilter);
+    this.engineOsc1.start();
+
+    this.engineOsc2 = this.ctx.createOscillator();
+    this.engineOsc2.type = this.profile.wave2;
+    this.engineOsc2.frequency.value = 104;
+    const osc2Gain = this.ctx.createGain();
+    osc2Gain.gain.value = 0.55;
+    this.engineOsc2.connect(osc2Gain);
+    osc2Gain.connect(this.engineFilter);
+    this.engineOsc2.start();
+
+    this.engineSub = this.ctx.createOscillator();
+    this.engineSub.type = 'triangle';
+    this.engineSub.frequency.value = 26;
+    this.engineSubGain = this.ctx.createGain();
+    this.engineSubGain.gain.value = this.profile.subGain;
+    this.engineSub.connect(this.engineSubGain);
+    this.engineSubGain.connect(this.engineFilter);
+    this.engineSub.start();
+
+    // Jet Turbine Roar (filtered noise rush — only active for jet aircraft like Me 262)
+    const jetSrc = this.ctx.createBufferSource();
+    jetSrc.buffer = this.noiseBuf;
+    jetSrc.loop = true;
+    this.jetFilter = this.ctx.createBiquadFilter();
+    this.jetFilter.type = 'lowpass';
+    this.jetFilter.frequency.value = 650;
+    this.jetGain = this.ctx.createGain();
+    this.jetGain.gain.value = 0.0;
+    jetSrc.connect(this.jetFilter);
+    this.jetFilter.connect(this.jetGain);
+    this.jetGain.connect(this.master);
+    jetSrc.start();
+
+    // Wind & Buffet noise
+    const windSrc = this.ctx.createBufferSource();
+    windSrc.buffer = this.noiseBuf;
+    windSrc.loop = true;
+    this.windFilter = this.ctx.createBiquadFilter();
+    this.windFilter.type = 'bandpass';
+    this.windFilter.frequency.value = 400;
+    this.windFilter.Q.value = 0.9;
+    this.windGain = this.ctx.createGain();
+    this.windGain.gain.value = 0.0;
+    windSrc.connect(this.windFilter);
+    this.windFilter.connect(this.windGain);
+    this.windGain.connect(this.master);
+    windSrc.start();
+
+    // Stall horn
+    this.stallOsc = this.ctx.createOscillator();
+    this.stallOsc.type = 'square';
+    this.stallOsc.frequency.value = 420;
+    const stallFilter = this.ctx.createBiquadFilter();
+    stallFilter.type = 'lowpass';
+    stallFilter.frequency.value = 900;
+    this.stallGain = this.ctx.createGain();
+    this.stallGain.gain.value = 0.0;
+    this.stallOsc.connect(stallFilter);
+    stallFilter.connect(this.stallGain);
+    this.stallGain.connect(this.master);
+    this.stallOsc.start();
+
+    // 3-slot Spatialized Flyby Pool (Doppler Shift + Stereo Panning for nearest other aircraft)
+    this.flybys = [];
+    for (let i = 0; i < 3; i++) {
+      const panner = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.0;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 340;
+
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = 60;
+      const oscGain = this.ctx.createGain();
+      oscGain.gain.value = 1.0;
+      osc.connect(oscGain);
+      oscGain.connect(filter);
+      osc.start();
+
+      const jetNoise = this.ctx.createBufferSource();
+      jetNoise.buffer = this.noiseBuf;
+      jetNoise.loop = true;
+      const jetNoiseGain = this.ctx.createGain();
+      jetNoiseGain.gain.value = 0.0;
+      jetNoise.connect(jetNoiseGain);
+      jetNoiseGain.connect(filter);
+      jetNoise.start();
+
+      filter.connect(gain);
+      if (panner) { gain.connect(panner); panner.connect(this.master); }
+      else { gain.connect(this.master); }
+
+      this.flybys.push({ osc, oscGain, jetNoiseGain, filter, gain, panner });
+    }
+  }
+
+  setMuted(m) {
+    this.muted = m;
+    if (this.master) this.master.gain.value = m ? 0 : 0.55;
+  }
+
+  updateFlight(rpmNorm, speedNorm, stallLevel, active) {
+    if (!this.started || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (!active) {
+      this.engineGain.gain.setTargetAtTime(0, now, 0.1);
+      if (this.jetGain) this.jetGain.gain.setTargetAtTime(0, now, 0.1);
+      this.windGain.gain.setTargetAtTime(0, now, 0.1);
+      this.stallGain.gain.setTargetAtTime(0, now, 0.05);
+      for (const fb of this.flybys) fb.gain.gain.setTargetAtTime(0, now, 0.08);
+      return;
+    }
+    const pr = this.profile;
+    const baseFreq = pr.engBase + rpmNorm * pr.engSpan + speedNorm * 14;
+    this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.05);
+    this.engineOsc2.frequency.setTargetAtTime(baseFreq * pr.harmMult, now, 0.05);
+    this.engineSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.05);
+    this.engineFilter.frequency.setTargetAtTime(pr.filtBase + rpmNorm * pr.filtSpan, now, 0.06);
+    if (pr.jet) {
+      // Smooth turbine rush + subtle deep jet rumble (no propeller buzz)
+      this.engineGain.gain.setTargetAtTime(0.03 + rpmNorm * 0.04, now, 0.08);
+      if (this.jetFilter && this.jetGain) {
+        this.jetFilter.frequency.setTargetAtTime(340 + rpmNorm * 1250 + speedNorm * 350, now, 0.08);
+        this.jetGain.gain.setTargetAtTime(0.07 + rpmNorm * 0.17, now, 0.08);
+      }
+    } else {
+      this.engineGain.gain.setTargetAtTime(0.08 + rpmNorm * 0.10, now, 0.06);
+      if (this.jetGain) this.jetGain.gain.setTargetAtTime(0, now, 0.08);
+    }
+
+    const windVol = Math.min(0.22, speedNorm * speedNorm * 0.12 + stallLevel * 0.14);
+    this.windFilter.frequency.setTargetAtTime(220 + speedNorm * 750 - stallLevel * 120, now, 0.06);
+    this.windGain.gain.setTargetAtTime(windVol, now, 0.06);
+
+    // Intermittent stall warning beep
+    const beep = stallLevel > 0.45 && (Math.floor(performance.now() / 160) % 2 === 0);
+    this.stallGain.gain.setTargetAtTime(beep ? 0.06 : 0, now, 0.02);
+  }
+
+  updateNearbyPlanes(player, allPlanes) {
+    if (!this.started || !this.ctx || !this.flybys.length) return;
+    const now = this.ctx.currentTime;
+    if (!player || !player.alive) {
+      for (const fb of this.flybys) fb.gain.gain.setTargetAtTime(0, now, 0.08);
+      return;
+    }
+
+    // Find up to 3 closest live/dying other planes within 360m
+    const near = [];
+    for (let i = 0; i < allPlanes.length; i++) {
+      const o = allPlanes[i];
+      if (o === player || (!o.alive && !o.dyingMode)) continue;
+      const d = o.pos.distanceTo(player.pos);
+      if (d < 360) near.push({ plane: o, dist: d });
+    }
+    near.sort((a, b) => a.dist - b.dist);
+
+    _right.set(1, 0, 0).applyQuaternion(player.quat);
+
+    for (let i = 0; i < this.flybys.length; i++) {
+      const fb = this.flybys[i];
+      if (i >= near.length) {
+        fb.gain.gain.setTargetAtTime(0, now, 0.08);
+        continue;
+      }
+      const { plane: o, dist } = near[i];
+      const pr = SOUND_PROFILES[o.spec.id] || SOUND_PROFILES.spitfire;
+
+      // Direction from player to other plane + Stereo Pan
+      _v1.copy(o.pos).sub(player.pos).normalize();
+      const pan = Math.max(-1, Math.min(1, _v1.dot(_right)));
+      if (fb.panner) fb.panner.pan.setTargetAtTime(pan, now, 0.04);
+
+      // Real Doppler Shift from radial closing velocity!
+      _v2.copy(o.vel).sub(player.vel);
+      const closingSpeed = -_v2.dot(_v1); // >0 approaching, <0 receding
+      const doppler = Math.max(0.55, Math.min(1.65, 340 / Math.max(120, 340 - closingSpeed)));
+
+      // Distance attenuation (inverse falloff, dramatic close-pass swell!)
+      const att = Math.max(0, 1 - dist / 360);
+      const vol = att * att * (pr.jet ? 0.42 : 0.26);
+
+      const basePitch = (pr.engBase + o.throttle * pr.engSpan) * doppler;
+      fb.osc.frequency.setTargetAtTime(basePitch, now, 0.04);
+      fb.oscGain.gain.setTargetAtTime(pr.jet ? 0.18 : 1.0, now, 0.05);
+      fb.jetNoiseGain.gain.setTargetAtTime(pr.jet ? 1.2 : 0.12, now, 0.05);
+      fb.filter.frequency.setTargetAtTime((pr.jet ? 950 : 280) * doppler * (0.4 + 0.6 * att), now, 0.05);
+      fb.gain.gain.setTargetAtTime(vol, now, 0.04);
+    }
+  }
+
+  playDistantGun(isCannon, specId, dist, pan) {
+    if (!this.started || !this.ctx || this.muted || dist > 560) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastDistantGunTime < 55) return; // avoid clipping in dense furballs
+    this.lastDistantGunTime = nowMs;
+
+    const now = this.ctx.currentTime;
+    const pr = SOUND_PROFILES[specId] || SOUND_PROFILES.spitfire;
+    const cfg = isCannon ? pr.cannon : pr.mg;
+    const att = Math.max(0.05, Math.pow(1 - dist / 560, 1.6));
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.value = cfg.freq * (0.65 + 0.35 * att);
+    filt.Q.value = cfg.q;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(cfg.vol * att * 0.55, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + cfg.dur * 1.15);
+
+    src.connect(filt);
+    filt.connect(g);
+    if (this.ctx.createStereoPanner) {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, pan));
+      g.connect(panner);
+      panner.connect(this.master);
+    } else {
+      g.connect(this.master);
+    }
+    src.start(now);
+    src.stop(now + cfg.dur * 1.2);
+  }
+
+  playBulletWhiz(pan) {
+    if (!this.started || !this.ctx || this.muted) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastWhizTime < 90) return;
+    this.lastWhizTime = nowMs;
+
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(2400, now);
+    filt.frequency.exponentialRampToValueAtTime(650, now + 0.09);
+    filt.Q.value = 3.0;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.22, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+
+    src.connect(filt);
+    filt.connect(g);
+    if (this.ctx.createStereoPanner) {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, pan));
+      g.connect(panner);
+      panner.connect(this.master);
+    } else {
+      g.connect(this.master);
+    }
+    src.start(now);
+    src.stop(now + 0.1);
+  }
+
+  playGun(isCannon, specId) {
+    if (!this.started || !this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const pr = SOUND_PROFILES[specId] || this.profile;
+    const cfg = isCannon ? pr.cannon : pr.mg;
+
+    // 1. Filtered noise crack / muzzle blast
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.value = cfg.freq * (0.94 + Math.random() * 0.12);
+    filt.Q.value = cfg.q;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(cfg.vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + cfg.dur);
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(this.master);
+    src.start(now);
+    src.stop(now + cfg.dur + 0.01);
+
+    // 2. Low-end punch oscillator (caliber body thump)
+    const osc = this.ctx.createOscillator();
+    osc.type = isCannon ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(cfg.thumpStart, now);
+    osc.frequency.exponentialRampToValueAtTime(cfg.thumpEnd, now + cfg.dur * 0.85);
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(cfg.thumpVol, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + cfg.dur * 0.9);
+    osc.connect(og);
+    og.connect(this.master);
+    osc.start(now);
+    osc.stop(now + cfg.dur);
+  }
+
+  playHit(onPlayer) {
+    if (!this.started || !this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = onPlayer ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(onPlayer ? 180 : 950, now);
+    osc.frequency.exponentialRampToValueAtTime(onPlayer ? 55 : 420, now + 0.08);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(onPlayer ? 0.35 : 0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  }
+
+  playExplosion(dist) {
+    if (!this.started || !this.ctx || this.muted) return;
+    const vol = Math.max(0.03, Math.min(0.45, 220 / Math.max(80, dist)));
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(480, now);
+    filt.frequency.exponentialRampToValueAtTime(60, now + 0.85);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(this.master);
+    src.start(now);
+    src.stop(now + 0.95);
+  }
+}
+
+const sound = new SoundEngine();
+
+/* ============================================================================
+   3. THREE.JS SCENE — EUROPEAN FRONT-LINE ARENA
+   ============================================================================ */
+const canvas = document.getElementById('game-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9ec6e6);
+scene.fog = new THREE.FogExp2(0xb6d2e8, 0.00019);
+
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.15, 9500);
+
+// Crisp late-90s daylight lighting
+const hemiLight = new THREE.HemisphereLight(0xd6ecff, 0x4b5c3a, 1.0);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff4dc, 1.75);
+sunLight.position.set(1800, 2100, -1400);
+scene.add(sunLight);
+
+// Classic bright-blue daytime Sky Dome with pale horizon band
+function createSkyDome() {
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 512; skyCanvas.height = 256;
+  const ctx = skyCanvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0.0,  '#1e5094');
+  grad.addColorStop(0.28, '#4e8cc9');
+  grad.addColorStop(0.47, '#a5cde8');
+  grad.addColorStop(0.52, '#d8e7f0');
+  grad.addColorStop(0.58, '#8fa698');
+  grad.addColorStop(1.0,  '#3d5238');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 256);
+
+  const tex = new THREE.CanvasTexture(skyCanvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(8000, 28, 18),
+    new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false })
+  );
+  scene.add(mesh);
+
+  const sunCanvas = document.createElement('canvas');
+  sunCanvas.width = 128; sunCanvas.height = 128;
+  const sctx = sunCanvas.getContext('2d');
+  const sg = sctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  sg.addColorStop(0, 'rgba(255,254,235,1)');
+  sg.addColorStop(0.28, 'rgba(255,240,195,0.65)');
+  sg.addColorStop(1, 'rgba(255,225,160,0)');
+  sctx.fillStyle = sg;
+  sctx.fillRect(0, 0, 128, 128);
+  const sunTex = new THREE.CanvasTexture(sunCanvas);
+  const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, fog: false, transparent: true, blending: THREE.AdditiveBlending }));
+  sunSprite.position.copy(sunLight.position).normalize().multiplyScalar(6000);
+  sunSprite.scale.set(850, 850, 1);
+  scene.add(sunSprite);
+  return mesh;
+}
+const skyDome = createSkyDome();
+
+// Winding Front-Line River separating Allied West & Axis East
+function getRiverCenterX(z) {
+  return Math.sin(z * 0.00075) * 420 + Math.sin(z * 0.0019) * 140;
+}
+
+// Strategic Airfields (Allied West vs Axis East)
+const AIRFIELDS = [
+  { id: 'allied-main', name: 'RAF West',    side: 'allied', x: -1650, z: -200,  y: 26, angle: 0 },
+  { id: 'axis-main',   name: 'Flieger Ost', side: 'axis',   x:  1650, z:  200,  y: 26, angle: 0 },
+  { id: 'allied-fwd',  name: 'RAF Nord',    side: 'allied', x: -1150, z: -1550, y: 26, angle: Math.PI * 0.25 },
+  { id: 'axis-fwd',    name: 'Flieger Süd', side: 'axis',   x:  1150, z:  1550, y: 26, angle: Math.PI * 0.25 }
+];
+
+// Continuous European Countryside Heightmap (rolling hills, river valley, flat airfields)
+function getTerrainHeight(x, z) {
+  // Base gentle European rolling hills
+  let h = 24
+    + Math.sin(x * 0.0011) * Math.cos(z * 0.0011) * 42
+    + Math.sin((x * 0.0023) + (z * 0.0017)) * 24
+    + Math.cos((x * 0.0041) - (z * 0.0036)) * 10;
+
+  // Higher ridges near outer borders (classic valley arena feel)
+  const edgeDist = Math.hypot(x, z);
+  if (edgeDist > 2100) {
+    h += Math.min(260, ((edgeDist - 2100) / 1400) ** 1.5 * 190);
+  }
+
+  // Carve winding front-line river valley
+  const riverX = getRiverCenterX(z);
+  const dRiver = Math.abs(x - riverX);
+  if (dRiver < 240) {
+    const t = Math.max(0, (dRiver - 85) / 155);
+    const smooth = t * t * (3 - 2 * t);
+    h = -10 * (1 - smooth) + h * smooth;
+  }
+
+  // Flatten airfield plateaus
+  for (let i = 0; i < AIRFIELDS.length; i++) {
+    const af = AIRFIELDS[i];
+    const d = Math.hypot(x - af.x, z - af.z);
+    if (d < 340) {
+      const t = Math.max(0, (d - 220) / 120);
+      const smooth = t * t * (3 - 2 * t);
+      h = af.y * (1 - smooth) + h * smooth;
+    }
+  }
+  return h;
+}
+
+// Retro Late-90s Patchwork Agricultural Countryside Texture
+function createPatchworkTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  const palette = [
+    '#55733b', '#496634', '#667f42', '#7a8546',
+    '#8c824c', '#6e6540', '#425e31', '#5f7841',
+    '#7c6c48', '#4f6d3a'
+  ];
+
+  // Deterministic pseudo-random patchwork grid (classic retro flight-sim countryside look)
+  let seed = 1337;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+  ctx.fillStyle = '#4e6b37';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const cell = 64;
+  for (let gx = 0; gx < 512; gx += cell) {
+    for (let gy = 0; gy < 512; gy += cell) {
+      const w = (rand() > 0.6 && gx + cell * 2 <= 512) ? cell * 2 : cell;
+      const h = (rand() > 0.6 && gy + cell * 2 <= 512) ? cell * 2 : cell;
+      ctx.fillStyle = palette[Math.floor(rand() * palette.length)];
+      ctx.fillRect(gx, gy, w, h);
+
+      // Subtle crop plow stripes inside each field
+      ctx.fillStyle = 'rgba(0,0,0,0.06)';
+      const horiz = rand() > 0.5;
+      for (let s = 4; s < (horiz ? h : w); s += 8) {
+        if (horiz) ctx.fillRect(gx, gy + s, w, 2);
+        else ctx.fillRect(gx + s, gy, 2, h);
+      }
+
+      // Dark hedgerow border
+      ctx.strokeStyle = 'rgba(28, 42, 20, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(gx + 1, gy + 1, w - 2, h - 2);
+    }
+  }
+
+  // Country dirt road lines
+  ctx.strokeStyle = 'rgba(165, 148, 112, 0.55)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(0, 192); ctx.lineTo(512, 192);
+  ctx.moveTo(320, 0); ctx.lineTo(320, 512);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(22, 22);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Runway texture with threshold stripes & centerline
+function createRunwayTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#3c4044';
+  ctx.fillRect(0, 0, 128, 512);
+  // Subtle concrete wear
+  for (let i = 0; i < 400; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)';
+    ctx.fillRect(Math.random() * 128, Math.random() * 512, 12, 16);
+  }
+  // White edges
+  ctx.fillStyle = '#d8dcd6';
+  ctx.fillRect(6, 0, 3, 512);
+  ctx.fillRect(119, 0, 3, 512);
+  // Threshold bars
+  for (let x = 18; x <= 102; x += 14) {
+    ctx.fillRect(x, 12, 8, 28);
+    ctx.fillRect(x, 472, 8, 28);
+  }
+  // Centerline dashes
+  for (let y = 58; y < 454; y += 34) {
+    ctx.fillRect(61, y, 6, 18);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const radarDishes = [];
+let flakTimer = 1.5;
+
+function createWorld() {
+  // River / Water plane at y = 0
+  const water = new THREE.Mesh(
+    new THREE.PlaneGeometry(14000, 14000),
+    new THREE.MeshStandardMaterial({ color: 0x2d5e80, roughness: 0.35, metalness: 0.22 })
+  );
+  water.rotation.x = -Math.PI / 2;
+  water.position.y = 0;
+  scene.add(water);
+
+  // Continuous Patchwork Terrain Mesh
+  const size = 7600;
+  const segs = 148;
+  const geo = new THREE.PlaneGeometry(size, size, segs, segs);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const colors = [];
+  const cBank = new THREE.Color(0xb6aa84);
+  const cValley = new THREE.Color(0xc8d4b8);
+  const cHill = new THREE.Color(0xaab89c);
+  const cRidge = new THREE.Color(0x9ea398);
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const h = getTerrainHeight(x, z);
+    pos.setY(i, h);
+    if (h < 2.5) tmp.copy(cBank);
+    else if (h < 70) tmp.copy(cValley);
+    else if (h < 150) tmp.copy(cValley).lerp(cHill, (h - 70) / 80);
+    else tmp.copy(cHill).lerp(cRidge, Math.min(1, (h - 150) / 110));
+    colors.push(tmp.r, tmp.g, tmp.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+
+  const terrain = new THREE.Mesh(
+    geo,
+    new THREE.MeshStandardMaterial({
+      map: createPatchworkTexture(),
+      vertexColors: true,
+      roughness: 0.94,
+      metalness: 0.02
+    })
+  );
+  scene.add(terrain);
+
+  // Build Classic WWII Airfields (Runways, Quonset Hangars, Control Towers, Fuel Tanks)
+  const rwTex = createRunwayTexture();
+  const rwMat = new THREE.MeshStandardMaterial({ map: rwTex, roughness: 0.9 });
+  const hangarMat = new THREE.MeshStandardMaterial({ color: 0x5c6058, roughness: 0.85 });
+  const towerMat = new THREE.MeshStandardMaterial({ color: 0xb8b29c, roughness: 0.8 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x6ea6c8, roughness: 0.2, metalness: 0.3 });
+  const tankMat = new THREE.MeshStandardMaterial({ color: 0xd0cec4, roughness: 0.7 });
+
+  for (const af of AIRFIELDS) {
+    const g = new THREE.Group();
+    g.position.set(af.x, af.y, af.z);
+    g.rotation.y = af.angle;
+
+    // Main Runway
+    const rw = new THREE.Mesh(new THREE.BoxGeometry(38, 1.2, 380), rwMat);
+    rw.position.y = 0.6;
+    g.add(rw);
+
+    // Arched Quonset Hangars (3 along east apron)
+    for (let k = -1; k <= 1; k++) {
+      const hg = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 40, 10, 1, false, 0, Math.PI), hangarMat);
+      hg.rotation.z = Math.PI / 2;
+      hg.rotation.y = Math.PI / 2;
+      hg.position.set(42, 0.5, k * 68);
+      g.add(hg);
+    }
+
+    // Control Tower + Rotating Radar Dish
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(11, 22, 11), towerMat);
+    tower.position.set(-36, 11, -30);
+    g.add(tower);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(13, 6, 13), glassMat);
+    cab.position.set(-36, 24, -30);
+    g.add(cab);
+    const dish = new THREE.Mesh(new THREE.BoxGeometry(9, 3.5, 1.2), tankMat);
+    dish.position.set(-36, 30, -30);
+    g.add(dish);
+    radarDishes.push(dish);
+
+    // Fuel Tanks
+    for (let t = 0; t < 3; t++) {
+      const tk = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 10, 10), tankMat);
+      tk.position.set(-42, 5, 35 + t * 18);
+      g.add(tk);
+    }
+
+    // Faction Beacon Marker (subtle blue/red painted roof stripe for quick recognition)
+    const flag = new THREE.Mesh(
+      new THREE.BoxGeometry(16, 0.8, 16),
+      new THREE.MeshBasicMaterial({ color: af.side === 'allied' ? 0x3b8ed6 : 0xc84438 })
+    );
+    flag.position.set(-36, 27.6, -30);
+    g.add(flag);
+
+    scene.add(g);
+  }
+
+  // Steel-Truss Bridges across the Front-Line River
+  const bridgeMat = new THREE.MeshStandardMaterial({ color: 0x4b4f54, roughness: 0.7, metalness: 0.35 });
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x56544e, roughness: 0.95 });
+  for (const bz of [-1100, 0, 1100]) {
+    const bx = getRiverCenterX(bz);
+    const bg = new THREE.Group();
+    bg.position.set(bx, 7, bz);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(220, 2.5, 18), roadMat);
+    bg.add(deck);
+    for (const s of [-8.5, 8.5]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(220, 8, 1.5), bridgeMat);
+      rail.position.set(0, 5, s);
+      bg.add(rail);
+    }
+    for (const px of [-60, 0, 60]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(8, 22, 16), bridgeMat);
+      pier.position.set(px, -10, 0);
+      bg.add(pier);
+    }
+    scene.add(bg);
+  }
+
+  // Scattered European Villages (Pitched-roof houses + church steeple)
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd8d0be, roughness: 0.9 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x8e4232, roughness: 0.85 });
+  const villages = [
+    { x: -420, z: -850 }, { x: 460, z: 820 }, { x: -680, z: 640 },
+    { x: 640, z: -620 }, { x: -240, z: 1250 }, { x: 280, z: -1300 }
+  ];
+  for (const v of villages) {
+    const vy = Math.max(4, getTerrainHeight(v.x, v.z));
+    // Church spire
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(4.5, 22, 4), roofMat);
+    spire.position.set(v.x, vy + 24, v.z);
+    scene.add(spire);
+    const church = new THREE.Mesh(new THREE.BoxGeometry(10, 16, 16), wallMat);
+    church.position.set(v.x, vy + 8, v.z);
+    scene.add(church);
+    for (let h = 0; h < 9; h++) {
+      const ang = (h / 9) * Math.PI * 2;
+      const dist = 24 + (h % 3) * 18;
+      const hx = v.x + Math.cos(ang) * dist;
+      const hz = v.z + Math.sin(ang) * dist;
+      const hy = Math.max(3, getTerrainHeight(hx, hz));
+      const box = new THREE.Mesh(new THREE.BoxGeometry(11, 8, 14), wallMat);
+      box.position.set(hx, hy + 4, hz);
+      box.rotation.y = ang;
+      scene.add(box);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(10, 5.5, 4), roofMat);
+      roof.position.set(hx, hy + 10.5, hz);
+      roof.rotation.y = ang + Math.PI / 4;
+      scene.add(roof);
+    }
+  }
+
+  // Instanced Low-Poly Forest Clusters (high FPS, classic sim look)
+  const treeCount = 420;
+  const treeGeo = new THREE.ConeGeometry(8.5, 24, 6);
+  const treeMat = new THREE.MeshLambertMaterial({ color: 0x2c4b27 });
+  const trees = new THREE.InstancedMesh(treeGeo, treeMat, treeCount);
+  const dummy = new THREE.Object3D();
+  let placed = 0;
+  let attempts = 0;
+  while (placed < treeCount && attempts < 2000) {
+    attempts++;
+    const tx = (Math.random() - 0.5) * 5200;
+    const tz = (Math.random() - 0.5) * 5200;
+    const th = getTerrainHeight(tx, tz);
+    if (th < 8) continue;
+    // Keep clear of airfields
+    let nearAF = false;
+    for (const af of AIRFIELDS) if (Math.hypot(tx - af.x, tz - af.z) < 340) nearAF = true;
+    if (nearAF) continue;
+    const sc = 0.75 + Math.random() * 0.9;
+    dummy.position.set(tx, th + 10 * sc, tz);
+    dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    trees.setMatrixAt(placed++, dummy.matrix);
+  }
+  trees.count = placed;
+  trees.instanceMatrix.needsUpdate = true;
+  scene.add(trees);
+
+  // Classic Stratocumulus Cloud Deck (flat-bottomed puffs at 950–1500m)
+  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xf6f9fc, transparent: true, opacity: 0.84 });
+  const cloudGeo = new THREE.DodecahedronGeometry(1, 1);
+  for (let i = 0; i < 48; i++) {
+    const g = new THREE.Group();
+    const angle = Math.random() * Math.PI * 2;
+    const rad = 250 + Math.random() * 3400;
+    const alt = 950 + Math.random() * 550;
+    g.position.set(Math.cos(angle) * rad, alt, Math.sin(angle) * rad);
+    const puffs = 3 + Math.floor(Math.random() * 4);
+    for (let p = 0; p < puffs; p++) {
+      const m = new THREE.Mesh(cloudGeo, cloudMat);
+      m.scale.set(80 + Math.random() * 95, 22 + Math.random() * 20, 65 + Math.random() * 85);
+      m.position.set((Math.random() - 0.5) * 150, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 120);
+      g.add(m);
+    }
+    scene.add(g);
+  }
+}
+createWorld();
+
+/* ============================================================================
+   4. 3D AIRCRAFT & COCKPIT BUILDERS
+   ============================================================================ */
+function buildAircraftMesh(spec) {
+  const root = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.55, metalness: 0.25 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: spec.belly, roughness: 0.6, metalness: 0.2 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: spec.accent, roughness: 0.45, metalness: 0.2 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x22262a, roughness: 0.6, metalness: 0.4 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x8ec4e6, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.55 });
+
+  // Fuselage (aligned along -Z forward; radial-engine fighters get a wider blunt cowling, jets get a sleek shark nose)
+  const noseFrontR = spec.jet ? 0.22 : (spec.radial ? 0.72 : 0.45);
+  const noseRearR  = spec.radial ? 0.84 : 0.72;
+  const nose = new THREE.Mesh(new THREE.CylinderGeometry(noseFrontR, noseRearR, spec.jet ? 3.8 : 3.2, 12), bodyMat);
+  nose.rotation.x = Math.PI / 2;
+  nose.position.set(0, 0, spec.jet ? -2.4 : -2.1);
+  root.add(nose);
+
+  const mid = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.25, 2.4), bodyMat);
+  mid.position.set(0, 0, 0.2);
+  root.add(mid);
+
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.22, 4.4, 10), bodyMat);
+  tail.rotation.x = Math.PI / 2;
+  tail.position.set(0, 0.08, 3.4);
+  root.add(tail);
+
+  // Propeller disc (hidden for jets) OR Twin Underwing Jumo 004 Jet Nacelles!
+  const propGroup = new THREE.Group();
+  if (!spec.jet) {
+    const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.95, 10), accentMat);
+    spinner.rotation.x = -Math.PI / 2;
+    spinner.position.set(0, 0, -4.15);
+    root.add(spinner);
+
+    propGroup.position.set(0, 0, -3.72);
+    const bladeGeo = new THREE.BoxGeometry(0.14, 2.7, 0.04);
+    for (let b = 0; b < 3; b++) {
+      const blade = new THREE.Mesh(bladeGeo, darkMat);
+      blade.rotation.z = (b * Math.PI * 2) / 3;
+      propGroup.add(blade);
+    }
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(1.38, 18),
+      new THREE.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.22, side: THREE.DoubleSide })
+    );
+    propGroup.add(disc);
+    root.add(propGroup);
+  } else {
+    // Twin underwing Jumo 004 axial-flow jet nacelles + glowing exhaust nozzles
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xff7722, transparent: true, opacity: 0.78 });
+    for (const s of [-1, 1]) {
+      const nac = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 3.6, 12), bodyMat);
+      nac.rotation.x = Math.PI / 2;
+      nac.position.set(s * 2.25, -0.78, -0.35);
+      root.add(nac);
+      const intake = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.2, 12), darkMat);
+      intake.rotation.x = Math.PI / 2;
+      intake.position.set(s * 2.25, -0.78, -2.18);
+      root.add(intake);
+      const exhaust = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.9, 10), glowMat);
+      exhaust.rotation.x = Math.PI / 2;
+      exhaust.position.set(s * 2.25, -0.78, 1.85);
+      root.add(exhaust);
+    }
+  }
+
+  // Main Wings (swept-back wings for Me 262!)
+  const wingSpan = spec.id === 'spitfire' ? 11.2 : (spec.id === 'p51' ? 11.3 : (spec.jet ? 12.2 : 10.0));
+  let wings;
+  if (spec.jet) {
+    wings = new THREE.Group();
+    for (const s of [-1, 1]) {
+      const half = new THREE.Mesh(new THREE.BoxGeometry(wingSpan * 0.52, 0.16, 1.75), bodyMat);
+      half.position.set(s * (wingSpan * 0.25), -0.35, -0.15);
+      half.rotation.y = -s * 0.28; // iconic 18.5-deg swept wing!
+      wings.add(half);
+    }
+    root.add(wings);
+  } else {
+    const wingGeo = new THREE.BoxGeometry(wingSpan, 0.16, 1.85);
+    wings = new THREE.Mesh(wingGeo, bodyMat);
+    wings.position.set(0, -0.35, -0.45);
+    root.add(wings);
+  }
+
+  // Wingtips accent
+  for (const s of [-1, 1]) {
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.17, 1.45), accentMat);
+    tip.position.set(s * (wingSpan * 0.5 + 0.15), -0.34, -0.4);
+    root.add(tip);
+    // Wing roundel/cross
+    const mark = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55, 0.55, 0.19, 12),
+      new THREE.MeshBasicMaterial({ color: spec.roundel })
+    );
+    mark.position.set(s * (wingSpan * 0.34), -0.35, -0.45);
+    root.add(mark);
+  }
+
+  // Belly radiator / intake
+  const rad = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.42, 1.4), bellyMat);
+  rad.position.set(0, -0.78, 0.4);
+  root.add(rad);
+
+  // Tailplane & Rudder
+  const hStab = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 0.95), bodyMat);
+  hStab.position.set(0, 0.18, 5.15);
+  root.add(hStab);
+
+  const vStab = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.55, 1.15), accentMat);
+  vStab.position.set(0, 0.88, 5.1);
+  root.add(vStab);
+
+  // High-visibility WWII Theatre Identification Markings (Allied D-Day stripes vs Axis yellow nose/band)
+  if (spec.side === 'allied') {
+    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf0f2f4 });
+    const blackMat = new THREE.MeshBasicMaterial({ color: 0x181a1c });
+    for (let s = 0; s < 3; s++) {
+      const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.56 - s * 0.04, 0.52 - s * 0.04, 0.34, 10),
+        s % 2 === 0 ? whiteMat : blackMat
+      );
+      band.rotation.x = Math.PI / 2;
+      band.position.set(0, 0.05, 1.85 + s * 0.36);
+      root.add(band);
+    }
+  } else {
+    const yellowMat = new THREE.MeshBasicMaterial({ color: 0xf2d236 });
+    const noseBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(noseFrontR + 0.02, noseFrontR + 0.08, 0.72, 12),
+      yellowMat
+    );
+    noseBand.rotation.x = Math.PI / 2;
+    noseBand.position.set(0, 0, -3.25);
+    root.add(noseBand);
+  }
+
+  // Canopy (external)
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.55, 1.65), glassMat);
+  canopy.position.set(0, 0.78, 0.25);
+  root.add(canopy);
+
+  return { root, propGroup, wings, canopy };
+}
+
+/* Detailed 3D Cockpit attached to Player Aircraft */
+function buildCockpit() {
+  const g = new THREE.Group();
+
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x262a2e, roughness: 0.7, metalness: 0.4 });
+  const dashMat = new THREE.MeshStandardMaterial({ color: 0x1b1f23, roughness: 0.85, metalness: 0.25 });
+
+  // Dashboard panel with live canvas instrument texture
+  const dashCanvas = document.createElement('canvas');
+  dashCanvas.width = 512; dashCanvas.height = 256;
+  const dashCtx = dashCanvas.getContext('2d');
+  const dashTex = new THREE.CanvasTexture(dashCanvas);
+  dashTex.colorSpace = THREE.SRGBColorSpace;
+
+  const dash = new THREE.Mesh(
+    new THREE.BoxGeometry(0.96, 0.44, 0.08),
+    new THREE.MeshBasicMaterial({ map: dashTex })
+  );
+  dash.position.set(0, 0.56, -0.62);
+  dash.rotation.x = -0.18;
+  g.add(dash);
+
+  // Glare shield top
+  const shield = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.06, 0.34), dashMat);
+  shield.position.set(0, 0.79, -0.74);
+  g.add(shield);
+
+  // Side sills
+  for (const s of [-1, 1]) {
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 1.4), frameMat);
+    sill.position.set(s * 0.50, 0.64, -0.15);
+    g.add(sill);
+  }
+
+  // Windscreen armored struts (classic WWII canopy)
+  const strutGeo = new THREE.BoxGeometry(0.032, 0.58, 0.032);
+  for (const s of [-1, 1]) {
+    const frontStrut = new THREE.Mesh(strutGeo, frameMat);
+    frontStrut.position.set(s * 0.26, 0.98, -0.78);
+    frontStrut.rotation.z = s * 0.24;
+    frontStrut.rotation.x = 0.48;
+    g.add(frontStrut);
+
+    const sideStrut = new THREE.Mesh(strutGeo, frameMat);
+    sideStrut.position.set(s * 0.46, 0.96, -0.45);
+    sideStrut.rotation.z = s * 0.14;
+    g.add(sideStrut);
+  }
+  const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.032, 0.035), frameMat);
+  topBar.position.set(0, 1.21, -0.62);
+  g.add(topBar);
+
+  // Revi / Mk.II Reflector Gunsight (angled glass + glowing amber reticle)
+  const sightBase = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.09, 0.12), frameMat);
+  sightBase.position.set(0, 0.83, -0.75);
+  g.add(sightBase);
+
+  const sightGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.18, 0.16),
+    new THREE.MeshBasicMaterial({ color: 0x66ccff, transparent: true, opacity: 0.14, side: THREE.DoubleSide })
+  );
+  sightGlass.position.set(0, 0.94, -0.76);
+  sightGlass.rotation.x = -0.35;
+  g.add(sightGlass);
+
+  // Glowing collimator reticle canvas
+  const retCanvas = document.createElement('canvas');
+  retCanvas.width = 128; retCanvas.height = 128;
+  const rctx = retCanvas.getContext('2d');
+  rctx.clearRect(0, 0, 128, 128);
+  rctx.strokeStyle = 'rgba(255, 165, 35, 0.95)';
+  rctx.lineWidth = 3;
+  rctx.beginPath(); rctx.arc(64, 64, 38, 0, Math.PI * 2); rctx.stroke();
+  rctx.beginPath();
+  rctx.moveTo(64, 14); rctx.lineTo(64, 46);
+  rctx.moveTo(64, 82); rctx.lineTo(64, 114);
+  rctx.moveTo(14, 64); rctx.lineTo(46, 64);
+  rctx.moveTo(82, 64); rctx.lineTo(114, 64);
+  rctx.stroke();
+  rctx.fillStyle = '#ffbb44';
+  rctx.beginPath(); rctx.arc(64, 64, 3.2, 0, Math.PI * 2); rctx.fill();
+
+  const retTex = new THREE.CanvasTexture(retCanvas);
+  const reticle = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.16, 0.16),
+    new THREE.MeshBasicMaterial({ map: retTex, transparent: true, blending: THREE.AdditiveBlending, depthTest: false })
+  );
+  reticle.position.set(0, 0.96, -0.77);
+  g.add(reticle);
+
+  // Control Stick (animates with pitch/roll)
+  const stickPivot = new THREE.Group();
+  stickPivot.position.set(0, 0.28, -0.35);
+  const stickShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.34, 8), frameMat);
+  stickShaft.position.y = 0.17;
+  stickPivot.add(stickShaft);
+  const stickGrip = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.011, 6, 12), dashMat);
+  stickGrip.position.y = 0.36;
+  stickPivot.add(stickGrip);
+  g.add(stickPivot);
+
+  return { group: g, dashCtx, dashTex, stickPivot };
+}
+
+function drawAnalogGauge(ctx, cx, cy, r, label, valueText, angleRad, warn) {
+  ctx.save();
+  ctx.fillStyle = '#111519';
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = warn ? '#ff5544' : '#7a828a';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Ticks
+  ctx.strokeStyle = '#cfd6dc';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * (r - 8), cy + Math.sin(a) * (r - 8));
+    ctx.lineTo(cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2));
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#9aa8b4';
+  ctx.font = 'bold 11px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, cx, cy - r * 0.34);
+  ctx.fillStyle = warn ? '#ff7766' : '#f0e6c8';
+  ctx.font = 'bold 12px monospace';
+  ctx.fillText(valueText, cx, cy + r * 0.56);
+
+  // Needle
+  ctx.strokeStyle = warn ? '#ff4433' : '#ffcf5c';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(angleRad) * (r - 9), cy + Math.sin(angleRad) * (r - 9));
+  ctx.stroke();
+  ctx.restore();
+}
+
+function updateCockpitInstruments(cockpit, plane) {
+  const ctx = cockpit.dashCtx;
+  ctx.fillStyle = '#1c2024';
+  ctx.fillRect(0, 0, 512, 256);
+
+  // 1. Airspeed (km/h)
+  const kmh = Math.round(plane.speed * 3.6);
+  const spdAng = -Math.PI * 0.75 + Math.min(1, kmh / 750) * Math.PI * 1.5;
+  drawAnalogGauge(ctx, 84, 86, 54, 'IAS', kmh + '', spdAng, plane.stallAmount > 0.4 || kmh > plane.spec.maxSpeed * 3.6 * 1.15);
+
+  // 2. Artificial Horizon (Center)
+  const hx = 256, hy = 88, hr = 58;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.clip();
+  ctx.translate(hx, hy);
+  ctx.rotate(-plane.rollAngle);
+  const pitchPx = Math.max(-45, Math.min(45, plane.pitchAngle * 75));
+  ctx.fillStyle = '#2d6ea3';
+  ctx.fillRect(-80, -90 + pitchPx, 160, 90);
+  ctx.fillStyle = '#6b4d2e';
+  ctx.fillRect(-80, pitchPx, 160, 90);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-60, pitchPx); ctx.lineTo(60, pitchPx); ctx.stroke();
+  ctx.restore();
+  // Fixed aircraft reference bar
+  ctx.strokeStyle = '#ffbb33';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(hx - 24, hy); ctx.lineTo(hx - 8, hy);
+  ctx.moveTo(hx + 8, hy); ctx.lineTo(hx + 24, hy);
+  ctx.stroke();
+  ctx.strokeStyle = '#8b949e';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.stroke();
+
+  // 3. Altimeter (m)
+  const alt = Math.max(0, Math.round(plane.pos.y));
+  const altAng = -Math.PI / 2 + ((alt % 1000) / 1000) * Math.PI * 2;
+  drawAnalogGauge(ctx, 428, 86, 54, 'ALT', alt + 'm', altAng, alt < 120);
+
+  // 4. Bottom row: RPM/Throttle, G-Meter, Temp
+  const thrAng = -Math.PI * 0.75 + Math.min(1.1, plane.throttle) * Math.PI * 1.35;
+  drawAnalogGauge(ctx, 118, 198, 42, 'RPM', Math.round(plane.throttle * 100) + '%', thrAng, plane.wep);
+
+  const gAng = -Math.PI / 2 + Math.max(-1, Math.min(1, (plane.gForce - 1) / 7)) * Math.PI * 0.8;
+  drawAnalogGauge(ctx, 256, 198, 42, 'G', plane.gForce.toFixed(1), gAng, Math.abs(plane.gForce) > 5.2);
+
+  const tAng = -Math.PI * 0.75 + Math.max(0, Math.min(1, (plane.engineTemp - 40) / 85)) * Math.PI * 1.5;
+  drawAnalogGauge(ctx, 394, 198, 42, 'TEMP', Math.round(plane.engineTemp) + '°', tAng, plane.engineTemp > 105);
+
+  // Stall warning lamp
+  ctx.fillStyle = plane.stallAmount > 0.4 ? '#ff2a1a' : '#2e1616';
+  ctx.beginPath(); ctx.arc(178, 134, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#888'; ctx.lineWidth = 1.5; ctx.stroke();
+
+  cockpit.dashTex.needsUpdate = true;
+}
+
+/* ============================================================================
+   5. AIRCRAFT ENTITY & SIMULATION FLIGHT MODEL
+   ============================================================================ */
+const _v1 = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
+const _fwd = new THREE.Vector3();
+const _up = new THREE.Vector3();
+const _right = new THREE.Vector3();
+const _qStep = new THREE.Quaternion();
+const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+class Aircraft {
+  constructor(id, spec, isPlayer, callsign) {
+    this.id = id;
+    this.spec = spec;
+    this.isPlayer = isPlayer;
+    this.callsign = callsign;
+    this.side = spec.side;
+
+    const built = buildAircraftMesh(spec);
+    this.mesh = built.root;
+    this.propGroup = built.propGroup;
+    this.canopyMesh = built.canopy;
+    scene.add(this.mesh);
+
+    this.cockpit = null;
+    if (isPlayer) {
+      this.cockpit = buildCockpit();
+      this.mesh.add(this.cockpit.group);
+    }
+
+    // Physics state (cleanly serializable for Stage 2 Multiplayer)
+    this.pos = new THREE.Vector3();
+    this.vel = new THREE.Vector3();
+    this.quat = new THREE.Quaternion();
+    this.speed = spec.cruiseSpeed;
+    this.throttle = 0.82;
+    this.wep = false;
+    this.flaps = false;
+    this.engineTemp = 72;
+    this.aoa = 0;
+    this.stallAmount = 0;
+    this.gForce = 1.0;
+    this.pitchAngle = 0;
+    this.rollAngle = 0;
+    this.angVelP = 0;
+    this.angVelR = 0;
+    this.angVelY = 0;
+
+    // Control inputs (-1..1)
+    this.inPitch = 0;
+    this.inRoll = 0;
+    this.inYaw = 0;
+    this.fireMG = false;
+    this.fireCannon = false;
+
+    // Combat state & modular component health (0..100)
+    this.hp = spec.hp;
+    this.parts = { engine: 100, wingL: 100, wingR: 100, tail: 100 };
+    this.alive = true;
+    this.dyingMode = null; // null | 'engine_fire' | 'wing_loss' | 'control_loss'
+    this.dyingSpinDir = 1;
+    this.dyingTimer = 0;
+    this.kills = 0;
+    this.mgAmmo = spec.mgAmmo;
+    this.cannonAmmo = spec.cannonAmmo;
+    this.mgCooldown = 0;
+    this.cannonCooldown = 0;
+    this.lastAttacker = null;
+    this.smokeTimer = 0;
+    this.respawnTimer = 0;
+
+    // AI state
+    this.aiTargetId = null;
+    this.aiManeuverTimer = 0;
+    this.aiBreakDir = 1;
+  }
+
+  spawn(pos, headingRad) {
+    this.pos.copy(pos);
+    this.quat.setFromEuler(new THREE.Euler(0, headingRad, 0, 'YXZ'));
+    _fwd.set(0, 0, -1).applyQuaternion(this.quat);
+    this.speed = this.spec.cruiseSpeed;
+    this.vel.copy(_fwd).multiplyScalar(this.speed);
+    this.throttle = 0.82;
+    this.wep = false;
+    this.flaps = false;
+    this.engineTemp = 72;
+    this.aoa = 0;
+    this.stallAmount = 0;
+    this.gForce = 1.0;
+    this.angVelP = 0;
+    this.angVelR = 0;
+    this.angVelY = 0;
+    this.hp = this.spec.hp;
+    this.parts = { engine: 100, wingL: 100, wingR: 100, tail: 100 };
+    this.alive = true;
+    this.dyingMode = null;
+    this.dyingTimer = 0;
+    this.mgAmmo = this.spec.mgAmmo;
+    this.cannonAmmo = this.spec.cannonAmmo;
+    this.lastAttacker = null;
+    this.mesh.visible = true;
+    this.syncMesh();
+  }
+
+  stepPhysics(dt) {
+    if (!this.alive) return;
+
+    const s = this.spec;
+    // Basis vectors of aircraft orientation
+    _fwd.set(0, 0, -1).applyQuaternion(this.quat);
+    _up.set(0, 1, 0).applyQuaternion(this.quat);
+    _right.set(1, 0, 0).applyQuaternion(this.quat);
+
+    // Current velocity decomposed into aircraft local frame
+    const vFwd = this.vel.dot(_fwd);
+    const vUp = this.vel.dot(_up);
+    const vRight = this.vel.dot(_right);
+    this.speed = this.vel.length();
+
+    // Angle of Attack (rad): positive when nose is above velocity vector
+    this.aoa = this.speed > 8 ? Math.atan2(-vUp, Math.max(8, vFwd)) : 0;
+
+    // Control authority scales with dynamic pressure, drops in stall & stiffens above compressSpeed
+    const qNorm = Math.min(1.22, Math.max(0.18, (this.speed / s.cruiseSpeed) ** 1.35));
+    const compress = this.speed > s.compressSpeed
+      ? Math.max(0.55, 1 - (this.speed - s.compressSpeed) / 140)
+      : 1.0;
+    const flapBonus = this.flaps ? 1.20 : 1.0;
+
+    // Stall evaluation (low speed OR excessive AoA)
+    const effectiveStallSpd = s.stallSpeed * (this.flaps ? 0.84 : 1.0);
+    const speedStall = Math.max(0, (effectiveStallSpd - vFwd) / 14);
+    const aoaStall = Math.max(0, (Math.abs(this.aoa) - s.critAoA) / 0.14);
+    const rawStall = Math.min(1, Math.max(speedStall, aoaStall));
+    this.stallAmount += (rawStall - this.stallAmount) * Math.min(1, dt * 6);
+
+    // Component damage effects on flight controls & engine performance
+    const engRatio  = Math.max(0, this.parts.engine / 100);
+    const tailRatio = Math.max(0, this.parts.tail / 100);
+    const avgWing   = Math.max(0, (this.parts.wingL + this.parts.wingR) / 200);
+    const wingImbal = (this.parts.wingR - this.parts.wingL) / 100; // >0 => left wing damaged => rolls left
+
+    // Target rotational rates with aircraft-specific rotational inertia + component damage!
+    let tgtP = this.inPitch * s.pitchRate * qNorm * compress * flapBonus * (0.48 + 0.52 * tailRatio);
+    let tgtR = this.inRoll  * s.rollRate  * qNorm * compress * (0.55 + 0.45 * avgWing) - wingImbal * 0.55;
+    let tgtY = this.inYaw   * s.yawRate   * qNorm * (0.45 + 0.55 * tailRatio);
+
+    // Stall behavior: nose drops, asymmetric wing drop scaled by aircraft stallSnap!
+    if (this.stallAmount > 0.25) {
+      const st = (this.stallAmount - 0.25) / 0.75;
+      tgtP -= st * 0.85;
+      tgtR += Math.sin(performance.now() * 0.005 + this.id * 2) * st * 1.35 * (s.stallSnap || 1.0);
+      tgtP *= (1 - st * 0.55);
+    }
+
+    const respP = Math.min(1, dt / Math.max(0.06, s.inertia || 0.2));
+    const respR = Math.min(1, dt / Math.max(0.06, s.rollInertia || 0.2));
+    this.angVelP += (tgtP - this.angVelP) * respP;
+    this.angVelR += (tgtR - this.angVelR) * respR;
+    this.angVelY += (tgtY - this.angVelY) * respP;
+
+    const pRate = this.angVelP;
+    const rRate = this.angVelR;
+    const yRate = this.angVelY;
+
+    // Apply local rotation
+    _qStep.setFromEuler(new THREE.Euler(pRate * dt, yRate * dt, -rRate * dt, 'YXZ'));
+    this.quat.multiply(_qStep).normalize();
+
+    // Recompute basis after rotation
+    _fwd.set(0, 0, -1).applyQuaternion(this.quat);
+    _up.set(0, 1, 0).applyQuaternion(this.quat);
+    _right.set(1, 0, 0).applyQuaternion(this.quat);
+
+    // Engine temperature & WEP (damaged engine runs significantly hotter!)
+    const engHeatPenalty = (1 - engRatio) * 44;
+    const targetTemp = (this.wep ? 124 : (50 + this.throttle * 44)) + engHeatPenalty;
+    const coolRate = this.wep ? 0.14 : 0.22;
+    this.engineTemp += (targetTemp - this.engineTemp) * dt * coolRate;
+    if (this.engineTemp > 116) this.wep = false; // auto-cut WEP on overheat
+
+    // Air density drops with altitude (simple exponential atmosphere)
+    const altDensity = Math.exp(-Math.max(0, this.pos.y) / 7500);
+
+    // Thrust force (damaged engine loses significant power!)
+    const effThrottle = this.wep ? s.wepMult : this.throttle;
+    const thrustAccel = effThrottle * s.thrust * (0.45 + 0.55 * altDensity) * (0.35 + 0.65 * engRatio);
+
+    // Lift & Induced Drag
+    // Desired lift aligns velocity smoothly toward forward vector while generating G-force
+    const liftEff = (1 - this.stallAmount * 0.72) * s.liftFactor * (this.flaps ? 1.22 : 1.0) * altDensity;
+    const cl = Math.max(-1.2, Math.min(1.6, this.aoa * 4.8 + (this.flaps ? 0.28 : 0.12)));
+    const liftAccel = 0.0068 * this.speed * this.speed * cl * liftEff;
+
+    // Parasitic + Induced Drag (tight turns bleed energy!)
+    const flapDrag = this.flaps ? 0.00055 : 0;
+    const gTurnLoad = Math.abs(pRate) * (this.speed / s.cruiseSpeed);
+    const dragAccel = (s.dragCoeff + flapDrag) * this.speed * this.speed * altDensity
+                    + s.inducedDrag * (cl * cl + gTurnLoad * gTurnLoad * 0.65) * 9.5;
+
+    // Side-slip restoring force (vertical stabilizer weathercocking)
+    const sideAccel = -vRight * (1.8 + 0.012 * this.speed);
+
+    // Combine accelerations (heavy aircraft like P-47 / Fw 190 accelerate noticeably faster in dives!)
+    const diveBoost = _fwd.y < -0.1 ? (1 + (-_fwd.y) * ((s.diveFactor || 1.0) - 1.0) * 0.75) : 1.0;
+    const acc = _v1.set(0, -9.81 * diveBoost, 0); // Gravity (real energy trade: climb loses speed, dive gains speed!)
+    acc.addScaledVector(_fwd, thrustAccel - dragAccel);
+    acc.addScaledVector(_up, liftAccel);
+    acc.addScaledVector(_right, sideAccel);
+
+    // Also blend velocity gently toward nose direction proportional to lift authority (keeps AoA realistic & prevents sliding sideways)
+    const alignRate = Math.min(1, dt * (2.6 * liftEff));
+    const speedBefore = this.vel.length();
+    this.vel.addScaledVector(acc, dt);
+    if (this.stallAmount < 0.55 && this.vel.length() > 20) {
+      _v2.copy(_fwd).multiplyScalar(this.vel.length());
+      this.vel.lerp(_v2, alignRate * 0.35);
+    }
+
+    // Clamp max dive speed slightly (terminal drag wall)
+    const vne = s.maxSpeed * 1.26;
+    if (this.vel.length() > vne) {
+      this.vel.setLength(vne);
+    }
+
+    // G-Force calculation (normal acceleration felt by pilot in +up axis)
+    const normalAcc = (acc.dot(_up) + 9.81 * _up.y) / 9.81;
+    const pitchG = 1 + (pRate * this.speed) / 9.81;
+    const targetG = Math.max(-4, Math.min(10, normalAcc * 0.4 + pitchG * 0.6));
+    this.gForce += (targetG - this.gForce) * Math.min(1, dt * 8);
+
+    // Integrate position
+    this.pos.addScaledVector(this.vel, dt);
+
+    // Arena soft boundary (turn back if > 3400m from center)
+    const distCenter = Math.hypot(this.pos.x, this.pos.z);
+    if (distCenter > 3400) {
+      const pull = (distCenter - 3400) * 0.02;
+      this.pos.x -= (this.pos.x / distCenter) * pull;
+      this.pos.z -= (this.pos.z / distCenter) * pull;
+    }
+    if (this.pos.y > 2800) {
+      this.pos.y = 2800;
+      if (this.vel.y > 0) this.vel.y *= 0.8;
+    }
+
+    // Terrain & Ocean collision
+    const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
+    if (this.pos.y < groundH + 2.5) {
+      this.kill(this.lastAttacker, 'Bodenkollision', true);
+      return;
+    }
+
+    // Euler angles for instruments
+    _euler.setFromQuaternion(this.quat, 'YXZ');
+    this.pitchAngle = _euler.x;
+    this.rollAngle = _euler.z;
+
+    // Spin propeller
+    this.propGroup.rotation.z += dt * (28 + this.throttle * 45);
+
+    // Damage smoke trail (triggers on hull OR engine damage!)
+    const badEngine = this.parts.engine < 65;
+    if (this.hp < this.spec.hp * 0.65 || badEngine) {
+      this.smokeTimer -= dt;
+      if (this.smokeTimer <= 0) {
+        const burning = this.hp < this.spec.hp * 0.3 || this.parts.engine < 28;
+        this.smokeTimer = burning ? 0.035 : 0.075;
+        spawnParticle(this.pos, burning ? 'fire' : 'smoke');
+      }
+    }
+
+    // Weapons cooldown & firing
+    if (this.mgCooldown > 0) this.mgCooldown -= dt;
+    if (this.cannonCooldown > 0) this.cannonCooldown -= dt;
+
+    // Me 262 has only 4× 30mm MK 108 cannons — allow firing them with either MG or Cannon trigger!
+    const infAmmo = this.isPlayer && (inputOpts.infiniteAmmo || gameMode === 'practice');
+    const wantsCannon = this.fireCannon || (s.mgAmmo === 0 && this.fireMG);
+    if (this.fireMG && s.mgAmmo > 0 && (this.mgAmmo > 0 || infAmmo) && this.mgCooldown <= 0) {
+      this.mgCooldown = s.mgRate;
+      if (!infAmmo) this.mgAmmo = Math.max(0, this.mgAmmo - 2);
+      if (this.isPlayer) practiceStats.shots += 2;
+      fireProjectile(this, false);
+      if (this.isPlayer) sound.playGun(false, s.id);
+      else if (playerPlane && playerPlane.alive) {
+        const d = this.pos.distanceTo(playerPlane.pos);
+        if (d < 560) {
+          _right.set(1, 0, 0).applyQuaternion(playerPlane.quat);
+          const pan = _v1.copy(this.pos).sub(playerPlane.pos).normalize().dot(_right);
+          sound.playDistantGun(false, s.id, d, pan);
+        }
+      }
+    }
+    if (wantsCannon && s.cannonAmmo > 0 && (this.cannonAmmo > 0 || infAmmo) && this.cannonCooldown <= 0) {
+      this.cannonCooldown = s.cannonRate;
+      if (!infAmmo) this.cannonAmmo = Math.max(0, this.cannonAmmo - (s.id === 'me262' ? 2 : 1));
+      if (this.isPlayer) practiceStats.shots += (s.id === 'me262' ? 2 : 1);
+      fireProjectile(this, true);
+      if (this.isPlayer) sound.playGun(true, s.id);
+      else if (playerPlane && playerPlane.alive) {
+        const d = this.pos.distanceTo(playerPlane.pos);
+        if (d < 560) {
+          _right.set(1, 0, 0).applyQuaternion(playerPlane.quat);
+          const pan = _v1.copy(this.pos).sub(playerPlane.pos).normalize().dot(_right);
+          sound.playDistantGun(true, s.id, d, pan);
+        }
+      }
+    }
+
+    this.syncMesh();
+  }
+
+  stepDying(dt) {
+    if (this.alive || !this.dyingMode) return;
+    this.dyingTimer += dt;
+
+    // Uncontrolled crash physics depending on failure mode
+    this.vel.y -= 13.5 * dt;
+    this.vel.multiplyScalar(1 - dt * 0.12);
+    this.pos.addScaledVector(this.vel, dt);
+
+    let pSpin = -0.45, rSpin = 0.8 * this.dyingSpinDir, ySpin = 0.25 * this.dyingSpinDir;
+    if (this.dyingMode === 'wing_loss') {
+      // Violent flat-spin / corkscrew roll toward the broken wing
+      pSpin = -0.35;
+      rSpin = 3.6 * this.dyingSpinDir;
+      ySpin = 1.4 * this.dyingSpinDir;
+    } else if (this.dyingMode === 'engine_fire') {
+      // Burning nose-heavy spiral dive
+      pSpin = -0.65;
+      rSpin = 1.35 * this.dyingSpinDir;
+      ySpin = 0.4 * this.dyingSpinDir;
+    } else if (this.dyingMode === 'control_loss') {
+      // Uncontrolled heavy nose-down dive / lazy roll
+      pSpin = -0.55;
+      rSpin = 0.55 * this.dyingSpinDir;
+      ySpin = 0.15 * this.dyingSpinDir;
+    }
+    _qStep.setFromEuler(new THREE.Euler(pSpin * dt, ySpin * dt, -rSpin * dt, 'YXZ'));
+    this.quat.multiply(_qStep).normalize();
+    this.propGroup.rotation.z += dt * (this.dyingMode === 'engine_fire' ? 4 : 18);
+
+    // Trailing fire & thick black smoke during descent
+    this.smokeTimer -= dt;
+    if (this.smokeTimer <= 0) {
+      this.smokeTimer = 0.03;
+      spawnParticle(this.pos, this.dyingMode === 'engine_fire' ? 'fire' : 'smoke');
+      if (this.dyingMode === 'engine_fire' && Math.random() < 0.55) spawnParticle(this.pos, 'smoke');
+    }
+
+    this.syncMesh();
+
+    // Impact terrain or timeout -> final crash explosion!
+    const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
+    if (this.pos.y <= groundH + 3.0 || this.dyingTimer > 9.5) {
+      this.dyingMode = null;
+      this.mesh.visible = false;
+      for (let i = 0; i < 20; i++) spawnParticle(this.pos, i < 11 ? 'fire' : 'smoke', true);
+      if (playerPlane) sound.playExplosion(this.pos.distanceTo(playerPlane.pos));
+    }
+  }
+
+  syncMesh() {
+    this.mesh.position.copy(this.pos);
+    this.mesh.quaternion.copy(this.quat);
+  }
+
+  takeDamage(amount, attacker, isCannon = false, zone = 'fuselage') {
+    if (!this.alive) return;
+    // Armor reduces MG damage strongly; 20mm cannons penetrate armor much better
+    const armorFactor = isCannon ? (this.spec.armor * 0.45) : this.spec.armor;
+    let effDmg = amount * (1 - armorFactor);
+
+    // Realistic hit-zone multipliers & component damage
+    if (zone === 'engine') {
+      // Liquid-cooled inline engines suffer heavy damage; air-cooled radials (Fw 190 / P-47) are far tougher!
+      const engMult = this.spec.radial ? 1.05 : 1.48;
+      effDmg *= engMult;
+      const partDrain = effDmg * (this.spec.radial ? 0.55 : 1.05);
+      this.parts.engine = Math.max(0, this.parts.engine - partDrain);
+    } else if (zone === 'cockpit') {
+      effDmg *= 1.65;
+    } else if (zone === 'wingL' || zone === 'wingR') {
+      effDmg *= 0.65; // wing hits are less immediately fatal than engine/cockpit
+      this.parts[zone] = Math.max(0, this.parts[zone] - effDmg * 1.15);
+    } else if (zone === 'tail') {
+      effDmg *= 0.90;
+      this.parts.tail = Math.max(0, this.parts.tail - effDmg * 1.25);
+    }
+
+    this.hp -= effDmg;
+    this.lastAttacker = attacker;
+    if (this.isPlayer) {
+      sound.playHit(true);
+      flashDamage();
+    } else if (attacker && attacker.isPlayer) {
+      practiceStats.hits++;
+      if (gameMode === 'practice') updateScoreUI();
+      sound.playHit(false);
+      showHitMarker(zone);
+    }
+    if (this.hp <= 0) {
+      // Choose realistic death cause & crash behavior based on fatal hit zone & weapon
+      let causeLabel = 'Absturz';
+      let mode = 'control_loss';
+      let explodeNow = false;
+
+      if ((isCannon && (zone === 'engine' || zone === 'fuselage') && Math.random() < 0.55) || this.hp <= -32) {
+        causeLabel = 'Explosion in der Luft';
+        explodeNow = true;
+      } else if (zone === 'engine' || this.parts.engine <= 0) {
+        causeLabel = 'Motorbrand';
+        mode = 'engine_fire';
+      } else if (zone === 'wingL' || zone === 'wingR' || this.parts.wingL <= 0 || this.parts.wingR <= 0) {
+        causeLabel = 'Flügelabriss / Trudeln';
+        mode = 'wing_loss';
+        this.dyingSpinDir = (zone === 'wingL' || this.parts.wingL <= this.parts.wingR) ? -1 : 1;
+      } else if (zone === 'cockpit') {
+        causeLabel = 'Pilot ausgeschaltet';
+        mode = 'control_loss';
+      } else if (zone === 'tail' || this.parts.tail <= 0) {
+        causeLabel = 'Steuerung zerstört';
+        mode = 'control_loss';
+      } else {
+        causeLabel = Math.random() < 0.4 ? 'Explosion' : 'Strukturversagen';
+        explodeNow = causeLabel === 'Explosion';
+        mode = 'engine_fire';
+      }
+
+      const reason = attacker ? `${causeLabel} (${attacker.callsign})` : causeLabel;
+      this.kill(attacker, reason, explodeNow, mode);
+    }
+  }
+
+  kill(attacker, reason, explodeNow = true, crashMode = 'engine_fire') {
+    if (!this.alive) return;
+    this.alive = false;
+    this.respawnTimer = gameMode === 'practice' ? 3.5 : 6.5;
+
+    if (explodeNow) {
+      this.dyingMode = null;
+      this.mesh.visible = false;
+      for (let i = 0; i < 20; i++) spawnParticle(this.pos, i < 11 ? 'fire' : 'smoke', true);
+      if (playerPlane) sound.playExplosion(this.pos.distanceTo(playerPlane.pos));
+    } else {
+      // Plane stays visible and spirals/burns down until ground impact!
+      this.dyingMode = crashMode;
+      this.dyingTimer = 0;
+      if (crashMode !== 'wing_loss') this.dyingSpinDir = Math.random() < 0.5 ? -1 : 1;
+      for (let i = 0; i < 6; i++) spawnParticle(this.pos, crashMode === 'engine_fire' ? 'fire' : 'smoke', true);
+    }
+
+    // Score & Killfeed
+    if (attacker && isHostile(attacker, this)) {
+      attacker.kills++;
+      if (gameMode === 'team') {
+        if (attacker.side === 'allied') scores.allied++;
+        else scores.axis++;
+      }
+      addKillFeed(`${attacker.callsign} ✈ ${this.callsign} · ${reason.split(' (')[0]}`, gameMode === 'ffa' ? (attacker.isPlayer ? 'allied' : 'axis') : attacker.side);
+    } else {
+      addKillFeed(`${this.callsign} · ${reason}`, this.side);
+    }
+    updateScoreUI();
+
+    if (this.isPlayer) {
+      showDeathScreen(reason);
+    }
+  }
+}
+
+/* ============================================================================
+   6. PROJECTILES (WWII TRACER ROUNDS / LEUCHTSPURGESCHOSSE) & PARTICLES
+   ============================================================================ */
+const projectiles = [];
+const tracerCoreGeoMG     = new THREE.BoxGeometry(0.14, 0.14, 11.0);
+const tracerGlowGeoMG     = new THREE.BoxGeometry(0.46, 0.46, 17.5);
+const tracerCoreGeoCannon = new THREE.BoxGeometry(0.24, 0.24, 15.5);
+const tracerGlowGeoCannon = new THREE.BoxGeometry(0.78, 0.78, 24.0);
+
+const tracerCoreMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc, fog: false });
+const tracerGlowMats = {
+  allied_mg:     new THREE.MeshBasicMaterial({ color: 0xff8c28, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+  axis_mg:       new THREE.MeshBasicMaterial({ color: 0xd8ff58, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+  allied_cannon: new THREE.MeshBasicMaterial({ color: 0xff4a18, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+  axis_cannon:   new THREE.MeshBasicMaterial({ color: 0xff2e14, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+};
+
+function createTracerMesh(side, isCannon) {
+  const g = new THREE.Group();
+  const key = (side === 'allied' ? 'allied_' : 'axis_') + (isCannon ? 'cannon' : 'mg');
+  const core = new THREE.Mesh(isCannon ? tracerCoreGeoCannon : tracerCoreGeoMG, tracerCoreMat);
+  const glow = new THREE.Mesh(isCannon ? tracerGlowGeoCannon : tracerGlowGeoMG, tracerGlowMats[key]);
+  g.add(core);
+  g.add(glow);
+  return g;
+}
+
+function fireProjectile(owner, isCannon) {
+  const s = owner.spec;
+  _fwd.set(0, 0, -1).applyQuaternion(owner.quat);
+  _right.set(1, 0, 0).applyQuaternion(owner.quat);
+
+  const offsets = isCannon
+    ? (s.id === 'bf109' ? [0] : (s.id === 'me262' ? [-0.32, 0.32] : (s.id === 'fw190' ? [-1.5, -2.8, 1.5, 2.8] : [-1.8, 1.8])))
+    : (s.id === 'p47' ? [-3.4, -2.5, 2.5, 3.4] : [-2.6, 2.6]);
+
+  for (const off of offsets) {
+    const mesh = createTracerMesh(owner.side, isCannon);
+    const pos = owner.pos.clone().addScaledVector(_fwd, 3.6).addScaledVector(_right, off);
+    // Slight realistic dispersion + gun convergence (~350m)
+    const spread = isCannon ? 0.0055 : 0.010;
+    const dir = _fwd.clone();
+    dir.addScaledVector(_right, -off / 380); // wing gun convergence
+    dir.x += (Math.random() - 0.5) * spread;
+    dir.y += (Math.random() - 0.5) * spread;
+    dir.z += (Math.random() - 0.5) * spread;
+    dir.normalize();
+
+    const vel = dir.multiplyScalar(isCannon ? s.cannonSpeed : s.mgSpeed).add(owner.vel);
+    mesh.position.copy(pos);
+    mesh.lookAt(pos.x + vel.x, pos.y + vel.y, pos.z + vel.z);
+    scene.add(mesh);
+
+    // Muzzle flash
+    spawnParticle(pos, 'muzzle');
+
+    projectiles.push({
+      mesh, pos, vel, owner,
+      side: owner.side,
+      isCannon,
+      dmg: isCannon ? s.cannonDmg : s.mgDmg,
+      life: 2.3,
+      smokeCd: 0.03
+    });
+  }
+}
+
+function distSqPointToSegment(p, a, b) {
+  const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+  const apx = p.x - a.x, apy = p.y - a.y, apz = p.z - a.z;
+  const abLenSq = abx * abx + aby * aby + abz * abz;
+  let t = abLenSq > 1e-6 ? (apx * abx + apy * aby + apz * abz) / abLenSq : 0;
+  t = Math.max(0, Math.min(1, t));
+  const cx = a.x + abx * t - p.x;
+  const cy = a.y + aby * t - p.y;
+  const cz = a.z + abz * t - p.z;
+  return cx * cx + cy * cy + cz * cz;
+}
+
+const _prevProjPos = new THREE.Vector3();
+const _hitLocal = new THREE.Vector3();
+const _hitInvQ = new THREE.Quaternion();
+
+function classifyHitZone(tgt, hitPos) {
+  _hitLocal.copy(hitPos).sub(tgt.pos);
+  _hitInvQ.copy(tgt.quat).invert();
+  _hitLocal.applyQuaternion(_hitInvQ); // local: -Z nose/engine, +Z tail, +-X wings, +Y cockpit
+  if (Math.abs(_hitLocal.x) > 1.35) return _hitLocal.x < 0 ? 'wingL' : 'wingR';
+  if (_hitLocal.z < -1.1) return 'engine';
+  if (_hitLocal.z > 1.7) return 'tail';
+  if (_hitLocal.y > 0.35 && Math.abs(_hitLocal.z) < 1.1) return 'cockpit';
+  return 'fuselage';
+}
+
+function checkAircraftCollisions() {
+  for (let i = 0; i < planes.length; i++) {
+    const a = planes[i];
+    if (!a.alive) continue;
+    for (let j = i + 1; j < planes.length; j++) {
+      const b = planes[j];
+      if (!b.alive) continue;
+      const distSq = a.pos.distanceToSquared(b.pos);
+      if (distSq < 76) { // ~8.7m wingspan/fuselage overlap
+        const mid = _v1.copy(a.pos).add(b.pos).multiplyScalar(0.5);
+        const relSpd = a.vel.distanceTo(b.vel);
+
+        // Push aircraft apart to prevent double-triggering
+        const sep = _v2.copy(a.pos).sub(b.pos);
+        if (sep.lengthSq() < 0.01) sep.set(1, 0.2, 0);
+        sep.normalize();
+        a.pos.addScaledVector(sep, 5.5);
+        b.pos.addScaledVector(sep, -5.5);
+
+        for (let k = 0; k < 10; k++) spawnParticle(mid, k < 5 ? 'fire' : 'spark', true);
+
+        if (relSpd > 58 || distSq < 28) {
+          // Catastrophic mid-air collision (head-on or direct fuselage ram)
+          const explodeA = relSpd > 110 || Math.random() < 0.5;
+          const explodeB = relSpd > 110 || Math.random() < 0.5;
+          a.kill(isHostile(b, a) ? b : null, `Luftkollision mit ${b.callsign}`, explodeA, 'wing_loss');
+          b.kill(isHostile(a, b) ? a : null, `Luftkollision mit ${a.callsign}`, explodeB, 'wing_loss');
+        } else {
+          // Glancing wing-clip / low-speed graze: heavy wing damage + violent jolt!
+          const dmgA = 140 + relSpd * 2.2;
+          const dmgB = 140 + relSpd * 2.2;
+          a.vel.addScaledVector(sep, 18);
+          b.vel.addScaledVector(sep, -18);
+          a.angVelR += (Math.random() < 0.5 ? -1 : 1) * 2.8;
+          b.angVelR += (Math.random() < 0.5 ? -1 : 1) * 2.8;
+          const zoneA = classifyHitZone(a, mid);
+          const zoneB = classifyHitZone(b, mid);
+          a.takeDamage(dmgA, isHostile(b, a) ? b : null, true, zoneA);
+          b.takeDamage(dmgB, isHostile(a, b) ? a : null, true, zoneB);
+          if (playerPlane) sound.playExplosion(mid.distanceTo(playerPlane.pos));
+        }
+      }
+    }
+  }
+}
+
+function updateProjectiles(dt) {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    p.life -= dt;
+    _prevProjPos.copy(p.pos);
+    p.vel.y -= 9.81 * dt; // ballistic drop
+    p.pos.addScaledVector(p.vel, dt);
+    p.mesh.position.copy(p.pos);
+    // Align tracer streak along its curving ballistic trajectory
+    p.mesh.lookAt(p.pos.x + p.vel.x, p.pos.y + p.vel.y, p.pos.z + p.vel.z);
+
+    // Subtle smoke trail behind 20mm cannon tracers
+    if (p.isCannon) {
+      p.smokeCd -= dt;
+      if (p.smokeCd <= 0) {
+        p.smokeCd = 0.045;
+        spawnParticle(p.pos, 'tracerSmoke');
+      }
+    }
+
+    let hit = false;
+    if (p.pos.y <= Math.max(0, getTerrainHeight(p.pos.x, p.pos.z))) {
+      hit = true;
+    } else {
+      // Swept segment-to-sphere hit check (eliminates bullet tunneling at 800m/s)
+      const hitRadSq = p.owner.isPlayer ? 110 : 56; // ~10.5m wingspan hitbox for player, ~7.5m for AI
+      for (let j = 0; j < planes.length; j++) {
+        const tgt = planes[j];
+        if (!tgt.alive || !isHostile(p.owner, tgt)) continue;
+        if (distSqPointToSegment(tgt.pos, _prevProjPos, p.pos) < hitRadSq) {
+          const zone = classifyHitZone(tgt, p.pos);
+          tgt.takeDamage(p.dmg, p.owner, p.isCannon, zone);
+          spawnParticle(p.pos, zone === 'engine' || zone === 'cockpit' ? 'fire' : 'spark');
+          hit = true;
+          break;
+        } else if (tgt.isPlayer && !p.whizzed && distSqPointToSegment(tgt.pos, _prevProjPos, p.pos) < 360) {
+          p.whizzed = true;
+          _right.set(1, 0, 0).applyQuaternion(tgt.quat);
+          const pan = _v1.copy(p.pos).sub(tgt.pos).normalize().dot(_right);
+          sound.playBulletWhiz(pan);
+        }
+      }
+    }
+
+    if (hit || p.life <= 0) {
+      scene.remove(p.mesh);
+      projectiles.splice(i, 1);
+    }
+  }
+}
+
+const particles = [];
+const partGeo = new THREE.DodecahedronGeometry(1, 0);
+const partMats = {
+  smoke:       new THREE.MeshBasicMaterial({ color: 0x2a2d30, transparent: true, opacity: 0.55 }),
+  tracerSmoke: new THREE.MeshBasicMaterial({ color: 0xdadce0, transparent: true, opacity: 0.28, depthWrite: false }),
+  fire:        new THREE.MeshBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0.85 }),
+  spark:       new THREE.MeshBasicMaterial({ color: 0xffee88, transparent: true, opacity: 0.95 }),
+  muzzle:      new THREE.MeshBasicMaterial({ color: 0xffd266, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
+};
+
+function spawnParticle(pos, type, burst = false) {
+  if (particles.length > 260) return;
+  const mesh = new THREE.Mesh(partGeo, partMats[type]);
+  mesh.position.copy(pos);
+  const scale = type === 'muzzle' ? 0.55
+              : type === 'tracerSmoke' ? 0.55
+              : type === 'spark' ? 0.65
+              : (burst ? 2.5 + Math.random() * 4 : 1.3 + Math.random() * 1.4);
+  mesh.scale.setScalar(scale);
+  scene.add(mesh);
+  const vel = (type === 'muzzle' || type === 'tracerSmoke')
+    ? new THREE.Vector3(0, 0.8, 0)
+    : new THREE.Vector3(
+        (Math.random() - 0.5) * (burst ? 45 : 6),
+        (Math.random() - 0.5) * (burst ? 45 : 6) + (type === 'smoke' ? 4 : 0),
+        (Math.random() - 0.5) * (burst ? 45 : 6)
+      );
+  const life = type === 'muzzle' ? 0.045
+             : type === 'tracerSmoke' ? 0.35
+             : type === 'spark' ? 0.25
+             : (burst ? 1.5 : 1.1);
+  particles.push({ mesh, vel, life, maxLife: life, grow: type === 'smoke' || type === 'fire' || type === 'tracerSmoke' });
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    if (p.grow) p.mesh.scale.multiplyScalar(1 + dt * 1.5);
+    if (p.life <= 0) {
+      scene.remove(p.mesh);
+      particles.splice(i, 1);
+    }
+  }
+}
+
+/* ============================================================================
+   7. AI PILOT CONTROLLER (Energy-aware WWII Dogfight AI)
+   ============================================================================ */
+function updateAI(ai, dt) {
+  if (!ai.alive) {
+    ai.respawnTimer -= dt;
+    if (ai.respawnTimer <= 0) spawnPlaneInArena(ai);
+    return;
+  }
+
+  ai.fireMG = false;
+  ai.fireCannon = false;
+
+  // Practice Mode: unarmed target drones flying predictable training patterns
+  if (gameMode === 'practice') {
+    ai.aiManeuverTimer += dt;
+    const tier = (ai.id - 1) % 3; // 0 = steady wide oval, 1 = gentle figure-8, 2 = medium weave
+    const t = ai.aiManeuverTimer;
+    let wpX, wpY, wpZ;
+    if (tier === 0) {
+      // Wide gentle circle over the river valley
+      const ang = t * 0.085 + ai.id * 1.1;
+      wpX = Math.cos(ang) * 950;
+      wpZ = Math.sin(ang) * 950;
+      wpY = 620;
+      ai.throttle = 0.62;
+    } else if (tier === 1) {
+      // Smooth figure-8 pattern (great for deflection shooting)
+      const ang = t * 0.11 + ai.id * 1.5;
+      wpX = Math.sin(ang) * 1100;
+      wpZ = Math.sin(ang * 2) * 580;
+      wpY = 700 + Math.sin(ang) * 70;
+      ai.throttle = 0.68;
+    } else {
+      // Moderate S-turns with mild climbs/dives
+      const ang = t * 0.14 + ai.id * 2.0;
+      wpX = Math.cos(ang) * 850 + Math.sin(ang * 2.5) * 260;
+      wpZ = Math.sin(ang) * 850;
+      wpY = 760 + Math.cos(ang * 2) * 120;
+      ai.throttle = 0.74;
+    }
+    const aimPoint = _v3.set(wpX, wpY, wpZ);
+    const toAim = aimPoint.sub(ai.pos).normalize();
+    const invQ = _qStep.copy(ai.quat).invert();
+    toAim.applyQuaternion(invQ);
+    const desiredRoll = Math.atan2(toAim.x, Math.max(0.25, toAim.y));
+    const localPitch = Math.atan2(toAim.y, -toAim.z);
+    ai.inRoll  = Math.max(-0.55, Math.min(0.55, desiredRoll * 1.1));
+    ai.inPitch = Math.max(-0.45, Math.min(0.55, localPitch * 1.5));
+    ai.inYaw   = Math.max(-0.3, Math.min(0.3, -toAim.x * 0.5));
+    ai.wep = false;
+    return;
+  }
+
+  // Find nearest live enemy
+  let target = null;
+  let bestDist = Infinity;
+  for (const other of planes) {
+    if (!other.alive || !isHostile(ai, other)) continue;
+    const d = ai.pos.distanceTo(other.pos);
+    if (d < bestDist) { bestDist = d; target = other; }
+  }
+
+  // Terrain avoidance first!
+  const groundH = Math.max(0, getTerrainHeight(ai.pos.x, ai.pos.z));
+  const agl = ai.pos.y - groundH;
+  const aimPoint = _v3.set(0, 850, 0);
+
+  if (agl < 180) {
+    // Emergency pull-up
+    aimPoint.copy(ai.pos).addScaledVector(ai.vel, 1.5);
+    aimPoint.y = groundH + 450;
+    ai.throttle = 1.0;
+  } else if (ai.pos.length() > 2600) {
+    // Return to arena center
+    aimPoint.set(0, 750, 0);
+    ai.throttle = 0.85;
+  } else if (target) {
+    // Lead pursuit calculation
+    const timeToTarget = Math.min(1.8, bestDist / ai.spec.mgSpeed);
+    aimPoint.copy(target.pos).addScaledVector(target.vel, timeToTarget);
+    // Slight altitude advantage preference when far
+    if (bestDist > 900) aimPoint.y += 180;
+    ai.throttle = bestDist > 600 ? 0.98 : 0.78;
+    ai.wep = bestDist > 1000 && ai.engineTemp < 100;
+  }
+
+  // Convert desired direction into AI's local frame
+  const toAim = aimPoint.sub(ai.pos).normalize();
+  const invQ = _qStep.copy(ai.quat).invert();
+  toAim.applyQuaternion(invQ); // local: -Z forward, +Y up, +X right
+
+  // Roll to align +Y with target, then pitch up
+  const desiredRoll = Math.atan2(toAim.x, Math.max(0.15, toAim.y));
+  const localPitch = Math.atan2(toAim.y, -toAim.z);
+
+  // Stall protection
+  if (ai.stallAmount > 0.35 || ai.speed < ai.spec.stallSpeed * 1.2) {
+    ai.inPitch = -0.6;
+    ai.inRoll = 0;
+    ai.inYaw = 0;
+    ai.throttle = 1.0;
+  } else {
+    ai.inRoll = Math.max(-1, Math.min(1, desiredRoll * 1.6));
+    ai.inPitch = Math.max(-0.85, Math.min(0.92, localPitch * 2.1));
+    ai.inYaw = Math.max(-0.5, Math.min(0.5, -toAim.x * 0.8));
+  }
+
+  // Shoot if lined up within cone & range
+  if (target && bestDist < 680 && toAim.z < -0.965) {
+    ai.fireMG = true;
+    if (bestDist < 460 && ai.cannonAmmo > 0) ai.fireCannon = true;
+  }
+}
+
+/* ============================================================================
+   8. INPUT HANDLING (Keyboard / Mouse-Joystick / Mouse-Aim)
+   ============================================================================ */
+const keys = {};
+const inputOpts = {
+  controlMode: 'keyboard', // 'keyboard' | 'mousejoy' | 'mouseaim'
+  invertPitch: true,
+  showMarkers: true,
+  infiniteAmmo: false,
+  cameraMode: 'cockpit' // 'cockpit' | 'chase'
+};
+const CTRL_LABELS = { keyboard: 'Tastatur', mousejoy: 'Maus-Stick', mouseaim: 'Mouse-Aim' };
+let mjX = 0, mjY = 0;           // -1..1 virtual stick deflection
+let mouseNdcX = 0, mouseNdcY = 0; // -1..1 screen NDC for Mouse-Aim
+let mousePxX = window.innerWidth * 0.5, mousePxY = window.innerHeight * 0.5;
+let mouseDownL = false, mouseDownR = false;
+let smoothPitch = 0, smoothRoll = 0, smoothYaw = 0;
+let gameActive = false;
+let paused = false;
+
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (gameActive && (e.code === 'KeyP' || e.code === 'Pause' || e.code === 'Escape')) {
+    e.preventDefault();
+    togglePause();
+    return;
+  }
+  if (!gameActive || paused) {
+    if (!gameActive && e.code === 'Enter' && document.getElementById('death-overlay').style.display === 'flex') {
+      respawnPlayer();
+    }
+    return;
+  }
+  if (e.code === 'Tab') { e.preventDefault(); if (playerPlane) playerPlane.wep = !playerPlane.wep; }
+  if (e.code === 'KeyG' && playerPlane) { playerPlane.flaps = !playerPlane.flaps; }
+  if (e.code === 'KeyC') {
+    inputOpts.cameraMode = inputOpts.cameraMode === 'cockpit' ? 'chase' : 'cockpit';
+    updateCameraVisibility();
+  }
+  if (e.code === 'KeyM') {
+    const order = ['keyboard', 'mousejoy', 'mouseaim'];
+    const idx = order.indexOf(inputOpts.controlMode);
+    inputOpts.controlMode = order[(idx + 1) % order.length];
+    document.getElementById('opt-control').value = inputOpts.controlMode;
+    mjX = 0; mjY = 0;
+    updateMouseJoyVisibility();
+  }
+  if (e.code === 'KeyT') {
+    lockClosestTargetToCrosshair();
+  }
+  if (e.code === 'KeyH') {
+    inputOpts.showMarkers = !inputOpts.showMarkers;
+    document.getElementById('markers-layer').style.display = inputOpts.showMarkers ? 'block' : 'none';
+    document.getElementById('lead-svg').style.display = inputOpts.showMarkers ? 'block' : 'none';
+  }
+  if (e.code === 'KeyU') {
+    sound.setMuted(!sound.muted);
+  }
+});
+
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+canvas.addEventListener('mousemove', (e) => {
+  mousePxX = e.clientX;
+  mousePxY = e.clientY;
+  mouseNdcX = (e.clientX / window.innerWidth) * 2 - 1;
+  mouseNdcY = -(e.clientY / window.innerHeight) * 2 + 1;
+  if (!gameActive || inputOpts.controlMode !== 'mousejoy') return;
+  const cx = window.innerWidth * 0.5;
+  const cy = window.innerHeight * 0.5;
+  const radius = 150;
+  mjX = Math.max(-1, Math.min(1, (e.clientX - cx) / radius));
+  mjY = Math.max(-1, Math.min(1, (e.clientY - cy) / radius));
+});
+
+canvas.addEventListener('mousedown', (e) => {
+  if (!gameActive || paused) return;
+  if (e.button === 1) { e.preventDefault(); lockClosestTargetToCrosshair(); return; }
+  if (inputOpts.controlMode === 'keyboard') return;
+  sound.init();
+  if (e.button === 0) mouseDownL = true;
+  if (e.button === 2) mouseDownR = true;
+});
+window.addEventListener('mouseup', (e) => {
+  if (e.button === 0) mouseDownL = false;
+  if (e.button === 2) mouseDownR = false;
+});
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => {
+  if (!gameActive || paused || !playerPlane || !playerPlane.alive) return;
+  e.preventDefault();
+  if (e.deltaY < 0) {
+    if (playerPlane.throttle >= 0.995) {
+      playerPlane.throttle = 1.0;
+      playerPlane.wep = true;
+    } else {
+      playerPlane.throttle = Math.min(1, playerPlane.throttle + 0.05);
+      playerPlane.wep = false;
+    }
+  } else if (e.deltaY > 0) {
+    if (playerPlane.wep) {
+      playerPlane.wep = false;
+      playerPlane.throttle = 1.0;
+    } else {
+      playerPlane.throttle = Math.max(0, playerPlane.throttle - 0.05);
+    }
+  }
+}, { passive: false });
+
+const _aimRay = new THREE.Vector3();
+
+function readPlayerControls(p, dt) {
+  let targetPitch = 0, targetRoll = 0, targetYaw = 0;
+
+  // Keyboard flight controls (always active and override mouse when pressed)
+  const kPitchUp = keys['KeyS'] || keys['ArrowDown'];
+  const kPitchDn = keys['KeyW'] || keys['ArrowUp'];
+  if (inputOpts.invertPitch) {
+    if (kPitchUp) targetPitch += 1;
+    if (kPitchDn) targetPitch -= 1;
+  } else {
+    if (kPitchDn) targetPitch += 1;
+    if (kPitchUp) targetPitch -= 1;
+  }
+  if (keys['KeyD'] || keys['ArrowRight']) targetRoll += 1;
+  if (keys['KeyA'] || keys['ArrowLeft'])  targetRoll -= 1;
+  if (keys['KeyQ']) targetYaw += 1;
+  if (keys['KeyE']) targetYaw -= 1;
+
+  // Smooth analog-like ramp for fine keyboard aiming + quick recentering
+  const rampPitch = targetPitch !== 0 ? 7.5 : 12.0;
+  const rampRoll  = targetRoll  !== 0 ? 9.0 : 14.0;
+  const rampYaw   = targetYaw   !== 0 ? 8.0 : 12.0;
+  smoothPitch += (targetPitch - smoothPitch) * Math.min(1, dt * rampPitch);
+  smoothRoll  += (targetRoll  - smoothRoll)  * Math.min(1, dt * rampRoll);
+  smoothYaw   += (targetYaw   - smoothYaw)   * Math.min(1, dt * rampYaw);
+  if (Math.abs(smoothPitch) < 0.01 && targetPitch === 0) smoothPitch = 0;
+  if (Math.abs(smoothRoll)  < 0.01 && targetRoll  === 0) smoothRoll  = 0;
+  if (Math.abs(smoothYaw)   < 0.01 && targetYaw   === 0) smoothYaw   = 0;
+
+  // Throttle
+  if (keys['KeyR'] || keys['ShiftLeft'] || keys['ShiftRight']) { p.throttle = Math.min(1, p.throttle + dt * 0.65); p.wep = false; }
+  if (keys['KeyF'] || keys['ControlLeft'] || keys['ControlRight']) { p.throttle = Math.max(0, p.throttle - dt * 0.65); p.wep = false; }
+
+  const curve = (v) => Math.sign(v) * Math.pow(Math.abs(v), 1.45);
+  let outPitch = curve(smoothPitch);
+  let outRoll  = curve(smoothRoll);
+  let outYaw   = smoothYaw;
+
+  if (inputOpts.controlMode === 'mousejoy') {
+    const dead = 0.06;
+    const mx = Math.abs(mjX) < dead ? 0 : (mjX - Math.sign(mjX) * dead) / (1 - dead);
+    const my = Math.abs(mjY) < dead ? 0 : (mjY - Math.sign(mjY) * dead) / (1 - dead);
+    if (targetRoll === 0)  outRoll  = curve(mx);
+    if (targetPitch === 0) outPitch = curve(inputOpts.invertPitch ? my : -my);
+  } else if (inputOpts.controlMode === 'mouseaim') {
+    // Unproject cursor into 3D world direction, convert into aircraft local frame
+    _aimRay.set(mouseNdcX, mouseNdcY, 0.5).unproject(camera).sub(camera.position).normalize();
+    const invQ = _qStep.copy(p.quat).invert();
+    _aimRay.applyQuaternion(invQ); // local: -Z forward, +Y up, +X right
+
+    const yawErr = Math.atan2(_aimRay.x, -_aimRay.z);   // + right
+    const pitchErr = Math.atan2(_aimRay.y, -_aimRay.z); // + up
+    const mag = Math.hypot(yawErr, pitchErr);
+
+    // Smooth instructor: bank into large horizontal turns, use rudder + pitch for fine aim
+    let aimRoll = 0, aimPitch = 0, aimYaw = 0;
+    if (mag > 0.015) {
+      if (Math.abs(yawErr) > 0.14) {
+        // Bank toward target so we can pull with elevator
+        const desiredBank = Math.max(-1.35, Math.min(1.35, yawErr * 2.2));
+        const bankErr = desiredBank - (-p.rollAngle);
+        aimRoll = Math.max(-1, Math.min(1, bankErr * 1.45));
+      } else {
+        // Gentle auto-level when flying straight / fine-aiming
+        aimRoll = Math.max(-0.55, Math.min(0.55, p.rollAngle * 1.2 + yawErr * 1.8));
+      }
+      aimPitch = Math.max(-1, Math.min(1, pitchErr * 3.4));
+      aimYaw   = Math.max(-1, Math.min(1, -yawErr * 2.6));
+    } else {
+      aimRoll = Math.max(-0.35, Math.min(0.35, p.rollAngle * 0.9));
+    }
+
+    if (targetPitch === 0) outPitch = aimPitch;
+    if (targetRoll === 0)  outRoll  = aimRoll;
+    if (targetYaw === 0)   outYaw   = aimYaw;
+  }
+
+  p.inPitch = Math.max(-1, Math.min(1, outPitch));
+  p.inRoll  = Math.max(-1, Math.min(1, outRoll));
+  p.inYaw   = Math.max(-1, Math.min(1, outYaw));
+
+  const useMouseFire = inputOpts.controlMode !== 'keyboard';
+  p.fireMG = (useMouseFire && mouseDownL) || !!keys['Space'];
+  p.fireCannon = (useMouseFire && mouseDownR) || !!(keys['KeyX'] || keys['KeyB']);
+}
+
+/* ============================================================================
+   9. GAME STATE, ARENA SPAWNING & UI
+   ============================================================================ */
+let planes = [];
+let playerPlane = null;
+let selectedSpecId = 'spitfire';
+let gameMode = 'team'; // 'team' | 'ffa' | 'practice'
+let scores = { allied: 0, axis: 0 };
+let practiceStats = { shots: 0, hits: 0 };
+let blackoutLevel = 0;
+let lockedTargetId = null;
+
+function lockClosestTargetToCrosshair() {
+  if (!playerPlane) return;
+  let best = null, bestErr = Infinity;
+  for (const other of planes) {
+    if (!other.alive || !isHostile(playerPlane, other)) continue;
+    const dist = playerPlane.pos.distanceTo(other.pos);
+    if (dist > 2200) continue;
+    _v1.copy(other.pos).project(camera);
+    if (_v1.z > 1) continue;
+    const err = Math.hypot(_v1.x, _v1.y);
+    if (err < bestErr) { bestErr = err; best = other; }
+  }
+  lockedTargetId = best ? best.id : null;
+}
+
+function isHostile(a, b) {
+  if (!a || !b || a === b) return false;
+  if (gameMode === 'practice') return a.isPlayer && !b.isPlayer;
+  return gameMode === 'ffa' ? true : (a.side !== b.side);
+}
+
+function spawnPlaneInArena(plane) {
+  let pos, heading;
+  if (gameMode === 'practice') {
+    if (plane.isPlayer) {
+      // Spawn behind the training circuit facing straight north toward the first target drone
+      pos = new THREE.Vector3(0, 630, 1250);
+      heading = 0;
+    } else {
+      const idx = plane.id - 1;
+      const ang = (idx / 6) * Math.PI * 2;
+      pos = new THREE.Vector3(
+        Math.sin(ang) * 700,
+        620 + (idx % 3) * 65,
+        680 - idx * 240
+      );
+      heading = 0;
+      plane.respawnTimer = 3.0;
+    }
+    plane.spawn(pos, heading);
+    return;
+  }
+  if (gameMode === 'ffa') {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 750 + Math.random() * 1200;
+    pos = new THREE.Vector3(
+      Math.cos(angle) * dist,
+      540 + Math.random() * 380,
+      Math.sin(angle) * dist
+    );
+  } else {
+    const isAllied = plane.side === 'allied';
+    const base = isAllied ? AIRFIELDS[0] : AIRFIELDS[1];
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 120 + Math.random() * 380;
+    pos = new THREE.Vector3(
+      base.x + Math.cos(angle) * dist,
+      560 + Math.random() * 320,
+      base.z + Math.sin(angle) * dist
+    );
+  }
+  // Face toward front-line river center
+  heading = Math.atan2(-pos.x, -pos.z);
+  plane.spawn(pos, heading);
+}
+
+function startArena() {
+  sound.init();
+  // Clean old planes & projectiles
+  for (const p of planes) scene.remove(p.mesh);
+  planes = [];
+  for (const pr of projectiles) scene.remove(pr.mesh);
+  projectiles.length = 0;
+
+  inputOpts.controlMode = document.getElementById('opt-control').value || 'keyboard';
+  inputOpts.invertPitch = document.getElementById('opt-invert').checked;
+  inputOpts.showMarkers = document.getElementById('opt-markers').checked;
+  inputOpts.infiniteAmmo = document.getElementById('opt-inf-ammo').checked;
+  gameMode = document.getElementById('opt-mode').value || 'team';
+  const perSide = parseInt(document.getElementById('opt-bots').value, 10) || 6;
+
+  scores = { allied: 0, axis: 0 };
+  practiceStats = { shots: 0, hits: 0 };
+  lockedTargetId = null;
+  document.getElementById('killfeed').innerHTML = '';
+
+  const pSpec = AIRCRAFT_SPECS[selectedSpecId];
+  sound.setAircraft(pSpec.id);
+  playerPlane = new Aircraft(0, pSpec, true, 'DU (' + pSpec.name.split(' ')[0] + ')');
+  spawnPlaneInArena(playerPlane);
+  planes.push(playerPlane);
+
+  const alliedPool = [AIRCRAFT_SPECS.spitfire, AIRCRAFT_SPECS.p51, AIRCRAFT_SPECS.p47];
+  const axisPool = [AIRCRAFT_SPECS.bf109, AIRCRAFT_SPECS.fw190, AIRCRAFT_SPECS.me262];
+  const allPool = [AIRCRAFT_SPECS.spitfire, AIRCRAFT_SPECS.bf109, AIRCRAFT_SPECS.p51, AIRCRAFT_SPECS.fw190, AIRCRAFT_SPECS.p47, AIRCRAFT_SPECS.me262];
+  const allNames = [...CALLSIGNS_ALLIED, ...CALLSIGNS_AXIS];
+
+  let nextId = 1;
+  if (gameMode === 'practice') {
+    const labels = ['Ziel-1 (Leicht)', 'Ziel-2 (Acht)', 'Ziel-3 (Kurve)', 'Ziel-4 (Leicht)', 'Ziel-5 (Acht)', 'Ziel-6 (Kurve)'];
+    for (let i = 0; i < 6; i++) {
+      const sp = allPool[i % allPool.length];
+      const ai = new Aircraft(nextId++, sp, false, labels[i]);
+      spawnPlaneInArena(ai);
+      planes.push(ai);
+    }
+  } else if (gameMode === 'ffa') {
+    const totalBots = perSide * 2 - 1;
+    for (let i = 0; i < totalBots; i++) {
+      const sp = allPool[i % allPool.length];
+      const ai = new Aircraft(nextId++, sp, false, allNames[i % allNames.length]);
+      spawnPlaneInArena(ai);
+      planes.push(ai);
+    }
+  } else {
+    const alliedBots = pSpec.side === 'allied' ? perSide - 1 : perSide;
+    const axisBots   = pSpec.side === 'axis'   ? perSide - 1 : perSide;
+    for (let i = 0; i < alliedBots; i++) {
+      const sp = alliedPool[i % alliedPool.length];
+      const ai = new Aircraft(nextId++, sp, false, CALLSIGNS_ALLIED[i % CALLSIGNS_ALLIED.length]);
+      spawnPlaneInArena(ai);
+      planes.push(ai);
+    }
+    for (let i = 0; i < axisBots; i++) {
+      const sp = axisPool[i % axisPool.length];
+      const ai = new Aircraft(nextId++, sp, false, CALLSIGNS_AXIS[i % CALLSIGNS_AXIS.length]);
+      spawnPlaneInArena(ai);
+      planes.push(ai);
+    }
+  }
+  updateScoreUI();
+
+  document.getElementById('hud-plane-name').textContent = pSpec.name.toUpperCase();
+  document.getElementById('menu-overlay').style.display = 'none';
+  document.getElementById('death-overlay').style.display = 'none';
+  document.getElementById('pause-overlay').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+  document.getElementById('markers-layer').style.display = inputOpts.showMarkers ? 'block' : 'none';
+  mjX = 0; mjY = 0;
+  smoothPitch = 0; smoothRoll = 0; smoothYaw = 0;
+  paused = false;
+  gameActive = true;
+  updateCameraVisibility();
+  updateMouseJoyVisibility();
+}
+
+function togglePause() {
+  if (!gameActive) return;
+  paused = !paused;
+  mouseDownL = false; mouseDownR = false;
+  document.getElementById('pause-overlay').style.display = paused ? 'flex' : 'none';
+  if (paused) sound.updateFlight(0, 0, 0, false);
+}
+
+function respawnPlayer() {
+  if (!playerPlane) return;
+  spawnPlaneInArena(playerPlane);
+  blackoutLevel = 0;
+  mjX = 0; mjY = 0;
+  smoothPitch = 0; smoothRoll = 0; smoothYaw = 0;
+  paused = false;
+  document.getElementById('death-overlay').style.display = 'none';
+  document.getElementById('pause-overlay').style.display = 'none';
+  gameActive = true;
+  updateCameraVisibility();
+}
+
+function openHangar() {
+  gameActive = false;
+  paused = false;
+  sound.updateFlight(0, 0, 0, false);
+  document.getElementById('death-overlay').style.display = 'none';
+  document.getElementById('pause-overlay').style.display = 'none';
+  document.getElementById('hud').style.display = 'none';
+  document.getElementById('menu-overlay').style.display = 'flex';
+}
+
+function showDeathScreen(reason) {
+  gameActive = false;
+  document.getElementById('death-title').textContent = 'ABGESCHOSSEN';
+  document.getElementById('death-sub').textContent = `Ursache: ${reason}`;
+  document.getElementById('death-overlay').style.display = 'flex';
+}
+
+function updateCameraVisibility() {
+  if (!playerPlane) return;
+  const inCockpit = inputOpts.cameraMode === 'cockpit';
+  if (playerPlane.cockpit) playerPlane.cockpit.group.visible = inCockpit;
+  playerPlane.canopyMesh.visible = !inCockpit;
+}
+
+function updateMouseJoyVisibility() {
+  const mode = inputOpts.controlMode;
+  const ring = document.getElementById('mj-ring');
+  const dot = document.getElementById('mj-dot');
+  const lbl = document.getElementById('hud-ctrl-mode');
+  if (lbl) lbl.textContent = CTRL_LABELS[mode] || mode;
+  ring.style.display = (gameActive && mode === 'mousejoy') ? 'block' : 'none';
+  dot.style.display  = (gameActive && mode !== 'keyboard') ? 'block' : 'none';
+  if (mode === 'mouseaim') {
+    dot.style.width = '22px'; dot.style.height = '22px';
+    dot.style.marginLeft = '-11px'; dot.style.marginTop = '-11px';
+    dot.style.borderColor = 'rgba(255, 255, 255, 0.85)';
+    dot.style.background = 'transparent';
+  } else {
+    dot.style.width = '10px'; dot.style.height = '10px';
+    dot.style.marginLeft = '-5px'; dot.style.marginTop = '-5px';
+    dot.style.borderColor = 'rgba(255, 220, 120, 0.85)';
+    dot.style.background = 'rgba(255, 200, 80, 0.25)';
+  }
+}
+
+function updateScoreUI() {
+  const left = document.getElementById('hud-score-left');
+  const right = document.getElementById('hud-score-right');
+  if (gameMode === 'practice') {
+    const myKills = playerPlane ? playerPlane.kills : 0;
+    const acc = practiceStats.shots > 0 ? Math.min(100, Math.round((practiceStats.hits / practiceStats.shots) * 100)) : 0;
+    left.innerHTML = `TREFFER <span id="sc-allied">${practiceStats.hits}</span> (${acc}%)`;
+    right.innerHTML = `ABSCHÜSSE <span id="sc-axis">${myKills}</span> · ∞ MUNI`;
+  } else if (gameMode === 'ffa') {
+    const myKills = playerPlane ? playerPlane.kills : 0;
+    let leader = playerPlane;
+    for (const p of planes) {
+      if (!leader || p.kills > leader.kills) leader = p;
+    }
+    left.innerHTML = `ABSCHÜSSE <span id="sc-allied">${myKills}</span>`;
+    right.innerHTML = leader
+      ? `FÜHRT: ${leader.callsign.split(' ')[0]} (<span id="sc-axis">${leader.kills}</span>)`
+      : `FFA`;
+  } else {
+    left.innerHTML = `ALLIIERTE <span id="sc-allied">${scores.allied}</span>`;
+    right.innerHTML = `ACHSE <span id="sc-axis">${scores.axis}</span>`;
+  }
+}
+
+function addKillFeed(text, side) {
+  const kf = document.getElementById('killfeed');
+  const el = document.createElement('div');
+  el.className = 'kf-item ' + side;
+  el.textContent = text;
+  kf.prepend(el);
+  while (kf.children.length > 5) kf.removeChild(kf.lastChild);
+  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 8000);
+}
+
+let dmgTimer = 0;
+function flashDamage() {
+  dmgTimer = 0.25;
+  document.getElementById('damage-flash').style.opacity = '0.9';
+}
+let hitTimer = 0;
+const ZONE_LABELS = {
+  engine:   { text: 'MOTOR!',   color: '#ff6e3a' },
+  cockpit:  { text: 'KRIT · COCKPIT!', color: '#ff3b30' },
+  wingL:    { text: 'FLÜGEL L', color: '#ffe078' },
+  wingR:    { text: 'FLÜGEL R', color: '#ffe078' },
+  tail:     { text: 'LEITWERK', color: '#ffb84d' },
+  fuselage: { text: 'RUMPF',    color: '#e8e0c8' }
+};
+function showHitMarker(zone = 'fuselage') {
+  hitTimer = 0.42;
+  document.getElementById('hit-marker').style.opacity = '1';
+  const toast = document.getElementById('hit-zone-toast');
+  const z = ZONE_LABELS[zone] || ZONE_LABELS.fuselage;
+  toast.textContent = z.text;
+  toast.style.color = z.color;
+  toast.style.opacity = '1';
+}
+
+/* Build Plane Selection Cards */
+function buildMenuCards() {
+  const grid = document.getElementById('plane-grid');
+  grid.innerHTML = '';
+  for (const id of Object.keys(AIRCRAFT_SPECS)) {
+    const s = AIRCRAFT_SPECS[id];
+    const card = document.createElement('div');
+    card.className = 'plane-card' + (id === selectedSpecId ? ' selected' : '');
+    card.innerHTML = `
+      <div class="plane-name">${s.name}</div>
+      <div class="plane-side ${s.side}">${s.sideLabel}</div>
+      <div class="stat-row">Geschwindigkeit<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.speed}%"></div></div></div>
+      <div class="stat-row">Wendigkeit<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.turn}%"></div></div></div>
+      <div class="stat-row">Steigrate<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.climb}%"></div></div></div>
+      <div class="stat-row">Feuerkraft<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.fire}%"></div></div></div>
+      <div class="stat-row">Panzerung (${s.armorLabel})<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.armor}%"></div></div></div>
+      <div class="plane-guns">${s.gunsDesc}</div>
+    `;
+    card.addEventListener('click', () => {
+      selectedSpecId = id;
+      buildMenuCards();
+    });
+    grid.appendChild(card);
+  }
+}
+buildMenuCards();
+
+document.getElementById('btn-launch').addEventListener('click', startArena);
+document.getElementById('btn-respawn').addEventListener('click', respawnPlayer);
+document.getElementById('btn-hangar').addEventListener('click', openHangar);
+document.getElementById('btn-resume').addEventListener('click', togglePause);
+document.getElementById('btn-pause-hangar').addEventListener('click', openHangar);
+
+/* ============================================================================
+   10. HUD, RADAR & TARGET MARKERS RENDERING
+   ============================================================================ */
+const radarCtx = document.getElementById('radar-canvas').getContext('2d');
+const markersLayer = document.getElementById('markers-layer');
+
+function updateRadar() {
+  if (!playerPlane) return;
+  const ctx = radarCtx;
+  const w = 156, h = 156, cx = 78, cy = 78, r = 74;
+  ctx.clearRect(0, 0, w, h);
+
+  // Rings & cross
+  ctx.strokeStyle = 'rgba(130, 210, 140, 0.22)';
+  ctx.lineWidth = 1;
+  for (const frac of [0.33, 0.66, 1.0]) {
+    ctx.beginPath(); ctx.arc(cx, cy, r * frac, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(cx, 4); ctx.lineTo(cx, h - 4);
+  ctx.moveTo(4, cy); ctx.lineTo(w - 4, cy);
+  ctx.stroke();
+
+  // Heading-up rotation
+  _fwd.set(0, 0, -1).applyQuaternion(playerPlane.quat);
+  const hdg = Math.atan2(_fwd.x, -_fwd.z);
+  const range = 3000;
+
+  // Draw winding front-line river on radar
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, r - 2, 0, Math.PI * 2); ctx.clip();
+  ctx.strokeStyle = 'rgba(70, 150, 210, 0.45)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  for (let rzWorld = -3200; rzWorld <= 3200; rzWorld += 250) {
+    const rxWorld = getRiverCenterX(rzWorld);
+    const dx = rxWorld - playerPlane.pos.x;
+    const dz = rzWorld - playerPlane.pos.z;
+    const rx = dx * Math.cos(-hdg) - dz * Math.sin(-hdg);
+    const rz = dx * Math.sin(-hdg) + dz * Math.cos(-hdg);
+    const px = cx + (rx / range) * r;
+    const py = cy + (rz / range) * r;
+    if (rzWorld === -3200) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Draw Airfields (runway squares) on radar
+  for (const af of AIRFIELDS) {
+    const dx = af.x - playerPlane.pos.x;
+    const dz = af.z - playerPlane.pos.z;
+    const rx = dx * Math.cos(-hdg) - dz * Math.sin(-hdg);
+    const rz = dx * Math.sin(-hdg) + dz * Math.cos(-hdg);
+    const px = cx + (rx / range) * r;
+    const py = cy + (rz / range) * r;
+    ctx.strokeStyle = af.side === 'allied' ? 'rgba(110,196,255,0.8)' : 'rgba(255,110,95,0.8)';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(px - 4, py - 4, 8, 8);
+  }
+  ctx.restore();
+
+  for (const other of planes) {
+    if (!other.alive || other === playerPlane) continue;
+    const dx = other.pos.x - playerPlane.pos.x;
+    const dz = other.pos.z - playerPlane.pos.z;
+    // Rotate into player's heading-up coordinates
+    const rx = dx * Math.cos(-hdg) - dz * Math.sin(-hdg);
+    const rz = dx * Math.sin(-hdg) + dz * Math.cos(-hdg);
+    let px = cx + (rx / range) * r;
+    let py = cy + (rz / range) * r;
+    const d = Math.hypot(px - cx, py - cy);
+    if (d > r - 4) {
+      px = cx + ((px - cx) / d) * (r - 4);
+      py = cy + ((py - cy) / d) * (r - 4);
+    }
+    const hostile = isHostile(playerPlane, other);
+    ctx.fillStyle = hostile ? '#ff3b30' : '#4db8ff';
+    ctx.beginPath(); ctx.arc(px, py, hostile ? 3.8 : 2.7, 0, Math.PI * 2); ctx.fill();
+    if (hostile) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Altitude delta tick (up or down)
+    const dy = other.pos.y - playerPlane.pos.y;
+    if (Math.abs(dy) > 120) {
+      ctx.strokeStyle = ctx.fillStyle;
+      ctx.beginPath();
+      ctx.moveTo(px + 4, py);
+      ctx.lineTo(px + 4, py + (dy > 0 ? -4 : 4));
+      ctx.stroke();
+    }
+  }
+
+  // Player triangle
+  ctx.fillStyle = '#f2dfa8';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 5); ctx.lineTo(cx - 4, cy + 4); ctx.lineTo(cx + 4, cy + 4);
+  ctx.closePath(); ctx.fill();
+}
+
+function updateMarkers() {
+  const leadSvg = document.getElementById('lead-svg');
+  if (!playerPlane || !inputOpts.showMarkers) {
+    if (leadSvg) leadSvg.innerHTML = '';
+    return;
+  }
+  markersLayer.innerHTML = '';
+  if (leadSvg) leadSvg.innerHTML = '';
+  const w = window.innerWidth, h = window.innerHeight;
+
+  // 1. Collect all visible planes on screen
+  const visible = [];
+  let lockedEntry = null;
+
+  for (const other of planes) {
+    if (!other.alive || other === playerPlane) continue;
+    const dist = playerPlane.pos.distanceTo(other.pos);
+    if (dist > 2600) continue;
+
+    const hostile = isHostile(playerPlane, other);
+    _v1.copy(other.pos).project(camera);
+    if (_v1.z > 1) continue; // behind camera
+    const sx = (_v1.x * 0.5 + 0.5) * w;
+    const sy = (-_v1.y * 0.5 + 0.5) * h;
+    if (sx < -30 || sx > w + 30 || sy < -30 || sy > h + 30) continue;
+
+    const centerErr = Math.hypot(_v1.x, _v1.y);
+    const entry = { other, hostile, dist, sx, sy, centerErr };
+    visible.push(entry);
+    if (hostile && other.id === lockedTargetId && dist < 1500) {
+      lockedEntry = entry;
+    }
+  }
+
+  // 2. Sticky target selection (stays locked on current target until lost/dead or manually switched with T)
+  let leadEntry = lockedEntry;
+  if (!leadEntry) {
+    let bestScore = Infinity;
+    for (const e of visible) {
+      if (!e.hostile || e.dist > 1250) continue;
+      const score = e.centerErr * 1000 + e.dist * 0.25;
+      if (score < bestScore) { bestScore = score; leadEntry = e; }
+    }
+    lockedTargetId = leadEntry ? leadEntry.other.id : null;
+  }
+
+  // 3. Render plane markers (highlight the currently tracked lead target!)
+  for (const e of visible) {
+    const isTracked = leadEntry && e.other === leadEntry.other;
+    const div = document.createElement('div');
+    div.className = 'tgt-marker ' + (e.hostile ? 'enemy' : 'friendly') + (isTracked ? ' locked' : '');
+    div.style.left = e.sx + 'px';
+    div.style.top = e.sy + 'px';
+    const hpPct = Math.max(0, Math.round((e.other.hp / e.other.spec.hp) * 100));
+    const hpHtml = (e.hostile && hpPct < 100)
+      ? `<div class="tgt-hp-bg"><div class="tgt-hp-fill" style="width:${hpPct}%"></div></div>`
+      : '';
+    if (e.hostile) {
+      const prefix = isTracked ? '◎ ZIEL' : 'FEIND';
+      div.innerHTML = `<div class="tgt-icon-enemy"></div><div class="tgt-pill">${prefix} · ${e.other.spec.name.split(' ')[0]} · ${Math.round(e.dist)}m</div>${hpHtml}`;
+    } else {
+      div.innerHTML = `<div class="tgt-icon-friendly"></div><div class="tgt-pill">FREUND · ${e.other.callsign} · ${Math.round(e.dist)}m</div>`;
+    }
+    markersLayer.appendChild(div);
+  }
+
+  // 4. Draw exact Lead Indicator + dashed connecting line to the tracked aircraft
+  if (leadEntry) {
+    const bulletSpd = playerPlane.spec.mgAmmo > 0 ? playerPlane.spec.mgSpeed : playerPlane.spec.cannonSpeed;
+    const t = leadEntry.dist / bulletSpd;
+    _v2.copy(leadEntry.other.pos)
+      .addScaledVector(leadEntry.other.vel, t)
+      .addScaledVector(playerPlane.vel, -t);
+    _v2.y += 0.5 * 9.81 * t * t; // compensate ballistic drop
+    _v2.project(camera);
+    if (_v2.z <= 1) {
+      const lx = (_v2.x * 0.5 + 0.5) * w;
+      const ly = (-_v2.y * 0.5 + 0.5) * h;
+      const onTarget = Math.hypot(lx - w * 0.5, ly - h * 0.5) < 34;
+      const col = onTarget ? '#55ff77' : 'rgba(255, 215, 85, 0.92)';
+
+      if (leadSvg) {
+        leadSvg.innerHTML = `<line x1="${leadEntry.sx.toFixed(1)}" y1="${leadEntry.sy.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}" stroke="${col}" stroke-width="1.5" stroke-dasharray="5,4" opacity="0.72"/>`;
+      }
+
+      const leadEl = document.createElement('div');
+      leadEl.className = 'tgt-marker';
+      leadEl.style.left = lx + 'px';
+      leadEl.style.top = ly + 'px';
+      leadEl.style.width = '20px';
+      leadEl.style.height = '20px';
+      leadEl.style.borderRadius = '50%';
+      leadEl.style.border = `2px solid ${col}`;
+      if (onTarget) leadEl.style.boxShadow = '0 0 10px rgba(85, 255, 119, 0.8)';
+      markersLayer.appendChild(leadEl);
+    }
+  }
+}
+
+function updateHUD(dt) {
+  if (!playerPlane) return;
+  const p = playerPlane;
+  const kmh = Math.round(p.speed * 3.6);
+  const alt = Math.max(0, Math.round(p.pos.y));
+  const aoaDeg = Math.round(p.aoa * 57.3);
+
+  document.getElementById('fp-ias').textContent = `${kmh} km/h`;
+  document.getElementById('fp-ias').className = 'fp-v' + (p.stallAmount > 0.4 ? ' crit' : '');
+  document.getElementById('fp-alt').textContent = `${alt} m`;
+  document.getElementById('fp-thr').textContent = p.wep ? 'WEP 110%' : `${Math.round(p.throttle * 100)}%`;
+  document.getElementById('fp-thr').className = 'fp-v' + (p.wep ? ' warn' : '');
+  document.getElementById('fp-g').textContent = `${p.gForce.toFixed(1)} G · ${aoaDeg}°`;
+  document.getElementById('fp-g').className = 'fp-v' + (Math.abs(p.gForce) > 5.5 ? ' warn' : '');
+  document.getElementById('fp-temp').textContent = `${Math.round(p.engineTemp)}°C · ${p.flaps ? 'KAMPF' : 'EIN'}`;
+  document.getElementById('fp-temp').className = 'fp-v' + (p.engineTemp > 105 ? ' crit' : '');
+  const infAmmo = inputOpts.infiniteAmmo || gameMode === 'practice';
+  const mgTxt = p.spec.mgAmmo > 0 ? (infAmmo ? '∞' : p.mgAmmo) : '—';
+  const cnTxt = p.spec.cannonAmmo > 0 ? (infAmmo ? '∞' : p.cannonAmmo) : '—';
+  document.getElementById('fp-ammo').textContent = `${mgTxt} / ${cnTxt}`;
+
+  const hpPct = Math.max(0, Math.round((p.hp / p.spec.hp) * 100));
+  document.getElementById('fp-hp').textContent = `${hpPct}%`;
+  const hpBar = document.getElementById('fp-hp-bar');
+  hpBar.style.width = hpPct + '%';
+  hpBar.style.background = hpPct > 60 ? '#5bd678' : (hpPct > 30 ? '#f0b840' : '#ff5544');
+
+  // Update component damage badges
+  for (const key of ['engine', 'wingL', 'wingR', 'tail']) {
+    const el = document.getElementById('pt-' + key);
+    if (!el) continue;
+    const val = p.parts[key];
+    el.className = 'part-badge' + (val < 35 ? ' crit' : (val < 70 ? ' warn' : ''));
+  }
+
+  // Warnings
+  const groundH = Math.max(0, getTerrainHeight(p.pos.x, p.pos.z));
+  document.getElementById('warn-stall').style.display = p.stallAmount > 0.42 ? 'block' : 'none';
+  document.getElementById('warn-overspeed').style.display = p.speed > p.spec.maxSpeed * 1.12 ? 'block' : 'none';
+  document.getElementById('warn-temp').style.display = p.engineTemp > 106 ? 'block' : 'none';
+  document.getElementById('warn-low').style.display = (p.pos.y - groundH < 95 && p.vel.y < -8) ? 'block' : 'none';
+
+  // Mouse reticle position (Mouse-Joystick vs Mouse-Aim)
+  const dot = document.getElementById('mj-dot');
+  if (inputOpts.controlMode === 'mousejoy') {
+    dot.style.left = '50%'; dot.style.top = '50%';
+    dot.style.transform = `translate(${mjX * 80}px, ${mjY * 80}px)`;
+  } else if (inputOpts.controlMode === 'mouseaim') {
+    dot.style.left = mousePxX + 'px';
+    dot.style.top  = mousePxY + 'px';
+    dot.style.transform = 'none';
+  }
+
+  // G-Force Blackout / Redout overlay
+  if (p.gForce > 5.4) blackoutLevel = Math.min(0.92, blackoutLevel + dt * (p.gForce - 5.2) * 0.25);
+  else if (p.gForce < -2.3) blackoutLevel = Math.max(-0.75, blackoutLevel - dt * (-p.gForce - 2.1) * 0.35);
+  else blackoutLevel *= Math.max(0, 1 - dt * 1.8);
+
+  const gOv = document.getElementById('g-overlay');
+  if (blackoutLevel > 0.02) {
+    gOv.style.background = `radial-gradient(circle, rgba(0,0,0,${(blackoutLevel * 0.65).toFixed(2)}) 15%, rgba(0,0,0,${blackoutLevel.toFixed(2)}) 80%)`;
+    gOv.style.opacity = '1';
+  } else if (blackoutLevel < -0.02) {
+    const r = Math.abs(blackoutLevel);
+    gOv.style.background = `radial-gradient(circle, rgba(160,15,10,${(r * 0.35).toFixed(2)}) 20%, rgba(190,15,10,${r.toFixed(2)}) 90%)`;
+    gOv.style.opacity = '1';
+  } else {
+    gOv.style.opacity = '0';
+  }
+
+  if (dmgTimer > 0) {
+    dmgTimer -= dt;
+    if (dmgTimer <= 0) document.getElementById('damage-flash').style.opacity = '0';
+  }
+  if (hitTimer > 0) {
+    hitTimer -= dt;
+    if (hitTimer <= 0.24) document.getElementById('hit-marker').style.opacity = '0';
+    if (hitTimer <= 0) document.getElementById('hit-zone-toast').style.opacity = '0';
+  }
+
+  updateRadar();
+  updateMarkers();
+}
+
+/* ============================================================================
+   11. MAIN ANIMATION LOOP
+   ============================================================================ */
+let lastTime = performance.now();
+let menuOrbitAngle = 0;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (gameActive && paused) {
+    sound.updateFlight(0, 0, 0, false);
+    renderer.render(scene, camera);
+    return;
+  }
+
+  if (gameActive && playerPlane && playerPlane.alive) {
+    readPlayerControls(playerPlane, dt);
+    playerPlane.stepPhysics(dt);
+
+    // Animate 3D cockpit stick & instruments
+    if (playerPlane.cockpit) {
+      playerPlane.cockpit.stickPivot.rotation.x = -playerPlane.inPitch * 0.32;
+      playerPlane.cockpit.stickPivot.rotation.z = -playerPlane.inRoll * 0.32;
+      updateCockpitInstruments(playerPlane.cockpit, playerPlane);
+    }
+
+    // Update AI planes (including visibly spiraling/burning downed planes!)
+    for (let i = 1; i < planes.length; i++) {
+      if (planes[i].alive) {
+        updateAI(planes[i], dt);
+        planes[i].stepPhysics(dt);
+      } else if (planes[i].dyingMode) {
+        planes[i].stepDying(dt);
+      } else {
+        updateAI(planes[i], dt); // handles respawn timer
+      }
+    }
+
+    checkAircraftCollisions();
+    updateProjectiles(dt);
+    updateParticles(dt);
+
+    // Rotate airfield radar dishes & spawn occasional atmospheric flak bursts near enemy airfields
+    for (const dish of radarDishes) dish.rotation.y += dt * 1.4;
+    flakTimer -= dt;
+    if (flakTimer <= 0) {
+      flakTimer = 0.8 + Math.random() * 1.4;
+      for (const af of AIRFIELDS) {
+        if (af.side !== playerPlane.side && Math.hypot(playerPlane.pos.x - af.x, playerPlane.pos.z - af.z) < 1200) {
+          const fp = new THREE.Vector3(
+            playerPlane.pos.x + (Math.random() - 0.5) * 140,
+            playerPlane.pos.y + (Math.random() - 0.5) * 70,
+            playerPlane.pos.z + (Math.random() - 0.5) * 140
+          );
+          spawnParticle(fp, 'smoke', true);
+          spawnParticle(fp, 'fire', false);
+        }
+      }
+    }
+
+    // Camera placement (Cockpit vs Chase) + Buffet shake
+    const shake = (playerPlane.stallAmount > 0.35 ? playerPlane.stallAmount * 0.045 : 0)
+                + (playerPlane.fireMG || playerPlane.fireCannon ? 0.012 : 0)
+                + (playerPlane.speed > playerPlane.spec.maxSpeed * 1.1 ? 0.025 : 0);
+    const sx = (Math.random() - 0.5) * shake;
+    const sy = (Math.random() - 0.5) * shake;
+
+    if (inputOpts.cameraMode === 'cockpit') {
+      _v1.set(sx, 0.96 + sy, 0.08).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
+      camera.position.copy(_v1);
+      camera.quaternion.copy(playerPlane.quat);
+    } else {
+      _v1.set(sx, 3.2 + sy, 14.5).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
+      camera.position.lerp(_v1, Math.min(1, dt * 12));
+      _v2.set(0, 1.0, -8).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
+      camera.lookAt(_v2);
+    }
+
+    skyDome.position.copy(camera.position);
+    sound.updateFlight(playerPlane.throttle, playerPlane.speed / playerPlane.spec.maxSpeed, playerPlane.stallAmount, true);
+    sound.updateNearbyPlanes(playerPlane, planes);
+    updateHUD(dt);
+  } else {
+    // Cinematic flyover camera in Hangar / Death screen
+    menuOrbitAngle += dt * 0.12;
+    if (playerPlane && !playerPlane.alive) {
+      if (playerPlane.dyingMode) playerPlane.stepDying(dt);
+      camera.position.set(
+        playerPlane.pos.x + Math.cos(menuOrbitAngle * 3) * 45,
+        Math.max(40, playerPlane.pos.y + 25),
+        playerPlane.pos.z + Math.sin(menuOrbitAngle * 3) * 45
+      );
+      camera.lookAt(playerPlane.pos);
+      for (let i = 1; i < planes.length; i++) {
+        if (planes[i].dyingMode) planes[i].stepDying(dt);
+      }
+      updateProjectiles(dt);
+      updateParticles(dt);
+    } else {
+      camera.position.set(Math.cos(menuOrbitAngle) * 1100, 380, Math.sin(menuOrbitAngle) * 1100);
+      camera.lookAt(0, 120, 0);
+    }
+    skyDome.position.copy(camera.position);
+    sound.updateFlight(0, 0, 0, false);
+  }
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
