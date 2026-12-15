@@ -486,8 +486,15 @@ const I18N = {
     btnToHangar: 'Zum Hangar',
     deathTitle: 'ABGESCHOSSEN',
     deathCause: 'Ursache',
+    victoryTitle: 'SIEG!',
+    victoryDuel: 'DUELL GEWONNEN!',
+    victoryTeamSub: 'Alle feindlichen Maschinen wurden ausgeschaltet.',
+    victoryFfaSub: 'Du bist der letzte Überlebende am Himmel!',
+    victoryDuelSub: 'Du hast deinen Rivalen bezwungen!',
+    btnNewBattle: 'Neue Schlacht (Enter)',
     btnRespawn: 'Sofort neu starten (Enter)',
     btnHangar: 'Hangar',
+    hudRemaining: 'ÜBRIG',
     statSpeed: 'Geschwindigkeit',
     statTurn: 'Wendigkeit',
     statClimb: 'Steigrate',
@@ -589,8 +596,15 @@ const I18N = {
     btnToHangar: 'To Hangar',
     deathTitle: 'SHOT DOWN',
     deathCause: 'Cause',
+    victoryTitle: 'VICTORY!',
+    victoryDuel: 'DUEL VICTORY!',
+    victoryTeamSub: 'All enemy aircraft have been eliminated.',
+    victoryFfaSub: 'You are the last pilot standing!',
+    victoryDuelSub: 'You defeated your rival!',
+    btnNewBattle: 'New Battle (Enter)',
     btnRespawn: 'Respawn Now (Enter)',
     btnHangar: 'Hangar',
+    hudRemaining: 'LEFT',
     statSpeed: 'Top Speed',
     statTurn: 'Turn Rate',
     statClimb: 'Climb Rate',
@@ -3086,6 +3100,8 @@ class Aircraft {
 
     if (this.isPlayer) {
       showDeathScreen(reason);
+    } else {
+      checkMatchEnd();
     }
   }
 }
@@ -3337,8 +3353,11 @@ function updateParticles(dt) {
    ============================================================================ */
 function updateAI(ai, dt) {
   if (!ai.alive) {
-    ai.respawnTimer -= dt;
-    if (ai.respawnTimer <= 0) spawnPlaneInArena(ai);
+    // Only respawn target drones continuously in Practice Mode; combat modes play to a real victory!
+    if (gameMode === 'practice') {
+      ai.respawnTimer -= dt;
+      if (ai.respawnTimer <= 0) spawnPlaneInArena(ai);
+    }
     return;
   }
 
@@ -3516,7 +3535,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (!gameActive || paused) {
     if (!gameActive && e.code === 'Enter' && document.getElementById('death-overlay').style.display === 'flex') {
-      respawnPlayer();
+      if (matchEnded) startArena();
+      else respawnPlayer();
     }
     return;
   }
@@ -3695,6 +3715,23 @@ let scores = { allied: 0, axis: 0 };
 let practiceStats = { shots: 0, hits: 0 };
 let blackoutLevel = 0;
 let lockedTargetId = null;
+let matchEnded = false;
+
+function checkMatchEnd() {
+  if (!gameActive || matchEnded || gameMode === 'practice' || !playerPlane || !playerPlane.alive) return;
+  let hostilesAlive = 0;
+  for (const p of planes) {
+    if (p.alive && isHostile(playerPlane, p)) hostilesAlive++;
+  }
+  if (hostilesAlive === 0) {
+    matchEnded = true;
+    // Brief dramatic delay so the player sees the last enemy burst into flames/spiral!
+    setTimeout(() => {
+      if (!gameActive || !matchEnded) return;
+      showVictoryScreen();
+    }, 1800);
+  }
+}
 
 function lockClosestTargetToCrosshair() {
   if (!playerPlane) return;
@@ -3793,6 +3830,7 @@ function startArena() {
   scores = { allied: 0, axis: 0 };
   practiceStats = { shots: 0, hits: 0 };
   lockedTargetId = null;
+  matchEnded = false;
   document.getElementById('killfeed').innerHTML = '';
 
   const pSpec = AIRCRAFT_SPECS[selectedSpecId];
@@ -3899,8 +3937,26 @@ function openHangar() {
 
 function showDeathScreen(reason) {
   gameActive = false;
-  document.getElementById('death-title').textContent = L().deathTitle;
+  matchEnded = gameMode !== 'practice';
+  const titleEl = document.getElementById('death-title');
+  titleEl.textContent = L().deathTitle;
+  titleEl.style.color = '#ff6b5e';
   document.getElementById('death-sub').textContent = `${L().deathCause}: ${reason}`;
+  document.getElementById('btn-respawn').textContent = matchEnded ? L().btnNewBattle : L().btnRespawn;
+  document.getElementById('death-overlay').style.display = 'flex';
+}
+
+function showVictoryScreen() {
+  gameActive = false;
+  const tr = L();
+  const titleEl = document.getElementById('death-title');
+  titleEl.textContent = gameMode === 'duel' ? tr.victoryDuel : tr.victoryTitle;
+  titleEl.style.color = '#f2dfa8';
+  const sub = gameMode === 'duel' ? tr.victoryDuelSub
+            : (gameMode === 'ffa' ? tr.victoryFfaSub : tr.victoryTeamSub);
+  const myKills = playerPlane ? playerPlane.kills : 0;
+  document.getElementById('death-sub').textContent = `${sub} (${tr.hudKills}: ${myKills})`;
+  document.getElementById('btn-respawn').textContent = tr.btnNewBattle;
   document.getElementById('death-overlay').style.display = 'flex';
 }
 
@@ -3950,17 +4006,18 @@ function updateScoreUI() {
     right.innerHTML = `${tr.hudKills} <span id="sc-axis">${myKills}</span> · ${tr.hudInfAmmo}`;
   } else if (gameMode === 'ffa') {
     const myKills = playerPlane ? playerPlane.kills : 0;
-    let leader = playerPlane;
-    for (const p of planes) {
-      if (!leader || p.kills > leader.kills) leader = p;
-    }
+    let aliveCount = 0;
+    for (const p of planes) if (p.alive) aliveCount++;
     left.innerHTML = `${tr.hudKills} <span id="sc-allied">${myKills}</span>`;
-    right.innerHTML = leader
-      ? `${tr.hudLeads}: ${leader.callsign.split(' ')[0]} (<span id="sc-axis">${leader.kills}</span>)`
-      : `FFA`;
+    right.innerHTML = `${tr.hudRemaining} <span id="sc-axis">${aliveCount}/${planes.length}</span>`;
   } else {
-    left.innerHTML = `${tr.hudAllies} <span id="sc-allied">${scores.allied}</span>`;
-    right.innerHTML = `${tr.hudAxis} <span id="sc-axis">${scores.axis}</span>`;
+    let aAlive = 0, aTotal = 0, xAlive = 0, xTotal = 0;
+    for (const p of planes) {
+      if (p.side === 'allied') { aTotal++; if (p.alive) aAlive++; }
+      else { xTotal++; if (p.alive) xAlive++; }
+    }
+    left.innerHTML = `${tr.hudAllies} <span id="sc-allied">${aAlive}/${aTotal}</span>`;
+    right.innerHTML = `${tr.hudAxis} <span id="sc-axis">${xAlive}/${xTotal}</span>`;
   }
 }
 
@@ -4135,7 +4192,10 @@ applyLanguage(currentLang);
 syncModeOptionVisibility();
 
 document.getElementById('btn-launch').addEventListener('click', startArena);
-document.getElementById('btn-respawn').addEventListener('click', respawnPlayer);
+document.getElementById('btn-respawn').addEventListener('click', () => {
+  if (matchEnded) startArena();
+  else respawnPlayer();
+});
 document.getElementById('btn-hangar').addEventListener('click', openHangar);
 document.getElementById('btn-resume').addEventListener('click', togglePause);
 document.getElementById('btn-pause-hangar').addEventListener('click', openHangar);
