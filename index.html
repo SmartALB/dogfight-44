@@ -2686,6 +2686,8 @@ class Aircraft {
     // AI state
     this.aiTargetId = null;
     this.aiManeuverTimer = 0;
+    this.aiExtendTimer = 0;
+    this.aiBurstTimer = 0;
     this.aiBreakDir = 1;
   }
 
@@ -2755,10 +2757,12 @@ class Aircraft {
     const avgWing   = Math.max(0, (this.parts.wingL + this.parts.wingR) / 200);
     const wingImbal = (this.parts.wingR - this.parts.wingL) / 100; // >0 => left wing damaged => rolls left
 
-    // Target rotational rates with aircraft-specific rotational inertia + component damage!
-    let tgtP = this.inPitch * s.pitchRate * qNorm * compress * flapBonus * (0.48 + 0.52 * tailRatio);
-    let tgtR = this.inRoll  * s.rollRate  * qNorm * compress * (0.55 + 0.45 * avgWing) - wingImbal * 0.55;
-    let tgtY = this.inYaw   * s.yawRate   * qNorm * (0.45 + 0.55 * tailRatio);
+    // Target rotational rates with realistic WWII turn rates + rotational inertia + component damage!
+    // Scaled pitch authority (~0.52) so 180-deg turns take a realistic 5–9 seconds instead of 2s UFO flips
+    const gLimiter = Math.abs(this.gForce) > 6.8 ? Math.max(0.45, 1 - (Math.abs(this.gForce) - 6.8) * 0.22) : 1.0;
+    let tgtP = this.inPitch * s.pitchRate * 0.52 * qNorm * compress * flapBonus * gLimiter * (0.48 + 0.52 * tailRatio);
+    let tgtR = this.inRoll  * s.rollRate  * 0.78 * qNorm * compress * (0.55 + 0.45 * avgWing) - wingImbal * 0.55;
+    let tgtY = this.inYaw   * s.yawRate   * 0.75 * qNorm * (0.45 + 0.55 * tailRatio);
 
     // Stall behavior: nose drops, asymmetric wing drop scaled by aircraft stallSnap!
     if (this.stallAmount > 0.25) {
@@ -3420,26 +3424,54 @@ function updateAI(ai, dt) {
   const invQ = _qStep.copy(ai.quat).invert();
   toAim.applyQuaternion(invQ); // local: -Z forward, +Y up, +X right
 
-  // Roll to align +Y with target, then pitch up
-  const desiredRoll = Math.atan2(toAim.x, Math.max(0.15, toAim.y));
-  const localPitch = Math.atan2(toAim.y, -toAim.z);
-
-  // Stall protection
-  if (ai.stallAmount > 0.35 || ai.speed < ai.spec.stallSpeed * 1.2) {
-    ai.inPitch = -0.6;
-    ai.inRoll = 0;
-    ai.inYaw = 0;
-    ai.throttle = 1.0;
-  } else {
-    ai.inRoll = Math.max(-1, Math.min(1, desiredRoll * 1.6));
-    ai.inPitch = Math.max(-0.85, Math.min(0.92, localPitch * 2.1));
-    ai.inYaw = Math.max(-0.5, Math.min(0.5, -toAim.x * 0.8));
+  // Realistic post-merge extension: after flying closely past an enemy, extend for ~2.2-3.2s before turning back
+  if (ai.aiExtendTimer > 0) {
+    ai.aiExtendTimer -= dt;
+  } else if (target && bestDist < 210 && toAim.z > 0.35 && agl > 260) {
+    ai.aiExtendTimer = 2.2 + Math.random() * 1.0;
   }
 
-  // Shoot if lined up within cone & range
-  if (target && bestDist < 680 && toAim.z < -0.965) {
-    ai.fireMG = true;
-    if (bestDist < 460 && ai.cannonAmmo > 0) ai.fireCannon = true;
+  let cmdPitch = 0, cmdRoll = 0, cmdYaw = 0;
+
+  if (ai.stallAmount > 0.32 || ai.speed < ai.spec.stallSpeed * 1.25) {
+    // Stall recovery
+    cmdPitch = -0.5;
+    cmdRoll = 0;
+    cmdYaw = 0;
+    ai.throttle = 1.0;
+  } else if (ai.aiExtendTimer > 0 && agl > 220) {
+    // Smooth climbing extension after a head-on pass (no instant 180-deg UFO snap!)
+    cmdPitch = 0.22;
+    cmdRoll = -ai.rollAngle * 0.8;
+    cmdYaw = 0;
+    ai.throttle = 0.95;
+  } else {
+    // Human-like flying: bank toward target first, avoid heavy negative Gs, respect pilot G-limit!
+    const desiredRoll = Math.atan2(toAim.x, Math.max(0.2, toAim.y));
+    const localPitch = Math.atan2(toAim.y, Math.max(0.15, -toAim.z));
+    const gEase = ai.gForce > 5.0 ? Math.max(0.25, 1 - (ai.gForce - 5.0) * 0.35) : 1.0;
+
+    cmdRoll = Math.max(-0.85, Math.min(0.85, desiredRoll * 1.15));
+    // Only pull hard once wings are reasonably banked toward the target
+    const bankAlign = Math.max(0.2, Math.cos(Math.min(Math.PI, Math.abs(desiredRoll))));
+    cmdPitch = Math.max(-0.25, Math.min(0.75 * gEase, localPitch * 1.45 * bankAlign));
+    cmdYaw = Math.max(-0.35, Math.min(0.35, -toAim.x * 0.55));
+  }
+
+  // Human reaction smoothing (~0.35s stick lag so player can genuinely out-maneuver AI)
+  const aiResp = Math.min(1, dt * 2.6);
+  ai.inRoll  += (cmdRoll  - ai.inRoll)  * aiResp;
+  ai.inPitch += (cmdPitch - ai.inPitch) * aiResp;
+  ai.inYaw   += (cmdYaw   - ai.inYaw)   * aiResp;
+
+  // Controlled burst fire only when cleanly lined up within range
+  ai.aiBurstTimer -= dt;
+  if (target && bestDist < 580 && toAim.z < -0.976 && ai.aiExtendTimer <= 0) {
+    if (ai.aiBurstTimer <= -0.6) ai.aiBurstTimer = 0.85 + Math.random() * 0.5;
+    if (ai.aiBurstTimer > 0) {
+      ai.fireMG = true;
+      if (bestDist < 420 && (ai.cannonAmmo > 0 || ai.spec.mgAmmo === 0)) ai.fireCannon = true;
+    }
   }
 }
 
