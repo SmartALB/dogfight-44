@@ -194,6 +194,12 @@ function startArena() {
   document.getElementById('markers-layer').style.display = inputOpts.showMarkers ? 'block' : 'none';
   mjX = 0; mjY = 0;
   smoothPitch = 0; smoothRoll = 0; smoothYaw = 0;
+  resetTouchInputs();
+  if (inputOpts.controlMode === 'gyro') requestGyroPermission();
+  const mgBtn = document.getElementById('btn-fire-mg');
+  const cnBtn = document.getElementById('btn-fire-cn');
+  if (mgBtn) mgBtn.classList.toggle('unavailable', !(pSpec.mgAmmo > 0));
+  if (cnBtn) cnBtn.classList.toggle('unavailable', !(pSpec.cannonAmmo > 0));
   paused = false;
   gameActive = true;
   updateCameraVisibility();
@@ -204,6 +210,7 @@ function togglePause() {
   if (!gameActive) return;
   paused = !paused;
   mouseDownL = false; mouseDownR = false;
+  resetTouchInputs();
   document.getElementById('pause-overlay').style.display = paused ? 'flex' : 'none';
   if (paused) sound.updateFlight(0, 0, 0, false);
 }
@@ -214,25 +221,30 @@ function respawnPlayer() {
   blackoutLevel = 0;
   mjX = 0; mjY = 0;
   smoothPitch = 0; smoothRoll = 0; smoothYaw = 0;
+  resetTouchInputs();
   paused = false;
   document.getElementById('death-overlay').style.display = 'none';
   document.getElementById('pause-overlay').style.display = 'none';
   gameActive = true;
   updateCameraVisibility();
+  updateMouseJoyVisibility();
 }
 
 function openHangar() {
   gameActive = false;
   paused = false;
+  resetTouchInputs();
   sound.updateFlight(0, 0, 0, false);
   document.getElementById('death-overlay').style.display = 'none';
   document.getElementById('pause-overlay').style.display = 'none';
   document.getElementById('hud').style.display = 'none';
   document.getElementById('menu-overlay').style.display = 'flex';
+  updateMouseJoyVisibility();
 }
 
 function showDeathScreen(reason) {
   gameActive = false;
+  resetTouchInputs();
   matchEnded = gameMode !== 'practice';
   const titleEl = document.getElementById('death-title');
   titleEl.textContent = L().deathTitle;
@@ -240,10 +252,12 @@ function showDeathScreen(reason) {
   document.getElementById('death-sub').textContent = `${L().deathCause}: ${reason}`;
   document.getElementById('btn-respawn').textContent = matchEnded ? L().btnNewBattle : L().btnRespawn;
   document.getElementById('death-overlay').style.display = 'flex';
+  updateMouseJoyVisibility();
 }
 
 function showVictoryScreen() {
   gameActive = false;
+  resetTouchInputs();
   const tr = L();
   const titleEl = document.getElementById('death-title');
   titleEl.textContent = gameMode === 'duel' ? tr.victoryDuel : tr.victoryTitle;
@@ -254,6 +268,7 @@ function showVictoryScreen() {
   document.getElementById('death-sub').textContent = `${sub} (${tr.hudKills}: ${myKills})`;
   document.getElementById('btn-respawn').textContent = tr.btnNewBattle;
   document.getElementById('death-overlay').style.display = 'flex';
+  updateMouseJoyVisibility();
 }
 
 function updateCameraVisibility() {
@@ -268,9 +283,18 @@ function updateMouseJoyVisibility() {
   const ring = document.getElementById('mj-ring');
   const dot = document.getElementById('mj-dot');
   const lbl = document.getElementById('hud-ctrl-mode');
+  const touchEl = document.getElementById('touch-controls');
+  const hintEl = document.getElementById('controls-hint');
+  const isTouch = isTouchControlMode(mode);
+
   if (lbl) lbl.textContent = L().ctrlShort[mode] || mode;
   ring.style.display = (gameActive && mode === 'mousejoy') ? 'block' : 'none';
-  dot.style.display  = (gameActive && mode !== 'keyboard') ? 'block' : 'none';
+  dot.style.display  = (gameActive && (mode === 'mousejoy' || mode === 'mouseaim')) ? 'block' : 'none';
+  if (touchEl) touchEl.style.display = (gameActive && isTouch) ? 'block' : 'none';
+  if (hintEl) hintEl.style.display = isTouch ? 'none' : 'block';
+  document.body.classList.toggle('touch-mode', gameActive && isTouch);
+  document.body.classList.toggle('gyro-mode', gameActive && mode === 'gyro');
+
   if (mode === 'mouseaim') {
     dot.style.width = '22px'; dot.style.height = '22px';
     dot.style.marginLeft = '-11px'; dot.style.marginTop = '-11px';
@@ -423,6 +447,8 @@ function applyLanguage(lang) {
   ctrlSel.options[0].textContent = tr.ctrlKeyboard;
   ctrlSel.options[1].textContent = tr.ctrlMousejoy;
   ctrlSel.options[2].textContent = tr.ctrlMouseaim;
+  if (ctrlSel.options[3]) ctrlSel.options[3].textContent = tr.ctrlTouch;
+  if (ctrlSel.options[4]) ctrlSel.options[4].textContent = tr.ctrlGyro;
 
   const modeSel = document.getElementById('opt-mode');
   modeSel.options[0].textContent = tr.modeTeam;
@@ -463,6 +489,18 @@ function applyLanguage(lang) {
 
   document.getElementById('controls-hint').innerHTML = tr.controlsHint(tr.ctrlShort[inputOpts.controlMode] || '');
 
+  const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  setTxt('btn-fire-mg', tr.touchMg);
+  setTxt('btn-fire-cn', tr.touchCannon);
+  setTxt('btn-touch-lock', tr.touchLock);
+  setTxt('btn-touch-flaps', tr.touchFlaps);
+  setTxt('btn-touch-cam', tr.touchCam);
+  setTxt('btn-touch-mute', tr.touchMute);
+  setTxt('btn-touch-pause', tr.touchPause);
+  setTxt('btn-gyro-cal', tr.touchCal);
+  setTxt('lbl-touch-thr', tr.touchThr);
+  setTxt('rotate-hint', tr.rotateHint);
+
   buildMenuCards();
   updateScoreUI();
 }
@@ -483,6 +521,7 @@ function syncModeOptionVisibility() {
   document.getElementById('wrap-duel-rival').style.display = m === 'duel' ? 'flex' : 'none';
   document.getElementById('wrap-bots').style.display = (m === 'team' || m === 'ffa') ? 'flex' : 'none';
 }
+document.getElementById('opt-control').value = inputOpts.controlMode;
 document.getElementById('opt-mode').addEventListener('change', syncModeOptionVisibility);
 applyLanguage(currentLang);
 syncModeOptionVisibility();

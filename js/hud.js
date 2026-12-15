@@ -256,6 +256,26 @@ function updateHUD(dt) {
     dot.style.transform = 'none';
   }
 
+  // Sync Touch / Gyro UI indicators
+  if (isTouchControlMode()) {
+    const thrTrack = document.getElementById('touch-throttle');
+    const thrFill = document.getElementById('touch-thr-fill');
+    const thrHandle = document.getElementById('touch-thr-handle');
+    const thrVal = document.getElementById('touch-thr-val');
+    const pct = p.wep ? 100 : Math.round(p.throttle * 92);
+    if (thrFill) thrFill.style.height = pct + '%';
+    if (thrHandle) thrHandle.style.bottom = pct + '%';
+    if (thrVal) thrVal.textContent = p.wep ? 'WEP' : `${Math.round(p.throttle * 100)}%`;
+    if (thrTrack) thrTrack.classList.toggle('wep-active', !!p.wep);
+
+    const bFlaps = document.getElementById('btn-touch-flaps');
+    if (bFlaps) bFlaps.classList.toggle('active', !!p.flaps);
+    const bMute = document.getElementById('btn-touch-mute');
+    if (bMute) bMute.classList.toggle('active', !!sound.muted);
+    const bCam = document.getElementById('btn-touch-cam');
+    if (bCam) bCam.classList.toggle('active', inputOpts.cameraMode === 'chase');
+  }
+
   // G-Force Blackout / Redout overlay
   if (p.gForce > 5.4) blackoutLevel = Math.min(0.92, blackoutLevel + dt * (p.gForce - 5.2) * 0.25);
   else if (p.gForce < -2.3) blackoutLevel = Math.max(-0.75, blackoutLevel - dt * (-p.gForce - 2.1) * 0.35);

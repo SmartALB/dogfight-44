@@ -1,17 +1,21 @@
 'use strict';
 
 /* ============================================================================
-   8. INPUT HANDLING (Keyboard / Mouse-Joystick / Mouse-Aim)
+   8. INPUT HANDLING (Keyboard / Mouse-Joystick / Mouse-Aim / Touch / Gyro)
    ============================================================================ */
+const isTouchDevice = ('ontouchstart' in window)
+  || (navigator.maxTouchPoints > 0)
+  || !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+
 const keys = {};
 const inputOpts = {
-  controlMode: 'keyboard', // 'keyboard' | 'mousejoy' | 'mouseaim'
+  controlMode: isTouchDevice ? 'touch' : 'keyboard', // 'keyboard' | 'mousejoy' | 'mouseaim' | 'touch' | 'gyro'
   invertPitch: true,
   showMarkers: true,
   infiniteAmmo: false,
   cameraMode: 'cockpit' // 'cockpit' | 'chase'
 };
-const CTRL_LABELS = { keyboard: 'Tastatur', mousejoy: 'Maus-Stick', mouseaim: 'Mouse-Aim' };
+const CTRL_LABELS = { keyboard: 'Tastatur', mousejoy: 'Maus-Stick', mouseaim: 'Mouse-Aim', touch: 'Touch', gyro: 'Gyro' };
 let mjX = 0, mjY = 0;           // -1..1 virtual stick deflection
 let mouseNdcX = 0, mouseNdcY = 0; // -1..1 screen NDC for Mouse-Aim
 let mousePxX = window.innerWidth * 0.5, mousePxY = window.innerHeight * 0.5;
@@ -19,6 +23,112 @@ let mouseDownL = false, mouseDownR = false;
 let smoothPitch = 0, smoothRoll = 0, smoothYaw = 0;
 let gameActive = false;
 let paused = false;
+
+// Touch & Gyroscope state
+let touchStickX = 0, touchStickY = 0;
+let touchStickPtrId = null;
+let touchStickOriginX = 0, touchStickOriginY = 0;
+let touchThrottlePtrId = null;
+let touchFireMG = false, touchFireCannon = false;
+let touchYawL = false, touchYawR = false;
+
+let gyroEnabled = false;
+let gyroZeroPitch = null, gyroZeroRoll = null;
+let gyroRawPitch = 0, gyroRawRoll = 0;
+let gyroSmoothPitch = 0, gyroSmoothRoll = 0;
+
+function isTouchControlMode(mode = inputOpts.controlMode) {
+  return mode === 'touch' || mode === 'gyro';
+}
+
+function resetTouchInputs() {
+  touchStickX = 0;
+  touchStickY = 0;
+  touchStickPtrId = null;
+  touchThrottlePtrId = null;
+  touchFireMG = false;
+  touchFireCannon = false;
+  touchYawL = false;
+  touchYawR = false;
+  const knob = document.getElementById('touch-stick-knob');
+  if (knob) knob.style.transform = 'translate(-50%, -50%)';
+  for (const id of ['btn-fire-mg', 'btn-fire-cn', 'btn-yaw-l', 'btn-yaw-r']) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('pressed');
+  }
+}
+
+function getScreenAngle() {
+  if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+    return window.screen.orientation.angle;
+  }
+  return typeof window.orientation === 'number' ? window.orientation : 0;
+}
+
+function calibrateGyro() {
+  gyroZeroPitch = gyroRawPitch;
+  gyroZeroRoll = gyroRawRoll;
+  gyroSmoothPitch = 0;
+  gyroSmoothRoll = 0;
+}
+
+function handleDeviceOrientation(e) {
+  if (e.beta == null || e.gamma == null) return;
+  const angle = ((getScreenAngle() % 360) + 360) % 360;
+  let pitchDeg, rollDeg;
+  if (angle === 90) {
+    // Landscape (top of phone to the left)
+    rollDeg = e.beta;
+    pitchDeg = -e.gamma;
+  } else if (angle === 270) {
+    // Landscape (top of phone to the right)
+    rollDeg = -e.beta;
+    pitchDeg = e.gamma;
+  } else if (angle === 180) {
+    rollDeg = -e.gamma;
+    pitchDeg = -e.beta;
+  } else {
+    // Portrait (0 deg)
+    rollDeg = e.gamma;
+    pitchDeg = e.beta;
+  }
+  gyroRawPitch = pitchDeg;
+  gyroRawRoll = rollDeg;
+  if (gyroZeroPitch === null || gyroZeroRoll === null) {
+    gyroZeroPitch = pitchDeg;
+    gyroZeroRoll = rollDeg;
+  }
+  gyroEnabled = true;
+}
+
+function startGyroListener() {
+  window.removeEventListener('deviceorientation', handleDeviceOrientation);
+  window.addEventListener('deviceorientation', handleDeviceOrientation);
+}
+
+function requestGyroPermission() {
+  gyroZeroPitch = null;
+  gyroZeroRoll = null;
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission()
+      .then((state) => {
+        if (state === 'granted') startGyroListener();
+      })
+      .catch(() => {});
+  } else if (typeof DeviceOrientationEvent !== 'undefined') {
+    startGyroListener();
+  }
+}
+
+window.addEventListener('orientationchange', () => {
+  gyroZeroPitch = null;
+  gyroZeroRoll = null;
+});
+window.addEventListener('blur', () => {
+  mouseDownL = false;
+  mouseDownR = false;
+  resetTouchInputs();
+});
 
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
@@ -41,11 +151,13 @@ window.addEventListener('keydown', (e) => {
     updateCameraVisibility();
   }
   if (e.code === 'KeyM') {
-    const order = ['keyboard', 'mousejoy', 'mouseaim'];
+    const order = ['keyboard', 'mousejoy', 'mouseaim', 'touch', 'gyro'];
     const idx = order.indexOf(inputOpts.controlMode);
     inputOpts.controlMode = order[(idx + 1) % order.length];
     document.getElementById('opt-control').value = inputOpts.controlMode;
     mjX = 0; mjY = 0;
+    resetTouchInputs();
+    if (inputOpts.controlMode === 'gyro') requestGyroPermission();
     updateMouseJoyVisibility();
   }
   if (e.code === 'KeyT') {
@@ -79,7 +191,7 @@ canvas.addEventListener('mousemove', (e) => {
 canvas.addEventListener('mousedown', (e) => {
   if (!gameActive || paused) return;
   if (e.button === 1) { e.preventDefault(); lockClosestTargetToCrosshair(); return; }
-  if (inputOpts.controlMode === 'keyboard') return;
+  if (inputOpts.controlMode === 'keyboard' || isTouchControlMode()) return;
   sound.init();
   if (e.button === 0) mouseDownL = true;
   if (e.button === 2) mouseDownR = true;
@@ -187,13 +299,187 @@ function readPlayerControls(p, dt) {
     if (targetPitch === 0) outPitch = aimPitch;
     if (targetRoll === 0)  outRoll  = aimRoll;
     if (targetYaw === 0)   outYaw   = aimYaw;
+  } else if (inputOpts.controlMode === 'touch') {
+    const dead = 0.06;
+    const tx = Math.abs(touchStickX) < dead ? 0 : (touchStickX - Math.sign(touchStickX) * dead) / (1 - dead);
+    const ty = Math.abs(touchStickY) < dead ? 0 : (touchStickY - Math.sign(touchStickY) * dead) / (1 - dead);
+    if (targetRoll === 0)  outRoll  = curve(tx);
+    if (targetPitch === 0) outPitch = curve(inputOpts.invertPitch ? ty : -ty);
+  } else if (inputOpts.controlMode === 'gyro') {
+    if (gyroEnabled && gyroZeroPitch !== null && gyroZeroRoll !== null) {
+      const deadDeg = 3.0;
+      const maxDeg = 28.0;
+      const dRoll = gyroRawRoll - gyroZeroRoll;
+      const dPitch = gyroRawPitch - gyroZeroPitch;
+      const norm = (deg) => {
+        if (Math.abs(deg) < deadDeg) return 0;
+        const v = (Math.abs(deg) - deadDeg) / (maxDeg - deadDeg);
+        return Math.sign(deg) * Math.max(0, Math.min(1, v));
+      };
+      const alpha = Math.min(1, dt * 14);
+      gyroSmoothRoll += (norm(dRoll) - gyroSmoothRoll) * alpha;
+      gyroSmoothPitch += (norm(dPitch) - gyroSmoothPitch) * alpha;
+      if (targetRoll === 0)  outRoll  = curve(gyroSmoothRoll);
+      if (targetPitch === 0) outPitch = curve(inputOpts.invertPitch ? gyroSmoothPitch : -gyroSmoothPitch);
+    }
+  }
+
+  // Touch rudder buttons (available in both touch and gyro modes)
+  if (isTouchControlMode() && targetYaw === 0) {
+    if (touchYawL && !touchYawR) outYaw = 1;
+    else if (touchYawR && !touchYawL) outYaw = -1;
   }
 
   p.inPitch = Math.max(-1, Math.min(1, outPitch));
   p.inRoll  = Math.max(-1, Math.min(1, outRoll));
   p.inYaw   = Math.max(-1, Math.min(1, outYaw));
 
-  const useMouseFire = inputOpts.controlMode !== 'keyboard';
-  p.fireMG = (useMouseFire && mouseDownL) || !!keys['Space'];
-  p.fireCannon = (useMouseFire && mouseDownR) || !!(keys['KeyX'] || keys['KeyB']);
+  const useMouseFire = inputOpts.controlMode === 'mousejoy' || inputOpts.controlMode === 'mouseaim';
+  p.fireMG = (useMouseFire && mouseDownL) || touchFireMG || !!keys['Space'];
+  p.fireCannon = (useMouseFire && mouseDownR) || touchFireCannon || !!(keys['KeyX'] || keys['KeyB']);
 }
+
+/* ============================================================================
+   8b. TOUCH & GYROSCOPE UI BINDINGS
+   ============================================================================ */
+function initTouchControls() {
+  const stickZone = document.getElementById('touch-stick-zone');
+  const stickBase = document.getElementById('touch-stick-base');
+  const stickKnob = document.getElementById('touch-stick-knob');
+  const throttleTrack = document.getElementById('touch-throttle');
+
+  if (stickZone && stickBase && stickKnob) {
+    const updateStickFromEvent = (e) => {
+      const maxR = Math.max(42, stickBase.offsetWidth * 0.42);
+      const dx = e.clientX - touchStickOriginX;
+      const dy = e.clientY - touchStickOriginY;
+      const dist = Math.hypot(dx, dy);
+      const clamped = dist > maxR ? maxR / dist : 1;
+      const cx = dx * clamped;
+      const cy = dy * clamped;
+      touchStickX = Math.max(-1, Math.min(1, cx / maxR));
+      touchStickY = Math.max(-1, Math.min(1, cy / maxR));
+      stickKnob.style.transform = `translate(calc(-50% + ${cx.toFixed(1)}px), calc(-50% + ${cy.toFixed(1)}px))`;
+    };
+
+    stickZone.addEventListener('pointerdown', (e) => {
+      if (!gameActive || paused || inputOpts.controlMode !== 'touch') return;
+      if (touchStickPtrId !== null) return;
+      e.preventDefault();
+      sound.init();
+      touchStickPtrId = e.pointerId;
+      stickZone.setPointerCapture(e.pointerId);
+      const rect = stickBase.getBoundingClientRect();
+      touchStickOriginX = rect.left + rect.width * 0.5;
+      touchStickOriginY = rect.top + rect.height * 0.5;
+      updateStickFromEvent(e);
+    });
+
+    stickZone.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== touchStickPtrId) return;
+      e.preventDefault();
+      updateStickFromEvent(e);
+    });
+
+    const releaseStick = (e) => {
+      if (e.pointerId !== touchStickPtrId) return;
+      touchStickPtrId = null;
+      touchStickX = 0;
+      touchStickY = 0;
+      stickKnob.style.transform = 'translate(-50%, -50%)';
+    };
+    stickZone.addEventListener('pointerup', releaseStick);
+    stickZone.addEventListener('pointercancel', releaseStick);
+  }
+
+  if (throttleTrack) {
+    const updateThrottleFromEvent = (e) => {
+      if (!playerPlane || !playerPlane.alive) return;
+      const rect = throttleTrack.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (rect.bottom - e.clientY) / rect.height));
+      if (frac >= 0.92) {
+        playerPlane.throttle = 1.0;
+        playerPlane.wep = true;
+      } else {
+        playerPlane.wep = false;
+        playerPlane.throttle = Math.max(0, Math.min(1, frac / 0.92));
+      }
+    };
+
+    throttleTrack.addEventListener('pointerdown', (e) => {
+      if (!gameActive || paused) return;
+      e.preventDefault();
+      sound.init();
+      touchThrottlePtrId = e.pointerId;
+      throttleTrack.setPointerCapture(e.pointerId);
+      updateThrottleFromEvent(e);
+    });
+    throttleTrack.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== touchThrottlePtrId) return;
+      e.preventDefault();
+      updateThrottleFromEvent(e);
+    });
+    const releaseThrottle = (e) => {
+      if (e.pointerId !== touchThrottlePtrId) return;
+      touchThrottlePtrId = null;
+    };
+    throttleTrack.addEventListener('pointerup', releaseThrottle);
+    throttleTrack.addEventListener('pointercancel', releaseThrottle);
+  }
+
+  const bindHold = (id, onChange) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    let activePtr = null;
+    el.addEventListener('pointerdown', (e) => {
+      if (!gameActive || paused) return;
+      e.preventDefault();
+      sound.init();
+      activePtr = e.pointerId;
+      el.setPointerCapture(e.pointerId);
+      el.classList.add('pressed');
+      onChange(true);
+    });
+    const release = (e) => {
+      if (activePtr !== null && e.pointerId !== activePtr) return;
+      activePtr = null;
+      el.classList.remove('pressed');
+      onChange(false);
+    };
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+  };
+
+  bindHold('btn-fire-mg', (v) => { touchFireMG = v; });
+  bindHold('btn-fire-cn', (v) => { touchFireCannon = v; });
+  bindHold('btn-yaw-l', (v) => { touchYawL = v; });
+  bindHold('btn-yaw-r', (v) => { touchYawR = v; });
+
+  const bindTap = (id, fn) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('pointerdown', (e) => {
+      if (!gameActive) return;
+      e.preventDefault();
+      sound.init();
+      fn();
+    });
+  };
+
+  bindTap('btn-touch-lock', () => { if (!paused) lockClosestTargetToCrosshair(); });
+  bindTap('btn-touch-flaps', () => { if (!paused && playerPlane) playerPlane.flaps = !playerPlane.flaps; });
+  bindTap('btn-touch-cam', () => {
+    if (paused) return;
+    inputOpts.cameraMode = inputOpts.cameraMode === 'cockpit' ? 'chase' : 'cockpit';
+    updateCameraVisibility();
+  });
+  bindTap('btn-touch-mute', () => { sound.setMuted(!sound.muted); });
+  bindTap('btn-touch-pause', () => { togglePause(); });
+  bindTap('btn-gyro-cal', () => {
+    if (paused) return;
+    if (!gyroEnabled) requestGyroPermission();
+    calibrateGyro();
+  });
+}
+
+initTouchControls();

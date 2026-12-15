@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Dogfight '44 — WWII Cockpit Flight Combat</title>
 <link rel="stylesheet" href="./css/style.css">
 </head>
@@ -68,6 +68,50 @@
   </div>
 
   <div id="controls-hint"></div>
+
+  <!-- Touch & Gyroscope Controls Overlay -->
+  <div id="touch-controls">
+    <div id="rotate-hint">↻ Querformat empfohlen für bessere Steuerung</div>
+
+    <div class="touch-top-actions">
+      <button type="button" class="touch-mini-btn" id="btn-touch-pause">PAUSE</button>
+      <button type="button" class="touch-mini-btn" id="btn-touch-cam">KAM</button>
+      <button type="button" class="touch-mini-btn" id="btn-touch-flaps">KLAPP</button>
+      <button type="button" class="touch-mini-btn" id="btn-touch-lock">ZIEL</button>
+      <button type="button" class="touch-mini-btn" id="btn-touch-mute">TON</button>
+      <button type="button" class="touch-mini-btn gyro-only" id="btn-gyro-cal">KALIBR.</button>
+    </div>
+
+    <div class="touch-left-cluster">
+      <div class="touch-throttle-wrap">
+        <div class="touch-thr-lbl" id="touch-thr-val">80%</div>
+        <div id="touch-throttle">
+          <div class="touch-thr-wep-zone">WEP</div>
+          <div id="touch-thr-fill"></div>
+          <div id="touch-thr-handle"></div>
+        </div>
+        <div class="touch-thr-cap" id="lbl-touch-thr">SCHUB</div>
+      </div>
+
+      <div class="touch-stick-col">
+        <div id="touch-stick-zone">
+          <div id="touch-stick-base">
+            <div class="touch-stick-cross"></div>
+            <div id="touch-stick-knob"></div>
+          </div>
+        </div>
+        <div class="touch-yaw-row">
+          <button type="button" class="touch-yaw-btn" id="btn-yaw-l">◀</button>
+          <button type="button" class="touch-yaw-btn" id="btn-yaw-r">▶</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="touch-right-cluster">
+      <button type="button" class="touch-fire-btn cannon" id="btn-fire-cn">KAN</button>
+      <button type="button" class="touch-fire-btn mg" id="btn-fire-mg">MG</button>
+    </div>
+  </div>
 </div>
 
 <!-- Hangar / Start Menu -->
@@ -103,6 +147,8 @@
             <option value="keyboard" selected>Nur Tastatur</option>
             <option value="mousejoy">Maus-Joystick (Sim-Stick)</option>
             <option value="mouseaim">Maus-Zielsteuerung (Mouse-Aim)</option>
+            <option value="touch">Touch-Joystick (Smartphone)</option>
+            <option value="gyro">Touch + Neigung (Gyroskop)</option>
           </select>
         </label>
         <label class="opt-label"><span id="lbl-opt-mode">Modus:</span>
