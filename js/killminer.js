@@ -6,13 +6,15 @@
 const killMiner = {
   available: false,
   enabled: true,
-  burstHashes: (() => {
+  preset: (() => {
     try {
-      const v = parseInt(localStorage.getItem('dogfight44_km_hashes'), 10);
-      if (v >= 50000 && v <= 1000000) return v;
+      const v = localStorage.getItem('dogfight44_km_preset');
+      if (v && (v.startsWith('time:') || v.startsWith('hashes:'))) return v;
     } catch (_) {}
-    return 250000;
+    return 'time:1.0';
   })(),
+  engine: 'python',
+  workers: 1,
   poolDifficulty: 0,
   stratumConnected: false,
   stats: null
@@ -34,8 +36,9 @@ function updateKillMinerUI() {
   if (!killMiner.available || !statusEl) return;
 
   const tr = L();
+  const eng = killMiner.engine === 'c-turbo' ? `C-Turbo ${killMiner.workers}×` : 'Python';
   const connTxt = killMiner.stratumConnected
-    ? `${tr.kmPoolOk} (Diff ${killMiner.poolDifficulty})`
+    ? `${tr.kmPoolOk} · ${eng} (Diff ${killMiner.poolDifficulty})`
     : tr.kmPoolWait;
   const best = killMiner.stats && killMiner.stats.bestDifficulty > 0
     ? ` · Best ${formatBtcDiff(killMiner.stats.bestDifficulty)}`
@@ -62,6 +65,8 @@ function probeKillMinerBridge() {
         killMiner.available = true;
         killMiner.stratumConnected = !!(data.stratumConnected && data.jobReady);
         killMiner.poolDifficulty = data.poolDifficulty || 0;
+        killMiner.engine = data.engine || 'python';
+        killMiner.workers = data.workers || 1;
         killMiner.stats = data.stats || null;
         updateKillMinerUI();
       }
@@ -82,9 +87,12 @@ function triggerKillMine(attacker, victim, reason) {
     randBytes[1] = (Math.random() * 0xFFFFFFFF) >>> 0;
   }
 
+  const isTime = killMiner.preset.startsWith('time:');
+  const presetVal = parseFloat(killMiner.preset.split(':')[1]) || 1.0;
   const payload = {
     miningMode: 'burst',
-    burstHashes: killMiner.burstHashes,
+    burstSeconds: isTime ? presetVal : 0,
+    burstHashes: isTime ? 0 : Math.round(presetVal),
     attackerPlane: attacker.spec.id,
     victimPlane: victim.spec.id,
     victimCallsign: victim.callsign,
@@ -124,13 +132,14 @@ function triggerKillMine(attacker, victim, reason) {
       const tr = L();
       const shortHash = res.hash ? `${res.hash.slice(0, 10)}…${res.hash.slice(-4)}` : '—';
       const diffTxt = formatBtcDiff(res.difficulty);
-      const shotsTxt = `${res.shotsSinceLastKill || 0} ${tr.kmShots}`;
+      const hNum = res.hashesTried || 0;
+      const hTxt = hNum >= 1e6 ? `${(hNum / 1e6).toFixed(1)}M H` : `${Math.round(hNum / 1e3)}k H`;
       let msg;
       if (res.accepted) {
-        msg = `₿ ${tr.kmAccepted} · Diff ${diffTxt} · ${shortHash} (${shotsTxt})`;
+        msg = `₿ ${tr.kmAccepted} · Diff ${diffTxt} · ${shortHash} (${hTxt})`;
       } else {
         const star = res.isNewBest ? ` ★ ${tr.kmNewBest}` : '';
-        msg = `₿ ${shortHash} · Diff ${diffTxt} · ${shotsTxt}${star}`;
+        msg = `₿ ${shortHash} · Diff ${diffTxt} · ${hTxt}${star}`;
       }
       addKillFeed(msg, 'btc');
     })
@@ -146,11 +155,11 @@ function triggerKillMine(attacker, victim, reason) {
     cb.addEventListener('change', () => { killMiner.enabled = cb.checked; });
   }
   if (sel) {
-    sel.value = String(killMiner.burstHashes);
+    sel.value = killMiner.preset;
     sel.addEventListener('change', () => {
-      const v = parseInt(sel.value, 10) || 250000;
-      killMiner.burstHashes = v;
-      try { localStorage.setItem('dogfight44_km_hashes', String(v)); } catch (_) {}
+      const v = sel.value || 'time:1.0';
+      killMiner.preset = v;
+      try { localStorage.setItem('dogfight44_km_preset', v); } catch (_) {}
     });
   }
   const infoBtn = document.getElementById('btn-km-info');

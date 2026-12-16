@@ -150,11 +150,13 @@
         <div class="opt-label" id="wrap-killminer" style="display:none; gap:8px; flex-wrap:wrap; align-items:center;">
           <label class="opt-label"><input type="checkbox" id="opt-killminer" checked> <span id="lbl-opt-killminer">₿ Bitcoin Kill-Mining</span></label>
           <select id="opt-killminer-mode" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:2px 6px; font-size:12px;">
-            <option value="50000">50k Hashes</option>
-            <option value="100000">100k Hashes</option>
-            <option value="250000" selected>250k Hashes</option>
-            <option value="500000">500k Hashes</option>
-            <option value="1000000">1M Hashes</option>
+            <option value="time:0.5">Auto · 0.5 s</option>
+            <option value="time:1.0" selected>Auto · 1.0 s</option>
+            <option value="time:2.0">Auto · 2.0 s</option>
+            <option value="hashes:100000">100k Hashes</option>
+            <option value="hashes:500000">500k Hashes</option>
+            <option value="hashes:1000000">1M Hashes</option>
+            <option value="hashes:5000000">5M Hashes</option>
           </select>
           <button type="button" class="km-info-btn" id="btn-km-info" title="Info">?</button>
           <span id="killminer-status" class="btc-badge"></span>

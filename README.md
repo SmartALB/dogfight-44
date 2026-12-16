@@ -86,7 +86,8 @@ dogfight-44/
 │   └── main.js             # Main animation loop & camera management
 └── bridge/
     ├── server.py           # Optional Python 3 Stratum v1 bridge (serves game + /api/kill-mine)
-    └── config.example.json # Example configuration for local ckpool / Stratum v1
+    ├── fast_miner.c        # Optional multi-threaded OpenSSL C turbo (auto-detected if compiled)
+    └── config.example.json # Example configuration for public solo pools or local ckpool
 ```
 
 ## Running Locally
@@ -114,7 +115,12 @@ Dogfight '44 includes an optional zero-dependency Python 3 bridge (`bridge/serve
 2. **How a Kill-Hash works:**
    - On each player kill, `js/killminer.js` sends the kill telemetry — aircraft types, 3D crash coordinates, speed, altitude, G-force, **fired shots** (`shotsMG`, `shotsCannon`, `shotsTotal`, `shotsSinceLastKill`), timestamp, and client entropy — to `POST /api/kill-mine`.
    - `bridge/server.py` hashes this payload with `SHA-256` to derive **`extranonce2`** (8 bytes, embedded in the real coinbase transaction → unique `merkle_root`) and the starting **`nonce`** (4 bytes).
-   - It then hashes the real 80-byte Bitcoin mainnet block header (`SHA256(SHA256(header))`) using the burst size selected in the hangar (**`50k` – `1M` consecutive nonces** per kill).
+   - It then hashes the real 80-byte Bitcoin mainnet block header (`SHA256(SHA256(header))`) using either a hardware-adaptive **time budget** (`Auto · 0.5 s / 1.0 s / 2.0 s` — works smoothly on any CPU!) or a fixed hash count (`100k – 5M` hashes).
+   - **Optional Native C-Turbo (10–30× faster, multi-core):** Out of the box, `bridge/server.py` runs in pure Python with zero dependencies. If you have `gcc` and OpenSSL headers (`libssl-dev`), compile the optional multi-threaded C helper once and the bridge auto-detects it:
+     ```bash
+     gcc -O3 -march=native -Wno-deprecated-declarations bridge/fast_miner.c -lcrypto -lpthread -o bridge/fast_miner
+     ```
+     Configure `"worker_processes": "auto"` (uses `cores - 1`, leaving 1 core free) or `"worker_processes": 1` in `bridge/config.json`.
    - Each kill prints a live summary line in the terminal, shows the hash & difficulty in the in-game killfeed, and submits any qualifying share via `mining.submit`.
 
 3. **Privacy & GitHub Pages:** On GitHub Pages (without a running bridge), the kill-mining UI stays completely hidden and makes no background mining requests. `bridge/config.json` and `bridge/kill_shares.json` are git-ignored so your Bitcoin address is never committed.

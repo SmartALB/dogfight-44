@@ -17,6 +17,7 @@ import json
 import os
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -58,6 +59,12 @@ def run_setup_wizard():
         s_host, s_port = "solo.ckpool.org", 3333
 
     worker = addr if "." in addr else f"{addr}.dogfight44"
+    print("\n3) CPU cores for kill bursts:", flush=True)
+    print(f"   [1] auto ({max(1, (os.cpu_count() or 2) - 1)} cores — fast, leaves 1 core free)")
+    print("   [2] 1 core (quiet / low power)")
+    w_choice = input("   Selection [1]: ").strip() or "1"
+    workers_cfg = 1 if w_choice == "2" else "auto"
+
     cfg = {
         "bind_host": "0.0.0.0",
         "bind_port": 8044,
@@ -67,8 +74,11 @@ def run_setup_wizard():
         "worker_user": worker,
         "worker_pass": "x",
         "suggest_difficulty": 9,
+        "worker_processes": workers_cfg,
+        "default_burst_seconds": 1.0,
+        "max_burst_seconds": 3.0,
         "default_burst_hashes": 250000,
-        "max_burst_hashes": 1000000,
+        "max_burst_hashes": 25000000,
     }
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
@@ -344,7 +354,34 @@ class StratumClient:
             }
 
 
-def mine_kill_event(stratum: StratumClient, payload: dict, burst_hashes: int) -> dict:
+def find_fast_miner() -> str | None:
+    real_dir = os.path.dirname(os.path.realpath(__file__))
+    for d in (BASE_DIR, real_dir):
+        cand = os.path.join(d, "fast_miner")
+        if os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return None
+
+
+def resolve_workers(cfg: dict) -> int:
+    raw = cfg.get("worker_processes", "auto")
+    cpus = os.cpu_count() or 2
+    if raw == "auto" or raw is None:
+        return max(1, cpus - 1)
+    try:
+        return max(1, min(32, int(raw)))
+    except Exception:
+        return 1
+
+
+def mine_kill_event(
+    stratum: StratumClient,
+    payload: dict,
+    burst_hashes: int,
+    burst_seconds: float = 0.0,
+    fast_miner_path: str | None = None,
+    workers: int = 1,
+) -> dict:
     snap = stratum.get_work_snapshot()
     job = snap["job"]
     if not snap["connected"] or not job or not snap["extranonce1"]:
@@ -378,28 +415,58 @@ def mine_kill_event(stratum: StratumClient, payload: dict, burst_hashes: int) ->
     nbits_le = bytes.fromhex(job["nbits"])[::-1]
     header_76 = version_le + prevhash_internal + merkle_root + ntime_le + nbits_le
 
-    # Reuse SHA-256 midstate of first 76 bytes for fast inner loop
-    base_sha = hashlib.sha256(header_76)
-    pack_u32 = struct.Struct("<I").pack
-    sha256_fn = hashlib.sha256
-    from_bytes = int.from_bytes
-
     t0 = time.monotonic()
     best_int = (1 << 256) - 1
     best_hash_bytes = None
     best_nonce = start_nonce
+    hashes_done = 0
+    engine_used = "python"
 
-    count = max(1, int(burst_hashes))
-    for i in range(count):
-        nonce = (start_nonce + i) & 0xFFFFFFFF
-        h1 = base_sha.copy()
-        h1.update(pack_u32(nonce))
-        h2 = sha256_fn(h1.digest()).digest()
-        val = from_bytes(h2, "little")
-        if val < best_int:
-            best_int = val
-            best_hash_bytes = h2
-            best_nonce = nonce
+    max_count = max(1, int(burst_hashes))
+    budget_ms = int(round(max(0.0, float(burst_seconds)) * 1000))
+
+    if fast_miner_path:
+        try:
+            proc = subprocess.run(
+                [fast_miner_path, header_76.hex(), str(start_nonce), str(max_count), str(budget_ms), str(workers)],
+                capture_output=True,
+                text=True,
+                timeout=max(5.0, (budget_ms / 1000.0) + 10.0),
+                check=True,
+            )
+            out = json.loads(proc.stdout.strip().splitlines()[-1])
+            hashes_done = int(out["hashes"])
+            best_nonce = int(out["bestNonce"]) & 0xFFFFFFFF
+            best_hash_hex_c = str(out["bestHash"])
+            best_hash_bytes = bytes.fromhex(best_hash_hex_c)[::-1]
+            best_int = int.from_bytes(best_hash_bytes, "little")
+            engine_used = "c-turbo"
+        except Exception:
+            hashes_done = 0
+
+    if hashes_done == 0:
+        # Pure Python fallback with midstate reuse & optional time budget
+        base_sha = hashlib.sha256(header_76)
+        pack_u32 = struct.Struct("<I").pack
+        sha256_fn = hashlib.sha256
+        from_bytes = int.from_bytes
+        deadline = (t0 + burst_seconds) if burst_seconds > 0 else 0.0
+        chunk = 4096
+        while hashes_done < max_count:
+            lim = min(chunk, max_count - hashes_done)
+            for j in range(lim):
+                nonce = (start_nonce + hashes_done + j) & 0xFFFFFFFF
+                h1 = base_sha.copy()
+                h1.update(pack_u32(nonce))
+                h2 = sha256_fn(h1.digest()).digest()
+                val = from_bytes(h2, "little")
+                if val < best_int:
+                    best_int = val
+                    best_hash_bytes = h2
+                    best_nonce = nonce
+            hashes_done += lim
+            if deadline > 0.0 and time.monotonic() >= deadline:
+                break
 
     elapsed_ms = max(1, int((time.monotonic() - t0) * 1000))
     best_diff = (DIFF1_TARGET / best_int) if best_int > 0 else 0.0
@@ -416,10 +483,11 @@ def mine_kill_event(stratum: StratumClient, payload: dict, burst_hashes: int) ->
 
     return {
         "ok": True,
+        "engine": engine_used,
         "hash": best_hash_hex,
         "difficulty": best_diff,
         "poolDifficulty": snap["pool_difficulty"],
-        "hashesTried": count,
+        "hashesTried": hashes_done,
         "elapsedMs": elapsed_ms,
         "extranonce2": extranonce2_hex,
         "nonce": f"{best_nonce:08x}",
@@ -434,7 +502,14 @@ def mine_kill_event(stratum: StratumClient, payload: dict, burst_hashes: int) ->
     }
 
 
-def make_handler(static_dir: str, cfg: dict, stratum: StratumClient, stats: StatsStore):
+def make_handler(
+    static_dir: str,
+    cfg: dict,
+    stratum: StratumClient,
+    stats: StatsStore,
+    fast_miner_path: str | None,
+    workers: int,
+):
     class BridgeHandler(SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=static_dir, **kwargs)
@@ -473,7 +548,11 @@ def make_handler(static_dir: str, cfg: dict, stratum: StratumClient, stats: Stat
                         "jobReady": snap["job"] is not None,
                         "poolDifficulty": snap["pool_difficulty"],
                         "worker": cfg["worker_user"].split(".")[-1],
-                        "defaultBurstHashes": cfg["default_burst_hashes"],
+                        "engine": "c-turbo" if fast_miner_path else "python",
+                        "workers": workers if fast_miner_path else 1,
+                        "defaultBurstHashes": cfg.get("default_burst_hashes", 250000),
+                        "maxBurstHashes": cfg.get("max_burst_hashes", 25000000),
+                        "maxBurstSeconds": cfg.get("max_burst_seconds", 3.0),
                         "stats": stats.snapshot(),
                     },
                 )
@@ -492,10 +571,18 @@ def make_handler(static_dir: str, cfg: dict, stratum: StratumClient, stats: Stat
                 self._send_json(400, {"ok": False, "error": "Invalid JSON"})
                 return
 
-            req_h = int(payload.get("burstHashes", cfg["default_burst_hashes"]))
-            hashes = max(1, min(int(cfg.get("max_burst_hashes", 1000000)), req_h))
+            max_h = int(cfg.get("max_burst_hashes", 25000000))
+            max_s = float(cfg.get("max_burst_seconds", 3.0))
+            req_s = float(payload.get("burstSeconds", 0.0) or 0.0)
+            if req_s > 0.0:
+                burst_sec = max(0.1, min(max_s, req_s))
+                hashes = max_h
+            else:
+                burst_sec = 0.0
+                req_h = int(payload.get("burstHashes", cfg.get("default_burst_hashes", 250000)))
+                hashes = max(1, min(max_h, req_h))
 
-            result = mine_kill_event(stratum, payload, hashes)
+            result = mine_kill_event(stratum, payload, hashes, burst_sec, fast_miner_path, workers)
             if result.get("ok"):
                 is_new_best, snap_stats = stats.record(result)
                 result["isNewBest"] = is_new_best
@@ -505,9 +592,12 @@ def make_handler(static_dir: str, cfg: dict, stratum: StratumClient, stats: Stat
                 vic = payload.get("victimPlane", "?")
                 h_short = (result.get("hash") or "")[:12]
                 diff_v = result.get("difficulty", 0.0)
+                h_done = result.get("hashesTried", 0)
+                el_ms = result.get("elapsedMs", 1)
+                rate = (h_done / max(0.001, el_ms / 1000.0)) / 1e6
                 tag = " [ACCEPTED!]" if result.get("accepted") else (" [NEW BEST]" if is_new_best else "")
                 print(
-                    f"[KILL #{k_num}] {atk} -> {vic} | {hashes:,} hashes | diff {diff_v:.6g} | {h_short}...{tag}",
+                    f"[KILL #{k_num}] {atk} -> {vic} | {h_done:,} H ({el_ms}ms, {rate:.2f} MH/s) | diff {diff_v:.6g} | {h_short}...{tag}",
                     flush=True,
                 )
                 self._send_json(200, result)
@@ -523,11 +613,21 @@ def main():
     stratum = StratumClient(cfg)
     stratum.start()
 
-    handler_cls = make_handler(os.path.abspath(os.path.join(BASE_DIR, cfg["static_dir"])), cfg, stratum, stats)
+    fast_miner_path = find_fast_miner()
+    workers = resolve_workers(cfg)
+    engine_label = f"C-Turbo ({workers} threads)" if fast_miner_path else "Python (single-core)"
+    handler_cls = make_handler(
+        os.path.abspath(os.path.join(BASE_DIR, cfg["static_dir"])),
+        cfg,
+        stratum,
+        stats,
+        fast_miner_path,
+        workers,
+    )
     httpd = ThreadingHTTPServer((cfg["bind_host"], int(cfg["bind_port"])), handler_cls)
     print(
         f"Dogfight '44 Kill-Miner Bridge listening on http://{cfg['bind_host']}:{cfg['bind_port']} "
-        f"(stratum {cfg['stratum_host']}:{cfg['stratum_port']}, worker {cfg['worker_user']})",
+        f"(stratum {cfg['stratum_host']}:{cfg['stratum_port']}, engine {engine_label}, worker {cfg['worker_user']})",
         flush=True,
     )
     try:

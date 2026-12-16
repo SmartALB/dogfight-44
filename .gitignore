@@ -1,4 +1,5 @@
 bridge/config.json
 bridge/kill_shares.json
+bridge/fast_miner
 __pycache__/
 *.pyc
