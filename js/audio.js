@@ -153,6 +153,17 @@ class SoundEngine {
     this.master.gain.value = 0.55;
     this.master.connect(this.ctx.destination);
 
+    // Soft-clipping overdrive for punchy WWII gun bark & cannon boom
+    this.gunDrive = this.ctx.createWaveShaper();
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      const x = (i * 2) / 255 - 1;
+      curve[i] = Math.tanh(x * 2.6);
+    }
+    this.gunDrive.curve = curve;
+    this.gunDrive.oversample = '2x';
+    this.gunDrive.connect(this.master);
+
     // Piston engine (3-layer: primary + harmonic + radial sub-rumble)
     this.engineFilter = this.ctx.createBiquadFilter();
     this.engineFilter.type = 'lowpass';
@@ -432,35 +443,57 @@ class SoundEngine {
     const now = this.ctx.currentTime;
     const pr = SOUND_PROFILES[specId] || this.profile;
     const cfg = isCannon ? pr.cannon : pr.mg;
+    const dur = cfg.dur * (isCannon ? 1.35 : 1.18);
+    const out = this.gunDrive || this.master;
 
-    // 1. Filtered noise crack / muzzle blast
+    // 1. Heavy muzzle blast (fuller, wider band + overdrive saturation)
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuf;
     const filt = this.ctx.createBiquadFilter();
     filt.type = 'bandpass';
-    filt.frequency.value = cfg.freq * (0.94 + Math.random() * 0.12);
-    filt.Q.value = cfg.q;
+    filt.frequency.setValueAtTime(cfg.freq * (0.94 + Math.random() * 0.12), now);
+    filt.frequency.exponentialRampToValueAtTime(Math.max(120, cfg.freq * 0.42), now + dur);
+    filt.Q.value = Math.max(0.55, cfg.q * 0.65);
     const g = this.ctx.createGain();
-    g.gain.setValueAtTime(cfg.vol, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + cfg.dur);
+    g.gain.setValueAtTime(Math.min(1.15, cfg.vol * (isCannon ? 1.65 : 1.45)), now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
     src.connect(filt);
     filt.connect(g);
-    g.connect(this.master);
+    g.connect(out);
     src.start(now);
-    src.stop(now + cfg.dur + 0.01);
+    src.stop(now + dur + 0.015);
 
-    // 2. Low-end punch oscillator (caliber body thump)
+    // 2. Sharp mechanical breech crack (crisp 14-20ms transient)
+    const snap = this.ctx.createBufferSource();
+    snap.buffer = this.noiseBuf;
+    const snapFilt = this.ctx.createBiquadFilter();
+    snapFilt.type = 'highpass';
+    snapFilt.frequency.value = isCannon ? 1400 : 2100;
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(isCannon ? 0.55 : 0.36, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + (isCannon ? 0.022 : 0.015));
+    snap.connect(snapFilt);
+    snapFilt.connect(sg);
+    sg.connect(out);
+    snap.start(now);
+    snap.stop(now + 0.028);
+
+    // 3. Deep caliber body thump / cannon boom
     const osc = this.ctx.createOscillator();
-    osc.type = isCannon ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(cfg.thumpStart, now);
-    osc.frequency.exponentialRampToValueAtTime(cfg.thumpEnd, now + cfg.dur * 0.85);
+    osc.type = isCannon ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(cfg.thumpStart * (isCannon ? 1.1 : 1.05), now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(28, cfg.thumpEnd * 0.78), now + dur * 0.85);
+    const oscLP = this.ctx.createBiquadFilter();
+    oscLP.type = 'lowpass';
+    oscLP.frequency.value = isCannon ? 340 : 480;
     const og = this.ctx.createGain();
-    og.gain.setValueAtTime(cfg.thumpVol, now);
-    og.gain.exponentialRampToValueAtTime(0.001, now + cfg.dur * 0.9);
-    osc.connect(og);
-    og.connect(this.master);
+    og.gain.setValueAtTime(Math.min(1.1, cfg.thumpVol * (isCannon ? 1.8 : 1.5)), now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + dur * 0.92);
+    osc.connect(oscLP);
+    oscLP.connect(og);
+    og.connect(out);
     osc.start(now);
-    osc.stop(now + cfg.dur);
+    osc.stop(now + dur);
   }
 
   playHit(onPlayer) {
