@@ -1385,98 +1385,397 @@ function getAircraftThumbnail(id) {
   return _planeThumbCache[id] || '';
 }
 
-/* Detailed 3D Cockpit attached to Player Aircraft */
-function buildCockpit() {
+/* Detailed Nation- & Aircraft-Specific 3D Cockpit attached to Player Aircraft */
+const COCKPIT_PALETTES = {
+  raf: {
+    interior: 0x627a5e, frame: 0x2c382c, dash: 0x161a18, pad: 0x3b2a1e,
+    panelBg: '#465843', dialText: '#eef2e4', needle: '#ffd45a', reticle: '#ffaa28',
+    labels: { ias: 'IAS', alt: 'ALT', vsi: 'CLIMB', hdg: 'HDG', rpm: 'RPM', g: 'G-LOAD', temp: 'TEMP' },
+    bezels: null, hasMirror: 'oval', stickType: 'spade', frameStyle: 'rafArch', reticleStyle: 'mk2'
+  },
+  usaaf: {
+    interior: 0x526b46, frame: 0x263024, dash: 0x151916, pad: 0x2d241c,
+    panelBg: '#171c19', dialText: '#d4f6e4', needle: '#6cf0b8', reticle: '#ffc43d',
+    labels: { ias: 'IAS', alt: 'ALT', vsi: 'VSI', hdg: 'HDG', rpm: 'RPM', g: 'G-LOAD', temp: 'OIL °C' },
+    bezels: null, hasMirror: 'rect', stickType: 'usa', frameStyle: 'bubble', reticleStyle: 'k14'
+  },
+  lw: {
+    interior: 0x32383e, frame: 0x1f2429, dash: 0x16191d, pad: 0x28221e,
+    panelBg: '#1c2126', dialText: '#f0ead8', needle: '#ffcf54', reticle: '#ff9624',
+    labels: { ias: 'KM/H', alt: 'HÖHE', vsi: 'STEIG', hdg: 'KURS', rpm: 'U/MIN', g: 'G-LAST', temp: 'TEMP' },
+    bezels: { ias: '#3e84c8', alt: '#dce2e8', vsi: '#708090', hdg: '#8894a0', rpm: '#d43c32', g: '#b88a32', temp: '#e6c430' },
+    hasMirror: false, stickType: 'kg13', frameStyle: 'lwArmored', reticleStyle: 'revi', fuelTube: true
+  },
+  lwJet: {
+    interior: 0x2c333a, frame: 0x1d2228, dash: 0x13171c, pad: 0x24201c,
+    panelBg: '#151b22', dialText: '#d4f4ff', needle: '#66e4ff', reticle: '#ff8e20',
+    labels: { ias: 'KM/H', alt: 'HÖHE', vsi: 'STEIG', hdg: 'KURS', rpm: 'TURB', g: 'G-LAST', temp: 'EGT °C' },
+    bezels: { ias: '#3e84c8', alt: '#dce2e8', vsi: '#5496a8', hdg: '#66a6c8', rpm: '#e05832', g: '#c49638', temp: '#e8a828' },
+    hasMirror: false, stickType: 'kg13', frameStyle: 'jetSleek', reticleStyle: 'revi', fuelTube: false
+  },
+  vvs: {
+    interior: 0x5d7d92, frame: 0x30424e, dash: 0x1a2026, pad: 0x35261e,
+    panelBg: '#394f5e', dialText: '#f4f8fc', needle: '#f6f8fa', reticle: '#c8f042',
+    labels: { ias: 'IAS', alt: 'ALT', vsi: 'VSI', hdg: 'HDG', rpm: 'RPM', g: 'G-LOAD', temp: 'TEMP' },
+    bezels: { ias: '#cfd8e0', alt: '#cfd8e0', vsi: '#cfd8e0', hdg: '#cfd8e0', rpm: '#d43a32', g: '#d43a32', temp: '#e0a830' },
+    hasMirror: false, stickType: 'vvs', frameStyle: 'vvs3Pane', reticleStyle: 'pbp1'
+  },
+  jp: {
+    interior: 0x455c3c, frame: 0x243020, dash: 0x161c15, pad: 0x2f251b,
+    panelBg: '#232f21', dialText: '#f5e8c2', needle: '#f2c852', reticle: '#ffa02a',
+    labels: { ias: 'IAS', alt: 'ALT', vsi: 'VSI', hdg: 'HDG', rpm: 'RPM', g: 'G-LOAD', temp: 'TEMP' },
+    bezels: { ias: '#b89a4a', alt: '#b89a4a', vsi: '#b89a4a', hdg: '#b89a4a', rpm: '#c4583a', g: '#b89a4a', temp: '#d4a638' },
+    hasMirror: false, stickType: 'jp', frameStyle: 'jpGreenhouse', reticleStyle: 'type98'
+  }
+};
+
+function buildCockpit(spec) {
   const g = new THREE.Group();
+  const id = spec ? spec.id : 'bf109';
+  const nation = spec ? getAircraftNation(id) : 'lw';
+  const palKey = (nation === 'lw' && spec && spec.jet) ? 'lwJet' : nation;
+  const pal = COCKPIT_PALETTES[palKey] || COCKPIT_PALETTES.lw;
+  const isTwinThrottle = !!(spec && (spec.twinEngine || id === 'me262'));
+  const isP38Yoke = (id === 'p38');
 
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x262a2e, roughness: 0.7, metalness: 0.4 });
-  const dashMat = new THREE.MeshStandardMaterial({ color: 0x1b1f23, roughness: 0.85, metalness: 0.25 });
+  const interiorMat = new THREE.MeshStandardMaterial({ color: pal.interior, roughness: 0.72, metalness: 0.25 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: pal.frame, roughness: 0.60, metalness: 0.45 });
+  const dashMat = new THREE.MeshStandardMaterial({ color: pal.dash, roughness: 0.85, metalness: 0.22 });
+  const padMat = new THREE.MeshStandardMaterial({ color: pal.pad, roughness: 0.90, metalness: 0.08 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, roughness: 0.22, metalness: 0.85 });
+  const redKnobMat = new THREE.MeshStandardMaterial({ color: 0xcc2820, roughness: 0.4, metalness: 0.25 });
+  const yellowKnobMat = new THREE.MeshStandardMaterial({ color: 0xe6c030, roughness: 0.45, metalness: 0.2 });
 
-  // Dashboard panel with live canvas instrument texture
+  // 1. High-resolution 768x384 Instrument Panel (renders cleanly in front of hull arch)
   const dashCanvas = document.createElement('canvas');
-  dashCanvas.width = 512; dashCanvas.height = 256;
+  dashCanvas.width = 768; dashCanvas.height = 384;
   const dashCtx = dashCanvas.getContext('2d');
   const dashTex = new THREE.CanvasTexture(dashCanvas);
   dashTex.colorSpace = THREE.SRGBColorSpace;
 
   const dash = new THREE.Mesh(
-    new THREE.BoxGeometry(0.96, 0.44, 0.08),
-    new THREE.MeshBasicMaterial({ map: dashTex })
+    new THREE.PlaneGeometry(0.98, 0.46),
+    new THREE.MeshBasicMaterial({ map: dashTex, depthTest: false, depthWrite: false })
   );
-  dash.position.set(0, 0.56, -0.62);
+  dash.position.set(0, 0.56, -0.58);
   dash.rotation.x = -0.18;
+  dash.renderOrder = 10;
   g.add(dash);
 
-  // Glare shield top
-  const shield = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.06, 0.34), dashMat);
-  shield.position.set(0, 0.79, -0.74);
-  g.add(shield);
+  const dashFrameMat = interiorMat.clone();
+  dashFrameMat.depthTest = false;
+  dashFrameMat.depthWrite = false;
+  const dashFrame = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.52), dashFrameMat);
+  dashFrame.position.set(0, 0.56, -0.59);
+  dashFrame.rotation.x = -0.18;
+  dashFrame.renderOrder = 9;
+  g.add(dashFrame);
 
-  // Side sills
+  // 2. Curved Glare Shield (Coaming) + Leather Crash Pad Rim
+  const coamingMat = dashMat.clone();
+  coamingMat.depthTest = false;
+  coamingMat.depthWrite = false;
+  const coaming = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.065, 0.36), coamingMat);
+  coaming.position.set(0, 0.80, -0.74);
+  coaming.renderOrder = 11;
+  g.add(coaming);
+
+  const crashPadMat = padMat.clone();
+  crashPadMat.depthTest = false;
+  crashPadMat.depthWrite = false;
+  const crashPad = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.98, 8), crashPadMat);
+  crashPad.rotation.z = Math.PI / 2;
+  crashPad.position.set(0, 0.815, -0.56);
+  crashPad.renderOrder = 12;
+  g.add(crashPad);
+
+  // 3. Nation-colored Cockpit Tub Sills & Detailed Left/Right Side Consoles
   for (const s of [-1, 1]) {
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 1.4), frameMat);
-    sill.position.set(s * 0.50, 0.64, -0.15);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.16, 1.45), interiorMat);
+    sill.position.set(s * 0.51, 0.65, -0.16);
     g.add(sill);
+
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.035, 1.45), frameMat);
+    rail.position.set(s * 0.49, 0.74, -0.16);
+    g.add(rail);
+
+    const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.88), dashMat);
+    consoleBox.position.set(s * 0.45, 0.49, -0.22);
+    g.add(consoleBox);
+
+    for (let k = 0; k < 5; k++) {
+      const sw = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.028, 6), chromeMat);
+      sw.position.set(s * 0.42, 0.57, -0.44 + k * 0.11);
+      sw.rotation.z = s * 0.25;
+      g.add(sw);
+    }
   }
 
-  // Windscreen armored struts (classic WWII canopy)
-  const strutGeo = new THREE.BoxGeometry(0.032, 0.58, 0.032);
+  // Right console radio box & emergency pull handle + iconic Luftwaffe yellow fuel sight-glass tube!
+  const radioFace = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.04, 0.24), interiorMat);
+  radioFace.position.set(0.45, 0.57, -0.02);
+  g.add(radioFace);
+  const redHandle = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), redKnobMat);
+  redHandle.position.set(0.42, 0.60, -0.34);
+  g.add(redHandle);
+  if (pal.fuelTube) {
+    const fuelLine = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.52, 8), yellowKnobMat);
+    fuelLine.rotation.x = Math.PI / 2;
+    fuelLine.position.set(0.44, 0.77, -0.38);
+    g.add(fuelLine);
+  }
+
+  // 4. Animated Throttle Quadrant (Single OR Dual Levers for Twin-Engine / Me 262!)
+  const thrBase = new THREE.Mesh(new THREE.BoxGeometry(isTwinThrottle ? 0.09 : 0.06, 0.07, 0.24), frameMat);
+  thrBase.position.set(-0.42, 0.58, -0.34);
+  g.add(thrBase);
+  const throttlePivot = new THREE.Group();
+  throttlePivot.position.set(-0.42, 0.58, -0.34);
+  const thrOffsets = isTwinThrottle ? [-0.018, 0.018] : [0];
+  for (const tx of thrOffsets) {
+    const thrArm = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.15, 0.017), chromeMat);
+    thrArm.position.set(tx, 0.075, 0);
+    throttlePivot.add(thrArm);
+    const thrKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, isTwinThrottle ? 0.032 : 0.062, 10), dashMat);
+    thrKnob.rotation.z = Math.PI / 2;
+    thrKnob.position.set(tx + (isTwinThrottle ? 0 : 0.02), 0.15, 0);
+    throttlePivot.add(thrKnob);
+  }
+  g.add(throttlePivot);
+
+  // Animated Combat Flaps Lever
+  const flapsPivot = new THREE.Group();
+  flapsPivot.position.set(-0.43, 0.58, -0.10);
+  const flArm = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.11, 0.014), chromeMat);
+  flArm.position.y = 0.055;
+  flapsPivot.add(flArm);
+  const flKnob = new THREE.Mesh(new THREE.SphereGeometry(0.020, 8, 8), yellowKnobMat);
+  flKnob.position.y = 0.115;
+  flapsPivot.add(flKnob);
+  g.add(flapsPivot);
+
+  // 5. DISTINCTIVE NATION-SPECIFIC WINDSCREEN & CANOPY ARCHITECTURE
+  if (pal.frameStyle === 'rafArch') {
+    // Classic RAF Spitfire / Hurricane curved arch-top armored windscreen!
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.024, 8, 22, Math.PI), frameMat);
+    arch.position.set(0, 0.90, -0.66);
+    arch.rotation.x = 0.28;
+    g.add(arch);
+    for (const s of [-1, 1]) {
+      const sidePillar = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.54, 0.028), frameMat);
+      sidePillar.position.set(s * 0.44, 0.96, -0.44);
+      sidePillar.rotation.z = s * 0.16;
+      g.add(sidePillar);
+    }
+  } else if (pal.frameStyle === 'bubble') {
+    // Wide, open USAAF / US Navy Bubble-Top (P-51D, P-47D, Corsair, P-38L) — thin recessed bow!
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.018, 8, 24, Math.PI), frameMat);
+    bow.position.set(0, 0.84, -0.68);
+    bow.rotation.x = 0.34;
+    g.add(bow);
+  } else if (pal.frameStyle === 'lwArmored') {
+    // Heavy angular Luftwaffe armored windscreen (Bf 109 / Fw 190 / Ta 152 / Me 410)
+    const strutGeo = new THREE.BoxGeometry(0.048, 0.62, 0.048);
+    for (const s of [-1, 1]) {
+      const frontStrut = new THREE.Mesh(strutGeo, frameMat);
+      frontStrut.position.set(s * 0.27, 0.99, -0.78);
+      frontStrut.rotation.z = s * 0.20;
+      frontStrut.rotation.x = 0.46;
+      g.add(frontStrut);
+
+      const sideStrut = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.58, 0.042), frameMat);
+      sideStrut.position.set(s * 0.47, 0.97, -0.44);
+      sideStrut.rotation.z = s * 0.14;
+      g.add(sideStrut);
+
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.026, 0.44), frameMat);
+      brace.position.set(s * 0.37, 1.19, -0.52);
+      brace.rotation.y = s * 0.45;
+      g.add(brace);
+    }
+    const browBar = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.052, 0.052), frameMat);
+    browBar.position.set(0, 1.21, -0.64);
+    g.add(browBar);
+  } else if (pal.frameStyle === 'jetSleek') {
+    // Sleek low-drag German Jet canopy (Me 262 / He 162)
+    for (const s of [-1, 1]) {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.66, 0.032), frameMat);
+      strut.position.set(s * 0.25, 0.98, -0.76);
+      strut.rotation.z = s * 0.28;
+      strut.rotation.x = 0.62;
+      g.add(strut);
+    }
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.030, 0.036), frameMat);
+    topBar.position.set(0, 1.21, -0.58);
+    g.add(topBar);
+  } else if (pal.frameStyle === 'jpGreenhouse') {
+    // Iconic Japanese multi-strut greenhouse canopy (Zero / Ki-84)
+    for (const s of [-1, 1]) {
+      const frontStrut = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.60, 0.034), frameMat);
+      frontStrut.position.set(s * 0.28, 0.99, -0.77);
+      frontStrut.rotation.z = s * 0.22;
+      frontStrut.rotation.x = 0.45;
+      g.add(frontStrut);
+
+      const midStrut = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.56, 0.028), frameMat);
+      midStrut.position.set(s * 0.45, 0.97, -0.46);
+      midStrut.rotation.z = s * 0.14;
+      g.add(midStrut);
+    }
+    const topBar1 = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.034, 0.034), frameMat);
+    topBar1.position.set(0, 1.22, -0.63);
+    g.add(topBar1);
+    const topBar2 = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.026, 0.026), frameMat);
+    topBar2.position.set(0, 1.25, -0.44);
+    g.add(topBar2);
+    // Zero has an unmistakable thin upper-brow cross-strut
+    if (id === 'zero') {
+      const upperRib = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.018, 0.018), frameMat);
+      upperRib.position.set(0, 1.13, -0.69);
+      g.add(upperRib);
+    }
+  } else {
+    // VVS 3-pane angled Soviet windscreen (Yak-3 / La-7)
+    for (const s of [-1, 1]) {
+      const frontStrut = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.58, 0.038), frameMat);
+      frontStrut.position.set(s * 0.23, 0.98, -0.77);
+      frontStrut.rotation.z = s * 0.18;
+      frontStrut.rotation.x = 0.44;
+      g.add(frontStrut);
+      const sideStrut = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.56, 0.034), frameMat);
+      sideStrut.position.set(s * 0.46, 0.96, -0.46);
+      sideStrut.rotation.z = s * 0.15;
+      g.add(sideStrut);
+    }
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.038, 0.038), frameMat);
+    topBar.position.set(0, 1.21, -0.64);
+    g.add(topBar);
+  }
+
+  // Subtle anti-reflective windscreen glass glint
+  const windGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.54, 0.46),
+    new THREE.MeshBasicMaterial({ color: 0x9ad4f5, transparent: true, opacity: 0.04, side: THREE.DoubleSide, depthWrite: false })
+  );
+  windGlass.position.set(0, 1.01, -0.74);
+  windGlass.rotation.x = 0.48;
+  g.add(windGlass);
+
+  // Rear-View Mirror (RAF oval vs USAAF rectangular)
+  if (pal.hasMirror) {
+    const mirrorY = pal.frameStyle === 'rafArch' ? 1.26 : 1.30;
+    const mirrorStem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 6), frameMat);
+    mirrorStem.position.set(0, mirrorY - 0.025, -0.62);
+    g.add(mirrorStem);
+    if (pal.hasMirror === 'oval') {
+      const mCase = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.026, 14), frameMat);
+      mCase.rotation.x = Math.PI / 2;
+      mCase.scale.set(1.25, 0.62, 1);
+      mCase.position.set(0, mirrorY + 0.01, -0.62);
+      g.add(mCase);
+    } else {
+      const mCase = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.055, 0.030), frameMat);
+      mCase.position.set(0, mirrorY + 0.01, -0.62);
+      g.add(mCase);
+    }
+    const mirrorFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.125, 0.040),
+      new THREE.MeshStandardMaterial({ color: 0x8eb8d4, roughness: 0.08, metalness: 0.92 })
+    );
+    mirrorFace.position.set(0, mirrorY + 0.01, -0.602);
+    g.add(mirrorFace);
+  }
+
+  // 6. Nation-Specific 3D Reflector Gunsight & Reticle (Revi 16B / Mk.II / K-14 / PBP-1A / Type 98)
+  const sightHousing = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.085, 0.14), frameMat);
+  sightHousing.position.set(0, 0.835, -0.74);
+  g.add(sightHousing);
+  const sightLens = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.025, 12), chromeMat);
+  sightLens.position.set(0, 0.885, -0.74);
+  g.add(sightLens);
+  const sightPad = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.045, 0.035), padMat);
+  sightPad.position.set(0, 0.84, -0.66);
+  g.add(sightPad);
   for (const s of [-1, 1]) {
-    const frontStrut = new THREE.Mesh(strutGeo, frameMat);
-    frontStrut.position.set(s * 0.26, 0.98, -0.78);
-    frontStrut.rotation.z = s * 0.24;
-    frontStrut.rotation.x = 0.48;
-    g.add(frontStrut);
-
-    const sideStrut = new THREE.Mesh(strutGeo, frameMat);
-    sideStrut.position.set(s * 0.46, 0.96, -0.45);
-    sideStrut.rotation.z = s * 0.14;
-    g.add(sideStrut);
+    const br = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.14, 0.014), frameMat);
+    br.position.set(s * 0.088, 0.93, -0.76);
+    br.rotation.x = -0.35;
+    g.add(br);
   }
-  const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.032, 0.035), frameMat);
-  topBar.position.set(0, 1.21, -0.62);
-  g.add(topBar);
-
-  // Revi / Mk.II Reflector Gunsight (angled glass + glowing amber reticle)
-  const sightBase = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.09, 0.12), frameMat);
-  sightBase.position.set(0, 0.83, -0.75);
-  g.add(sightBase);
-
   const sightGlass = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.18, 0.16),
+    new THREE.PlaneGeometry(0.175, 0.155),
     new THREE.MeshBasicMaterial({ color: 0x66ccff, transparent: true, opacity: 0.14, side: THREE.DoubleSide })
   );
   sightGlass.position.set(0, 0.94, -0.76);
   sightGlass.rotation.x = -0.35;
   g.add(sightGlass);
 
-  // Glowing collimator reticle canvas (WWII Revi / Mk.II concentric deflection rings + mil-ticks!)
   const retCanvas = document.createElement('canvas');
   retCanvas.width = 256; retCanvas.height = 256;
   const rctx = retCanvas.getContext('2d');
   rctx.clearRect(0, 0, 256, 256);
-  // Outer deflection ring (100 mil)
-  rctx.strokeStyle = 'rgba(255, 165, 35, 0.82)';
-  rctx.lineWidth = 3;
-  rctx.beginPath(); rctx.arc(128, 128, 92, 0, Math.PI * 2); rctx.stroke();
-  // Inner deflection ring (50 mil)
-  rctx.strokeStyle = 'rgba(255, 185, 55, 0.92)';
-  rctx.lineWidth = 2.5;
-  rctx.beginPath(); rctx.arc(128, 128, 44, 0, Math.PI * 2); rctx.stroke();
-  // Crosshair stadia lines + deflection lead ticks
-  rctx.beginPath();
-  rctx.moveTo(128, 18); rctx.lineTo(128, 96);
-  rctx.moveTo(128, 160); rctx.lineTo(128, 238);
-  rctx.moveTo(18, 128); rctx.lineTo(96, 128);
-  rctx.moveTo(160, 128); rctx.lineTo(238, 128);
-  for (const d of [-68, -24, 24, 68]) {
-    rctx.moveTo(128 + d, 122); rctx.lineTo(128 + d, 134);
-    rctx.moveTo(122, 128 + d); rctx.lineTo(134, 128 + d);
+  rctx.strokeStyle = pal.reticle;
+  rctx.fillStyle = pal.reticle;
+
+  if (pal.reticleStyle === 'revi') {
+    // Luftwaffe Revi 16B: bold T-crossbar + dotted 100-mil deflection ring
+    rctx.lineWidth = 3.2;
+    rctx.beginPath();
+    rctx.moveTo(28, 128); rctx.lineTo(104, 128);
+    rctx.moveTo(152, 128); rctx.lineTo(228, 128);
+    rctx.moveTo(128, 152); rctx.lineTo(128, 224);
+    rctx.stroke();
+    rctx.setLineDash([8, 8]);
+    rctx.lineWidth = 2.8;
+    rctx.beginPath(); rctx.arc(128, 128, 86, 0, Math.PI * 2); rctx.stroke();
+    rctx.setLineDash([]);
+    rctx.beginPath(); rctx.arc(128, 128, 4.8, 0, Math.PI * 2); rctx.fill();
+  } else if (pal.reticleStyle === 'mk2') {
+    // RAF Mk.II: crisp outer ring + wingspan range bars
+    rctx.lineWidth = 3;
+    rctx.beginPath(); rctx.arc(128, 128, 84, 0, Math.PI * 2); rctx.stroke();
+    rctx.lineWidth = 2.6;
+    rctx.beginPath();
+    rctx.moveTo(18, 128); rctx.lineTo(82, 128);
+    rctx.moveTo(174, 128); rctx.lineTo(238, 128);
+    rctx.moveTo(128, 26); rctx.lineTo(128, 92);
+    rctx.moveTo(128, 164); rctx.lineTo(128, 230);
+    rctx.stroke();
+    rctx.beginPath(); rctx.arc(128, 128, 4.5, 0, Math.PI * 2); rctx.fill();
+  } else if (pal.reticleStyle === 'k14') {
+    // USAAF K-14 Gyro Sight: 6-diamond gyro pipper ring + clean center dot
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const dx = 128 + Math.cos(a) * 52;
+      const dy = 128 + Math.sin(a) * 52;
+      rctx.beginPath();
+      rctx.moveTo(dx, dy - 7); rctx.lineTo(dx + 6, dy); rctx.lineTo(dx, dy + 7); rctx.lineTo(dx - 6, dy);
+      rctx.closePath(); rctx.fill();
+    }
+    rctx.lineWidth = 2.2;
+    rctx.beginPath(); rctx.arc(128, 128, 96, 0, Math.PI * 2); rctx.stroke();
+    rctx.beginPath(); rctx.arc(128, 128, 5, 0, Math.PI * 2); rctx.fill();
+  } else if (pal.reticleStyle === 'pbp1') {
+    // Soviet PBP-1A: lime-gold double ring + clean crosshairs
+    rctx.lineWidth = 2.8;
+    rctx.beginPath(); rctx.arc(128, 128, 88, 0, Math.PI * 2); rctx.stroke();
+    rctx.beginPath(); rctx.arc(128, 128, 40, 0, Math.PI * 2); rctx.stroke();
+    rctx.beginPath();
+    rctx.moveTo(22, 128); rctx.lineTo(234, 128);
+    rctx.moveTo(128, 22); rctx.lineTo(128, 234);
+    rctx.stroke();
+  } else {
+    // Japanese Type 98: fine triple concentric range rings + stadia dots
+    rctx.lineWidth = 2.2;
+    for (const rr of [34, 66, 98]) {
+      rctx.beginPath(); rctx.arc(128, 128, rr, 0, Math.PI * 2); rctx.stroke();
+    }
+    for (const d of [-82, -50, 50, 82]) {
+      rctx.beginPath(); rctx.arc(128 + d, 128, 3.2, 0, Math.PI * 2); rctx.fill();
+      rctx.beginPath(); rctx.arc(128, 128 + d, 3.2, 0, Math.PI * 2); rctx.fill();
+    }
+    rctx.beginPath(); rctx.arc(128, 128, 4.5, 0, Math.PI * 2); rctx.fill();
   }
-  rctx.stroke();
-  // Center aiming pip
-  rctx.fillStyle = '#ffcc55';
-  rctx.beginPath(); rctx.arc(128, 128, 4.5, 0, Math.PI * 2); rctx.fill();
 
   const retTex = new THREE.CanvasTexture(retCanvas);
   const reticle = new THREE.Mesh(
@@ -1484,113 +1783,269 @@ function buildCockpit() {
     new THREE.MeshBasicMaterial({ map: retTex, transparent: true, blending: THREE.AdditiveBlending, depthTest: false })
   );
   reticle.position.set(0, 0.96, -0.77);
+  reticle.renderOrder = 20;
   g.add(reticle);
 
-  // Control Stick (animates with pitch/roll)
+  // 7. Control Stick OR P-38L Control Yoke (renders cleanly in front of dash)
+  const stickFrameMat = frameMat.clone();
+  stickFrameMat.depthTest = false;
+  stickFrameMat.depthWrite = false;
+  const stickChromeMat = chromeMat.clone();
+  stickChromeMat.depthTest = false;
+  stickChromeMat.depthWrite = false;
+  const stickRedMat = redKnobMat.clone();
+  stickRedMat.depthTest = false;
+  stickRedMat.depthWrite = false;
+
   const stickPivot = new THREE.Group();
   stickPivot.position.set(0, 0.28, -0.35);
-  const stickShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.34, 8), frameMat);
+  const stickBoot = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.08, 10), crashPadMat);
+  stickBoot.position.y = 0.04;
+  stickBoot.renderOrder = 13;
+  stickPivot.add(stickBoot);
+  const stickShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.020, 0.34, 8), stickFrameMat);
   stickShaft.position.y = 0.17;
+  stickShaft.renderOrder = 14;
   stickPivot.add(stickShaft);
-  const stickGrip = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.011, 6, 12), dashMat);
-  stickGrip.position.y = 0.36;
-  stickPivot.add(stickGrip);
+
+  if (isP38Yoke) {
+    // Iconic P-38L Lightning Twin-Handle Control Yoke!
+    const crossbar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.026, 0.026), coamingMat);
+    crossbar.position.y = 0.34;
+    crossbar.renderOrder = 15;
+    stickPivot.add(crossbar);
+    for (const s of [-1, 1]) {
+      const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.11, 8), coamingMat);
+      horn.position.set(s * 0.115, 0.385, 0);
+      horn.rotation.z = -s * 0.15;
+      horn.renderOrder = 16;
+      stickPivot.add(horn);
+    }
+  } else if (pal.stickType === 'spade') {
+    const gripRing = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.011, 6, 14), coamingMat);
+    gripRing.position.y = 0.36;
+    gripRing.renderOrder = 15;
+    stickPivot.add(gripRing);
+    const fireBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.014, 8), stickChromeMat);
+    fireBtn.rotation.x = Math.PI / 2;
+    fireBtn.position.set(0, 0.40, 0.012);
+    fireBtn.renderOrder = 16;
+    stickPivot.add(fireBtn);
+  } else {
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.022, 0.10, 8), coamingMat);
+    grip.position.y = 0.36;
+    grip.rotation.x = 0.18;
+    grip.renderOrder = 15;
+    stickPivot.add(grip);
+    const trig = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), stickRedMat);
+    trig.position.set(0, 0.405, 0.012);
+    trig.renderOrder = 16;
+    stickPivot.add(trig);
+  }
   g.add(stickPivot);
 
-  return { group: g, dashCtx, dashTex, stickPivot };
+  return { group: g, dashCtx, dashTex, stickPivot, throttlePivot, flapsPivot, nation, pal, palKey };
 }
 
-function drawAnalogGauge(ctx, cx, cy, r, label, valueText, angleRad, warn) {
+function drawAnalogGauge(ctx, cx, cy, r, label, valueText, angleRad, warn, arcs = null, bezelCol = null, dialTextCol = '#f2e8c2', needleCol = '#ffd25a') {
   ctx.save();
-  ctx.fillStyle = '#111519';
-  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = warn ? '#ff5544' : '#7a828a';
-  ctx.lineWidth = 3;
+  // Outer machined bezel ring + 4 corner mounting screws
+  ctx.fillStyle = bezelCol || '#2c3238';
+  ctx.beginPath(); ctx.arc(cx, cy, r + 5.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = bezelCol ? 'rgba(255,255,255,0.35)' : '#525b64';
+  ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Ticks
-  ctx.strokeStyle = '#cfd6dc';
-  ctx.lineWidth = 1.5;
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+  const scOff = r * 0.82;
+  ctx.fillStyle = '#5a626a';
+  for (const [sx, sy] of [[-scOff, -scOff], [scOff, -scOff], [-scOff, scOff], [scOff, scOff]]) {
+    ctx.beginPath(); ctx.arc(cx + sx, cy + sy, 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Deep instrument dial face
+  ctx.fillStyle = '#0e1215';
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = warn ? '#ff5544' : (bezelCol || '#707982');
+  ctx.lineWidth = 2.8;
+  ctx.stroke();
+
+  // Optional color-coded operating arcs (green / yellow / red)
+  if (arcs) {
+    for (const arc of arcs) {
+      ctx.strokeStyle = arc.color;
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 6, arc.start, arc.end);
+      ctx.stroke();
+    }
+  }
+
+  // Major & minor ticks
+  for (let i = 0; i < 24; i++) {
+    const major = (i % 2 === 0);
+    const a = (i / 24) * Math.PI * 2 - Math.PI / 2;
+    ctx.strokeStyle = major ? dialTextCol : 'rgba(140,152,148,0.65)';
+    ctx.lineWidth = major ? 2 : 1;
     ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * (r - 8), cy + Math.sin(a) * (r - 8));
+    ctx.moveTo(cx + Math.cos(a) * (r - (major ? 12 : 7)), cy + Math.sin(a) * (r - (major ? 12 : 7)));
     ctx.lineTo(cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2));
     ctx.stroke();
   }
-  ctx.fillStyle = '#9aa8b4';
-  ctx.font = 'bold 11px monospace';
+
+  // Labels (nation-specific tint)
+  ctx.fillStyle = '#9aa8a0';
+  ctx.font = 'bold 13px monospace';
   ctx.textAlign = 'center';
   ctx.fillText(label, cx, cy - r * 0.34);
-  ctx.fillStyle = warn ? '#ff7766' : '#f0e6c8';
-  ctx.font = 'bold 12px monospace';
+  ctx.fillStyle = warn ? '#ff7766' : dialTextCol;
+  ctx.font = 'bold 15px monospace';
   ctx.fillText(valueText, cx, cy + r * 0.56);
 
-  // Needle
-  ctx.strokeStyle = warn ? '#ff4433' : '#ffcf5c';
-  ctx.lineWidth = 2.6;
+  // Needle + center cap
+  ctx.strokeStyle = warn ? '#ff4433' : needleCol;
+  ctx.lineWidth = 3.2;
   ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.cos(angleRad) * (r - 9), cy + Math.sin(angleRad) * (r - 9));
+  ctx.moveTo(cx - Math.cos(angleRad) * 10, cy - Math.sin(angleRad) * 10);
+  ctx.lineTo(cx + Math.cos(angleRad) * (r - 12), cy + Math.sin(angleRad) * (r - 12));
   ctx.stroke();
+  ctx.fillStyle = '#363c42';
+  ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawWarningLamp(ctx, x, y, label, active, onColor, offColor) {
+  ctx.save();
+  ctx.fillStyle = '#2b3036';
+  ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = active ? onColor : offColor;
+  ctx.beginPath(); ctx.arc(x, y, 9.5, 0, Math.PI * 2); ctx.fill();
+  if (active) {
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath(); ctx.arc(x - 2.5, y - 2.5, 3.2, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = '#7c858e';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#aeb8c0';
+  ctx.font = 'bold 10px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, x, y + 24);
   ctx.restore();
 }
 
 function updateCockpitInstruments(cockpit, plane) {
   const ctx = cockpit.dashCtx;
-  ctx.fillStyle = '#1c2024';
-  ctx.fillRect(0, 0, 512, 256);
+  const pal = cockpit.pal || COCKPIT_PALETTES.lw;
+  const lbl = pal.labels;
+  const bz = pal.bezels || {};
 
-  // 1. Airspeed (km/h)
+  // Nation-specific dashboard backing plate
+  ctx.fillStyle = pal.panelBg;
+  ctx.fillRect(0, 0, 768, 384);
+
+  if (cockpit.palKey === 'raf') {
+    // Classic RAF black "Blind-Flying 6-Pack" raised center sub-panel on Grey-Green metal!
+    ctx.fillStyle = '#151917';
+    ctx.fillRect(24, 16, 540, 352);
+    ctx.strokeStyle = '#6f876b';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(24, 16, 540, 352);
+  } else if (cockpit.palKey === 'usaaf') {
+    // USAAF yellow/black hazard stripe along lower instrument edge
+    ctx.fillStyle = '#d4aa24';
+    ctx.fillRect(10, 366, 748, 10);
+    ctx.fillStyle = '#141618';
+    for (let sx = 10; sx < 758; sx += 28) ctx.fillRect(sx, 366, 14, 10);
+  }
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(8, 8, 752, 368);
+
+  // Subtle horizontal panel seam
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(12, 206); ctx.lineTo(756, 206); ctx.stroke();
+
+  // --- TOP ROW (4 Primary Flight Instruments) ---
   const kmh = Math.round(plane.speed * 3.6);
-  const spdAng = -Math.PI * 0.75 + Math.min(1, kmh / 750) * Math.PI * 1.5;
-  drawAnalogGauge(ctx, 84, 86, 54, 'IAS', kmh + '', spdAng, plane.stallAmount > 0.4 || kmh > plane.spec.maxSpeed * 3.6 * 1.15);
+  const spdAng = -Math.PI * 0.75 + Math.min(1, kmh / 850) * Math.PI * 1.5;
+  drawAnalogGauge(ctx, 108, 106, 72, lbl.ias, kmh + '', spdAng, plane.stallAmount > 0.4 || kmh > plane.spec.maxSpeed * 3.6 * 1.15, [
+    { start: -Math.PI * 0.48, end: Math.PI * 0.42, color: 'rgba(70,185,95,0.55)' },
+    { start: Math.PI * 0.42, end: Math.PI * 0.65, color: 'rgba(235,190,45,0.65)' },
+    { start: Math.PI * 0.65, end: Math.PI * 0.76, color: 'rgba(230,55,45,0.80)' }
+  ], bz.ias, pal.dialText, pal.needle);
 
-  // 2. Artificial Horizon (Center)
-  const hx = 256, hy = 88, hr = 58;
+  // 2. Artificial Horizon (Center-Left) with pitch ladder ticks
+  const hx = 294, hy = 106, hr = 78;
   ctx.save();
+  ctx.fillStyle = bz.alt || '#2c3238';
+  ctx.beginPath(); ctx.arc(hx, hy, hr + 5, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.clip();
   ctx.translate(hx, hy);
   ctx.rotate(-plane.rollAngle);
-  const pitchPx = Math.max(-45, Math.min(45, plane.pitchAngle * 75));
-  ctx.fillStyle = '#2d6ea3';
-  ctx.fillRect(-80, -90 + pitchPx, 160, 90);
-  ctx.fillStyle = '#6b4d2e';
-  ctx.fillRect(-80, pitchPx, 160, 90);
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(-60, pitchPx); ctx.lineTo(60, pitchPx); ctx.stroke();
+  const pitchPx = Math.max(-56, Math.min(56, plane.pitchAngle * 95));
+  ctx.fillStyle = '#296b9e';
+  ctx.fillRect(-110, -130 + pitchPx, 220, 130);
+  ctx.fillStyle = '#684a2d';
+  ctx.fillRect(-110, pitchPx, 220, 130);
+  ctx.strokeStyle = '#f4f8ff';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(-80, pitchPx); ctx.lineTo(80, pitchPx); ctx.stroke();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = 'rgba(244,248,255,0.75)';
+  for (const dy of [-32, -16, 16, 32]) {
+    const wBar = Math.abs(dy) === 32 ? 26 : 16;
+    ctx.beginPath(); ctx.moveTo(-wBar, pitchPx + dy); ctx.lineTo(wBar, pitchPx + dy); ctx.stroke();
+  }
   ctx.restore();
-  // Fixed aircraft reference bar
-  ctx.strokeStyle = '#ffbb33';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = pal.needle;
+  ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.moveTo(hx - 24, hy); ctx.lineTo(hx - 8, hy);
-  ctx.moveTo(hx + 8, hy); ctx.lineTo(hx + 24, hy);
+  ctx.moveTo(hx - 34, hy); ctx.lineTo(hx - 10, hy); ctx.lineTo(hx - 10, hy + 6);
+  ctx.moveTo(hx + 34, hy); ctx.lineTo(hx + 10, hy); ctx.lineTo(hx + 10, hy + 6);
   ctx.stroke();
-  ctx.strokeStyle = '#8b949e';
+  ctx.fillStyle = pal.needle;
+  ctx.beginPath(); ctx.arc(hx, hy, 3.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#7e8892';
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.stroke();
 
-  // 3. Altimeter (m)
+  // 3. Altimeter
   const alt = Math.max(0, Math.round(plane.pos.y));
   const altAng = -Math.PI / 2 + ((alt % 1000) / 1000) * Math.PI * 2;
-  drawAnalogGauge(ctx, 428, 86, 54, 'ALT', alt + 'm', altAng, alt < 120);
+  drawAnalogGauge(ctx, 480, 106, 72, lbl.alt, alt + 'm', altAng, alt < 120, null, bz.alt, pal.dialText, pal.needle);
 
-  // 4. Bottom row: RPM/Throttle, G-Meter, Temp
-  const thrAng = -Math.PI * 0.75 + Math.min(1.1, plane.throttle) * Math.PI * 1.35;
-  drawAnalogGauge(ctx, 118, 198, 42, 'RPM', Math.round(plane.throttle * 100) + '%', thrAng, plane.wep);
+  // 4. Vertical Speed Indicator (VSI)
+  const vsi = plane.vel ? plane.vel.y : 0;
+  const vsiAng = Math.PI + Math.max(-1, Math.min(1, vsi / 35)) * (Math.PI * 0.72);
+  drawAnalogGauge(ctx, 658, 106, 66, lbl.vsi, (vsi >= 0 ? '+' : '') + Math.round(vsi), vsiAng, vsi < -28, null, bz.vsi, pal.dialText, pal.needle);
+
+  // --- BOTTOM ROW (Compass, RPM, G-Meter, Temp + 3 Warning Lamps) ---
+  _fwd.set(0, 0, -1).applyQuaternion(plane.quat);
+  const hdgDeg = ((Math.round(Math.atan2(_fwd.x, -_fwd.z) * 180 / Math.PI) % 360) + 360) % 360;
+  const hdgAng = -Math.PI / 2 + (hdgDeg * Math.PI) / 180;
+  drawAnalogGauge(ctx, 108, 294, 62, lbl.hdg, String(hdgDeg).padStart(3, '0') + '°', hdgAng, false, null, bz.hdg, pal.dialText, pal.needle);
+
+  const thrAng = -Math.PI * 0.75 + Math.min(1.12, plane.throttle) * Math.PI * 1.35;
+  drawAnalogGauge(ctx, 258, 294, 60, lbl.rpm, Math.round(plane.throttle * 100) + '%', thrAng, plane.wep, [
+    { start: Math.PI * 0.45, end: Math.PI * 0.72, color: 'rgba(240,70,50,0.75)' }
+  ], bz.rpm, pal.dialText, pal.needle);
 
   const gAng = -Math.PI / 2 + Math.max(-1, Math.min(1, (plane.gForce - 1) / 7)) * Math.PI * 0.8;
-  drawAnalogGauge(ctx, 256, 198, 42, 'G', plane.gForce.toFixed(1), gAng, Math.abs(plane.gForce) > 5.2);
+  drawAnalogGauge(ctx, 408, 294, 60, lbl.g, plane.gForce.toFixed(1), gAng, Math.abs(plane.gForce) > 5.2, [
+    { start: -Math.PI * 0.12, end: Math.PI * 0.25, color: 'rgba(240,70,50,0.75)' }
+  ], bz.g, pal.dialText, pal.needle);
 
   const tAng = -Math.PI * 0.75 + Math.max(0, Math.min(1, (plane.engineTemp - 40) / 85)) * Math.PI * 1.5;
-  drawAnalogGauge(ctx, 394, 198, 42, 'TEMP', Math.round(plane.engineTemp) + '°', tAng, plane.engineTemp > 105);
+  drawAnalogGauge(ctx, 558, 294, 60, lbl.temp, Math.round(plane.engineTemp) + '°', tAng, plane.engineTemp > 105, [
+    { start: Math.PI * 0.42, end: Math.PI * 0.75, color: 'rgba(240,65,45,0.80)' }
+  ], bz.temp, pal.dialText, pal.needle);
 
-  // Stall warning lamp
-  ctx.fillStyle = plane.stallAmount > 0.4 ? '#ff2a1a' : '#2e1616';
-  ctx.beginPath(); ctx.arc(178, 134, 9, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#888'; ctx.lineWidth = 1.5; ctx.stroke();
+  // 9. Status & Warning Lamp Bank
+  drawWarningLamp(ctx, 686, 240, 'STALL', plane.stallAmount > 0.4, '#ff2e22', '#2e1515');
+  drawWarningLamp(ctx, 686, 292, 'WEP',   !!plane.wep,           '#ffaa22', '#2d2414');
+  drawWarningLamp(ctx, 686, 344, 'FLAPS', !!plane.flaps,         '#38d868', '#152b1c');
 
   cockpit.dashTex.needsUpdate = true;
 }

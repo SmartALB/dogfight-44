@@ -23,10 +23,16 @@ function animate(now) {
     readPlayerControls(playerPlane, dt);
     playerPlane.stepPhysics(dt);
 
-    // Animate 3D cockpit stick & instruments
+    // Animate 3D cockpit stick, throttle quadrant, flaps lever & instruments
     if (playerPlane.cockpit) {
       playerPlane.cockpit.stickPivot.rotation.x = -playerPlane.inPitch * 0.32;
       playerPlane.cockpit.stickPivot.rotation.z = -playerPlane.inRoll * 0.32;
+      if (playerPlane.cockpit.throttlePivot) {
+        playerPlane.cockpit.throttlePivot.rotation.x = 0.42 - Math.min(1.1, playerPlane.throttle) * 0.82;
+      }
+      if (playerPlane.cockpit.flapsPivot) {
+        playerPlane.cockpit.flapsPivot.rotation.x = playerPlane.flaps ? 0.48 : -0.35;
+      }
       updateCockpitInstruments(playerPlane.cockpit, playerPlane);
     }
 
