@@ -77,7 +77,7 @@ const I18N = {
     statFire: 'Feuerkraft',
     statArmor: 'Panzerung',
     armor: { veryLight: 'Sehr leicht', light: 'Leicht', medium: 'Mittel', heavy: 'Schwer', veryHeavy: 'Sehr schwer' },
-    ftabAll: 'Alle (14)', ftabAllied: 'Alliierte (7)', ftabAxis: 'Achse (7)',
+    ftabAll: 'Alle (16)', ftabAllied: 'Alliierte (8)', ftabAxis: 'Achse (8)',
     sides: {
       raf: 'Alliierte · RAF', usaaf: 'Alliierte · USAAF', usn: 'Alliierte · US Navy',
       vvs: 'Alliierte · UdSSR (WWS)', lw: 'Achse · Luftwaffe', lwJet: 'Achse · Luftwaffe (Jet)',
@@ -97,7 +97,9 @@ const I18N = {
       me262: '4× 30mm MK 108 (Nase, steile Ballistik)',
       he162: '2× 20mm MG151 (eng/Nase)',
       zero: '2× 7,7mm MG + 2× 20mm Typ 99',
-      ki84: '2× 12,7mm MG + 2× 20mm Ho-5'
+      ki84: '2× 12,7mm MG + 2× 20mm Ho-5',
+      me410: '2× 20mm MG151 + 2× 30mm MK 103 (Nase)',
+      p38: '4× .50 cal M2 + 1× 20mm Hispano (Nase)'
     },
     warnStall: 'STRÖMUNGSABRISS / STALL',
     warnOverspeed: 'ÜBERGESCHWINDIGKEIT',
@@ -219,7 +221,7 @@ const I18N = {
     statFire: 'Firepower',
     statArmor: 'Armor',
     armor: { veryLight: 'Very light', light: 'Light', medium: 'Medium', heavy: 'Heavy', veryHeavy: 'Very heavy' },
-    ftabAll: 'All (14)', ftabAllied: 'Allies (7)', ftabAxis: 'Axis (7)',
+    ftabAll: 'All (16)', ftabAllied: 'Allies (8)', ftabAxis: 'Axis (8)',
     sides: {
       raf: 'Allies · RAF', usaaf: 'Allies · USAAF', usn: 'Allies · US Navy',
       vvs: 'Allies · USSR (VVS)', lw: 'Axis · Luftwaffe', lwJet: 'Axis · Luftwaffe (Jet)',
@@ -239,7 +241,9 @@ const I18N = {
       me262: '4× 30mm MK 108 (nose, steep arc)',
       he162: '2× 20mm MG151 (tight/nose)',
       zero: '2× 7.7mm MG + 2× 20mm Type 99',
-      ki84: '2× 12.7mm MG + 2× 20mm Ho-5'
+      ki84: '2× 12.7mm MG + 2× 20mm Ho-5',
+      me410: '2× 20mm MG151 + 2× 30mm MK 103 (nose)',
+      p38: '4× .50 cal M2 + 1× 20mm Hispano (nose)'
     },
     warnStall: 'STALL WARNING',
     warnOverspeed: 'OVERSPEED',

@@ -11,26 +11,70 @@ function buildAircraftMesh(spec) {
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x22262a, roughness: 0.6, metalness: 0.4 });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x8ec4e6, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.55 });
 
-  // Fuselage (aligned along -Z forward; radial-engine fighters get a wider blunt cowling, jets get a sleek shark nose)
-  const noseFrontR = spec.jet ? 0.22 : (spec.radial ? 0.72 : 0.45);
-  const noseRearR  = spec.radial ? 0.84 : 0.72;
-  const nose = new THREE.Mesh(new THREE.CylinderGeometry(noseFrontR, noseRearR, spec.jet ? 3.8 : 3.2, 12), bodyMat);
+  // Fuselage (aligned along -Z forward; radial-engine fighters get a wider blunt cowling, jets/twins get a sleek pointed nose)
+  const noseFrontR = (spec.jet || spec.twinEngine) ? 0.24 : (spec.radial ? 0.72 : 0.45);
+  const noseRearR  = spec.radial ? 0.84 : (spec.twinEngine ? 0.78 : 0.72);
+  const nose = new THREE.Mesh(new THREE.CylinderGeometry(noseFrontR, noseRearR, (spec.jet || spec.twinEngine) ? 3.8 : 3.2, 12), bodyMat);
   nose.rotation.x = Math.PI / 2;
-  nose.position.set(0, 0, spec.jet ? -2.4 : -2.1);
+  nose.position.set(0, 0, (spec.jet || spec.twinEngine) ? -2.4 : -2.1);
   root.add(nose);
 
-  const mid = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.25, 2.4), bodyMat);
-  mid.position.set(0, 0, 0.2);
+  const mid = new THREE.Mesh(new THREE.BoxGeometry(spec.twinEngine ? 1.28 : 1.15, 1.25, spec.twinBoom ? 2.8 : (spec.twinEngine ? 3.2 : 2.4)), bodyMat);
+  mid.position.set(0, 0, spec.twinEngine ? 0.35 : 0.2);
   root.add(mid);
 
-  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.22, 4.4, 10), bodyMat);
-  tail.rotation.x = Math.PI / 2;
-  tail.position.set(0, 0.08, 3.4);
-  root.add(tail);
+  if (!spec.twinBoom) {
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.22, spec.twinEngine ? 4.9 : 4.4, 10), bodyMat);
+    tail.rotation.x = Math.PI / 2;
+    tail.position.set(0, 0.08, spec.twinEngine ? 3.7 : 3.4);
+    root.add(tail);
+  }
 
-  // Propeller disc (hidden for jets) OR Twin Underwing Jumo 004 Jet Nacelles!
+  // Propeller disc(s) OR Twin Underwing Engine Nacelles OR Jet Nacelles!
   const propGroup = new THREE.Group();
-  if (!spec.jet) {
+  if (spec.twinEngine) {
+    const twinProps = [];
+    const bladeGeo = new THREE.BoxGeometry(0.14, 2.55, 0.04);
+    const discMat = new THREE.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.22, side: THREE.DoubleSide });
+    for (const s of [-1, 1]) {
+      const nx = s * 2.45;
+      // Wing-mounted inline engine nacelle
+      const nacLen = spec.twinBoom ? 3.8 : 3.6;
+      const nac = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, nacLen, 12), bodyMat);
+      nac.rotation.x = Math.PI / 2;
+      nac.position.set(nx, -0.32, -1.15);
+      root.add(nac);
+
+      const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.85, 10), accentMat);
+      spinner.rotation.x = -Math.PI / 2;
+      spinner.position.set(nx, -0.32, -3.45);
+      root.add(spinner);
+
+      const pGrp = new THREE.Group();
+      pGrp.position.set(nx, -0.32, -3.05);
+      for (let b = 0; b < 3; b++) {
+        const blade = new THREE.Mesh(bladeGeo, darkMat);
+        blade.rotation.z = (b * Math.PI * 2) / 3;
+        pGrp.add(blade);
+      }
+      pGrp.add(new THREE.Mesh(new THREE.CircleGeometry(1.3, 18), discMat));
+      root.add(pGrp);
+      twinProps.push(pGrp);
+
+      // Iconic P-38 twin tail booms extending aft from each engine nacelle!
+      if (spec.twinBoom) {
+        const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.24, 5.4, 10), bodyMat);
+        boom.rotation.x = Math.PI / 2;
+        boom.position.set(nx, -0.18, 2.95);
+        root.add(boom);
+        const vFin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.75, 1.25), accentMat);
+        vFin.position.set(nx, 0.55, 5.25);
+        root.add(vFin);
+      }
+    }
+    propGroup.userData.twinProps = twinProps;
+    root.add(propGroup);
+  } else if (!spec.jet) {
     const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.95, 10), accentMat);
     spinner.rotation.x = -Math.PI / 2;
     spinner.position.set(0, 0, -4.15);
@@ -83,8 +127,8 @@ function buildAircraftMesh(spec) {
     }
   }
 
-  // Main Wings (swept-back wings for Me 262, long high-altitude wings for Ta 152!)
-  const wingSpan = spec.longWing ? 14.2 : (spec.id === 'spitfire' ? 11.2 : (spec.id === 'p51' ? 11.3 : (spec.id === 'me262' ? 12.2 : (spec.id === 'he162' ? 8.6 : 10.4))));
+  // Main Wings (swept-back wings for Me 262, long high-altitude wings for Ta 152, wide wings for twin-engine fighters!)
+  const wingSpan = spec.twinEngine ? 15.0 : (spec.longWing ? 14.2 : (spec.id === 'spitfire' ? 11.2 : (spec.id === 'p51' ? 11.3 : (spec.id === 'me262' ? 12.2 : (spec.id === 'he162' ? 8.6 : 10.4)))));
   let wings;
   if (spec.id === 'me262') {
     wings = new THREE.Group();
@@ -121,27 +165,36 @@ function buildAircraftMesh(spec) {
   rad.position.set(0, -0.78, 0.4);
   root.add(rad);
 
-  // Tailplane & Rudder
-  const hStab = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 0.95), bodyMat);
-  hStab.position.set(0, 0.18, 5.15);
-  root.add(hStab);
+  // Tailplane & Rudder (P-38 bridges between its twin booms; single-tail planes use center tailplane)
+  if (spec.twinBoom) {
+    const hStab = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.14, 1.05), bodyMat);
+    hStab.position.set(0, 0.25, 5.25);
+    root.add(hStab);
+  } else {
+    const hStab = new THREE.Mesh(new THREE.BoxGeometry(spec.twinEngine ? 4.4 : 3.4, 0.12, 0.95), bodyMat);
+    hStab.position.set(0, 0.18, spec.twinEngine ? 5.65 : 5.15);
+    root.add(hStab);
 
-  const vStab = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.55, 1.15), accentMat);
-  vStab.position.set(0, 0.88, 5.1);
-  root.add(vStab);
+    const vStab = new THREE.Mesh(new THREE.BoxGeometry(0.14, spec.twinEngine ? 1.85 : 1.55, 1.15), accentMat);
+    vStab.position.set(0, spec.twinEngine ? 1.02 : 0.88, spec.twinEngine ? 5.6 : 5.1);
+    root.add(vStab);
+  }
 
   // High-visibility WWII Theatre Identification Markings (Allied D-Day stripes vs Axis yellow nose/band)
   if (spec.side === 'allied') {
     const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf0f2f4 });
     const blackMat = new THREE.MeshBasicMaterial({ color: 0x181a1c });
-    for (let s = 0; s < 3; s++) {
-      const band = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.56 - s * 0.04, 0.52 - s * 0.04, 0.34, 10),
-        s % 2 === 0 ? whiteMat : blackMat
-      );
-      band.rotation.x = Math.PI / 2;
-      band.position.set(0, 0.05, 1.85 + s * 0.36);
-      root.add(band);
+    const boomXs = spec.twinBoom ? [-2.45, 2.45] : [0];
+    for (const bx of boomXs) {
+      for (let s = 0; s < 3; s++) {
+        const band = new THREE.Mesh(
+          new THREE.CylinderGeometry((spec.twinBoom ? 0.38 : 0.56) - s * 0.03, (spec.twinBoom ? 0.35 : 0.52) - s * 0.03, 0.34, 10),
+          s % 2 === 0 ? whiteMat : blackMat
+        );
+        band.rotation.x = Math.PI / 2;
+        band.position.set(bx, spec.twinBoom ? -0.18 : 0.05, 1.85 + s * 0.36);
+        root.add(band);
+      }
     }
   } else {
     const yellowMat = new THREE.MeshBasicMaterial({ color: 0xf2d236 });
@@ -154,9 +207,10 @@ function buildAircraftMesh(spec) {
     root.add(noseBand);
   }
 
-  // Canopy (external)
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.55, 1.65), glassMat);
-  canopy.position.set(0, 0.78, 0.25);
+  // Canopy (external — long greenhouse canopy on Me 410!)
+  const canopyLen = spec.id === 'me410' ? 2.75 : 1.65;
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(spec.twinEngine ? 0.96 : 0.86, 0.56, canopyLen), glassMat);
+  canopy.position.set(0, 0.78, spec.id === 'me410' ? 0.35 : 0.25);
   root.add(canopy);
 
   return { root, propGroup, wings, canopy };

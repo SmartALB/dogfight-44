@@ -671,6 +671,103 @@ const AIRCRAFT_SPECS = {
     convergence: 450,
     gunsDesc: '2× 20mm MG151 (eng/Nase)',
     stats: { speed: 97, turn: 70, climb: 84, fire: 84, armor: 48 }
+  },
+  me410: {
+    id: 'me410',
+    serviceCeiling: 10000, // m (Twin DB 603A heavy Zerstörer)
+    optAlt: 5800,
+    name: 'Me 410 Hornisse',
+    side: 'axis',
+    sideLabel: 'Achse · Luftwaffe',
+    color: 0x5c6662,
+    accent: 0xe6c83e,
+    belly: 0x8ea8b8,
+    roundel: '#282c32',
+    twinEngine: true,
+    maxSpeed: 184,       // ~662 km/h (sehr schneller Zweimotorer)
+    cruiseSpeed: 128,
+    stallSpeed: 54,
+    critAoA: 0.27,
+    stallSnap: 1.05,
+    thrust: 47.0,        // 2× DB 603A = 3.500 PS!
+    wepMult: 1.24,
+    dragCoeff: 0.00094,
+    inducedDrag: 0.140,
+    pitchRate: 1.14,     // schwerer Zerstörer: ruhig, stabil, Boom-&-Zoom
+    rollRate: 2.05,
+    yawRate: 0.68,
+    inertia: 0.34,
+    rollInertia: 0.28,
+    diveFactor: 1.38,    // schwerer Zweimotorer zieht brutal im Sturzflug
+    compressSpeed: 185,
+    liftFactor: 1.18,
+    hp: 460,             // sehr robustes Zweimotorer-Zellengewicht
+    armor: 0.42,
+    armorLabel: 'Sehr schwer',
+    mgAmmo: 500,         // 2× 20mm MG 151/20 auf MG-Taste
+    cannonAmmo: 160,     // 2× 30mm MK 103 (hohe Mündungsgeschwindigkeit!)
+    mgDmg: 18,
+    cannonDmg: 42,
+    mgRate: 0.135,
+    cannonRate: 0.22,
+    mgSpeed: 720,
+    cannonSpeed: 860,    // MK 103 Langrohr: flache Bahn!
+    mgSpread: 0.005,     // eng gebündelte Nasenbewaffnung
+    cannonSpread: 0.004,
+    mgGravity: 1.08,
+    cannonGravity: 0.92,
+    convergence: 600,
+    gunsDesc: '2× 20mm MG151 + 2× 30mm MK 103 (Nase)',
+    stats: { speed: 82, turn: 58, climb: 78, fire: 100, armor: 94 }
+  },
+  p38: {
+    id: 'p38',
+    serviceCeiling: 13400, // m (Twin Allison V-1710 turbosupercharged!)
+    optAlt: 7800,
+    name: 'P-38L Lightning',
+    side: 'allied',
+    sideLabel: 'Alliierte · USAAF',
+    color: 0xb6c0c9,
+    accent: 0x2d66b8,
+    belly: 0x9aa4ae,
+    roundel: '#1d4f9c',
+    twinEngine: true,
+    twinBoom: true,
+    maxSpeed: 198,       // ~713 km/h in großer Höhe
+    cruiseSpeed: 134,
+    stallSpeed: 49,
+    critAoA: 0.29,
+    stallSnap: 0.95,
+    thrust: 49.0,        // 2× Allison V-1710 Turbolader = bärenstarke Steigrate!
+    wepMult: 1.25,
+    dragCoeff: 0.00084,
+    inducedDrag: 0.112,
+    pitchRate: 1.32,     // überraschend wendig dank Fowler-Klappen & Doppelrumpf
+    rollRate: 2.45,      // hydraulische Querruder der P-38L!
+    yawRate: 0.76,
+    inertia: 0.28,
+    rollInertia: 0.22,
+    diveFactor: 1.30,
+    compressSpeed: 192,
+    liftFactor: 1.32,
+    hp: 410,
+    armor: 0.34,
+    armorLabel: 'Schwer',
+    mgAmmo: 2000,        // 4× .50 cal M2 gebündelt in der Nase
+    cannonAmmo: 150,     // 1× 20mm Hispano in der Nase
+    mgDmg: 8.4,
+    cannonDmg: 24,
+    mgRate: 0.08,
+    cannonRate: 0.15,
+    mgSpeed: 840,
+    cannonSpeed: 740,
+    mgSpread: 0.005,     // legendär präzise Nasenbewaffnung ohne Flügel-Konvergenz!
+    cannonSpread: 0.004,
+    mgGravity: 0.88,
+    cannonGravity: 1.05,
+    convergence: 650,
+    gunsDesc: '4× .50 cal M2 + 1× 20mm Hispano (Nase)',
+    stats: { speed: 90, turn: 72, climb: 90, fire: 92, armor: 84 }
   }
 };
 

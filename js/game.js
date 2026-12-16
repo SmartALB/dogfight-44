@@ -144,8 +144,8 @@ function startArena() {
   spawnPlaneInArena(playerPlane);
   planes.push(playerPlane);
 
-  const alliedPool = [AIRCRAFT_SPECS.spitfire, AIRCRAFT_SPECS.hurricane, AIRCRAFT_SPECS.p51, AIRCRAFT_SPECS.p47, AIRCRAFT_SPECS.corsair, AIRCRAFT_SPECS.yak3, AIRCRAFT_SPECS.la7];
-  const axisPool = [AIRCRAFT_SPECS.bf109, AIRCRAFT_SPECS.fw190, AIRCRAFT_SPECS.ta152, AIRCRAFT_SPECS.me262, AIRCRAFT_SPECS.he162, AIRCRAFT_SPECS.zero, AIRCRAFT_SPECS.ki84];
+  const alliedPool = [AIRCRAFT_SPECS.spitfire, AIRCRAFT_SPECS.hurricane, AIRCRAFT_SPECS.p51, AIRCRAFT_SPECS.p47, AIRCRAFT_SPECS.corsair, AIRCRAFT_SPECS.yak3, AIRCRAFT_SPECS.la7, AIRCRAFT_SPECS.p38];
+  const axisPool = [AIRCRAFT_SPECS.bf109, AIRCRAFT_SPECS.fw190, AIRCRAFT_SPECS.ta152, AIRCRAFT_SPECS.me262, AIRCRAFT_SPECS.he162, AIRCRAFT_SPECS.zero, AIRCRAFT_SPECS.ki84, AIRCRAFT_SPECS.me410];
   const allPool = [...alliedPool, ...axisPool];
   const allNames = [...CALLSIGNS_ALLIED, ...CALLSIGNS_AXIS];
 
@@ -386,12 +386,12 @@ function showHitMarker(zone = 'fuselage') {
 
 /* Build Plane Selection Cards */
 const PLANE_SIDE_KEY = {
-  spitfire: 'raf', hurricane: 'raf', p51: 'usaaf', p47: 'usaaf', corsair: 'usn', yak3: 'vvs', la7: 'vvs',
-  bf109: 'lw', fw190: 'lw', ta152: 'lw', me262: 'lwJet', he162: 'lwJet', zero: 'ijn', ki84: 'ija'
+  spitfire: 'raf', hurricane: 'raf', p51: 'usaaf', p47: 'usaaf', corsair: 'usn', yak3: 'vvs', la7: 'vvs', p38: 'usaaf',
+  bf109: 'lw', fw190: 'lw', ta152: 'lw', me262: 'lwJet', he162: 'lwJet', zero: 'ijn', ki84: 'ija', me410: 'lw'
 };
 const PLANE_ARMOR_KEY = {
-  spitfire: 'light', hurricane: 'medium', p51: 'medium', p47: 'veryHeavy', corsair: 'heavy', yak3: 'light', la7: 'heavy',
-  bf109: 'medium', fw190: 'heavy', ta152: 'heavy', me262: 'medium', he162: 'light', zero: 'veryLight', ki84: 'medium'
+  spitfire: 'light', hurricane: 'medium', p51: 'medium', p47: 'veryHeavy', corsair: 'heavy', yak3: 'light', la7: 'heavy', p38: 'heavy',
+  bf109: 'medium', fw190: 'heavy', ta152: 'heavy', me262: 'medium', he162: 'light', zero: 'veryLight', ki84: 'medium', me410: 'veryHeavy'
 };
 let factionFilter = 'all';
 

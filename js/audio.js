@@ -117,6 +117,22 @@ const SOUND_PROFILES = {
     wave1: 'triangle', wave2: 'triangle',
     mg:     { freq: 300,  q: 0.85,dur: 0.155, vol: 0.37, thumpStart: 160, thumpEnd: 44,  thumpVol: 0.32, snapFreq: 1520, snapVol: 0.54 },
     cannon: { freq: 300,  q: 0.85,dur: 0.155, vol: 0.37, thumpStart: 160, thumpEnd: 44,  thumpVol: 0.32, snapFreq: 1520, snapVol: 0.54 }
+  },
+  me410: {
+    // Twin Daimler-Benz DB 603 V12: deep, rumbling twin-engine beat + 20mm MG151 & brutal 30mm MK 103
+    engBase: 31, engSpan: 48, harmMult: 1.94, subGain: 0.78, filtBase: 138, filtSpan: 245,
+    chugRate: 17, chugDepth: 34,
+    wave1: 'sawtooth', wave2: 'sawtooth',
+    mg:     { freq: 270,  q: 0.80,dur: 0.165, vol: 0.40, thumpStart: 155, thumpEnd: 40,  thumpVol: 0.35, snapFreq: 1400, snapVol: 0.54 },
+    cannon: { freq: 165,  q: 0.58,dur: 0.255, vol: 0.54, thumpStart: 122, thumpEnd: 26,  thumpVol: 0.54, snapFreq: 1150, snapVol: 0.64 }
+  },
+  p38: {
+    // Twin Allison V-1710 turbosupercharged V12: smooth, deep synchronized twin hum + crisp nose .50 cal & 20mm
+    engBase: 33, engSpan: 50, harmMult: 2.03, subGain: 0.62, filtBase: 148, filtSpan: 255,
+    chugRate: 22, chugDepth: 20,
+    wave1: 'sawtooth', wave2: 'triangle',
+    mg:     { freq: 780,  q: 0.98,dur: 0.072, vol: 0.26, thumpStart: 176, thumpEnd: 60,  thumpVol: 0.21, snapFreq: 2050, snapVol: 0.48 },
+    cannon: { freq: 450,  q: 0.88,dur: 0.150, vol: 0.36, thumpStart: 196, thumpEnd: 54,  thumpVol: 0.30, snapFreq: 1800, snapVol: 0.56 }
   }
 };
 

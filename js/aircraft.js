@@ -302,8 +302,14 @@ class Aircraft {
     this.pitchAngle = _euler.x;
     this.rollAngle = _euler.z;
 
-    // Spin propeller
-    this.propGroup.rotation.z += dt * (28 + this.throttle * 45);
+    // Spin propeller(s) — counter-rotating twin props on P-38, twin props on Me 410!
+    const spinStep = dt * (28 + this.throttle * 45);
+    if (this.propGroup.userData && this.propGroup.userData.twinProps) {
+      this.propGroup.userData.twinProps[0].rotation.z += spinStep;
+      this.propGroup.userData.twinProps[1].rotation.z += this.spec.twinBoom ? -spinStep : spinStep;
+    } else {
+      this.propGroup.rotation.z += spinStep;
+    }
 
     // Damage smoke trail (triggers on hull OR engine damage!)
     const badEngine = this.parts.engine < 65;
@@ -322,8 +328,8 @@ class Aircraft {
       if (this.contrailTimer <= 0) {
         this.contrailTimer = 0.065;
         const intensity = Math.min(1, (this.pos.y - 4500) / 1400);
-        const offsets = s.id === 'me262'
-          ? [[-2.05, -0.35, 2.2], [2.05, -0.35, 2.2]]
+        const offsets = (s.id === 'me262' || s.twinEngine)
+          ? [[-2.35, -0.35, 2.2], [2.35, -0.35, 2.2]]
           : [[0, 0.05, 4.3]];
         const curPts = offsets.map(([ox, oy, oz]) =>
           new THREE.Vector3(ox, oy, oz).applyQuaternion(this.quat).add(this.pos)
@@ -345,7 +351,7 @@ class Aircraft {
       if (this.vortexTimer <= 0) {
         this.vortexTimer = 0.035;
         const intensity = Math.min(1, (Math.abs(this.gForce) - 4.2) / 3.0);
-        const tipSpan = s.id === 'ta152' ? 6.2 : 5.0;
+        const tipSpan = s.twinEngine ? 7.4 : (s.id === 'ta152' ? 6.2 : 5.0);
         const curTips = [
           new THREE.Vector3(-tipSpan, 0, 0.35).applyQuaternion(this.quat).add(this.pos),
           new THREE.Vector3( tipSpan, 0, 0.35).applyQuaternion(this.quat).add(this.pos)
