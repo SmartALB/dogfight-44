@@ -15,6 +15,7 @@ const AI_PROFILES = {
   rookie: {
     resp: 2.3,
     aimResp: 3.1,
+    aimGain: 1.75,
     maxPitch: 0.68,
     gLimit: 4.8,
     evadeChance: 0.35,
@@ -29,36 +30,38 @@ const AI_PROFILES = {
     burstPause: 0.85
   },
   veteran: {
-    resp: 3.8,
-    aimResp: 6.2,
-    maxPitch: 0.90,
-    gLimit: 6.4,
-    evadeChance: 0.85,
-    evadeDist: 500,
+    resp: 4.2,
+    aimResp: 7.5,
+    aimGain: 3.0,
+    maxPitch: 0.94,
+    gLimit: 6.8,
+    evadeChance: 0.88,
+    evadeDist: 480,
     useFlaps: true,
     useBnZ: true,
-    fireRangeMG: 740,
-    fireRangeCannon: 560,
-    fireCos: -0.962,
-    leadError: 0.025,
-    burstLen: 1.35,
-    burstPause: 0.30
+    fireRangeMG: 760,
+    fireRangeCannon: 600,
+    fireCos: -0.976,
+    leadError: 0.018,
+    burstLen: 1.60,
+    burstPause: 0.22
   },
   ace: {
-    resp: 5.0,
-    aimResp: 8.2,
+    resp: 5.5,
+    aimResp: 9.5,
+    aimGain: 4.2,
     maxPitch: 1.0,
-    gLimit: 7.5,
+    gLimit: 7.8,
     evadeChance: 1.0,
-    evadeDist: 580,
+    evadeDist: 540,
     useFlaps: true,
     useBnZ: true,
-    fireRangeMG: 840,
-    fireRangeCannon: 660,
-    fireCos: -0.955,
-    leadError: 0.005,
-    burstLen: 1.75,
-    burstPause: 0.16
+    fireRangeMG: 860,
+    fireRangeCannon: 700,
+    fireCos: -0.982,
+    leadError: 0.004,
+    burstLen: 2.10,
+    burstPause: 0.10
   }
 };
 
@@ -248,17 +251,23 @@ function updateAI(ai, dt) {
     }
   } else if (target) {
     pursuingTarget = true;
-    // Pick accurate projectile speed for lead calculation (cannon vs MG!)
+    // True ballistic lead: relative velocity (bullets inherit ai.vel!) + gravity drop compensation!
     const useCannonLead = (ai.spec.mgAmmo === 0) ||
       (bestDist < prof.fireRangeCannon && ai.cannonAmmo > 0 && ai.spec.cannonSpeed > 0);
     const projSpeed = useCannonLead ? ai.spec.cannonSpeed : ai.spec.mgSpeed;
+    const gravMult = useCannonLead ? (ai.spec.cannonGravity ?? 1.15) : (ai.spec.mgGravity ?? 1.0);
     const leadMult = 1.0 + Math.sin(ai.aiManeuverTimer * 1.9 + ai.id) * prof.leadError;
     const timeToTarget = Math.min(1.85, (bestDist / Math.max(250, projSpeed)) * leadMult);
-    aimPoint.copy(target.pos).addScaledVector(target.vel, timeToTarget);
+
+    // Account for both target velocity and our own inherited projectile velocity
+    _aiTmp1.copy(target.vel).sub(ai.vel);
+    aimPoint.copy(target.pos).addScaledVector(_aiTmp1, timeToTarget);
+    // Compensate for ballistic bullet drop (0.5 * g * gravMult * t^2)
+    aimPoint.y += 0.5 * 9.81 * gravMult * timeToTarget * timeToTarget;
 
     // Energy / altitude advantage when far
-    if (bestDist > 850) {
-      aimPoint.y += (prof.useBnZ && isBnZ) ? 240 : 150;
+    if (bestDist > 900) {
+      aimPoint.y += (prof.useBnZ && isBnZ) ? 240 : 140;
     }
 
     // Throttle & WEP management
@@ -322,6 +331,7 @@ function updateAI(ai, dt) {
   // 4. Compute flight control commands
   let cmdPitch = 0, cmdRoll = 0, cmdYaw = 0;
 
+  const nearAim = !evading && pursuingTarget && target && toAim.z < -0.84 && bestDist < 950;
   if (ai.stallAmount > 0.32 || ai.speed < ai.spec.stallSpeed * 1.25) {
     // Stall recovery
     cmdPitch = -0.5;
@@ -349,6 +359,19 @@ function updateAI(ai, dt) {
     cmdRoll = Math.max(-0.85, Math.min(0.85, ai.rollAngle * 1.1));
     cmdYaw = 0;
     ai.throttle = 0.96;
+  } else if (nearAim) {
+    // Precision gunnery tracking: damped pitch + yaw onto the exact ballistic lead point!
+    const localPitch = Math.atan2(toAim.y, Math.max(0.15, -toAim.z));
+    const localYaw = -Math.atan2(toAim.x, Math.max(0.15, -toAim.z));
+    const rollY = (agl > 430 && toAim.y < -0.15) ? toAim.y : Math.max(0.22, toAim.y);
+    const desiredRoll = Math.atan2(toAim.x, rollY);
+    const gEase = ai.gForce > prof.gLimit
+      ? Math.max(0.35, 1 - (ai.gForce - prof.gLimit) * 0.3)
+      : 1.0;
+
+    cmdRoll = Math.max(-0.95, Math.min(0.95, desiredRoll * 1.15 - ai.angVelR * 0.22));
+    cmdPitch = Math.max(-0.55, Math.min(prof.maxPitch * gEase, localPitch * prof.aimGain - ai.angVelP * 0.28));
+    cmdYaw = Math.max(-0.75, Math.min(0.75, localYaw * (prof.aimGain * 0.72) - ai.angVelY * 0.25));
   } else {
     // Allow full inverted roll-in onto diving targets when safely high (Split-S / diving pursuit!)
     const rollY = (agl > 430 && toAim.y < -0.15) ? toAim.y : Math.max(0.18, toAim.y);
@@ -358,16 +381,15 @@ function updateAI(ai, dt) {
       ? Math.max(0.3, 1 - (ai.gForce - prof.gLimit) * 0.32)
       : 1.0;
 
-    cmdRoll = Math.max(-1.0, Math.min(1.0, desiredRoll * (evading ? 1.5 : 1.35)));
-    const bankAlign = Math.max(0.25, Math.cos(Math.min(Math.PI, Math.abs(desiredRoll))));
+    cmdRoll = Math.max(-1.0, Math.min(1.0, desiredRoll * (evading ? 1.55 : 1.4)));
+    const bankAlign = Math.max(0.28, Math.cos(Math.min(Math.PI, Math.abs(desiredRoll))));
     const pullCap = (evading ? Math.min(1.0, prof.maxPitch + 0.08) : prof.maxPitch) * gEase;
-    cmdPitch = Math.max(-0.35, Math.min(pullCap, localPitch * 1.75 * bankAlign));
-    cmdYaw = Math.max(-0.5, Math.min(0.5, -toAim.x * 0.85));
+    cmdPitch = Math.max(-0.35, Math.min(pullCap, localPitch * 1.85 * bankAlign));
+    cmdYaw = Math.max(-0.55, Math.min(0.55, -toAim.x * 0.95));
   }
 
   // Faster fine-aiming response when lined up near target, smooth human feel otherwise
-  const nearAim = !evading && target && toAim.z < -0.82 && bestDist < 900;
-  const respRate = evading ? (prof.resp * 1.3) : (nearAim ? prof.aimResp : prof.resp);
+  const respRate = evading ? (prof.resp * 1.35) : (nearAim ? prof.aimResp : prof.resp);
   const aiResp = Math.min(1, dt * respRate);
   ai.inRoll  += (cmdRoll  - ai.inRoll)  * aiResp;
   ai.inPitch += (cmdPitch - ai.inPitch) * aiResp;
