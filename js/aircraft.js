@@ -39,6 +39,7 @@ class Aircraft {
     this.quat = new THREE.Quaternion();
     this.speed = spec.cruiseSpeed;
     this.throttle = 0.82;
+    this.effThrottle = 0.82;
     this.wep = false;
     this.flaps = false;
     this.gearDown = false;
@@ -110,10 +111,12 @@ class Aircraft {
       this.speed = 0;
       this.vel.set(0, 0, 0);
       this.throttle = 0.0;
+      this.effThrottle = 0.0;
     } else {
       this.speed = this.spec.cruiseSpeed;
       this.vel.copy(_fwd).multiplyScalar(this.speed);
       this.throttle = 0.82;
+      this.effThrottle = 0.82;
     }
     this.wep = false;
     this.flaps = false;
@@ -153,6 +156,11 @@ class Aircraft {
     if (this.gearGroup) this.gearGroup.visible = this.gearDown;
     if (this.repairDoneTimer > 0) this.repairDoneTimer = Math.max(0, this.repairDoneTimer - dt);
 
+    // Early WWII Jet Turbine Spool-Up lag (~2.2s for Me 262 / He 162) vs snappy piston response
+    const targetThr = this.wep ? s.wepMult : this.throttle;
+    const spoolRate = s.jet ? 0.50 : 6.5;
+    this.effThrottle += (targetThr - this.effThrottle) * Math.min(1, dt * spoolRate);
+
     // -----------------------------------------------------------------------
     // GROUND ROLL, TAXI TURNING, BRAKING, TAKEOFF & 30s HOME AIRFIELD REPAIR
     // -----------------------------------------------------------------------
@@ -168,8 +176,9 @@ class Aircraft {
       }
 
       // Realistic runway takeoff acceleration (~5-8s roll down the 540m runway) & wheel brakes at 0% throttle
-      const engHealth = 0.25 + 0.75 * (this.parts.engine / 100);
-      const effThr = this.wep ? s.wepMult : this.throttle;
+      const isTwinG = !!(s.twinEngine || s.id === 'me262');
+      const engHealth = (isTwinG ? 0.50 : 0.25) + (isTwinG ? 0.50 : 0.75) * (this.parts.engine / 100);
+      const effThr = this.effThrottle;
       const thrustAcc = s.thrust * 0.24 * effThr * engHealth;
       const aeroDrag = (s.dragCoeff + (this.flaps ? 0.00055 : 0)) * this.speed * this.speed * 0.65;
       const rollingDrag = this.gearDown ? 0.85 : 7.5;
@@ -283,6 +292,15 @@ class Aircraft {
     const compress = this.speed > s.compressSpeed
       ? Math.max(0.55, 1 - (this.speed - s.compressSpeed) / 140)
       : 1.0;
+    // Historical high-speed aileron lockup (Zero stiffens >460 km/h, Bf 109 / Hurricane >560 km/h)
+    let rollCompress = compress;
+    if (s.id === 'zero' && this.speed > 128) {
+      rollCompress = Math.max(0.28, 1 - (this.speed - 128) / 72);
+    } else if ((s.id === 'bf109' || s.id === 'hurricane') && this.speed > 155) {
+      rollCompress = Math.max(0.40, 1 - (this.speed - 155) / 95);
+    } else if (s.id === 'fw190' || s.id === 'p47' || s.id === 'p51' || s.id === 'me262' || s.id === 'corsair' || s.id === 'p38') {
+      rollCompress = Math.max(0.74, compress);
+    }
     const flapBonus = this.flaps ? 1.20 : 1.0;
 
     // Stall evaluation (low speed OR excessive AoA)
@@ -299,11 +317,13 @@ class Aircraft {
     const wingImbal = (this.parts.wingR - this.parts.wingL) / 100; // >0 => left wing damaged => rolls left
 
     // Target rotational rates: crisp & responsive for player while keeping realistic aerodynamic G-limits
+    const isTwin = !!(s.twinEngine || s.id === 'me262');
+    const asymYaw = (isTwin && engRatio < 0.65) ? (1 - engRatio) * 0.16 : 0; // single-engine yaw pull on damaged twins
     const gLimiter = Math.abs(this.gForce) > 7.5 ? Math.max(0.55, 1 - (Math.abs(this.gForce) - 7.5) * 0.20) : 1.0;
     const aiTurnCap = this.isPlayer ? 1.0 : 0.72; // AI flies smoother, wider tactical arcs instead of UFO snaps
     let tgtP = this.inPitch * s.pitchRate * 0.84 * aiTurnCap * qNorm * compress * flapBonus * gLimiter * (0.48 + 0.52 * tailRatio);
-    let tgtR = this.inRoll  * s.rollRate  * 0.96 * qNorm * compress * (0.55 + 0.45 * avgWing) - wingImbal * 0.55;
-    let tgtY = this.inYaw   * s.yawRate   * 0.94 * qNorm * (0.45 + 0.55 * tailRatio);
+    let tgtR = this.inRoll  * s.rollRate  * 0.96 * qNorm * rollCompress * (0.55 + 0.45 * avgWing) - wingImbal * 0.55;
+    let tgtY = this.inYaw   * s.yawRate   * 0.94 * qNorm * (0.45 + 0.55 * tailRatio) + asymYaw;
 
     // Stall behavior: nose drops naturally into the airflow; pushing nose down ALWAYS retains recovery authority!
     if (this.stallAmount > 0.25) {
@@ -346,18 +366,21 @@ class Aircraft {
     const altDensity = Math.exp(-alt / 8500);
     const optAlt = s.optAlt || 5500;
     const ceiling = s.serviceCeiling || 11500;
-    // Below optAlt: supercharger maintains rated power; above optAlt: power tapers smoothly toward serviceCeiling
+    // Below optAlt: supercharger maintains rated power; above optAlt: low-alt fighters drop off faster than high-alt turbo fighters
+    const isLowAltSpec = (optAlt <= 4500);
+    const isHighAltSpec = (optAlt >= 7000);
     let altPowerFactor = 1.0;
     if (alt <= optAlt) {
-      altPowerFactor = 0.94 + 0.06 * (alt / Math.max(1000, optAlt));
+      altPowerFactor = (isHighAltSpec ? 0.96 : 0.94) + (isHighAltSpec ? 0.06 : 0.06) * (alt / Math.max(1000, optAlt));
     } else {
       const overFrac = Math.min(1.15, (alt - optAlt) / Math.max(1000, ceiling - optAlt));
-      altPowerFactor = Math.max(0.20, 1.0 - overFrac * 0.78);
+      const dropExp = isLowAltSpec ? 0.82 : 1.05;
+      altPowerFactor = Math.max(isLowAltSpec ? 0.14 : 0.22, 1.0 - (overFrac ** dropExp) * (isLowAltSpec ? 0.86 : 0.76));
     }
 
-    // Thrust force (damaged engine loses significant power!)
-    const effThrottle = this.wep ? s.wepMult : this.throttle;
-    const thrustAccel = effThrottle * s.thrust * altPowerFactor * (0.35 + 0.65 * engRatio);
+    // Thrust force (twin-engine fighters retain 50% thrust on single surviving engine so they can limp home to repair!)
+    const engThrustFloor = isTwin ? 0.50 : 0.35;
+    const thrustAccel = this.effThrottle * s.thrust * altPowerFactor * (engThrustFloor + (1 - engThrustFloor) * engRatio);
 
     // Lift & Induced Drag (thinner air reduces lift smoothly while keeping high-altitude control flyable)
     const liftDensity = 0.36 + 0.64 * altDensity;

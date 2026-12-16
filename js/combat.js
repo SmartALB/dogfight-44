@@ -33,8 +33,19 @@ function fireProjectile(owner, isCannon) {
   _right.set(1, 0, 0).applyQuaternion(owner.quat);
 
   const offsets = isCannon
-    ? (s.id === 'bf109' || s.id === 'yak3' || s.id === 'p38' ? [0] : (s.id === 'me262' || s.id === 'me410' || s.id === 'la7' || s.id === 'he162' ? [-0.28, 0.28] : (s.id === 'ta152' ? [-1.3, 0, 1.3] : (s.id === 'fw190' || s.id === 'hurricane' ? [-1.5, -2.8, 1.5, 2.8] : [-1.8, 1.8]))))
-    : (s.id === 'p47' ? [-3.4, -2.5, 2.5, 3.4] : (s.id === 'spitfire' ? [-3.1, -2.1, 2.1, 3.1] : (s.id === 'p38' ? [-0.36, -0.14, 0.14, 0.36] : (s.id === 'bf109' || s.id === 'fw190' || s.id === 'yak3' || s.id === 'zero' || s.id === 'ki84' || s.id === 'me410' ? [-0.35, 0.35] : [-2.6, 2.6]))));
+    ? (s.id === 'bf109' || s.id === 'yak3' || s.id === 'p38' ? [0]
+      : (s.id === 'me262' ? [-0.36, -0.14, 0.14, 0.36]
+      : (s.id === 'la7' ? [-0.28, 0, 0.28]
+      : (s.id === 'me410' || s.id === 'he162' ? [-0.28, 0.28]
+      : (s.id === 'ta152' ? [-1.3, 0, 1.3]
+      : (s.id === 'fw190' || s.id === 'hurricane' ? [-1.5, -2.8, 1.5, 2.8]
+      : [-1.8, 1.8]))))))
+    : (s.id === 'p47' ? [-3.4, -2.5, 2.5, 3.4]
+      : (s.id === 'p51' || s.id === 'corsair' ? [-3.0, -2.2, 2.2, 3.0]
+      : (s.id === 'spitfire' ? [-3.1, -2.1, 2.1, 3.1]
+      : (s.id === 'p38' ? [-0.36, -0.14, 0.14, 0.36]
+      : (s.id === 'bf109' || s.id === 'fw190' || s.id === 'yak3' || s.id === 'zero' || s.id === 'ki84' || s.id === 'me410' ? [-0.35, 0.35]
+      : [-2.6, 2.6])))));
 
   const conv = s.convergence || 360;
   const spread = isCannon ? (s.cannonSpread ?? 0.008) : (s.mgSpread ?? 0.014);
