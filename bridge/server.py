@@ -412,6 +412,13 @@ def find_fast_miner() -> str | None:
     return None
 
 
+def _lower_priority():
+    try:
+        os.nice(15)
+    except Exception:
+        pass
+
+
 def resolve_workers(cfg: dict) -> int:
     raw = cfg.get("worker_processes", "auto")
     cpus = os.cpu_count() or 2
@@ -483,6 +490,7 @@ def mine_kill_event(
                 capture_output=True,
                 text=True,
                 timeout=max(5.0, (budget_ms / 1000.0) + 10.0),
+                preexec_fn=_lower_priority if hasattr(os, "nice") else None,
                 check=True,
             )
             out = json.loads(proc.stdout.strip().splitlines()[-1])
