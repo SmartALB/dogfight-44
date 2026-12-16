@@ -46,23 +46,9 @@ function animate(now) {
     updateProjectiles(dt);
     updateParticles(dt);
 
-    // Rotate airfield radar dishes & spawn occasional atmospheric flak bursts near enemy airfields
+    // Rotate airfield radar dishes & update active airfield AA Flak batteries
     for (const dish of radarDishes) dish.rotation.y += dt * 1.4;
-    flakTimer -= dt;
-    if (flakTimer <= 0) {
-      flakTimer = 0.8 + Math.random() * 1.4;
-      for (const af of AIRFIELDS) {
-        if (af.side !== playerPlane.side && Math.hypot(playerPlane.pos.x - af.x, playerPlane.pos.z - af.z) < 1200) {
-          const fp = new THREE.Vector3(
-            playerPlane.pos.x + (Math.random() - 0.5) * 140,
-            playerPlane.pos.y + (Math.random() - 0.5) * 70,
-            playerPlane.pos.z + (Math.random() - 0.5) * 140
-          );
-          spawnParticle(fp, 'smoke', true);
-          spawnParticle(fp, 'fire', false);
-        }
-      }
-    }
+    updateFlak(dt);
 
     // Camera placement (Cockpit vs Chase) + Buffet shake
     const shake = (playerPlane.stallAmount > 0.35 ? playerPlane.stallAmount * 0.045 : 0)

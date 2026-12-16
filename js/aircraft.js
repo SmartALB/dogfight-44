@@ -537,7 +537,9 @@ class Aircraft {
         mode = 'engine_fire';
       }
 
-      const reason = attacker ? `${causeLabel} (${attacker.callsign})` : causeLabel;
+      const reason = attacker
+        ? (attacker.isFlak ? `${c.flak} (${attacker.callsign})` : `${causeLabel} (${attacker.callsign})`)
+        : causeLabel;
       this.kill(attacker, reason, explodeNow, mode);
     }
   }
@@ -561,7 +563,9 @@ class Aircraft {
     }
 
     // Score & Killfeed
-    if (attacker && isHostile(attacker, this)) {
+    if (attacker && attacker.isFlak) {
+      addKillFeed(`${attacker.callsign} 💥 ${this.callsign} · ${L().causes.flak}`, attacker.side);
+    } else if (attacker && isHostile(attacker, this)) {
       attacker.kills++;
       if (gameMode === 'team') {
         if (attacker.side === 'allied') scores.allied++;

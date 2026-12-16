@@ -124,8 +124,10 @@ const I18N = {
     markerEnemy: 'FEIND',
     markerAlly: 'FREUND',
     zones: {
-      engine: 'MOTOR!', cockpit: 'KRIT · COCKPIT!', wingL: 'FLÜGEL L', wingR: 'FLÜGEL R', tail: 'LEITWERK', fuselage: 'RUMPF'
+      engine: 'MOTOR!', cockpit: 'KRIT · COCKPIT!', wingL: 'FLÜGEL L', wingR: 'FLÜGEL R', tail: 'LEITWERK', fuselage: 'RUMPF', flak: 'FLAK!'
     },
+    flakLabel: 'Flak',
+    flakDestroyed: 'Flak zerstört',
     causes: {
       explosionAir: 'Explosion in der Luft',
       explosion: 'Explosion',
@@ -135,7 +137,8 @@ const I18N = {
       controlLoss: 'Steuerung zerstört',
       structural: 'Strukturversagen',
       ground: 'Bodenkollision',
-      midair: 'Luftkollision mit'
+      midair: 'Luftkollision mit',
+      flak: 'Flak-Beschuss'
     },
     practiceLabels: ['Ziel-1 (Leicht)', 'Ziel-2 (Acht)', 'Ziel-3 (Kurve)', 'Ziel-4 (Leicht)', 'Ziel-5 (Acht)', 'Ziel-6 (Kurve)'],
     controlsHint: (ctrl) =>
@@ -268,8 +271,10 @@ const I18N = {
     markerEnemy: 'ENEMY',
     markerAlly: 'ALLY',
     zones: {
-      engine: 'ENGINE!', cockpit: 'CRIT · COCKPIT!', wingL: 'WING L', wingR: 'WING R', tail: 'TAIL', fuselage: 'FUSELAGE'
+      engine: 'ENGINE!', cockpit: 'CRIT · COCKPIT!', wingL: 'WING L', wingR: 'WING R', tail: 'TAIL', fuselage: 'FUSELAGE', flak: 'FLAK!'
     },
+    flakLabel: 'AA Flak',
+    flakDestroyed: 'AA Flak destroyed',
     causes: {
       explosionAir: 'Mid-air Explosion',
       explosion: 'Explosion',
@@ -279,7 +284,8 @@ const I18N = {
       controlLoss: 'Controls Destroyed',
       structural: 'Structural Failure',
       ground: 'Terrain Collision',
-      midair: 'Mid-air Collision with'
+      midair: 'Mid-air Collision with',
+      flak: 'AA Flak Fire'
     },
     practiceLabels: ['Target-1 (Easy)', 'Target-2 (Fig-8)', 'Target-3 (Turn)', 'Target-4 (Easy)', 'Target-5 (Fig-8)', 'Target-6 (Turn)'],
     controlsHint: (ctrl) =>

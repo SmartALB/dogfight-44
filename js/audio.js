@@ -600,6 +600,50 @@ class SoundEngine {
     src.start(now);
     src.stop(now + 0.95);
   }
+
+  playFlakBurst(dist, pan = 0) {
+    if (!this.started || !this.ctx || this.muted || dist > 1300) return;
+    const prox = Math.max(0, 1 - dist / 1300);
+    const vol = Math.min(0.58, 0.05 + prox * prox * 0.52);
+    const now = this.ctx.currentTime;
+
+    const out = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+    if (out) {
+      out.pan.value = Math.max(-1, Math.min(1, pan));
+      out.connect(this.master);
+    }
+    const dest = out || this.master;
+
+    // Sharp metallic airburst crack
+    const crack = this.ctx.createBufferSource();
+    crack.buffer = this.noiseBuf;
+    const cFilt = this.ctx.createBiquadFilter();
+    cFilt.type = 'bandpass';
+    cFilt.frequency.setValueAtTime(950 - (1 - prox) * 450, now);
+    cFilt.frequency.exponentialRampToValueAtTime(140, now + 0.34);
+    cFilt.Q.value = 0.85;
+    const cg = this.ctx.createGain();
+    cg.gain.setValueAtTime(vol, now);
+    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    crack.connect(cFilt);
+    cFilt.connect(cg);
+    cg.connect(dest);
+    crack.start(now);
+    crack.stop(now + 0.38);
+
+    // Concussive pressure thump ("WHUMP!")
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(125, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 0.28);
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(vol * 0.95, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+    osc.connect(og);
+    og.connect(dest);
+    osc.start(now);
+    osc.stop(now + 0.32);
+  }
 }
 
 const sound = new SoundEngine();

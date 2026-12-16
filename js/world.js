@@ -202,7 +202,21 @@ function createRunwayTexture() {
 }
 
 const radarDishes = [];
-let flakTimer = 1.5;
+const flakBatteries = [];
+
+function resetFlakBatteries() {
+  for (const fb of flakBatteries) {
+    fb.hp = fb.maxHp;
+    fb.alive = true;
+    fb.burnTime = 0;
+    fb.smokeTimer = 0;
+    fb.cooldown = 1.0 + Math.random() * 2.4;
+    fb.lightCd = 0.5 + Math.random() * 0.9;
+    fb.burstLeft = 0;
+    fb.turretGroup.visible = true;
+    fb.craterMesh.visible = false;
+  }
+}
 
 function createWorld() {
   // River / Water plane at y = 0
@@ -305,6 +319,95 @@ function createWorld() {
     );
     flag.position.set(-36, 27.6, -30);
     g.add(flag);
+
+    // 4 Destructible 3D AA Flak Emplacements guarding each airfield
+    const sandbagMat = new THREE.MeshStandardMaterial({ color: 0x7c745b, roughness: 0.95 });
+    const gunMat = new THREE.MeshStandardMaterial({
+      color: af.side === 'allied' ? 0x465242 : 0x52565c,
+      roughness: 0.65,
+      metalness: 0.35
+    });
+    const barrelMat = new THREE.MeshStandardMaterial({ color: 0x2d3034, roughness: 0.5, metalness: 0.55 });
+    const craterMat = new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 0.98 });
+
+    const flakOffsets = [
+      { lx: -78, lz: -155 },
+      { lx:  82, lz: -155 },
+      { lx: -78, lz:  155 },
+      { lx:  82, lz:  155 }
+    ];
+    const cosA = Math.cos(af.angle);
+    const sinA = Math.sin(af.angle);
+
+    for (let fIdx = 0; fIdx < flakOffsets.length; fIdx++) {
+      const fo = flakOffsets[fIdx];
+      // World coordinates of emplacement (accounting for airfield Y rotation)
+      const wx = af.x + fo.lx * cosA + fo.lz * sinA;
+      const wz = af.z - fo.lx * sinA + fo.lz * cosA;
+      const wy = getTerrainHeight(wx, wz);
+
+      const fg = new THREE.Group();
+      fg.position.set(wx, wy, wz);
+
+      // Octagonal sandbag parapet ring
+      const parapet = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 8.2, 2.2, 8, 1, true), sandbagMat);
+      parapet.position.y = 1.1;
+      fg.add(parapet);
+      const basePad = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 7.0, 0.5, 8), sandbagMat);
+      basePad.position.y = 0.25;
+      fg.add(basePad);
+
+      // Rotating turret + gun shield
+      const turretGroup = new THREE.Group();
+      turretGroup.position.y = 1.6;
+      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 2.0, 8), gunMat);
+      pedestal.position.y = 1.0;
+      turretGroup.add(pedestal);
+      const shield = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.6, 0.45), gunMat);
+      shield.position.set(0, 2.3, -1.3);
+      turretGroup.add(shield);
+
+      // Elevating barrel assembly (-Z forward)
+      const barrelGroup = new THREE.Group();
+      barrelGroup.position.set(0, 2.5, -0.4);
+      const breech = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 2.2), barrelMat);
+      breech.position.set(0, 0, 0.4);
+      barrelGroup.add(breech);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 8.2, 8), barrelMat);
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(0, 0, -4.4);
+      barrelGroup.add(barrel);
+      barrelGroup.rotation.x = 0.45; // default elevated rest pose
+      turretGroup.add(barrelGroup);
+      fg.add(turretGroup);
+
+      // Scorched crater shown when destroyed
+      const craterMesh = new THREE.Mesh(new THREE.CylinderGeometry(6.6, 7.4, 0.9, 10), craterMat);
+      craterMesh.position.y = 0.45;
+      craterMesh.visible = false;
+      fg.add(craterMesh);
+
+      scene.add(fg);
+      flakBatteries.push({
+        id: `${af.id}-flak-${fIdx}`,
+        airfieldName: af.name,
+        side: af.side,
+        pos: new THREE.Vector3(wx, wy + 3.2, wz),
+        basePos: new THREE.Vector3(wx, wy, wz),
+        group: fg,
+        turretGroup,
+        barrelGroup,
+        craterMesh,
+        hp: 160,
+        maxHp: 160,
+        alive: true,
+        cooldown: 1.0 + Math.random() * 2.4,
+        lightCd: 0.5 + Math.random() * 0.9,
+        burstLeft: 0,
+        smokeTimer: 0,
+        burnTime: 0
+      });
+    }
 
     scene.add(g);
   }

@@ -9,7 +9,7 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 
 ## Screenshots
 
-| Hangar & 14 WWII Fighters | 3D Cockpit Close-Range Dogfight |
+| Hangar & 16 WWII Fighters | 3D Cockpit Close-Range Dogfight |
 | :---: | :---: |
 | ![Dogfight '44 Hangar](screenshots/hangar.webp) | ![Cockpit Dogfight](screenshots/cockpit-dogfight.webp) |
 | **Mid-Air Explosion & Hit-Zone Feedback** | **Optional Live Bitcoin Kill-Mining (`Diff 282.7` Share)** |
@@ -17,27 +17,31 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 
 ## Features
 
-- **14 Historical WWII Fighters (7 Allies vs. 7 Axis)** with distinct flight models, rotational inertia, armor, dispersion, and weapon ballistics:
-  - **Allies (7):**
+- **16 Historical WWII Fighters (8 Allies vs. 8 Axis)** with distinct flight models, rotational inertia, historical service ceilings (10–14.8 km), armor, dispersion, and weapon ballistics:
+  - **Allies (8):**
     - **Spitfire Mk.IX** (RAF) – nimble turn-fighter, light armor, 4× .303 MG (wide spread) + 2× 20mm Hispano
     - **Hurricane Mk.IIc** (RAF) – forgiving low-speed turner, medium armor, 4× 20mm Hispano wing cannons
     - **P-51D Mustang** (USAAF) – top piston speed & energy retention, medium armor, flat-shooting 6× .50 cal Browning M2
     - **P-47D Thunderbolt** (USAAF) – heavy 6.5-ton dive monster, very heavy armor, 8× .50 cal wide-spread barrage
     - **F4U-1D Corsair** (US Navy) – fast radial-engine naval fighter, heavy armor, 6× .50 cal Browning M2
+    - **P-38L Lightning** (USAAF) – twin-engine, twin-boom high-altitude fighter (~713 km/h), heavy armor, concentrated nose-mounted 4× .50 cal M2 + 1× 20mm Hispano
     - **Yak-3** (USSR) – ultra-light, razor-sharp low-altitude turn-fighter, light armor, tight nose-mounted 2× 12.7mm UBS + 1× 20mm ShVAK
     - **La-7** (USSR) – fast, agile radial-engine brawler, heavy armor, rapid-fire nose-mounted 3× 20mm B-20 cannons
-  - **Axis (7):**
+  - **Axis (8):**
     - **Bf 109 G-6** (Luftwaffe) – strong climb rate, sharp stall behavior, medium armor, tight nose-mounted 2× 13mm MG + 1× 20mm MG151
     - **Fw 190 A-8** (Luftwaffe) – air-cooled radial engine, extreme roll rate, heavy armor, 2× 13mm MG + 4× 20mm MG151
     - **Ta 152 H-1** (Luftwaffe) – long-wing high-altitude super-prop (fastest piston fighter), heavy armor, 2× 20mm MG151 + 1× 30mm MK 108
+    - **Me 410 Hornisse** (Luftwaffe) – twin-engine heavy Zerstörer, very heavy armor, devastating nose battery of 2× 20mm MG151 + 2× 30mm MK 103
     - **Me 262 A-1a** (Luftwaffe Jet) – swept-wing twin-jet (~870 km/h), Boom & Zoom profile, nose-mounted 4× 30mm MK 108
     - **He 162 A-2** (Luftwaffe Jet) – ultra-compact dorsal-jet Volksjäger, snappy roll rate, light armor, nose-mounted 2× 20mm MG151
     - **A6M5 Zero** (IJN) – ultimate featherweight turn-fighter, very light armor, 2× 7.7mm MG + 2× 20mm Type 99
     - **Ki-84 Hayate** (IJA) – fast, agile radial-engine late-war fighter, medium armor, 2× 12.7mm MG + 2× 20mm Ho-5
-- **Simulation-Oriented Flight Physics:** Energy management (climb vs. dive), aerodynamic stalls & wing drop, G-force blackout/redout, engine temperature & WEP (110%), combat flaps, and mid-air collisions.
+- **Simulation-Oriented Flight Physics:** Energy management (climb vs. dive), aerodynamic stalls & wing drop, historical per-aircraft service ceilings (up to 14.8 km in a 15.2 km arena), high-altitude contrails & high-G wingtip vortices, G-force blackout/redout, engine temperature & WEP (110%), combat flaps, and mid-air collisions.
 - **3D Cockpit:** WWII reflector gunsight with concentric 50/100-mil deflection rings, animated control stick, and live analog instruments (IAS, artificial horizon, altimeter, RPM, G-meter, engine temp, stall lamp).
 - **Modular Hit-Zone Damage Model:** Engine, cockpit, left/right wings, tail, and fuselage with realistic flight consequences (thrust loss, overheating/oil smoke, asymmetric wing roll, sluggish controls) and varied crash behaviors (mid-air explosion, engine fire, wing-loss spin, control loss).
-- **4 Game Modes:** Team Arena (Allies vs. Axis), **1 vs 1 Duel**, Free-for-All (FFA), and Practice Mode (unarmed target drones with live hit accuracy).
+- **4 Game Modes & Large Air Battles (up to 40 Pilots):** Team Arena (Allies vs. Axis, from `4v4` up to `20v20` with spread airfield spawns), **1 vs 1 Duel**, Free-for-All (FFA), and Practice Mode (unarmed target drones with live hit accuracy).
+- **Tactical WWII AI (Rookie / Veteran / Ace):** Break-turns, Boom & Zoom, inverted diving pursuits, combat flaps, and true ballistic lead tracking.
+- **Active & Destructible Airfield AA Flak:** 16 3D flak emplacements (4 per airfield) track hostile aircraft with heavy timed airburst shells (88mm/90mm shrapnel & shockwaves) and low-altitude rapid tracer fire — and can be strafed and destroyed by players and AI.
 - **6 Control Modes** (switchable anytime in flight with `M` or in the Hangar): **Keyboard**, **Mouse-Joystick (Sim-Stick)**, **Mouse-Aim**, **Touch-Joystick** (auto-selected on touch devices), **Touch + Tilt (Gyroscope)**, and **Gamepad / Controller** (Web Gamepad API, Xbox / PlayStation / Bluetooth).
 - **Installable PWA & Offline Play:** Includes `manifest.webmanifest`, app icons, and a Service Worker (`sw.js`) so you can install Dogfight '44 to your phone's home screen and play offline in fullscreen landscape.
 - **Optional Local Bitcoin Kill-Mining (`ckpool` / Stratum v1):** When self-hosted via the included Python Stratum bridge (`bridge/server.py`), each player kill seeds `extranonce2` and starting `nonce` from the kill's telemetry & fired shot count to compute real Bitcoin mainnet double-SHA256 block-header hashes and submit valid shares directly to your local pool (stays completely hidden on GitHub Pages).
@@ -80,9 +84,9 @@ dogfight-44/
 │   └── style.css           # HUD, hangar menu, radar, touch & responsive styling
 ├── js/
 │   ├── i18n.js             # German/English (DE/EN) localization & browser auto-detect
-│   ├── specs.js            # 14 WWII aircraft specs, performance & ballistics
+│   ├── specs.js            # 16 WWII aircraft specs, performance, ceilings & ballistics
 │   ├── audio.js            # Procedural Web Audio engine (engines, guns, Doppler flybys)
-│   ├── world.js            # 3D terrain, patchwork fields, river, airfields, bridges & clouds
+│   ├── world.js            # 3D terrain, airfields, destructible AA flak, bridges & clouds
 │   ├── models.js           # 3D aircraft models, 3D cockpit & live analog gauges
 │   ├── aircraft.js         # Flight physics, inertia, stalls, hit-zone damage & shot tracking
 │   ├── combat.js           # Tracer projectiles, hit-zone detection, particles & collisions

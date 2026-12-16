@@ -165,14 +165,40 @@ function updateProjectiles(dt) {
     }
 
     let hit = false;
-    if (p.pos.y <= Math.max(0, getTerrainHeight(p.pos.x, p.pos.z))) {
+    // Check hits on destructible ground Flak batteries (fast altitude pre-filter)
+    if (!p.owner.isFlak && p.pos.y < 140 && typeof flakBatteries !== 'undefined') {
+      for (let f = 0; f < flakBatteries.length; f++) {
+        const fb = flakBatteries[f];
+        if (!fb.alive || !canDamageFlak(p.owner, fb)) continue;
+        if (distSqPointToSegment(fb.pos, _prevProjPos, p.pos) < 85) {
+          damageFlakBattery(fb, p.dmg * (p.isCannon ? 1.5 : 0.9), p.owner);
+          spawnParticle(p.pos, p.isCannon ? 'fire' : 'spark');
+          hit = true;
+          break;
+        }
+      }
+    }
+
+    if (!hit && p.pos.y <= Math.max(0, getTerrainHeight(p.pos.x, p.pos.z))) {
+      // Cannon ground-impact splash against nearby Flak emplacements
+      if (p.isCannon && !p.owner.isFlak && typeof flakBatteries !== 'undefined') {
+        for (let f = 0; f < flakBatteries.length; f++) {
+          const fb = flakBatteries[f];
+          if (!fb.alive || !canDamageFlak(p.owner, fb)) continue;
+          if (fb.basePos.distanceToSquared(p.pos) < 225) { // ~15m splash radius
+            damageFlakBattery(fb, p.dmg * 0.75, p.owner);
+          }
+        }
+      }
       hit = true;
-    } else {
+    } else if (!hit) {
       // Swept segment-to-sphere hit check (eliminates bullet tunneling at 800m/s)
       const hitRadSq = p.owner.isPlayer ? 110 : 56; // ~10.5m wingspan hitbox for player, ~7.5m for AI
       for (let j = 0; j < planes.length; j++) {
         const tgt = planes[j];
-        if (!tgt.alive || !isHostile(p.owner, tgt)) continue;
+        if (!tgt.alive) continue;
+        const hostile = p.owner.isFlak ? isFlakHostile(p.owner.side, tgt) : isHostile(p.owner, tgt);
+        if (!hostile) continue;
         if (distSqPointToSegment(tgt.pos, _prevProjPos, p.pos) < hitRadSq) {
           const zone = classifyHitZone(tgt, p.pos);
           tgt.takeDamage(p.dmg, p.owner, p.isCannon, zone);
@@ -199,6 +225,7 @@ const particles = [];
 const partGeo = new THREE.DodecahedronGeometry(1, 0);
 const partMats = {
   smoke:       new THREE.MeshBasicMaterial({ color: 0x2a2d30, transparent: true, opacity: 0.55 }),
+  flakSmoke:   new THREE.MeshBasicMaterial({ color: 0x141518, transparent: true, opacity: 0.78 }),
   tracerSmoke: new THREE.MeshBasicMaterial({ color: 0xdadce0, transparent: true, opacity: 0.28, depthWrite: false }),
   fire:        new THREE.MeshBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0.85 }),
   spark:       new THREE.MeshBasicMaterial({ color: 0xffee88, transparent: true, opacity: 0.95 }),
@@ -206,27 +233,31 @@ const partMats = {
 };
 
 function spawnParticle(pos, type, burst = false) {
-  if (particles.length > 260) return;
+  if (particles.length > 300) return;
   const mesh = new THREE.Mesh(partGeo, partMats[type]);
   mesh.position.copy(pos);
   const scale = type === 'muzzle' ? 0.55
               : type === 'tracerSmoke' ? 0.55
               : type === 'spark' ? 0.65
+              : type === 'flakSmoke' ? (burst ? 4.8 + Math.random() * 3.2 : 3.2 + Math.random() * 1.8)
               : (burst ? 2.5 + Math.random() * 4 : 1.3 + Math.random() * 1.4);
   mesh.scale.setScalar(scale);
   scene.add(mesh);
   const vel = (type === 'muzzle' || type === 'tracerSmoke')
     ? new THREE.Vector3(0, 0.8, 0)
-    : new THREE.Vector3(
-        (Math.random() - 0.5) * (burst ? 45 : 6),
-        (Math.random() - 0.5) * (burst ? 45 : 6) + (type === 'smoke' ? 4 : 0),
-        (Math.random() - 0.5) * (burst ? 45 : 6)
-      );
+    : type === 'flakSmoke'
+      ? new THREE.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 6 + 1.5, (Math.random() - 0.5) * 9)
+      : new THREE.Vector3(
+          (Math.random() - 0.5) * (burst ? 45 : 6),
+          (Math.random() - 0.5) * (burst ? 45 : 6) + (type === 'smoke' ? 4 : 0),
+          (Math.random() - 0.5) * (burst ? 45 : 6)
+        );
   const life = type === 'muzzle' ? 0.045
              : type === 'tracerSmoke' ? 0.35
              : type === 'spark' ? 0.25
+             : type === 'flakSmoke' ? 2.4
              : (burst ? 1.5 : 1.1);
-  particles.push({ mesh, vel, life, maxLife: life, grow: type === 'smoke' || type === 'fire' || type === 'tracerSmoke' });
+  particles.push({ mesh, vel, life, maxLife: life, grow: type === 'smoke' || type === 'flakSmoke' || type === 'fire' || type === 'tracerSmoke' });
 }
 
 const trailSegments = [];
@@ -301,6 +332,246 @@ function updateParticles(dt) {
       const w = s.startWidth + (s.endWidth - s.startWidth) * age;
       s.mesh.scale.set(w, w, s.len);
       s.mesh.material.opacity = s.baseOpacity * (1 - age) * (1 - age * 0.4);
+    }
+  }
+}
+
+/* ============================================================================
+   6B. ACTIVE & DESTRUCTIBLE AIRFIELD AA FLAK (HEAVY AIRBURST + LIGHT TRACERS)
+   ============================================================================ */
+const flakShells = [];
+const _flakLead = new THREE.Vector3();
+const _flakMuzzle = new THREE.Vector3();
+const _flakDir = new THREE.Vector3();
+const FLAK_ZONES = ['fuselage', 'wingL', 'wingR', 'tail', 'engine'];
+
+function clearFlakShells() {
+  flakShells.length = 0;
+}
+
+function isFlakHostile(fbSide, plane) {
+  if (!plane || !plane.alive) return false;
+  if (gameMode === 'practice') return false;
+  if (gameMode === 'ffa') return true;
+  return plane.side !== fbSide;
+}
+
+function canDamageFlak(owner, fb) {
+  if (!owner || owner.isFlak) return false;
+  if (gameMode === 'practice') return owner.isPlayer;
+  if (gameMode === 'ffa') return true;
+  return owner.side !== fb.side;
+}
+
+function damageFlakBattery(fb, dmg, attacker) {
+  if (!fb.alive) return;
+  fb.hp -= dmg;
+  if (attacker && attacker.isPlayer) {
+    practiceStats.hits++;
+    if (gameMode === 'practice') updateScoreUI();
+    sound.playHit(false);
+    showHitMarker('flak');
+  }
+  if (fb.hp <= 0) {
+    fb.alive = false;
+    fb.hp = 0;
+    fb.turretGroup.visible = false;
+    fb.craterMesh.visible = true;
+    fb.burnTime = 24.0;
+    fb.smokeTimer = 0.05;
+    for (let k = 0; k < 16; k++) spawnParticle(fb.pos, k < 8 ? 'fire' : 'smoke', true);
+    if (playerPlane) sound.playExplosion(fb.pos.distanceTo(playerPlane.pos));
+    if (attacker) {
+      const sideCls = gameMode === 'ffa' ? (attacker.isPlayer ? 'allied' : 'axis') : attacker.side;
+      addKillFeed(`${attacker.callsign} 💥 ${fb.airfieldName} · ${L().flakDestroyed}`, sideCls);
+    }
+  }
+}
+
+function fireFlakTracer(fb, targetPos) {
+  const dir = _flakDir.copy(targetPos).sub(_flakMuzzle).normalize();
+  const spread = 0.042;
+  dir.x += (Math.random() - 0.5) * spread;
+  dir.y += (Math.random() - 0.5) * spread;
+  dir.z += (Math.random() - 0.5) * spread;
+  dir.normalize();
+
+  const mesh = createTracerMesh(fb.side, false);
+  const pos = _flakMuzzle.clone();
+  const vel = dir.multiplyScalar(680);
+  mesh.position.copy(pos);
+  mesh.lookAt(pos.x + vel.x, pos.y + vel.y, pos.z + vel.z);
+  scene.add(mesh);
+  spawnParticle(pos, 'muzzle');
+
+  const flakOwner = {
+    isFlak: true,
+    isPlayer: false,
+    side: fb.side,
+    callsign: `${fb.airfieldName} ${L().flakLabel}`
+  };
+  projectiles.push({
+    mesh, pos, vel,
+    owner: flakOwner,
+    side: fb.side,
+    isCannon: false,
+    gravMult: 0.75,
+    dmg: 11,
+    life: 2.0,
+    smokeCd: 0.08
+  });
+
+  if (playerPlane) {
+    const d = pos.distanceTo(playerPlane.pos);
+    if (d < 950) {
+      _right.set(1, 0, 0).applyQuaternion(playerPlane.quat);
+      const pan = _v1.copy(pos).sub(playerPlane.pos).normalize().dot(_right);
+      sound.playDistantGun(true, fb.side === 'allied' ? 'hurricane' : 'fw190', d, pan);
+    }
+  }
+}
+
+function updateFlak(dt) {
+  if (typeof flakBatteries === 'undefined') return;
+
+  // 1. Advance active heavy flak airburst shells
+  for (let i = flakShells.length - 1; i >= 0; i--) {
+    const sh = flakShells[i];
+    sh.timeLeft -= dt;
+    if (sh.timeLeft <= 0) {
+      // Detonate timed airburst
+      const bp = sh.targetPos;
+      for (let k = 0; k < 3; k++) spawnParticle(bp, 'flakSmoke', k === 0);
+      spawnParticle(bp, 'fire', false);
+
+      if (playerPlane && playerPlane.alive) {
+        const dPlayer = bp.distanceTo(playerPlane.pos);
+        if (dPlayer < 1300) {
+          _right.set(1, 0, 0).applyQuaternion(playerPlane.quat);
+          const pan = _v1.copy(bp).sub(playerPlane.pos).normalize().dot(_right);
+          sound.playFlakBurst(dPlayer, pan);
+        }
+        // Concussive buffeting jolt on near-miss
+        if (dPlayer < 95) {
+          const shock = (1 - dPlayer / 95) * 0.65;
+          playerPlane.angVelR += (Math.random() - 0.5) * shock * 2.2;
+          playerPlane.angVelP += (Math.random() - 0.5) * shock * 1.1;
+        }
+      }
+
+      // Shrapnel splash damage to hostile aircraft within 48m
+      const flakOwner = {
+        isFlak: true,
+        isPlayer: false,
+        side: sh.side,
+        callsign: sh.callsign
+      };
+      for (let j = 0; j < planes.length; j++) {
+        const tgt = planes[j];
+        if (!isFlakHostile(sh.side, tgt)) continue;
+        const d = bp.distanceTo(tgt.pos);
+        if (d < 48) {
+          const falloff = 1 - (d / 48);
+          const dmg = 10 + falloff * 32;
+          const zone = FLAK_ZONES[Math.floor(Math.random() * FLAK_ZONES.length)];
+          tgt.takeDamage(dmg, flakOwner, true, zone);
+          spawnParticle(tgt.pos, 'spark');
+        }
+      }
+      flakShells.splice(i, 1);
+    }
+  }
+
+  // 2. Update each ground Flak emplacement (destroyed smoke, targeting, firing)
+  for (let i = 0; i < flakBatteries.length; i++) {
+    const fb = flakBatteries[i];
+    if (!fb.alive) {
+      if (fb.burnTime > 0) {
+        fb.burnTime -= dt;
+        fb.smokeTimer -= dt;
+        if (fb.smokeTimer <= 0) {
+          fb.smokeTimer = 0.28 + Math.random() * 0.25;
+          spawnParticle(fb.pos, 'smoke', false);
+        }
+      }
+      continue;
+    }
+
+    if (gameMode === 'practice') continue;
+
+    // Acquire closest hostile plane within horizontal 2400m & altitude 4600m
+    let bestTgt = null;
+    let bestDistSq = 2400 * 2400;
+    for (let j = 0; j < planes.length; j++) {
+      const pl = planes[j];
+      if (!isFlakHostile(fb.side, pl)) continue;
+      if (pl.pos.y > 4600 || pl.pos.y < fb.basePos.y + 15) continue;
+      const dx = pl.pos.x - fb.pos.x;
+      const dz = pl.pos.z - fb.pos.z;
+      const hSq = dx * dx + dz * dz;
+      if (hSq < bestDistSq) {
+        bestDistSq = hSq;
+        bestTgt = pl;
+      }
+    }
+    if (!bestTgt) continue;
+
+    const dist = fb.pos.distanceTo(bestTgt.pos);
+    const tFlight = Math.max(0.25, Math.min(2.6, dist / 640));
+    _flakLead.copy(bestTgt.pos).addScaledVector(bestTgt.vel, tFlight);
+
+    // Aim 3D turret yaw & barrel elevation toward lead point
+    const dx = _flakLead.x - fb.pos.x;
+    const dy = _flakLead.y - fb.pos.y;
+    const dz = _flakLead.z - fb.pos.z;
+    const horiz = Math.max(1, Math.hypot(dx, dz));
+    const targetYaw = Math.atan2(-dx, -dz);
+    const targetPitch = Math.max(0.08, Math.min(1.38, Math.atan2(dy, horiz)));
+
+    // Smooth angular tracking
+    let yawDiff = targetYaw - fb.turretGroup.rotation.y;
+    while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+    while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+    fb.turretGroup.rotation.y += yawDiff * Math.min(1, dt * 3.5);
+    fb.barrelGroup.rotation.x += (targetPitch - fb.barrelGroup.rotation.x) * Math.min(1, dt * 3.5);
+
+    // Approximate barrel tip in world space
+    const curYaw = fb.turretGroup.rotation.y;
+    const curPitch = fb.barrelGroup.rotation.x;
+    const cp = Math.cos(curPitch);
+    _flakMuzzle.set(
+      fb.pos.x - Math.sin(curYaw) * cp * 7.5,
+      fb.pos.y + 1.0 + Math.sin(curPitch) * 7.5,
+      fb.pos.z - Math.cos(curYaw) * cp * 7.5
+    );
+
+    // Heavy 88mm/90mm timed airburst fire (260m .. 2350m)
+    fb.cooldown -= dt;
+    if (fb.cooldown <= 0 && dist > 260 && dist < 2350) {
+      fb.cooldown = 2.6 + Math.random() * 2.2;
+      // Dispersion increases with distance & target speed
+      const spread = 32 + (dist / 2350) * 58 + (bestTgt.speed > 130 ? 18 : 0);
+      const burstPos = _flakLead.clone();
+      burstPos.x += (Math.random() - 0.5) * spread * 2;
+      burstPos.y = Math.max(fb.basePos.y + 30, burstPos.y + (Math.random() - 0.5) * spread * 1.2);
+      burstPos.z += (Math.random() - 0.5) * spread * 2;
+
+      spawnParticle(_flakMuzzle, 'muzzle');
+      flakShells.push({
+        targetPos: burstPos,
+        timeLeft: tFlight,
+        side: fb.side,
+        callsign: `${fb.airfieldName} ${L().flakLabel}`
+      });
+    }
+
+    // Light 20/40mm rapid AA tracer bursts against low-flying aircraft (<1150m dist, <1100m alt)
+    fb.lightCd -= dt;
+    if (fb.lightCd <= 0 && dist < 1150 && bestTgt.pos.y < 1100) {
+      if (fb.burstLeft <= 0) fb.burstLeft = 3;
+      fireFlakTracer(fb, _flakLead);
+      fb.burstLeft--;
+      fb.lightCd = fb.burstLeft > 0 ? 0.14 : (1.5 + Math.random() * 1.1);
     }
   }
 }

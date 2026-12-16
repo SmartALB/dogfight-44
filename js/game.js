@@ -119,6 +119,8 @@ function startArena() {
   for (const pr of projectiles) scene.remove(pr.mesh);
   projectiles.length = 0;
   if (typeof clearTrailSegments === 'function') clearTrailSegments();
+  if (typeof clearFlakShells === 'function') clearFlakShells();
+  if (typeof resetFlakBatteries === 'function') resetFlakBatteries();
 
   inputOpts.controlMode = document.getElementById('opt-control').value || 'keyboard';
   inputOpts.invertPitch = document.getElementById('opt-invert').checked;
