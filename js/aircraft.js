@@ -166,12 +166,14 @@ class Aircraft {
     let tgtR = this.inRoll  * s.rollRate  * 0.96 * qNorm * compress * (0.55 + 0.45 * avgWing) - wingImbal * 0.55;
     let tgtY = this.inYaw   * s.yawRate   * 0.94 * qNorm * (0.45 + 0.55 * tailRatio);
 
-    // Stall behavior: nose drops, asymmetric wing drop scaled by aircraft stallSnap!
+    // Stall behavior: nose drops naturally into the airflow; pushing nose down ALWAYS retains recovery authority!
     if (this.stallAmount > 0.25) {
       const st = (this.stallAmount - 0.25) / 0.75;
-      tgtP -= st * 0.85;
-      tgtR += Math.sin(performance.now() * 0.005 + this.id * 2) * st * 1.35 * (s.stallSnap || 1.0);
-      tgtP *= (1 - st * 0.55);
+      // Weathercock pitch restoring moment pulls nose toward velocity vector (prevents unrecoverable deep-stall lock)
+      const aoaRestore = Math.max(-1.1, Math.min(1.1, -this.aoa * 1.35)) * st;
+      if (tgtP > 0) tgtP *= (1 - st * 0.55); // pulling back loses authority in stall, pushing down stays effective!
+      tgtP += aoaRestore - st * 0.55;
+      tgtR += Math.sin(performance.now() * 0.005 + this.id * 2) * st * 0.95 * (s.stallSnap || 1.0);
     }
 
     const respP = Math.min(1, dt / Math.max(0.06, s.inertia || 0.2));
@@ -229,13 +231,14 @@ class Aircraft {
     acc.addScaledVector(_up, liftAccel);
     acc.addScaledVector(_right, sideAccel);
 
-    // Also blend velocity gently toward nose direction proportional to lift authority (keeps AoA realistic & prevents sliding sideways)
+    // Also blend velocity gently toward nose direction proportional to lift authority (keeps AoA realistic & prevents deep-stall lock)
     const alignRate = Math.min(1, dt * (2.6 * liftEff));
     const speedBefore = this.vel.length();
     this.vel.addScaledVector(acc, dt);
-    if (this.stallAmount < 0.55 && this.vel.length() > 20) {
+    if (this.vel.length() > 20) {
       _v2.copy(_fwd).multiplyScalar(this.vel.length());
-      this.vel.lerp(_v2, alignRate * 0.35);
+      const alignBlend = this.stallAmount < 0.55 ? (alignRate * 0.35) : Math.min(0.18, dt * 0.9);
+      this.vel.lerp(_v2, alignBlend);
     }
 
     // Clamp max dive speed slightly (terminal drag wall)
@@ -260,9 +263,14 @@ class Aircraft {
       this.pos.x -= (this.pos.x / distCenter) * pull;
       this.pos.z -= (this.pos.z / distCenter) * pull;
     }
-    if (this.pos.y > 2800) {
-      this.pos.y = 2800;
-      if (this.vel.y > 0) this.vel.y *= 0.8;
+    // Soft arena ceiling: gently level nose above 2700m instead of brick-walling vel.y into a deep stall
+    if (this.pos.y > 2700) {
+      const excess = Math.min(1, (this.pos.y - 2700) / 250);
+      if (this.vel.y > 0) this.vel.y *= (1 - excess * Math.min(1, dt * 3.5));
+      if (_fwd.y > 0.05) {
+        this.angVelP -= excess * _fwd.y * dt * 2.2;
+      }
+      if (this.pos.y > 2950) this.pos.y = 2950;
     }
 
     // Terrain & Ocean collision
