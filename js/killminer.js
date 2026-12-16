@@ -142,5 +142,14 @@ function triggerKillMine(attacker, victim, reason) {
     sel.value = killMiner.mode;
     sel.addEventListener('change', () => { killMiner.mode = sel.value || 'burst'; });
   }
+  const infoBtn = document.getElementById('btn-km-info');
+  const helpBox = document.getElementById('killminer-help');
+  if (infoBtn && helpBox) {
+    helpBox.innerHTML = L().kmHelp || '';
+    infoBtn.addEventListener('click', () => {
+      helpBox.innerHTML = L().kmHelp || '';
+      helpBox.style.display = helpBox.style.display === 'none' ? 'block' : 'none';
+    });
+  }
   probeKillMinerBridge();
 })();

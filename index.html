@@ -147,13 +147,15 @@
         <label class="opt-label"><input type="checkbox" id="opt-invert" checked> <span id="lbl-opt-invert">Nick-Achse klassisch (W/↑ = Nase runter, S/↓ = hoch)</span></label>
         <label class="opt-label"><input type="checkbox" id="opt-markers" checked> <span id="lbl-opt-markers">Zielmarker & Vorhaltepunkt</span></label>
         <label class="opt-label"><input type="checkbox" id="opt-inf-ammo"> <span id="lbl-opt-inf-ammo">Unbegrenzte Munition</span></label>
-        <div class="opt-label" id="wrap-killminer" style="display:none; gap:8px; flex-wrap:wrap;">
-          <label class="opt-label"><input type="checkbox" id="opt-killminer" checked> <span id="lbl-opt-killminer">₿ Bitcoin Kill-Mining (ckpool)</span></label>
+        <div class="opt-label" id="wrap-killminer" style="display:none; gap:8px; flex-wrap:wrap; align-items:center;">
+          <label class="opt-label"><input type="checkbox" id="opt-killminer" checked> <span id="lbl-opt-killminer">₿ Bitcoin Kill-Mining</span></label>
           <select id="opt-killminer-mode" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:2px 6px; font-size:12px;">
             <option value="burst" selected>Burst (50k Hashes)</option>
             <option value="single">Single-Shot (1 Hash)</option>
           </select>
+          <button type="button" class="km-info-btn" id="btn-km-info" title="Info">?</button>
           <span id="killminer-status" class="btc-badge"></span>
+          <div id="killminer-help" class="km-help-box" style="display:none;"></div>
         </div>
       </div>
       <div class="opt-group">

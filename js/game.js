@@ -439,6 +439,8 @@ function applyLanguage(lang) {
     kmSel.options[0].textContent = tr.kmBurst;
     kmSel.options[1].textContent = tr.kmSingle;
   }
+  const kmHelpEl = document.getElementById('killminer-help');
+  if (kmHelpEl) kmHelpEl.innerHTML = tr.kmHelp || '';
   if (typeof updateKillMinerUI === 'function') updateKillMinerUI();
   document.getElementById('lbl-opt-control').textContent = tr.optControl;
   document.getElementById('lbl-opt-mode').textContent = tr.optMode;

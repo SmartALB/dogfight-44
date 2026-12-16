@@ -17,6 +17,7 @@ import json
 import os
 import socket
 import struct
+import sys
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -28,9 +29,67 @@ STATS_PATH = os.path.join(BASE_DIR, "kill_shares.json")
 DIFF1_TARGET = 0x00000000FFFF0000000000000000000000000000000000000000000000000000
 
 
+def run_setup_wizard():
+    print("\n=== Dogfight '44 Kill-Miner Bridge — First-Time Setup ===", flush=True)
+    print("No valid bridge/config.json found. Let's create one in 2 quick steps.\n", flush=True)
+    while True:
+        addr = input("1) Your Bitcoin payout address (bc1q... / 1... / 3...): ").strip()
+        if addr and "YOUR_BITCOIN_ADDRESS" not in addr:
+            break
+        print("   Please enter a valid Bitcoin address.", flush=True)
+
+    print("\n2) Choose a Stratum v1 solo pool:", flush=True)
+    print("   [1] solo.ckpool.org:3333   (Public solo pool — no local node needed)")
+    print("   [2] public-pool.io:21496   (Public open-source solo pool)")
+    print("   [3] 127.0.0.1:3333         (Local ckpool on this machine)")
+    print("   [4] Custom host:port")
+    choice = input("   Selection [1]: ").strip() or "1"
+
+    if choice == "2":
+        s_host, s_port = "public-pool.io", 21496
+    elif choice == "3":
+        s_host, s_port = "127.0.0.1", 3333
+    elif choice == "4":
+        raw = input("   Enter host:port (e.g. 192.168.1.10:3333): ").strip()
+        parts = raw.rsplit(":", 1)
+        s_host = parts[0].strip()
+        s_port = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 3333
+    else:
+        s_host, s_port = "solo.ckpool.org", 3333
+
+    worker = addr if "." in addr else f"{addr}.dogfight44"
+    cfg = {
+        "bind_host": "0.0.0.0",
+        "bind_port": 8044,
+        "static_dir": "..",
+        "stratum_host": s_host,
+        "stratum_port": s_port,
+        "worker_user": worker,
+        "worker_pass": "x",
+        "suggest_difficulty": 9,
+        "default_burst_hashes": 50000,
+        "max_burst_hashes": 250000,
+    }
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+        f.write("\n")
+    print(f"\nSaved {CONFIG_PATH} (pool {s_host}:{s_port}). Starting bridge...\n", flush=True)
+    return cfg
+
+
 def load_config():
-    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)
+    cfg = None
+    if os.path.exists(CONFIG_PATH):
+        with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+            cfg = json.load(f)
+    if cfg is None or "YOUR_BITCOIN_ADDRESS" in str(cfg.get("worker_user", "")):
+        if sys.stdin.isatty():
+            return run_setup_wizard()
+        raise SystemExit(
+            f"Missing or unconfigured {CONFIG_PATH}. Run 'python3 bridge/server.py' interactively "
+            "once for the setup wizard, or copy bridge/config.example.json to bridge/config.json."
+        )
+    return cfg
 
 
 def dsha256(data: bytes) -> bytes:
@@ -445,6 +504,16 @@ def make_handler(static_dir: str, cfg: dict, stratum: StratumClient, stats: Stat
                 is_new_best, snap_stats = stats.record(result)
                 result["isNewBest"] = is_new_best
                 result["stats"] = snap_stats
+                k_num = snap_stats.get("totalKillsMined", 0)
+                atk = payload.get("attackerPlane", "?")
+                vic = payload.get("victimPlane", "?")
+                h_short = (result.get("hash") or "")[:12]
+                diff_v = result.get("difficulty", 0.0)
+                tag = " [ACCEPTED!]" if result.get("accepted") else (" [NEW BEST]" if is_new_best else "")
+                print(
+                    f"[KILL #{k_num}] {atk} -> {vic} | {hashes:,} hashes | diff {diff_v:.6g} | {h_short}...{tag}",
+                    flush=True,
+                )
                 self._send_json(200, result)
             else:
                 self._send_json(503, result)

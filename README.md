@@ -93,23 +93,31 @@ dogfight-44/
 
 No build step or dependencies required — simply open `index.html` in any modern browser.
 
-## Optional: Local Bitcoin Kill-Mining (Stratum v1 / `ckpool`)
+## Optional: Bitcoin Kill-Mining (Stratum v1 Solo Pools & Local `ckpool`)
 
-When you self-host Dogfight '44 with the optional Python bridge (`bridge/server.py`) next to your own Stratum v1 solo pool (e.g., local `ckpool` + `bitcoind`), every player kill generates real Bitcoin mainnet block-header hashes:
+Dogfight '44 includes an optional zero-dependency Python 3 bridge (`bridge/server.py`) that connects to **any Stratum v1 Bitcoin solo pool** — either a **public solo pool** (no own Bitcoin node required!) or your own local `ckpool` + `bitcoind`. Every player kill generates real Bitcoin mainnet block-header hashes:
 
-1. **How a Kill-Hash is calculated:**
+1. **60-Second Quick Start (Python 3, zero external dependencies):**
+   ```bash
+   git clone https://github.com/SmartALB/dogfight-44.git
+   cd dogfight-44
+   python3 bridge/server.py
+   ```
+   On first run, an **interactive setup wizard** asks for your Bitcoin address and lets you pick a pool:
+   - `[1] solo.ckpool.org:3333` — Public solo pool (no local node needed)
+   - `[2] public-pool.io:21496` — Public open-source solo pool
+   - `[3] 127.0.0.1:3333` — Your own local `ckpool`
+   - `[4]` Any custom Stratum v1 `host:port`
+
+   Then open **`http://localhost:8044`** (or `http://<your-lan-ip>:8044` on any device in your LAN). For mobile PWA & gyroscope support over HTTPS, you can expose it via `tailscale serve --bg --https=8443 http://127.0.0.1:8044`.
+
+2. **How a Kill-Hash works:**
    - On each player kill, `js/killminer.js` sends the kill telemetry — aircraft types, 3D crash coordinates, speed, altitude, G-force, **fired shots** (`shotsMG`, `shotsCannon`, `shotsTotal`, `shotsSinceLastKill`), timestamp, and client entropy — to `POST /api/kill-mine`.
    - `bridge/server.py` hashes this payload with `SHA-256` to derive **`extranonce2`** (8 bytes, embedded in the real coinbase transaction → unique `merkle_root`) and the starting **`nonce`** (4 bytes).
    - It then hashes the real 80-byte Bitcoin mainnet block header (`SHA256(SHA256(header))`) in either **Burst** mode (default `50,000` consecutive nonces) or **Single-Shot** mode (`1` hash).
-   - Any hash meeting or exceeding the pool's `poolDifficulty` is submitted via `mining.submit` as a real share to your pool, and the best hash + difficulty appear live in the killfeed.
-2. **Setup (Python 3, zero external dependencies):**
-   ```bash
-   cp bridge/config.example.json bridge/config.json
-   # Edit bridge/config.json and set your Bitcoin address in "worker_user"
-   python3 bridge/server.py
-   ```
-   Then open `http://<your-lan-ip>:8044` on any device in your LAN — or expose `http://127.0.0.1:8044` over HTTPS via `tailscale serve --bg --https=8443 http://127.0.0.1:8044` for mobile PWA & gyroscope support across your Tailnet.
-3. **Note:** On GitHub Pages (without a local bridge), the kill-mining UI stays hidden and makes no background mining requests. `bridge/config.json` and `bridge/kill_shares.json` are git-ignored so your Bitcoin address is never committed.
+   - Each kill prints a live summary line in the terminal, shows the hash & difficulty in the in-game killfeed, and submits any qualifying share via `mining.submit`.
+
+3. **Privacy & GitHub Pages:** On GitHub Pages (without a running bridge), the kill-mining UI stays completely hidden and makes no background mining requests. `bridge/config.json` and `bridge/kill_shares.json` are git-ignored so your Bitcoin address is never committed.
 
 ## Support / Donate
 
