@@ -13,9 +13,9 @@ renderer.toneMappingExposure = 1.06;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9ec6e6);
-scene.fog = new THREE.FogExp2(0xb6d2e8, 0.00019);
+scene.fog = new THREE.FogExp2(0xb6d2e8, 0.000075);
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.15, 9500);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.15, 26000);
 
 // Crisp late-90s daylight lighting
 const hemiLight = new THREE.HemisphereLight(0xd6ecff, 0x4b5c3a, 1.0);
@@ -43,7 +43,7 @@ function createSkyDome() {
   const tex = new THREE.CanvasTexture(skyCanvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(
-    new THREE.SphereGeometry(8000, 28, 18),
+    new THREE.SphereGeometry(22000, 28, 18),
     new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false })
   );
   scene.add(mesh);
@@ -59,8 +59,8 @@ function createSkyDome() {
   sctx.fillRect(0, 0, 128, 128);
   const sunTex = new THREE.CanvasTexture(sunCanvas);
   const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, fog: false, transparent: true, blending: THREE.AdditiveBlending }));
-  sunSprite.position.copy(sunLight.position).normalize().multiplyScalar(6000);
-  sunSprite.scale.set(850, 850, 1);
+  sunSprite.position.copy(sunLight.position).normalize().multiplyScalar(17000);
+  sunSprite.scale.set(2200, 2200, 1);
   scene.add(sunSprite);
   return mesh;
 }
@@ -71,12 +71,12 @@ function getRiverCenterX(z) {
   return Math.sin(z * 0.00075) * 420 + Math.sin(z * 0.0019) * 140;
 }
 
-// Strategic Airfields (Allied West vs Axis East)
+// Strategic Airfields (Allied West vs Axis East — expanded 15km European front)
 const AIRFIELDS = [
-  { id: 'allied-main', name: 'RAF West',    side: 'allied', x: -1650, z: -200,  y: 26, angle: 0 },
-  { id: 'axis-main',   name: 'Flieger Ost', side: 'axis',   x:  1650, z:  200,  y: 26, angle: 0 },
-  { id: 'allied-fwd',  name: 'RAF Nord',    side: 'allied', x: -1150, z: -1550, y: 26, angle: Math.PI * 0.25 },
-  { id: 'axis-fwd',    name: 'Flieger Süd', side: 'axis',   x:  1150, z:  1550, y: 26, angle: Math.PI * 0.25 }
+  { id: 'allied-main', name: 'RAF West',    side: 'allied', x: -2800, z: -300,  y: 26, angle: 0 },
+  { id: 'axis-main',   name: 'Flieger Ost', side: 'axis',   x:  2800, z:  300,  y: 26, angle: 0 },
+  { id: 'allied-fwd',  name: 'RAF Nord',    side: 'allied', x: -2100, z: -2600, y: 26, angle: Math.PI * 0.25 },
+  { id: 'axis-fwd',    name: 'Flieger Süd', side: 'axis',   x:  2100, z:  2600, y: 26, angle: Math.PI * 0.25 }
 ];
 
 // Continuous European Countryside Heightmap (rolling hills, river valley, flat airfields)
@@ -87,10 +87,10 @@ function getTerrainHeight(x, z) {
     + Math.sin((x * 0.0023) + (z * 0.0017)) * 24
     + Math.cos((x * 0.0041) - (z * 0.0036)) * 10;
 
-  // Higher ridges near outer borders (classic valley arena feel)
+  // Higher ridges near outer borders (expanded valley arena feel)
   const edgeDist = Math.hypot(x, z);
-  if (edgeDist > 2100) {
-    h += Math.min(260, ((edgeDist - 2100) / 1400) ** 1.5 * 190);
+  if (edgeDist > 5200) {
+    h += Math.min(420, ((edgeDist - 5200) / 2200) ** 1.5 * 300);
   }
 
   // Carve winding front-line river valley
@@ -166,7 +166,7 @@ function createPatchworkTexture() {
 
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(22, 22);
+  tex.repeat.set(44, 44);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -207,16 +207,16 @@ let flakTimer = 1.5;
 function createWorld() {
   // River / Water plane at y = 0
   const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(14000, 14000),
+    new THREE.PlaneGeometry(32000, 32000),
     new THREE.MeshStandardMaterial({ color: 0x2d5e80, roughness: 0.35, metalness: 0.22 })
   );
   water.rotation.x = -Math.PI / 2;
   water.position.y = 0;
   scene.add(water);
 
-  // Continuous Patchwork Terrain Mesh
-  const size = 7600;
-  const segs = 148;
+  // Continuous Patchwork Terrain Mesh (15.2 km × 15.2 km)
+  const size = 15200;
+  const segs = 180;
   const geo = new THREE.PlaneGeometry(size, size, segs, segs);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
@@ -312,7 +312,7 @@ function createWorld() {
   // Steel-Truss Bridges across the Front-Line River
   const bridgeMat = new THREE.MeshStandardMaterial({ color: 0x4b4f54, roughness: 0.7, metalness: 0.35 });
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x56544e, roughness: 0.95 });
-  for (const bz of [-1100, 0, 1100]) {
+  for (const bz of [-2400, -1100, 0, 1100, 2400]) {
     const bx = getRiverCenterX(bz);
     const bg = new THREE.Group();
     bg.position.set(bx, 7, bz);
@@ -365,17 +365,17 @@ function createWorld() {
   }
 
   // Instanced Low-Poly Forest Clusters (high FPS, classic sim look)
-  const treeCount = 420;
+  const treeCount = 650;
   const treeGeo = new THREE.ConeGeometry(8.5, 24, 6);
   const treeMat = new THREE.MeshLambertMaterial({ color: 0x2c4b27 });
   const trees = new THREE.InstancedMesh(treeGeo, treeMat, treeCount);
   const dummy = new THREE.Object3D();
   let placed = 0;
   let attempts = 0;
-  while (placed < treeCount && attempts < 2000) {
+  while (placed < treeCount && attempts < 3000) {
     attempts++;
-    const tx = (Math.random() - 0.5) * 5200;
-    const tz = (Math.random() - 0.5) * 5200;
+    const tx = (Math.random() - 0.5) * 11000;
+    const tz = (Math.random() - 0.5) * 11000;
     const th = getTerrainHeight(tx, tz);
     if (th < 8) continue;
     // Keep clear of airfields
@@ -392,20 +392,36 @@ function createWorld() {
   trees.instanceMatrix.needsUpdate = true;
   scene.add(trees);
 
-  // Classic Stratocumulus Cloud Deck (flat-bottomed puffs at 950–1500m)
+  // Two-Layer Cloud Deck: Low/Mid Stratocumulus (1200–2200m) + High Altitude Layer (4200–6800m)
   const cloudMat = new THREE.MeshLambertMaterial({ color: 0xf6f9fc, transparent: true, opacity: 0.84 });
+  const highCloudMat = new THREE.MeshLambertMaterial({ color: 0xf8fbff, transparent: true, opacity: 0.52 });
   const cloudGeo = new THREE.DodecahedronGeometry(1, 1);
-  for (let i = 0; i < 48; i++) {
+  for (let i = 0; i < 64; i++) {
     const g = new THREE.Group();
     const angle = Math.random() * Math.PI * 2;
-    const rad = 250 + Math.random() * 3400;
-    const alt = 950 + Math.random() * 550;
+    const rad = 300 + Math.random() * 6200;
+    const alt = 1200 + Math.random() * 1000;
     g.position.set(Math.cos(angle) * rad, alt, Math.sin(angle) * rad);
     const puffs = 3 + Math.floor(Math.random() * 4);
     for (let p = 0; p < puffs; p++) {
       const m = new THREE.Mesh(cloudGeo, cloudMat);
-      m.scale.set(80 + Math.random() * 95, 22 + Math.random() * 20, 65 + Math.random() * 85);
-      m.position.set((Math.random() - 0.5) * 150, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 120);
+      m.scale.set(90 + Math.random() * 110, 24 + Math.random() * 24, 75 + Math.random() * 95);
+      m.position.set((Math.random() - 0.5) * 170, (Math.random() - 0.5) * 16, (Math.random() - 0.5) * 140);
+      g.add(m);
+    }
+    scene.add(g);
+  }
+  for (let i = 0; i < 32; i++) {
+    const g = new THREE.Group();
+    const angle = Math.random() * Math.PI * 2;
+    const rad = 400 + Math.random() * 6500;
+    const alt = 4200 + Math.random() * 2600;
+    g.position.set(Math.cos(angle) * rad, alt, Math.sin(angle) * rad);
+    const puffs = 2 + Math.floor(Math.random() * 3);
+    for (let p = 0; p < puffs; p++) {
+      const m = new THREE.Mesh(cloudGeo, highCloudMat);
+      m.scale.set(180 + Math.random() * 160, 14 + Math.random() * 12, 130 + Math.random() * 120);
+      m.position.set((Math.random() - 0.5) * 240, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 200);
       g.add(m);
     }
     scene.add(g);

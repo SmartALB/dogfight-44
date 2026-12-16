@@ -220,9 +220,9 @@ function updateAI(ai, dt) {
   let pursuingTarget = false;
   let headOnAvoid = false;
 
-  if (ai.pos.length() > 2600) {
+  if (ai.pos.length() > 5400) {
     // Return to arena center
-    aimPoint.set(0, 800, 0);
+    aimPoint.set(0, 1200, 0);
     ai.throttle = 0.88;
     ai.wep = false;
     ai.aiEvadeTimer = 0;

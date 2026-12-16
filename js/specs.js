@@ -6,6 +6,8 @@
 const AIRCRAFT_SPECS = {
   spitfire: {
     id: 'spitfire',
+    serviceCeiling: 13100, // m (historical Mk.IX)
+    optAlt: 6500,          // m (Merlin 66 two-stage supercharger)
     name: 'Spitfire Mk.IX',
     side: 'allied',
     sideLabel: 'Alliierte · RAF',
@@ -51,6 +53,8 @@ const AIRCRAFT_SPECS = {
   },
   bf109: {
     id: 'bf109',
+    serviceCeiling: 12000, // m (DB 605A)
+    optAlt: 6000,
     name: 'Bf 109 G-6',
     side: 'axis',
     sideLabel: 'Achse · Luftwaffe',
@@ -96,6 +100,8 @@ const AIRCRAFT_SPECS = {
   },
   p51: {
     id: 'p51',
+    serviceCeiling: 12800, // m (Packard V-1650-7)
+    optAlt: 7600,
     name: 'P-51D Mustang',
     side: 'allied',
     sideLabel: 'Alliierte · USAAF',
@@ -141,6 +147,8 @@ const AIRCRAFT_SPECS = {
   },
   fw190: {
     id: 'fw190',
+    serviceCeiling: 11400, // m (BMW 801D-2, strongest low-to-mid alt)
+    optAlt: 4500,
     name: 'Fw 190 A-8',
     side: 'axis',
     sideLabel: 'Achse · Luftwaffe',
@@ -187,6 +195,8 @@ const AIRCRAFT_SPECS = {
   },
   p47: {
     id: 'p47',
+    serviceCeiling: 13100, // m (R-2800 turbosupercharger high-alt beast)
+    optAlt: 8200,
     name: 'P-47D Thunderbolt',
     side: 'allied',
     sideLabel: 'Alliierte · USAAF',
@@ -233,6 +243,8 @@ const AIRCRAFT_SPECS = {
   },
   me262: {
     id: 'me262',
+    serviceCeiling: 11500, // m (Twin Jumo 004B jets)
+    optAlt: 6000,
     name: 'Me 262 A-1a',
     side: 'axis',
     sideLabel: 'Achse · Luftwaffe (Jet)',
@@ -279,6 +291,8 @@ const AIRCRAFT_SPECS = {
   },
   yak3: {
     id: 'yak3',
+    serviceCeiling: 10700, // m (Klimov VK-105PF2 low-alt specialist)
+    optAlt: 3800,
     name: 'Yak-3',
     side: 'allied',
     sideLabel: 'Alliierte · UdSSR (WWS)',
@@ -324,6 +338,8 @@ const AIRCRAFT_SPECS = {
   },
   la7: {
     id: 'la7',
+    serviceCeiling: 10500, // m (ASh-82FN low-to-mid alt brawler)
+    optAlt: 4000,
     name: 'La-7',
     side: 'allied',
     sideLabel: 'Alliierte · UdSSR (WWS)',
@@ -370,6 +386,8 @@ const AIRCRAFT_SPECS = {
   },
   hurricane: {
     id: 'hurricane',
+    serviceCeiling: 10900, // m (Merlin XX)
+    optAlt: 4500,
     name: 'Hurricane Mk.IIc',
     side: 'allied',
     sideLabel: 'Alliierte · RAF',
@@ -415,6 +433,8 @@ const AIRCRAFT_SPECS = {
   },
   corsair: {
     id: 'corsair',
+    serviceCeiling: 12600, // m (R-2800-8W two-stage)
+    optAlt: 6200,
     name: 'F4U-1D Corsair',
     side: 'allied',
     sideLabel: 'Alliierte · US Navy',
@@ -461,6 +481,8 @@ const AIRCRAFT_SPECS = {
   },
   zero: {
     id: 'zero',
+    serviceCeiling: 10000, // m (Sakae 21)
+    optAlt: 4200,
     name: 'A6M5 Zero',
     side: 'axis',
     sideLabel: 'Achse · Japan (IJN)',
@@ -507,6 +529,8 @@ const AIRCRAFT_SPECS = {
   },
   ki84: {
     id: 'ki84',
+    serviceCeiling: 10500, // m (Nakajima Homare)
+    optAlt: 5500,
     name: 'Ki-84 Hayate',
     side: 'axis',
     sideLabel: 'Achse · Japan (IJA)',
@@ -553,6 +577,8 @@ const AIRCRAFT_SPECS = {
   },
   ta152: {
     id: 'ta152',
+    serviceCeiling: 14800, // m (Jumo 213E + GM-1/MW-50 high-alt interceptor!)
+    optAlt: 9500,
     name: 'Ta 152 H-1',
     side: 'axis',
     sideLabel: 'Achse · Luftwaffe',
@@ -599,6 +625,8 @@ const AIRCRAFT_SPECS = {
   },
   he162: {
     id: 'he162',
+    serviceCeiling: 12000, // m (BMW 003E-1 jet)
+    optAlt: 6000,
     name: 'He 162 A-2',
     side: 'axis',
     sideLabel: 'Achse · Luftwaffe (Jet)',

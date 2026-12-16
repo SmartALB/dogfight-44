@@ -202,16 +202,27 @@ class Aircraft {
     this.engineTemp += (targetTemp - this.engineTemp) * dt * coolRate;
     if (this.engineTemp > 116) this.wep = false; // auto-cut WEP on overheat
 
-    // Air density drops with altitude (simple exponential atmosphere)
-    const altDensity = Math.exp(-Math.max(0, this.pos.y) / 7500);
+    // Realistic troposphere air density (scale height ~8500m) + per-aircraft supercharger/ceiling curve
+    const alt = Math.max(0, this.pos.y);
+    const altDensity = Math.exp(-alt / 8500);
+    const optAlt = s.optAlt || 5500;
+    const ceiling = s.serviceCeiling || 11500;
+    // Below optAlt: supercharger maintains rated power; above optAlt: power tapers smoothly toward serviceCeiling
+    let altPowerFactor = 1.0;
+    if (alt <= optAlt) {
+      altPowerFactor = 0.94 + 0.06 * (alt / Math.max(1000, optAlt));
+    } else {
+      const overFrac = Math.min(1.15, (alt - optAlt) / Math.max(1000, ceiling - optAlt));
+      altPowerFactor = Math.max(0.20, 1.0 - overFrac * 0.78);
+    }
 
     // Thrust force (damaged engine loses significant power!)
     const effThrottle = this.wep ? s.wepMult : this.throttle;
-    const thrustAccel = effThrottle * s.thrust * (0.45 + 0.55 * altDensity) * (0.35 + 0.65 * engRatio);
+    const thrustAccel = effThrottle * s.thrust * altPowerFactor * (0.35 + 0.65 * engRatio);
 
-    // Lift & Induced Drag
-    // Desired lift aligns velocity smoothly toward forward vector while generating G-force
-    const liftEff = (1 - this.stallAmount * 0.72) * s.liftFactor * (this.flaps ? 1.22 : 1.0) * altDensity;
+    // Lift & Induced Drag (thinner air reduces lift smoothly while keeping high-altitude control flyable)
+    const liftDensity = 0.36 + 0.64 * altDensity;
+    const liftEff = (1 - this.stallAmount * 0.72) * s.liftFactor * (this.flaps ? 1.22 : 1.0) * liftDensity;
     const cl = Math.max(-1.2, Math.min(1.6, this.aoa * 4.8 + (this.flaps ? 0.28 : 0.12)));
     const liftAccel = 0.0068 * this.speed * this.speed * cl * liftEff;
 
@@ -256,21 +267,21 @@ class Aircraft {
     // Integrate position
     this.pos.addScaledVector(this.vel, dt);
 
-    // Arena soft boundary (turn back if > 3400m from center)
+    // Expanded arena soft boundary (turn back gently if > 6800m from center)
     const distCenter = Math.hypot(this.pos.x, this.pos.z);
-    if (distCenter > 3400) {
-      const pull = (distCenter - 3400) * 0.02;
+    if (distCenter > 6800) {
+      const pull = (distCenter - 6800) * 0.02;
       this.pos.x -= (this.pos.x / distCenter) * pull;
       this.pos.z -= (this.pos.z / distCenter) * pull;
     }
-    // Soft arena ceiling: gently level nose above 2700m instead of brick-walling vel.y into a deep stall
-    if (this.pos.y > 2700) {
-      const excess = Math.min(1, (this.pos.y - 2700) / 250);
-      if (this.vel.y > 0) this.vel.y *= (1 - excess * Math.min(1, dt * 3.5));
+    // Realistic per-aircraft service ceiling: gently level nose if pushed above historical ceiling
+    if (this.pos.y > ceiling) {
+      const excess = Math.min(1, (this.pos.y - ceiling) / 400);
+      if (this.vel.y > 0) this.vel.y *= (1 - excess * Math.min(1, dt * 3.0));
       if (_fwd.y > 0.05) {
-        this.angVelP -= excess * _fwd.y * dt * 2.2;
+        this.angVelP -= excess * _fwd.y * dt * 1.8;
       }
-      if (this.pos.y > 2950) this.pos.y = 2950;
+      if (this.pos.y > ceiling + 500) this.pos.y = ceiling + 500;
     }
 
     // Terrain & Ocean collision

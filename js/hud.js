@@ -26,7 +26,7 @@ function updateRadar() {
   // Heading-up rotation
   _fwd.set(0, 0, -1).applyQuaternion(playerPlane.quat);
   const hdg = Math.atan2(_fwd.x, -_fwd.z);
-  const range = 3000;
+  const range = 4800;
 
   // Draw winding front-line river on radar
   ctx.save();
@@ -34,7 +34,7 @@ function updateRadar() {
   ctx.strokeStyle = 'rgba(70, 150, 210, 0.45)';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  for (let rzWorld = -3200; rzWorld <= 3200; rzWorld += 250) {
+  for (let rzWorld = -7200; rzWorld <= 7200; rzWorld += 300) {
     const rxWorld = getRiverCenterX(rzWorld);
     const dx = rxWorld - playerPlane.pos.x;
     const dz = rzWorld - playerPlane.pos.z;
@@ -42,7 +42,7 @@ function updateRadar() {
     const rz = dx * Math.sin(-hdg) + dz * Math.cos(-hdg);
     const px = cx + (rx / range) * r;
     const py = cy + (rz / range) * r;
-    if (rzWorld === -3200) ctx.moveTo(px, py);
+    if (rzWorld === -7200) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }
   ctx.stroke();
