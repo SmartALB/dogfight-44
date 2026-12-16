@@ -310,7 +310,7 @@ class Aircraft {
       if (this.isPlayer) sound.playGun(false, s.id);
       else if (playerPlane && playerPlane.alive) {
         const d = this.pos.distanceTo(playerPlane.pos);
-        if (d < 560) {
+        if (d < 950) {
           _right.set(1, 0, 0).applyQuaternion(playerPlane.quat);
           const pan = _v1.copy(this.pos).sub(playerPlane.pos).normalize().dot(_right);
           sound.playDistantGun(false, s.id, d, pan);
@@ -330,7 +330,7 @@ class Aircraft {
       if (this.isPlayer) sound.playGun(true, s.id);
       else if (playerPlane && playerPlane.alive) {
         const d = this.pos.distanceTo(playerPlane.pos);
-        if (d < 560) {
+        if (d < 950) {
           _right.set(1, 0, 0).applyQuaternion(playerPlane.quat);
           const pan = _v1.copy(this.pos).sub(playerPlane.pos).normalize().dot(_right);
           sound.playDistantGun(true, s.id, d, pan);

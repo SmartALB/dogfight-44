@@ -409,38 +409,54 @@ class SoundEngine {
   }
 
   playDistantGun(isCannon, specId, dist, pan) {
-    if (!this.started || !this.ctx || this.muted || dist > 560) return;
+    if (!this.started || !this.ctx || this.muted || dist > 950) return;
     const nowMs = performance.now();
-    if (nowMs - this.lastDistantGunTime < 55) return; // avoid clipping in dense furballs
+    if (nowMs - this.lastDistantGunTime < 35) return; // allow lively furball chatter without clipping
     this.lastDistantGunTime = nowMs;
 
     const now = this.ctx.currentTime;
     const pr = SOUND_PROFILES[specId] || SOUND_PROFILES.spitfire;
     const cfg = isCannon ? pr.cannon : pr.mg;
-    const att = Math.max(0.05, Math.pow(1 - dist / 560, 1.6));
+    const att = Math.max(0.08, Math.pow(1 - dist / 950, 1.25));
+    const dur = cfg.dur * (isCannon ? 1.4 : 1.2);
+    const dest = this.gunDrive || this.master;
 
+    let out = dest;
+    if (this.ctx.createStereoPanner) {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, pan));
+      panner.connect(dest);
+      out = panner;
+    }
+
+    // 1. Spatialized distant muzzle blast (warmer & darker with distance)
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuf;
     const filt = this.ctx.createBiquadFilter();
     filt.type = 'bandpass';
-    filt.frequency.value = cfg.freq * (0.65 + 0.35 * att);
-    filt.Q.value = cfg.q;
+    filt.frequency.value = cfg.freq * (0.48 + 0.48 * att);
+    filt.Q.value = Math.max(0.6, cfg.q * 0.72);
     const g = this.ctx.createGain();
-    g.gain.setValueAtTime(cfg.vol * att * 0.55, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + cfg.dur * 1.15);
-
+    g.gain.setValueAtTime(Math.min(0.85, cfg.vol * att * (isCannon ? 1.25 : 1.05)), now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
     src.connect(filt);
     filt.connect(g);
-    if (this.ctx.createStereoPanner) {
-      const panner = this.ctx.createStereoPanner();
-      panner.pan.value = Math.max(-1, Math.min(1, pan));
-      g.connect(panner);
-      panner.connect(this.master);
-    } else {
-      g.connect(this.master);
-    }
+    g.connect(out);
     src.start(now);
-    src.stop(now + cfg.dur * 1.2);
+    src.stop(now + dur + 0.015);
+
+    // 2. Low-end distant caliber thump (clearly audible over own engine!)
+    const osc = this.ctx.createOscillator();
+    osc.type = isCannon ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(cfg.thumpStart * 0.92, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(30, cfg.thumpEnd * 0.8), now + dur * 0.85);
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(Math.min(0.75, cfg.thumpVol * att * (isCannon ? 1.2 : 0.95)), now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + dur * 0.9);
+    osc.connect(og);
+    og.connect(out);
+    osc.start(now);
+    osc.stop(now + dur);
   }
 
   playBulletWhiz(pan) {
