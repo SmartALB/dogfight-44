@@ -140,6 +140,10 @@ Dogfight '44 includes an optional zero-dependency Python 3 bridge (`bridge/serve
    - **Stratum v1 note:** Stratum v1 is unencrypted plaintext TCP. Only your public receive address is transmitted (never private keys), so funds cannot be stolen; for best privacy, use a dedicated receive address with public pools or connect to your own local pool on `127.0.0.1`.
    - **Network exposure:** Keep `bridge/server.py` on your local LAN or behind Tailscale/VPN — do not port-forward port `8044` directly to the public internet, as `POST /api/kill-mine` is unauthenticated.
 
+## Tribute
+
+Dedicated to the unforgettable **Air Attack** online community of the early 2000s — and all the legendary squadrons that filled those virtual skies, including **Bloody Tomatoes**, **Flying Cobras**, **Flying Mustangs**, **Infernal Agony**, and many more. *Salute! Check six!*
+
 ## Support / Donate
 
 If you enjoy **Dogfight '44**, you can support development via Nostr Zaps:
