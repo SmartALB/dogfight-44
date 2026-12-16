@@ -140,6 +140,8 @@ function startArena() {
   inputOpts.infiniteAmmo = document.getElementById('opt-inf-ammo').checked;
   const rwStartEl = document.getElementById('opt-runway-start');
   inputOpts.runwayStart = !!(rwStartEl && rwStartEl.checked);
+  const ffEl = document.getElementById('opt-friendly-fire');
+  inputOpts.friendlyFire = ffEl ? ffEl.checked : true;
   gameMode = document.getElementById('opt-mode').value || 'team';
   const aiDiffEl = document.getElementById('opt-ai-diff');
   if (aiDiffEl) {
@@ -389,7 +391,7 @@ function flashDamage() {
 }
 let hitTimer = 0;
 const ZONE_COLORS = {
-  engine: '#ff6e3a', cockpit: '#ff3b30', wingL: '#ffe078', wingR: '#ffe078', tail: '#ffb84d', fuselage: '#e8e0c8'
+  engine: '#ff6e3a', cockpit: '#ff3b30', wingL: '#ffe078', wingR: '#ffe078', tail: '#ffb84d', fuselage: '#e8e0c8', flak: '#ffaa44', friendlyFire: '#ff3b30'
 };
 function showHitMarker(zone = 'fuselage') {
   hitTimer = 0.42;
@@ -462,6 +464,8 @@ function applyLanguage(lang) {
   document.getElementById('lbl-opt-inf-ammo').textContent = tr.optInfAmmo;
   const rwLbl = document.getElementById('lbl-opt-runway-start');
   if (rwLbl) rwLbl.textContent = tr.optRunwayStart;
+  const ffLbl = document.getElementById('lbl-opt-friendly-fire');
+  if (ffLbl) ffLbl.textContent = tr.optFriendlyFire;
   const kmLbl = document.getElementById('lbl-opt-killminer');
   if (kmLbl) kmLbl.textContent = tr.kmLabel;
   const kmHelpEl = document.getElementById('killminer-help');

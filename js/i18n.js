@@ -10,6 +10,7 @@ const I18N = {
     optMarkers: 'Zielmarker & Vorhaltepunkt',
     optInfAmmo: 'Unbegrenzte Munition',
     optRunwayStart: 'Auf Startbahn starten (Heimflugplatz)',
+    optFriendlyFire: 'Friendly Fire (Eigenbeschuss)',
     optControl: 'Steuerung:',
     optMode: 'Modus:',
     optRival: 'Gegner:',
@@ -131,8 +132,9 @@ const I18N = {
     markerEnemy: 'FEIND',
     markerAlly: 'FREUND',
     zones: {
-      engine: 'MOTOR!', cockpit: 'KRIT · COCKPIT!', wingL: 'FLÜGEL L', wingR: 'FLÜGEL R', tail: 'LEITWERK', fuselage: 'RUMPF', flak: 'FLAK!'
+      engine: 'MOTOR!', cockpit: 'KRIT · COCKPIT!', wingL: 'FLÜGEL L', wingR: 'FLÜGEL R', tail: 'LEITWERK', fuselage: 'RUMPF', flak: 'FLAK!', friendlyFire: '⚠ EIGENBESCHUSS!'
     },
+    friendlyFireTag: 'EIGENBESCHUSS',
     flakLabel: 'Flak',
     flakDestroyed: 'Flak zerstört',
     causes: {
@@ -164,6 +166,7 @@ const I18N = {
     optMarkers: 'Target markers & lead indicator',
     optInfAmmo: 'Unlimited ammo',
     optRunwayStart: 'Take off from home runway',
+    optFriendlyFire: 'Friendly Fire',
     optControl: 'Controls:',
     optMode: 'Mode:',
     optRival: 'Opponent:',
@@ -285,8 +288,9 @@ const I18N = {
     markerEnemy: 'ENEMY',
     markerAlly: 'ALLY',
     zones: {
-      engine: 'ENGINE!', cockpit: 'CRIT · COCKPIT!', wingL: 'WING L', wingR: 'WING R', tail: 'TAIL', fuselage: 'FUSELAGE', flak: 'FLAK!'
+      engine: 'ENGINE!', cockpit: 'CRIT · COCKPIT!', wingL: 'WING L', wingR: 'WING R', tail: 'TAIL', fuselage: 'FUSELAGE', flak: 'FLAK!', friendlyFire: '⚠ FRIENDLY FIRE!'
     },
+    friendlyFireTag: 'FRIENDLY FIRE',
     flakLabel: 'AA Flak',
     flakDestroyed: 'AA Flak destroyed',
     causes: {

@@ -460,6 +460,22 @@ function updateAI(ai, dt) {
     cmdYaw = Math.max(-0.55, Math.min(0.55, -toAim.x * 0.95));
   }
 
+  // Gentle teammate collision avoidance in crowded furballs (<80m ahead)
+  if (gameMode === 'team' && !evading && !headOnAvoid) {
+    for (const ally of planes) {
+      if (!ally.alive || ally === ai || ally.side !== ai.side) continue;
+      const dAlly = ai.pos.distanceTo(ally.pos);
+      if (dAlly < 80) {
+        _aiTmp1.copy(ally.pos).sub(ai.pos).normalize().applyQuaternion(invQ);
+        if (_aiTmp1.z < -0.4) {
+          cmdRoll += (_aiTmp1.x >= 0 ? -0.55 : 0.55);
+          cmdPitch += (_aiTmp1.y >= 0 ? -0.35 : 0.35);
+          break;
+        }
+      }
+    }
+  }
+
   // Faster fine-aiming response when lined up near target, smooth human feel otherwise
   const respRate = evading ? (prof.resp * 1.35) : (nearAim ? prof.aimResp : prof.resp);
   const aiResp = Math.min(1, dt * respRate);
@@ -477,8 +493,30 @@ function updateAI(ai, dt) {
   const canFire = target && pursuingTarget && targetInFront && !evading &&
     bestDist < prof.fireRangeMG && toAim.z < prof.fireCos &&
     ai.aiExtendTimer <= 0 && ai.aiZoomTimer <= 0;
+  // Strict Friendly Fire line-of-fire discipline up to full gun range (checks predicted crossing corridor!)
+  let friendlyInLine = false;
+  if ((canFire || headOnAvoid) && inputOpts.friendlyFire && gameMode === 'team') {
+    const bulletSpd = Math.max(300, ai.spec.mgSpeed || ai.spec.cannonSpeed || 720);
+    const maxCheck = Math.min(780, bestDist + 80);
+    for (const ally of planes) {
+      if (!ally.alive || ally === ai || ally.side !== ai.side) continue;
+      const dAlly = ai.pos.distanceTo(ally.pos);
+      if (dAlly > maxCheck) continue;
+      const tAlly = Math.min(1.5, dAlly / bulletSpd);
+      // Predicted relative position of ally in AI's local frame (-Z = gun line)
+      _aiTmp1.copy(ally.pos)
+        .addScaledVector(ally.vel, tAlly)
+        .addScaledVector(ai.vel, -tAlly)
+        .sub(ai.pos)
+        .applyQuaternion(invQ);
+      if (_aiTmp1.z < -5 && Math.hypot(_aiTmp1.x, _aiTmp1.y) < 28) {
+        friendlyInLine = true;
+        break;
+      }
+    }
+  }
   const headOnShot = headOnAvoid && pursuingTarget && targetInFront && bestDist > 120 && toAim.z < -0.94;
-  if (canFire || headOnShot) {
+  if ((canFire || headOnShot) && !friendlyInLine) {
     if (ai.aiBurstTimer <= -prof.burstPause) {
       ai.aiBurstTimer = prof.burstLen + Math.random() * 0.4;
     }

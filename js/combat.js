@@ -207,9 +207,11 @@ function updateProjectiles(dt) {
       const hitRadSq = p.owner.isPlayer ? 110 : 56; // ~10.5m wingspan hitbox for player, ~7.5m for AI
       for (let j = 0; j < planes.length; j++) {
         const tgt = planes[j];
-        if (!tgt.alive) continue;
-        const hostile = p.owner.isFlak ? isFlakHostile(p.owner.side, tgt) : isHostile(p.owner, tgt);
-        if (!hostile) continue;
+        if (!tgt.alive || tgt === p.owner) continue;
+        const canHit = (inputOpts.friendlyFire && gameMode !== 'practice')
+          ? true
+          : (p.owner.isFlak ? isFlakHostile(p.owner.side, tgt) : isHostile(p.owner, tgt));
+        if (!canHit) continue;
         if (distSqPointToSegment(tgt.pos, _prevProjPos, p.pos) < hitRadSq) {
           const zone = classifyHitZone(tgt, p.pos);
           tgt.takeDamage(p.dmg, p.owner, p.isCannon, zone);
@@ -470,7 +472,7 @@ function updateFlak(dt) {
         }
       }
 
-      // Shrapnel splash damage to hostile aircraft within 48m
+      // Shrapnel splash damage to aircraft within 48m (includes friendlies if Friendly Fire is enabled)
       const flakOwner = {
         isFlak: true,
         isPlayer: false,
@@ -479,7 +481,11 @@ function updateFlak(dt) {
       };
       for (let j = 0; j < planes.length; j++) {
         const tgt = planes[j];
-        if (!isFlakHostile(sh.side, tgt)) continue;
+        if (!tgt.alive) continue;
+        const canHitFlak = (inputOpts.friendlyFire && gameMode !== 'practice')
+          ? true
+          : isFlakHostile(sh.side, tgt);
+        if (!canHitFlak) continue;
         const d = bp.distanceTo(tgt.pos);
         if (d < 48) {
           const falloff = 1 - (d / 48);

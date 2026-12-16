@@ -687,10 +687,13 @@ class Aircraft {
       sound.playHit(true);
       flashDamage();
     } else if (attacker && attacker.isPlayer) {
-      practiceStats.hits++;
-      if (gameMode === 'practice') updateScoreUI();
-      sound.playHit(false);
-      showHitMarker(zone);
+      const ffHit = !isHostile(attacker, this);
+      if (!ffHit) {
+        practiceStats.hits++;
+        if (gameMode === 'practice') updateScoreUI();
+      }
+      sound.playHit(ffHit);
+      showHitMarker(ffHit ? 'friendlyFire' : zone);
     }
     if (this.hp <= 0) {
       // Choose realistic death cause & crash behavior based on fatal hit zone & weapon
@@ -749,6 +752,9 @@ class Aircraft {
     // Score & Killfeed
     if (attacker && attacker.isFlak) {
       addKillFeed(`${attacker.callsign} 💥 ${this.callsign} · ${L().causes.flak}`, attacker.side);
+    } else if (attacker && !isHostile(attacker, this)) {
+      // Friendly Fire teamkill — no kill credit & no Bitcoin kill-mining!
+      addKillFeed(`${attacker.callsign} ⚠ ${L().friendlyFireTag} · ${this.callsign}`, 'axis');
     } else if (attacker && isHostile(attacker, this)) {
       attacker.kills++;
       if (gameMode === 'team') {

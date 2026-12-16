@@ -13,6 +13,7 @@ const inputOpts = {
   invertPitch: true,
   showMarkers: true,
   infiniteAmmo: false,
+  friendlyFire: true,
   cameraMode: 'cockpit' // 'cockpit' | 'chase'
 };
 const CTRL_LABELS = { keyboard: 'Tastatur', mousejoy: 'Maus-Stick', mouseaim: 'Mouse-Aim', touch: 'Touch', gyro: 'Gyro', gamepad: 'Gamepad' };
