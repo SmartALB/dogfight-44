@@ -434,11 +434,6 @@ function applyLanguage(lang) {
   document.getElementById('lbl-opt-inf-ammo').textContent = tr.optInfAmmo;
   const kmLbl = document.getElementById('lbl-opt-killminer');
   if (kmLbl) kmLbl.textContent = tr.kmLabel;
-  const kmSel = document.getElementById('opt-killminer-mode');
-  if (kmSel && kmSel.options.length >= 2) {
-    kmSel.options[0].textContent = tr.kmBurst;
-    kmSel.options[1].textContent = tr.kmSingle;
-  }
   const kmHelpEl = document.getElementById('killminer-help');
   if (kmHelpEl) kmHelpEl.innerHTML = tr.kmHelp || '';
   if (typeof updateKillMinerUI === 'function') updateKillMinerUI();

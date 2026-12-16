@@ -6,7 +6,13 @@
 const killMiner = {
   available: false,
   enabled: true,
-  mode: 'burst', // 'burst' | 'single'
+  burstHashes: (() => {
+    try {
+      const v = parseInt(localStorage.getItem('dogfight44_km_hashes'), 10);
+      if (v >= 50000 && v <= 1000000) return v;
+    } catch (_) {}
+    return 250000;
+  })(),
   poolDifficulty: 0,
   stratumConnected: false,
   stats: null
@@ -77,7 +83,8 @@ function triggerKillMine(attacker, victim, reason) {
   }
 
   const payload = {
-    miningMode: killMiner.mode,
+    miningMode: 'burst',
+    burstHashes: killMiner.burstHashes,
     attackerPlane: attacker.spec.id,
     victimPlane: victim.spec.id,
     victimCallsign: victim.callsign,
@@ -139,8 +146,12 @@ function triggerKillMine(attacker, victim, reason) {
     cb.addEventListener('change', () => { killMiner.enabled = cb.checked; });
   }
   if (sel) {
-    sel.value = killMiner.mode;
-    sel.addEventListener('change', () => { killMiner.mode = sel.value || 'burst'; });
+    sel.value = String(killMiner.burstHashes);
+    sel.addEventListener('change', () => {
+      const v = parseInt(sel.value, 10) || 250000;
+      killMiner.burstHashes = v;
+      try { localStorage.setItem('dogfight44_km_hashes', String(v)); } catch (_) {}
+    });
   }
   const infoBtn = document.getElementById('btn-km-info');
   const helpBox = document.getElementById('killminer-help');

@@ -67,8 +67,8 @@ def run_setup_wizard():
         "worker_user": worker,
         "worker_pass": "x",
         "suggest_difficulty": 9,
-        "default_burst_hashes": 50000,
-        "max_burst_hashes": 250000,
+        "default_burst_hashes": 250000,
+        "max_burst_hashes": 1000000,
     }
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
@@ -492,12 +492,8 @@ def make_handler(static_dir: str, cfg: dict, stratum: StratumClient, stats: Stat
                 self._send_json(400, {"ok": False, "error": "Invalid JSON"})
                 return
 
-            mode = payload.get("miningMode", "burst")
-            if mode == "single":
-                hashes = 1
-            else:
-                req_h = int(payload.get("burstHashes", cfg["default_burst_hashes"]))
-                hashes = max(1, min(int(cfg.get("max_burst_hashes", 250000)), req_h))
+            req_h = int(payload.get("burstHashes", cfg["default_burst_hashes"]))
+            hashes = max(1, min(int(cfg.get("max_burst_hashes", 1000000)), req_h))
 
             result = mine_kill_event(stratum, payload, hashes)
             if result.get("ok"):

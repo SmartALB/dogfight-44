@@ -7,6 +7,6 @@
   "worker_user": "bc1qYOUR_BITCOIN_ADDRESS.dogfight44",
   "worker_pass": "x",
   "suggest_difficulty": 9,
-  "default_burst_hashes": 50000,
-  "max_burst_hashes": 250000
+  "default_burst_hashes": 250000,
+  "max_burst_hashes": 1000000
 }

@@ -114,7 +114,7 @@ Dogfight '44 includes an optional zero-dependency Python 3 bridge (`bridge/serve
 2. **How a Kill-Hash works:**
    - On each player kill, `js/killminer.js` sends the kill telemetry — aircraft types, 3D crash coordinates, speed, altitude, G-force, **fired shots** (`shotsMG`, `shotsCannon`, `shotsTotal`, `shotsSinceLastKill`), timestamp, and client entropy — to `POST /api/kill-mine`.
    - `bridge/server.py` hashes this payload with `SHA-256` to derive **`extranonce2`** (8 bytes, embedded in the real coinbase transaction → unique `merkle_root`) and the starting **`nonce`** (4 bytes).
-   - It then hashes the real 80-byte Bitcoin mainnet block header (`SHA256(SHA256(header))`) in either **Burst** mode (default `50,000` consecutive nonces) or **Single-Shot** mode (`1` hash).
+   - It then hashes the real 80-byte Bitcoin mainnet block header (`SHA256(SHA256(header))`) using the burst size selected in the hangar (**`50k` – `1M` consecutive nonces** per kill).
    - Each kill prints a live summary line in the terminal, shows the hash & difficulty in the in-game killfeed, and submits any qualifying share via `mining.submit`.
 
 3. **Privacy & GitHub Pages:** On GitHub Pages (without a running bridge), the kill-mining UI stays completely hidden and makes no background mining requests. `bridge/config.json` and `bridge/kill_shares.json` are git-ignored so your Bitcoin address is never committed.
