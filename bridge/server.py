@@ -101,11 +101,18 @@ def run_setup_wizard():
             s_host, s_port = "solo.ckpool.org", 3333
 
     worker = addr if "." in addr else f"{addr}.dogfight44"
+    cpus = os.cpu_count() or 2
     print("\n3) CPU cores for kill bursts:", flush=True)
-    print(f"   [1] auto ({max(1, (os.cpu_count() or 2) - 1)} cores — fast, leaves 1 core free)")
-    print("   [2] 1 core (quiet / low power)")
+    print(f"   [1] auto ({max(1, cpus - 1)} cores — fast, leaves 1 core free — recommended)")
+    print(f"   [2] all  ({cpus} cores — maximum burst speed)")
+    print("   [3] 1 core (quiet / low power)")
     w_choice = input("   Selection [1]: ").strip() or "1"
-    workers_cfg = 1 if w_choice == "2" else "auto"
+    if w_choice == "2":
+        workers_cfg = "all"
+    elif w_choice == "3":
+        workers_cfg = 1
+    else:
+        workers_cfg = "auto"
 
     cfg = {
         "bind_host": "0.0.0.0",
@@ -118,7 +125,7 @@ def run_setup_wizard():
         "suggest_difficulty": 9,
         "worker_processes": workers_cfg,
         "default_burst_seconds": 1.0,
-        "max_burst_seconds": 3.0,
+        "max_burst_seconds": 5.0,
         "default_burst_hashes": 250000,
         "max_burst_hashes": 500000000,
     }
@@ -410,6 +417,8 @@ def resolve_workers(cfg: dict) -> int:
     cpus = os.cpu_count() or 2
     if raw == "auto" or raw is None:
         return max(1, cpus - 1)
+    if str(raw).strip().lower() == "all":
+        return max(1, min(32, cpus))
     try:
         return max(1, min(32, int(raw)))
     except Exception:
@@ -594,7 +603,7 @@ def make_handler(
                         "workers": workers if fast_miner_path else 1,
                         "defaultBurstHashes": cfg.get("default_burst_hashes", 250000),
                         "maxBurstHashes": cfg.get("max_burst_hashes", 500000000),
-                        "maxBurstSeconds": cfg.get("max_burst_seconds", 3.0),
+                        "maxBurstSeconds": cfg.get("max_burst_seconds", 5.0),
                         "stats": stats.snapshot(),
                     },
                 )
@@ -614,7 +623,7 @@ def make_handler(
                 return
 
             max_h = int(cfg.get("max_burst_hashes", 500000000))
-            max_s = float(cfg.get("max_burst_seconds", 3.0))
+            max_s = float(cfg.get("max_burst_seconds", 5.0))
             req_s = float(payload.get("burstSeconds", 0.0) or 0.0)
             if req_s > 0.0:
                 burst_sec = max(0.1, min(max_s, req_s))

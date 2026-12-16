@@ -15,6 +15,7 @@ const killMiner = {
   })(),
   engine: 'python',
   workers: 1,
+  maxBurstSeconds: 5.0,
   poolDifficulty: 0,
   stratumConnected: false,
   stats: null
@@ -47,6 +48,16 @@ function updateKillMinerUI() {
     ? ` · ${killMiner.stats.sharesAccepted} ✓`
     : '';
   statusEl.textContent = `₿ ${connTxt}${best}${acc}`;
+
+  const sel = document.getElementById('opt-killminer-mode');
+  if (sel) {
+    for (const opt of sel.options) {
+      if (opt.value.startsWith('time:')) {
+        const sec = parseFloat(opt.value.split(':')[1]) || 0;
+        opt.disabled = sec > killMiner.maxBurstSeconds + 1e-6;
+      }
+    }
+  }
 }
 
 function probeKillMinerBridge() {
@@ -67,6 +78,9 @@ function probeKillMinerBridge() {
         killMiner.poolDifficulty = data.poolDifficulty || 0;
         killMiner.engine = data.engine || 'python';
         killMiner.workers = data.workers || 1;
+        if (typeof data.maxBurstSeconds === 'number' && data.maxBurstSeconds > 0) {
+          killMiner.maxBurstSeconds = data.maxBurstSeconds;
+        }
         killMiner.stats = data.stats || null;
         updateKillMinerUI();
       }

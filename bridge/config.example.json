@@ -9,7 +9,7 @@
   "suggest_difficulty": 9,
   "worker_processes": "auto",
   "default_burst_seconds": 1.0,
-  "max_burst_seconds": 3.0,
+  "max_burst_seconds": 5.0,
   "default_burst_hashes": 250000,
   "max_burst_hashes": 500000000
 }
