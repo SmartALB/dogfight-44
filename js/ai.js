@@ -124,7 +124,7 @@ function updateAI(ai, dt) {
 
   const prof = AI_PROFILES[aiDifficulty] || AI_PROFILES.veteran;
   const isBnZ = !!(
-    ai.spec.isJet ||
+    ai.spec.jet ||
     ai.spec.twinEngine ||
     ai.spec.id === 'p47' ||
     ai.spec.id === 'p51' ||
