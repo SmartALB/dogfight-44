@@ -214,6 +214,7 @@ function updateAI(ai, dt) {
   // 3. Determine tactical aimPoint & energy state
   const aimPoint = _v3.set(0, 850, 0);
   let evading = false;
+  let pursuingTarget = false;
   let headOnAvoid = false;
 
   if (ai.pos.length() > 2600) {
@@ -246,6 +247,7 @@ function updateAI(ai, dt) {
       ai.flaps = true;
     }
   } else if (target) {
+    pursuingTarget = true;
     // Pick accurate projectile speed for lead calculation (cannon vs MG!)
     const useCannonLead = (ai.spec.mgAmmo === 0) ||
       (bestDist < prof.fireRangeCannon && ai.cannonAmmo > 0 && ai.spec.cannonSpeed > 0);
@@ -371,11 +373,17 @@ function updateAI(ai, dt) {
   ai.inPitch += (cmdPitch - ai.inPitch) * aiResp;
   ai.inYaw   += (cmdYaw   - ai.inYaw)   * aiResp;
 
-  // 5. Controlled burst fire when cleanly lined up within range (including head-on snap-shots!)
+  // 5. Controlled burst fire ONLY when actually pursuing a target that is genuinely in front of our nose!
   ai.aiBurstTimer -= dt;
-  const canFire = target && !evading && bestDist < prof.fireRangeMG && toAim.z < prof.fireCos &&
+  let targetInFront = false;
+  if (target && pursuingTarget) {
+    _aiTmp1.copy(target.pos).sub(ai.pos).normalize().applyQuaternion(invQ);
+    targetInFront = _aiTmp1.z < -0.65;
+  }
+  const canFire = target && pursuingTarget && targetInFront && !evading &&
+    bestDist < prof.fireRangeMG && toAim.z < prof.fireCos &&
     ai.aiExtendTimer <= 0 && ai.aiZoomTimer <= 0;
-  const headOnShot = headOnAvoid && bestDist > 120 && toAim.z < -0.94;
+  const headOnShot = headOnAvoid && pursuingTarget && targetInFront && bestDist > 120 && toAim.z < -0.94;
   if (canFire || headOnShot) {
     if (ai.aiBurstTimer <= -prof.burstPause) {
       ai.aiBurstTimer = prof.burstLen + Math.random() * 0.4;
