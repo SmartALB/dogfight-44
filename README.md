@@ -7,6 +7,14 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 
 *(Built-in **English / German** UI with automatic browser language detection and in-hangar `DE | EN` toggle.)*
 
+## Screenshots
+
+| Hangar & 14 WWII Fighters | 3D Cockpit Close-Range Dogfight |
+| :---: | :---: |
+| ![Dogfight '44 Hangar](screenshots/hangar.webp) | ![Cockpit Dogfight](screenshots/cockpit-dogfight.webp) |
+| **Mid-Air Explosion & Hit-Zone Feedback** | **Optional Live Bitcoin Kill-Mining (`Diff 282.7` Share)** |
+| ![Mid-Air Explosion](screenshots/explosion-hitzone.webp) | ![Bitcoin Kill-Mining Share Accepted](screenshots/kill-mining-share.webp) |
+
 ## Features
 
 - **14 Historical WWII Fighters (7 Allies vs. 7 Axis)** with distinct flight models, rotational inertia, armor, dispersion, and weapon ballistics:
