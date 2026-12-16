@@ -185,10 +185,24 @@ function updateAI(ai, dt) {
       }
     }
 
-    // Score offensive target: prefer closer, already in front, or recent attacker
+    // Score offensive target: prefer closer, already in front, recent attacker, or enemies threatening allies ("Clear Six"!)
     let score = d;
     if (_aiTmp1.z < -0.25) score *= 0.82;
     if (ai.aiHitTimer > 0 && other === ai.lastAttacker) score *= 0.72;
+    if (gameMode === 'team') {
+      _aiEnemyFwd.set(0, 0, -1).applyQuaternion(other.quat);
+      for (const ally of planes) {
+        if (!ally.alive || ally === ai || ally.side !== ai.side) continue;
+        const dAlly = other.pos.distanceTo(ally.pos);
+        if (dAlly < 680) {
+          _aiTmp2.copy(ally.pos).sub(other.pos).normalize();
+          if (_aiEnemyFwd.dot(_aiTmp2) > 0.72) {
+            score *= ally.isPlayer ? 0.58 : 0.72; // wingmen actively peel bandits off your six!
+            break;
+          }
+        }
+      }
+    }
     if (score < bestScore) {
       bestScore = score;
       bestDist = d;
@@ -215,11 +229,34 @@ function updateAI(ai, dt) {
     }
   }
 
-  // 3. Determine tactical aimPoint & energy state
+  // 3. Determine tactical aimPoint & energy state (RTB, Enemy Flak Avoidance, Evade, High Yo-Yo, Pursuit)
   const aimPoint = _v3.set(0, 850, 0);
   let evading = false;
   let pursuingTarget = false;
   let headOnAvoid = false;
+
+  // Check if heavily damaged or Winchester (out of ammo) in Team mode -> RTB to friendly airfield flak umbrella!
+  const outOfAmmo = (ai.spec.mgAmmo > 0 ? ai.mgAmmo <= 0 : true) && (ai.spec.cannonAmmo > 0 ? ai.cannonAmmo <= 0 : true);
+  const needsRTB = (gameMode === 'team') && (ai.hp < ai.spec.hp * 0.28 || ai.parts.engine < 35 || outOfAmmo);
+
+  // Check if dangerously close to an enemy airfield with active Flak batteries
+  let dangerEnemyAF = null;
+  if (gameMode === 'team' && typeof AIRFIELDS !== 'undefined' && ai.pos.y < 4200) {
+    for (const af of AIRFIELDS) {
+      if (af.side === ai.side) continue;
+      if (Math.hypot(ai.pos.x - af.x, ai.pos.z - af.z) < 1550) {
+        let hasLiveFlak = false;
+        if (typeof flakBatteries !== 'undefined') {
+          for (const fb of flakBatteries) {
+            if (fb.alive && fb.side === af.side && Math.hypot(fb.pos.x - af.x, fb.pos.z - af.z) < 400) {
+              hasLiveFlak = true; break;
+            }
+          }
+        }
+        if (hasLiveFlak) { dangerEnemyAF = af; break; }
+      }
+    }
+  }
 
   if (ai.pos.length() > 5400) {
     // Return to arena center
@@ -250,6 +287,31 @@ function updateAI(ai, dt) {
     if (prof.useFlaps && ai.speed < ai.spec.cruiseSpeed * 1.02 && ai.speed > ai.spec.stallSpeed * 1.35 && agl > 320) {
       ai.flaps = true;
     }
+  } else if (needsRTB && typeof AIRFIELDS !== 'undefined') {
+    // Retreat toward nearest friendly airfield (luring pursuers under friendly AA Flak!)
+    let homeAF = AIRFIELDS[0];
+    let bestAfDist = Infinity;
+    for (const af of AIRFIELDS) {
+      if (af.side !== ai.side) continue;
+      const dAf = Math.hypot(ai.pos.x - af.x, ai.pos.z - af.z);
+      if (dAf < bestAfDist) { bestAfDist = dAf; homeAF = af; }
+    }
+    const jink = Math.sin(ai.aiManeuverTimer * 1.7 + ai.id) * 180;
+    aimPoint.set(homeAF.x + jink, Math.max(groundH + 420, homeAF.y + 520), homeAF.z - jink);
+    ai.throttle = 1.0;
+    ai.wep = ai.engineTemp < 100;
+  } else if (dangerEnemyAF && (!target || bestDist > 520)) {
+    // Steer clear of active enemy airfield AA Flak umbrella when not locked in a close kill shot
+    const ax = ai.pos.x - dangerEnemyAF.x;
+    const az = ai.pos.z - dangerEnemyAF.z;
+    const aLen = Math.max(1, Math.hypot(ax, az));
+    aimPoint.set(
+      ai.pos.x + (ax / aLen) * 900,
+      Math.max(groundH + 480, ai.pos.y + 120),
+      ai.pos.z + (az / aLen) * 900
+    );
+    ai.throttle = 1.0;
+    ai.wep = ai.engineTemp < 102;
   } else if (target) {
     pursuingTarget = true;
     // True ballistic lead: relative velocity (bullets inherit ai.vel!) + gravity drop compensation!
@@ -266,13 +328,22 @@ function updateAI(ai, dt) {
     // Compensate for ballistic bullet drop (0.5 * g * gravMult * t^2)
     aimPoint.y += 0.5 * 9.81 * gravMult * timeToTarget * timeToTarget;
 
+    // Subtle flak-jinking if pursuing closely over an active enemy airfield
+    if (dangerEnemyAF) {
+      aimPoint.y += Math.sin(ai.aiManeuverTimer * 2.6 + ai.id) * 45;
+    }
+
     // Energy / altitude advantage when far
     if (bestDist > 900) {
       aimPoint.y += (prof.useBnZ && isBnZ) ? 240 : 140;
     }
 
-    // Throttle & WEP management
-    if (bestDist > 650) {
+    // High Yo-Yo (Veteran/Ace): trade excess closing speed into altitude instead of overshooting!
+    if (prof.useBnZ && bestDist < 280 && ai.speed > target.speed * 1.18 && agl > 340) {
+      aimPoint.y += 145;
+      ai.throttle = 0.84;
+      ai.wep = false;
+    } else if (bestDist > 650) {
       ai.throttle = 1.0;
       ai.wep = ai.engineTemp < 103;
     } else if (bestDist < 240 && ai.speed > target.speed * 1.15 && isTurnFighter) {
