@@ -229,6 +229,55 @@ function spawnParticle(pos, type, burst = false) {
   particles.push({ mesh, vel, life, maxLife: life, grow: type === 'smoke' || type === 'fire' || type === 'tracerSmoke' });
 }
 
+const trailSegments = [];
+const trailGeo = new THREE.BoxGeometry(1, 1, 1);
+const _trailMid = new THREE.Vector3();
+
+function spawnTrailSegment(pA, pB, type, intensity = 1.0) {
+  const len = pA.distanceTo(pB);
+  if (len < 0.4 || len > 180) return;
+  if (trailSegments.length > 520) {
+    const oldest = trailSegments.shift();
+    scene.remove(oldest.mesh);
+    oldest.mesh.material.dispose();
+  }
+  const isContrail = type === 'contrail';
+  const baseOpacity = isContrail ? Math.min(0.62, 0.18 + intensity * 0.44) : Math.min(0.45, 0.15 + intensity * 0.30);
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0xf4f8ff,
+    transparent: true,
+    opacity: baseOpacity,
+    depthWrite: false,
+    fog: true
+  });
+  const mesh = new THREE.Mesh(trailGeo, mat);
+  _trailMid.copy(pA).add(pB).multiplyScalar(0.5);
+  mesh.position.copy(_trailMid);
+  mesh.lookAt(pB);
+  const startWidth = isContrail ? 1.25 : 0.26;
+  mesh.scale.set(startWidth, startWidth, len * 1.08);
+  scene.add(mesh);
+
+  const life = isContrail ? 9.5 : 0.72;
+  trailSegments.push({
+    mesh,
+    life,
+    maxLife: life,
+    baseOpacity,
+    startWidth,
+    endWidth: isContrail ? 8.5 : 1.15,
+    len: len * 1.08
+  });
+}
+
+function clearTrailSegments() {
+  for (const s of trailSegments) {
+    scene.remove(s.mesh);
+    s.mesh.material.dispose();
+  }
+  trailSegments.length = 0;
+}
+
 function updateParticles(dt) {
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
@@ -238,6 +287,20 @@ function updateParticles(dt) {
     if (p.life <= 0) {
       scene.remove(p.mesh);
       particles.splice(i, 1);
+    }
+  }
+  for (let i = trailSegments.length - 1; i >= 0; i--) {
+    const s = trailSegments[i];
+    s.life -= dt;
+    if (s.life <= 0) {
+      scene.remove(s.mesh);
+      s.mesh.material.dispose();
+      trailSegments.splice(i, 1);
+    } else {
+      const age = 1 - (s.life / s.maxLife);
+      const w = s.startWidth + (s.endWidth - s.startWidth) * age;
+      s.mesh.scale.set(w, w, s.len);
+      s.mesh.material.opacity = s.baseOpacity * (1 - age) * (1 - age * 0.4);
     }
   }
 }

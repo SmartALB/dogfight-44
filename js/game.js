@@ -115,6 +115,7 @@ function startArena() {
   planes = [];
   for (const pr of projectiles) scene.remove(pr.mesh);
   projectiles.length = 0;
+  if (typeof clearTrailSegments === 'function') clearTrailSegments();
 
   inputOpts.controlMode = document.getElementById('opt-control').value || 'keyboard';
   inputOpts.invertPitch = document.getElementById('opt-invert').checked;
