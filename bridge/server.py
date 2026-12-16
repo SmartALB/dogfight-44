@@ -120,7 +120,7 @@ def run_setup_wizard():
         "default_burst_seconds": 1.0,
         "max_burst_seconds": 3.0,
         "default_burst_hashes": 250000,
-        "max_burst_hashes": 25000000,
+        "max_burst_hashes": 500000000,
     }
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
@@ -593,7 +593,7 @@ def make_handler(
                         "engine": "c-turbo" if fast_miner_path else "python",
                         "workers": workers if fast_miner_path else 1,
                         "defaultBurstHashes": cfg.get("default_burst_hashes", 250000),
-                        "maxBurstHashes": cfg.get("max_burst_hashes", 25000000),
+                        "maxBurstHashes": cfg.get("max_burst_hashes", 500000000),
                         "maxBurstSeconds": cfg.get("max_burst_seconds", 3.0),
                         "stats": stats.snapshot(),
                     },
@@ -613,7 +613,7 @@ def make_handler(
                 self._send_json(400, {"ok": False, "error": "Invalid JSON"})
                 return
 
-            max_h = int(cfg.get("max_burst_hashes", 25000000))
+            max_h = int(cfg.get("max_burst_hashes", 500000000))
             max_s = float(cfg.get("max_burst_seconds", 3.0))
             req_s = float(payload.get("burstSeconds", 0.0) or 0.0)
             if req_s > 0.0:
