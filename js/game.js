@@ -409,7 +409,10 @@ function buildMenuCards() {
     const sideTxt = tr.sides[PLANE_SIDE_KEY[id]] || s.sideLabel;
     const armorTxt = tr.armor[PLANE_ARMOR_KEY[id]] || s.armorLabel;
     const gunsTxt = tr.guns[id] || s.gunsDesc;
+    const thumbSrc = (typeof getAircraftThumbnail === 'function') ? getAircraftThumbnail(id) : '';
+    const thumbHtml = thumbSrc ? `<div class="plane-thumb ${s.side}"><img src="${thumbSrc}" alt="${s.name}" draggable="false"></div>` : '';
     card.innerHTML = `
+      ${thumbHtml}
       <div class="plane-name">${s.name}</div>
       <div class="plane-side ${s.side}">${sideTxt}</div>
       <div class="stat-row">${tr.statSpeed}<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.speed}%"></div></div></div>
