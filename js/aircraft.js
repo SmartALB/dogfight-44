@@ -80,8 +80,12 @@ class Aircraft {
     this.aiTargetId = null;
     this.aiManeuverTimer = 0;
     this.aiExtendTimer = 0;
+    this.aiEvadeTimer = 0;
+    this.aiEvadeFlipTimer = 0;
+    this.aiHitTimer = 0;
+    this.aiZoomTimer = 0;
     this.aiBurstTimer = 0;
-    this.aiBreakDir = 1;
+    this.aiBreakDir = Math.random() < 0.5 ? 1 : -1;
   }
 
   spawn(pos, headingRad) {
@@ -108,6 +112,11 @@ class Aircraft {
     this.mgAmmo = this.spec.mgAmmo;
     this.cannonAmmo = this.spec.cannonAmmo;
     this.lastAttacker = null;
+    this.aiExtendTimer = 0;
+    this.aiEvadeTimer = 0;
+    this.aiEvadeFlipTimer = 0;
+    this.aiHitTimer = 0;
+    this.aiZoomTimer = 0;
     this.mesh.visible = true;
     this.syncMesh();
   }
@@ -412,6 +421,9 @@ class Aircraft {
 
     this.hp -= effDmg;
     this.lastAttacker = attacker;
+    if (!this.isPlayer) {
+      this.aiHitTimer = 3.2;
+    }
     if (this.isPlayer) {
       sound.playHit(true);
       flashDamage();

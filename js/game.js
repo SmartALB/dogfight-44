@@ -121,6 +121,11 @@ function startArena() {
   inputOpts.showMarkers = document.getElementById('opt-markers').checked;
   inputOpts.infiniteAmmo = document.getElementById('opt-inf-ammo').checked;
   gameMode = document.getElementById('opt-mode').value || 'team';
+  const aiDiffEl = document.getElementById('opt-ai-diff');
+  if (aiDiffEl) {
+    aiDifficulty = aiDiffEl.value || 'veteran';
+    try { localStorage.setItem('dogfight44_ai_diff', aiDifficulty); } catch (_) {}
+  }
   const perSide = parseInt(document.getElementById('opt-bots').value, 10) || 6;
 
   scores = { allied: 0, axis: 0 };
@@ -440,6 +445,8 @@ function applyLanguage(lang) {
   document.getElementById('lbl-opt-control').textContent = tr.optControl;
   document.getElementById('lbl-opt-mode').textContent = tr.optMode;
   document.getElementById('lbl-opt-rival').textContent = tr.optRival;
+  const aiDiffLbl = document.getElementById('lbl-opt-ai-diff');
+  if (aiDiffLbl) aiDiffLbl.textContent = tr.optAiDiff;
   document.getElementById('lbl-opt-bots').textContent = tr.optBots;
 
   const rivalSel = document.getElementById('opt-rival');
@@ -472,6 +479,14 @@ function applyLanguage(lang) {
   botsSel.options[0].textContent = tr.bots4;
   botsSel.options[1].textContent = tr.bots6;
   botsSel.options[2].textContent = tr.bots8;
+
+  const aiDiffSel = document.getElementById('opt-ai-diff');
+  if (aiDiffSel) {
+    aiDiffSel.options[0].textContent = tr.aiRookie;
+    aiDiffSel.options[1].textContent = tr.aiVeteran;
+    aiDiffSel.options[2].textContent = tr.aiAce;
+    aiDiffSel.value = aiDifficulty;
+  }
 
   document.getElementById('controls-summary').innerHTML = tr.controlsSummary;
   document.getElementById('btn-launch').textContent = tr.btnLaunch;
@@ -535,8 +550,18 @@ function syncModeOptionVisibility() {
   const m = document.getElementById('opt-mode').value;
   document.getElementById('wrap-duel-rival').style.display = m === 'duel' ? 'flex' : 'none';
   document.getElementById('wrap-bots').style.display = (m === 'team' || m === 'ffa') ? 'flex' : 'none';
+  const aiWrap = document.getElementById('wrap-ai-diff');
+  if (aiWrap) aiWrap.style.display = m === 'practice' ? 'none' : 'flex';
 }
 document.getElementById('opt-control').value = inputOpts.controlMode;
+const aiDiffInit = document.getElementById('opt-ai-diff');
+if (aiDiffInit) {
+  aiDiffInit.value = aiDifficulty;
+  aiDiffInit.addEventListener('change', () => {
+    aiDifficulty = aiDiffInit.value || 'veteran';
+    try { localStorage.setItem('dogfight44_ai_diff', aiDifficulty); } catch (_) {}
+  });
+}
 document.getElementById('opt-mode').addEventListener('change', syncModeOptionVisibility);
 applyLanguage(currentLang);
 syncModeOptionVisibility();

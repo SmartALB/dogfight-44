@@ -1,8 +1,71 @@
 'use strict';
 
 /* ============================================================================
-   7. AI PILOT CONTROLLER (Energy-aware WWII Dogfight AI)
+   7. AI PILOT CONTROLLER (Tactical Energy-Aware WWII Dogfight AI)
    ============================================================================ */
+let aiDifficulty = (() => {
+  try {
+    const v = localStorage.getItem('dogfight44_ai_diff');
+    if (v === 'rookie' || v === 'veteran' || v === 'ace') return v;
+  } catch (_) {}
+  return 'veteran';
+})();
+
+const AI_PROFILES = {
+  rookie: {
+    resp: 2.3,
+    aimResp: 3.1,
+    maxPitch: 0.68,
+    gLimit: 4.8,
+    evadeChance: 0.35,
+    evadeDist: 360,
+    useFlaps: false,
+    useBnZ: false,
+    fireRangeMG: 520,
+    fireRangeCannon: 360,
+    fireCos: -0.980,
+    leadError: 0.16,
+    burstLen: 0.75,
+    burstPause: 0.85
+  },
+  veteran: {
+    resp: 3.2,
+    aimResp: 4.5,
+    maxPitch: 0.82,
+    gLimit: 5.8,
+    evadeChance: 0.85,
+    evadeDist: 520,
+    useFlaps: true,
+    useBnZ: true,
+    fireRangeMG: 640,
+    fireRangeCannon: 470,
+    fireCos: -0.974,
+    leadError: 0.06,
+    burstLen: 1.05,
+    burstPause: 0.50
+  },
+  ace: {
+    resp: 4.1,
+    aimResp: 5.8,
+    maxPitch: 0.92,
+    gLimit: 6.8,
+    evadeChance: 1.0,
+    evadeDist: 620,
+    useFlaps: true,
+    useBnZ: true,
+    fireRangeMG: 720,
+    fireRangeCannon: 540,
+    fireCos: -0.968,
+    leadError: 0.015,
+    burstLen: 1.30,
+    burstPause: 0.32
+  }
+};
+
+const _aiTmp1 = new THREE.Vector3();
+const _aiTmp2 = new THREE.Vector3();
+const _aiEnemyFwd = new THREE.Vector3();
+
 function updateAI(ai, dt) {
   if (!ai.alive) {
     // Only respawn target drones continuously in Practice Mode; combat modes play to a real victory!
@@ -15,29 +78,28 @@ function updateAI(ai, dt) {
 
   ai.fireMG = false;
   ai.fireCannon = false;
+  ai.flaps = false;
+  ai.aiManeuverTimer += dt;
+  if (ai.aiHitTimer > 0) ai.aiHitTimer = Math.max(0, ai.aiHitTimer - dt);
 
   // Practice Mode: unarmed target drones flying predictable training patterns
   if (gameMode === 'practice') {
-    ai.aiManeuverTimer += dt;
     const tier = (ai.id - 1) % 3; // 0 = steady wide oval, 1 = gentle figure-8, 2 = medium weave
     const t = ai.aiManeuverTimer;
     let wpX, wpY, wpZ;
     if (tier === 0) {
-      // Wide gentle circle over the river valley
       const ang = t * 0.085 + ai.id * 1.1;
       wpX = Math.cos(ang) * 950;
       wpZ = Math.sin(ang) * 950;
       wpY = 620;
       ai.throttle = 0.62;
     } else if (tier === 1) {
-      // Smooth figure-8 pattern (great for deflection shooting)
       const ang = t * 0.11 + ai.id * 1.5;
       wpX = Math.sin(ang) * 1100;
       wpZ = Math.sin(ang * 2) * 580;
       wpY = 700 + Math.sin(ang) * 70;
       ai.throttle = 0.68;
     } else {
-      // Moderate S-turns with mild climbs/dives
       const ang = t * 0.14 + ai.id * 2.0;
       wpX = Math.cos(ang) * 850 + Math.sin(ang * 2.5) * 260;
       wpZ = Math.sin(ang) * 850;
@@ -57,24 +119,24 @@ function updateAI(ai, dt) {
     return;
   }
 
-  // Find nearest live enemy
-  let target = null;
-  let bestDist = Infinity;
-  for (const other of planes) {
-    if (!other.alive || !isHostile(ai, other)) continue;
-    const d = ai.pos.distanceTo(other.pos);
-    if (d < bestDist) { bestDist = d; target = other; }
-  }
+  const prof = AI_PROFILES[aiDifficulty] || AI_PROFILES.veteran;
+  const isBnZ = !!(
+    ai.spec.isJet ||
+    ai.spec.id === 'p47' ||
+    ai.spec.id === 'p51' ||
+    ai.spec.id === 'fw190' ||
+    ai.spec.id === 'ta152' ||
+    ai.spec.id === 'corsair'
+  );
+  const isTurnFighter = !isBnZ;
 
-  // Predictive terrain avoidance first! (checks both current AGL and 3.5s dive trajectory)
+  // 1. Predictive terrain avoidance ALWAYS has top priority!
   const groundH = Math.max(0, getTerrainHeight(ai.pos.x, ai.pos.z));
   const agl = ai.pos.y - groundH;
   const futureAgl = agl + ai.vel.y * 3.5;
   const terrainDanger = agl < 260 || (ai.vel.y < -12 && futureAgl < 160);
-  const aimPoint = _v3.set(0, 850, 0);
 
   if (terrainDanger) {
-    // Immediate wings-level + pull-up recovery (positive inRoll rolls right, reducing positive rollAngle!)
     const wingsUpright = Math.cos(ai.rollAngle) > 0.35;
     const emergRoll = Math.abs(ai.rollAngle) > 1.7
       ? (Math.sign(ai.rollAngle) || 1)
@@ -86,34 +148,175 @@ function updateAI(ai, dt) {
     ai.inYaw   *= 0.8;
     ai.throttle = 1.0;
     ai.wep = true;
+    ai.flaps = false;
     ai.aiExtendTimer = 0;
+    ai.aiEvadeTimer = 0;
+    ai.aiZoomTimer = 0;
     return;
-  } else if (ai.pos.length() > 2600) {
-    // Return to arena center
-    aimPoint.set(0, 750, 0);
-    ai.throttle = 0.85;
-  } else if (target) {
-    // Lead pursuit calculation
-    const timeToTarget = Math.min(1.8, bestDist / ai.spec.mgSpeed);
-    aimPoint.copy(target.pos).addScaledVector(target.vel, timeToTarget);
-    // Slight altitude advantage preference when far
-    if (bestDist > 900) aimPoint.y += 180;
-    ai.throttle = bestDist > 600 ? 0.98 : 0.78;
-    ai.wep = bestDist > 1000 && ai.engineTemp < 100;
   }
 
-  // Convert desired direction into AI's local frame
-  const toAim = aimPoint.sub(ai.pos).normalize();
   const invQ = _qStep.copy(ai.quat).invert();
-  toAim.applyQuaternion(invQ); // local: -Z forward, +Y up, +X right
 
-  // Realistic post-merge extension: after flying closely past an enemy, extend for ~2.2-3.2s before turning back
-  if (ai.aiExtendTimer > 0) {
-    ai.aiExtendTimer -= dt;
-  } else if (target && bestDist < 210 && toAim.z > 0.35 && agl > 260) {
-    ai.aiExtendTimer = 2.2 + Math.random() * 1.0;
+  // 2. Threat-aware target selection + "Check Six" tail-threat scan
+  let target = null;
+  let bestScore = Infinity;
+  let bestDist = Infinity;
+  let sixThreat = null;
+  let sixThreatDist = Infinity;
+
+  for (const other of planes) {
+    if (!other.alive || !isHostile(ai, other)) continue;
+    const d = ai.pos.distanceTo(other.pos);
+
+    // Local direction to other aircraft
+    _aiTmp1.copy(other.pos).sub(ai.pos).normalize().applyQuaternion(invQ);
+
+    // Check if this enemy is on our six and pointing toward us
+    if (d < prof.evadeDist && _aiTmp1.z > 0.35) {
+      _aiEnemyFwd.set(0, 0, -1).applyQuaternion(other.quat);
+      _aiTmp2.copy(ai.pos).sub(other.pos).normalize();
+      if (_aiEnemyFwd.dot(_aiTmp2) > 0.62 && d < sixThreatDist) {
+        sixThreatDist = d;
+        sixThreat = other;
+      }
+    }
+
+    // Score offensive target: prefer closer, already in front, or recent attacker
+    let score = d;
+    if (_aiTmp1.z < -0.25) score *= 0.82;
+    if (ai.aiHitTimer > 0 && other === ai.lastAttacker) score *= 0.72;
+    if (score < bestScore) {
+      bestScore = score;
+      bestDist = d;
+      target = other;
+    }
   }
 
+  // Trigger defensive Break-Turn / Rolling Scissors when hit or threatened on six
+  if (ai.aiEvadeTimer > 0) {
+    ai.aiEvadeTimer -= dt;
+    ai.aiEvadeFlipTimer -= dt;
+    if (ai.aiEvadeFlipTimer <= 0) {
+      ai.aiBreakDir = -ai.aiBreakDir;
+      ai.aiEvadeFlipTimer = 1.6 + Math.random() * 0.9;
+    }
+  } else if (agl > 310 && (ai.aiHitTimer > 2.4 || sixThreat)) {
+    if (ai.aiHitTimer > 2.4 || Math.random() < prof.evadeChance) {
+      ai.aiEvadeTimer = 2.4 + Math.random() * 1.4;
+      ai.aiEvadeFlipTimer = 1.5 + Math.random() * 0.8;
+      ai.aiBreakDir = Math.random() < 0.5 ? 1 : -1;
+      ai.aiExtendTimer = 0;
+      ai.aiZoomTimer = 0;
+    }
+  }
+
+  // 3. Determine tactical aimPoint & energy state
+  const aimPoint = _v3.set(0, 850, 0);
+  let evading = false;
+  let headOnAvoid = false;
+
+  if (ai.pos.length() > 2600) {
+    // Return to arena center
+    aimPoint.set(0, 800, 0);
+    ai.throttle = 0.88;
+    ai.wep = false;
+    ai.aiEvadeTimer = 0;
+  } else if (ai.aiEvadeTimer > 0 && (sixThreat || (ai.lastAttacker && ai.lastAttacker.alive))) {
+    // Active defensive Break-Turn / Scissors perpendicular to attacker's nose!
+    evading = true;
+    const threat = sixThreat || ai.lastAttacker;
+    _aiTmp1.copy(threat.pos).sub(ai.pos);
+    _aiTmp1.y = 0;
+    if (_aiTmp1.lengthSq() < 1) _aiTmp1.set(1, 0, 0);
+    _aiTmp1.normalize();
+    // Perpendicular vector in XZ plane (break hard across attacker's gun line)
+    const perpX = -_aiTmp1.z * ai.aiBreakDir;
+    const perpZ =  _aiTmp1.x * ai.aiBreakDir;
+    // Climb slightly if low, or dive gently if high & slow to regain speed
+    const altBias = agl < 480 ? 180 : (ai.speed < ai.spec.cruiseSpeed * 0.82 ? -110 : 70);
+    aimPoint.set(
+      ai.pos.x + perpX * 650,
+      Math.max(groundH + 340, ai.pos.y + altBias),
+      ai.pos.z + perpZ * 650
+    );
+    ai.throttle = 1.0;
+    ai.wep = ai.engineTemp < 106;
+    if (prof.useFlaps && ai.speed < ai.spec.cruiseSpeed * 1.02 && ai.speed > ai.spec.stallSpeed * 1.35 && agl > 320) {
+      ai.flaps = true;
+    }
+  } else if (target) {
+    // Pick accurate projectile speed for lead calculation (cannon vs MG!)
+    const useCannonLead = (ai.spec.mgAmmo === 0) ||
+      (bestDist < prof.fireRangeCannon && ai.cannonAmmo > 0 && ai.spec.cannonSpeed > 0);
+    const projSpeed = useCannonLead ? ai.spec.cannonSpeed : ai.spec.mgSpeed;
+    const leadMult = 1.0 + Math.sin(ai.aiManeuverTimer * 1.9 + ai.id) * prof.leadError;
+    const timeToTarget = Math.min(1.85, (bestDist / Math.max(250, projSpeed)) * leadMult);
+    aimPoint.copy(target.pos).addScaledVector(target.vel, timeToTarget);
+
+    // Energy / altitude advantage when far
+    if (bestDist > 850) {
+      aimPoint.y += (prof.useBnZ && isBnZ) ? 240 : 150;
+    }
+
+    // Throttle & WEP management
+    if (bestDist > 650) {
+      ai.throttle = 1.0;
+      ai.wep = ai.engineTemp < 103;
+    } else if (bestDist < 240 && ai.speed > target.speed * 1.15 && isTurnFighter) {
+      // Avoid overshooting a slower enemy in a turn fight
+      ai.throttle = 0.68;
+      ai.wep = false;
+    } else {
+      ai.throttle = 0.88;
+      ai.wep = bestDist > 420 && ai.speed < ai.spec.cruiseSpeed * 0.92 && ai.engineTemp < 102;
+    }
+
+    // Turn fighters deploy combat flaps in close low-speed dogfights
+    if (
+      prof.useFlaps &&
+      isTurnFighter &&
+      bestDist < 540 &&
+      ai.speed < ai.spec.cruiseSpeed * 0.96 &&
+      ai.speed > ai.spec.stallSpeed * 1.35 &&
+      agl > 300
+    ) {
+      ai.flaps = true;
+    }
+  }
+
+  // Convert desired direction into AI's local frame (-Z forward, +Y up, +X right)
+  const toAim = aimPoint.sub(ai.pos).normalize();
+  toAim.applyQuaternion(invQ);
+
+  // Head-on collision avoidance when closing fast nose-to-nose
+  if (target && !evading && bestDist < 175 && toAim.z < -0.82) {
+    _aiEnemyFwd.set(0, 0, -1).applyQuaternion(target.quat);
+    _aiTmp2.copy(ai.pos).sub(target.pos).normalize();
+    if (_aiEnemyFwd.dot(_aiTmp2) > 0.75) {
+      headOnAvoid = true;
+    }
+  }
+
+  // Post-merge extension or Boom-and-Zoom climb after flying closely past an enemy
+  if (ai.aiZoomTimer > 0) {
+    ai.aiZoomTimer -= dt;
+    ai.flaps = false;
+  } else if (ai.aiExtendTimer > 0) {
+    ai.aiExtendTimer -= dt;
+    ai.flaps = false;
+  } else if (target && !evading && bestDist < 220 && toAim.z > 0.35 && agl > 280) {
+    if (prof.useBnZ && isBnZ && ai.speed > ai.spec.cruiseSpeed * 0.92) {
+      // Boom-and-Zoom: trade excess speed back into altitude
+      ai.aiZoomTimer = 2.6 + Math.random() * 1.1;
+      ai.flaps = false;
+    } else {
+      // Realistic post-merge extension
+      ai.aiExtendTimer = (isTurnFighter ? 1.5 : 2.2) + Math.random() * 0.8;
+      ai.flaps = false;
+    }
+  }
+
+  // 4. Compute flight control commands
   let cmdPitch = 0, cmdRoll = 0, cmdYaw = 0;
 
   if (ai.stallAmount > 0.32 || ai.speed < ai.spec.stallSpeed * 1.25) {
@@ -122,38 +325,61 @@ function updateAI(ai, dt) {
     cmdRoll = 0;
     cmdYaw = 0;
     ai.throttle = 1.0;
-  } else if (ai.aiExtendTimer > 0 && agl > 220) {
-    // Smooth climbing extension after a head-on pass (positive rollAngle -> positive roll to level wings)
+    ai.wep = ai.engineTemp < 106;
+    ai.flaps = false;
+  } else if (headOnAvoid) {
+    // Crisp last-second defensive roll & pull away from head-on collision
+    cmdRoll = 0.85 * ai.aiBreakDir;
+    cmdPitch = 0.45;
+    cmdYaw = 0.25 * ai.aiBreakDir;
+    ai.throttle = 1.0;
+  } else if (ai.aiZoomTimer > 0 && agl > 260) {
+    // Boom-and-Zoom climb recovery: wings level, steady zoom climb
+    cmdPitch = 0.34;
+    cmdRoll = Math.max(-0.85, Math.min(0.85, ai.rollAngle * 1.2));
+    cmdYaw = 0;
+    ai.throttle = 1.0;
+    ai.wep = ai.engineTemp < 104;
+  } else if (ai.aiExtendTimer > 0 && agl > 240) {
+    // Smooth climbing extension after a pass
     cmdPitch = 0.24;
     cmdRoll = Math.max(-0.85, Math.min(0.85, ai.rollAngle * 1.1));
     cmdYaw = 0;
-    ai.throttle = 0.95;
+    ai.throttle = 0.96;
   } else {
-    // Human-like flying: bank toward target first, avoid heavy negative Gs, respect pilot G-limit!
-    const desiredRoll = Math.atan2(toAim.x, Math.max(0.2, toAim.y));
+    // Human-like flying: bank toward target first, respect pilot G-limit
+    const desiredRoll = Math.atan2(toAim.x, Math.max(0.18, toAim.y));
     const localPitch = Math.atan2(toAim.y, Math.max(0.15, -toAim.z));
-    const gEase = ai.gForce > 5.0 ? Math.max(0.25, 1 - (ai.gForce - 5.0) * 0.35) : 1.0;
+    const gEase = ai.gForce > prof.gLimit
+      ? Math.max(0.25, 1 - (ai.gForce - prof.gLimit) * 0.35)
+      : 1.0;
 
-    cmdRoll = Math.max(-0.85, Math.min(0.85, desiredRoll * 1.15));
-    // Only pull hard once wings are reasonably banked toward the target
-    const bankAlign = Math.max(0.2, Math.cos(Math.min(Math.PI, Math.abs(desiredRoll))));
-    cmdPitch = Math.max(-0.25, Math.min(0.75 * gEase, localPitch * 1.45 * bankAlign));
-    cmdYaw = Math.max(-0.35, Math.min(0.35, -toAim.x * 0.55));
+    cmdRoll = Math.max(-0.92, Math.min(0.92, desiredRoll * (evading ? 1.4 : 1.22)));
+    const bankAlign = Math.max(0.22, Math.cos(Math.min(Math.PI, Math.abs(desiredRoll))));
+    const pullCap = (evading ? Math.min(0.95, prof.maxPitch + 0.08) : prof.maxPitch) * gEase;
+    cmdPitch = Math.max(-0.28, Math.min(pullCap, localPitch * 1.55 * bankAlign));
+    cmdYaw = Math.max(-0.42, Math.min(0.42, -toAim.x * 0.65));
   }
 
-  // Human reaction smoothing (~0.35s stick lag so player can genuinely out-maneuver AI)
-  const aiResp = Math.min(1, dt * 2.6);
+  // Faster fine-aiming response when lined up near target, smooth human feel otherwise
+  const nearAim = !evading && target && toAim.z < -0.88 && bestDist < 750;
+  const respRate = evading ? (prof.resp * 1.25) : (nearAim ? prof.aimResp : prof.resp);
+  const aiResp = Math.min(1, dt * respRate);
   ai.inRoll  += (cmdRoll  - ai.inRoll)  * aiResp;
   ai.inPitch += (cmdPitch - ai.inPitch) * aiResp;
   ai.inYaw   += (cmdYaw   - ai.inYaw)   * aiResp;
 
-  // Controlled burst fire only when cleanly lined up within range
+  // 5. Controlled burst fire when cleanly lined up within range
   ai.aiBurstTimer -= dt;
-  if (target && bestDist < 580 && toAim.z < -0.976 && ai.aiExtendTimer <= 0) {
-    if (ai.aiBurstTimer <= -0.6) ai.aiBurstTimer = 0.85 + Math.random() * 0.5;
+  if (target && !evading && bestDist < prof.fireRangeMG && toAim.z < prof.fireCos && ai.aiExtendTimer <= 0 && ai.aiZoomTimer <= 0) {
+    if (ai.aiBurstTimer <= -prof.burstPause) {
+      ai.aiBurstTimer = prof.burstLen + Math.random() * 0.4;
+    }
     if (ai.aiBurstTimer > 0) {
       ai.fireMG = true;
-      if (bestDist < 420 && (ai.cannonAmmo > 0 || ai.spec.mgAmmo === 0)) ai.fireCannon = true;
+      if (bestDist < prof.fireRangeCannon && (ai.cannonAmmo > 0 || ai.spec.mgAmmo === 0)) {
+        ai.fireCannon = true;
+      }
     }
   }
 }
