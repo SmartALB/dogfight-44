@@ -40,6 +40,10 @@
     <div id="warn-overspeed" class="warn-badge amber">ÜBERGESCHWINDIGKEIT</div>
     <div id="warn-temp" class="warn-badge amber">MOTOR ÜBERHITZT</div>
     <div id="warn-low" class="warn-badge">TERRAIN — HOCHZIEHEN!</div>
+    <div id="repair-banner" class="repair-banner" style="display:none;">
+      <div id="repair-text">🔧 REPARATUR &amp; MUNITION: 30s</div>
+      <div class="repair-bar-bg"><div id="repair-bar-fill"></div></div>
+    </div>
   </div>
 
   <div id="mousejoy-hud">
@@ -63,6 +67,7 @@
     <div class="fp-row"><span class="fp-k" id="lbl-thr">SCHUB</span><span class="fp-v" id="fp-thr">80%</span></div>
     <div class="fp-row"><span class="fp-k" id="lbl-g">G-LAST / AoA</span><span class="fp-v" id="fp-g">1.0 G · 2°</span></div>
     <div class="fp-row"><span class="fp-k" id="lbl-temp">TEMP / KLAPPEN</span><span class="fp-v" id="fp-temp">72°C · EIN</span></div>
+    <div class="fp-row"><span class="fp-k" id="lbl-gear">FAHRWERK (L)</span><span class="fp-v" id="fp-gear">EINGEFAHREN</span></div>
     <div class="fp-row"><span class="fp-k" id="lbl-ammo">MG / KANONE</span><span class="fp-v" id="fp-ammo">1200 / 240</span></div>
     <div class="fp-row" style="margin-top:4px;"><span class="fp-k" id="lbl-hp">STRUKTUR</span><span class="fp-v" id="fp-hp">100%</span></div>
     <div class="bar-bg"><div class="bar-fill" id="fp-hp-bar" style="width:100%; background:#5bd678;"></div></div>
@@ -147,6 +152,7 @@
         <label class="opt-label"><input type="checkbox" id="opt-invert" checked> <span id="lbl-opt-invert">Nick-Achse klassisch (W/↑ = Nase runter, S/↓ = hoch)</span></label>
         <label class="opt-label"><input type="checkbox" id="opt-markers" checked> <span id="lbl-opt-markers">Zielmarker & Vorhaltepunkt</span></label>
         <label class="opt-label"><input type="checkbox" id="opt-inf-ammo"> <span id="lbl-opt-inf-ammo">Unbegrenzte Munition</span></label>
+        <label class="opt-label"><input type="checkbox" id="opt-runway-start"> <span id="lbl-opt-runway-start">Auf Startbahn starten (Heimflugplatz)</span></label>
         <div class="opt-label" id="wrap-killminer" style="display:none; gap:8px; flex-wrap:wrap; align-items:center;">
           <label class="opt-label"><input type="checkbox" id="opt-killminer" checked> <span id="lbl-opt-killminer">₿ Bitcoin Kill-Mining</span></label>
           <select id="opt-killminer-mode" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:2px 6px; font-size:12px;">

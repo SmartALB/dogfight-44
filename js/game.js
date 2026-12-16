@@ -52,6 +52,18 @@ function isHostile(a, b) {
 }
 
 function spawnPlaneInArena(plane) {
+  // Optional Runway Takeoff from Home Airfield for Player
+  if (plane.isPlayer && inputOpts.runwayStart && gameMode !== 'duel' && gameMode !== 'practice') {
+    const homeAF = plane.side === 'allied' ? AIRFIELDS[0] : AIRFIELDS[1];
+    // Spawn near south end of the 540m runway facing straight down the runway (-Z in local airfield frame)
+    const cosA = Math.cos(homeAF.angle), sinA = Math.sin(homeAF.angle);
+    const lz = 210;
+    const rx = homeAF.x + lz * sinA;
+    const rz = homeAF.z + lz * cosA;
+    plane.spawn(new THREE.Vector3(rx, homeAF.y + 2.2, rz), homeAF.angle, true);
+    return;
+  }
+
   let pos, heading;
   if (gameMode === 'duel') {
     // Classic fair 1v1 head-on pass over the river valley
@@ -126,6 +138,8 @@ function startArena() {
   inputOpts.invertPitch = document.getElementById('opt-invert').checked;
   inputOpts.showMarkers = document.getElementById('opt-markers').checked;
   inputOpts.infiniteAmmo = document.getElementById('opt-inf-ammo').checked;
+  const rwStartEl = document.getElementById('opt-runway-start');
+  inputOpts.runwayStart = !!(rwStartEl && rwStartEl.checked);
   gameMode = document.getElementById('opt-mode').value || 'team';
   const aiDiffEl = document.getElementById('opt-ai-diff');
   if (aiDiffEl) {
@@ -446,6 +460,8 @@ function applyLanguage(lang) {
   document.getElementById('lbl-opt-invert').textContent = tr.optInvert;
   document.getElementById('lbl-opt-markers').textContent = tr.optMarkers;
   document.getElementById('lbl-opt-inf-ammo').textContent = tr.optInfAmmo;
+  const rwLbl = document.getElementById('lbl-opt-runway-start');
+  if (rwLbl) rwLbl.textContent = tr.optRunwayStart;
   const kmLbl = document.getElementById('lbl-opt-killminer');
   if (kmLbl) kmLbl.textContent = tr.kmLabel;
   const kmHelpEl = document.getElementById('killminer-help');
@@ -519,6 +535,8 @@ function applyLanguage(lang) {
   document.getElementById('lbl-thr').textContent = tr.lblThr;
   document.getElementById('lbl-g').textContent = tr.lblG;
   document.getElementById('lbl-temp').textContent = tr.lblTemp;
+  const gearLbl = document.getElementById('lbl-gear');
+  if (gearLbl) gearLbl.textContent = tr.lblGear;
   document.getElementById('lbl-ammo').textContent = tr.lblAmmo;
   document.getElementById('lbl-hp').textContent = tr.lblHp;
   document.getElementById('pt-engine').textContent = tr.parts.engine;

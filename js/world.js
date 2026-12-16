@@ -102,17 +102,34 @@ function getTerrainHeight(x, z) {
     h = -10 * (1 - smooth) + h * smooth;
   }
 
-  // Flatten airfield plateaus
+  // Flatten airfield plateaus (wide enough for 72m runway + 120m turnaround pads)
   for (let i = 0; i < AIRFIELDS.length; i++) {
     const af = AIRFIELDS[i];
     const d = Math.hypot(x - af.x, z - af.z);
-    if (d < 340) {
-      const t = Math.max(0, (d - 220) / 120);
+    if (d < 440) {
+      const t = Math.max(0, (d - 310) / 130);
       const smooth = t * t * (3 - 2 * t);
       h = af.y * (1 - smooth) + h * smooth;
     }
   }
   return h;
+}
+
+// Returns the AIRFIELDS entry if (x, z) is on a runway or turnaround pad, else null
+function getAirfieldAt(x, z) {
+  for (let i = 0; i < AIRFIELDS.length; i++) {
+    const af = AIRFIELDS[i];
+    const dx = x - af.x;
+    const dz = z - af.z;
+    if (dx * dx + dz * dz > 330 * 330) continue;
+    const cosA = Math.cos(af.angle);
+    const sinA = Math.sin(af.angle);
+    const lx = dx * cosA - dz * sinA;
+    const lz = dx * sinA + dz * cosA;
+    // Wide 72m runway (+ grassy shoulders) & 120m turnaround pads at both ends
+    if (Math.abs(lx) <= 66 && Math.abs(lz) <= 295) return af;
+  }
+  return null;
 }
 
 // Retro Late-90s Patchwork Agricultural Countryside Texture
@@ -274,41 +291,49 @@ function createWorld() {
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x6ea6c8, roughness: 0.2, metalness: 0.3 });
   const tankMat = new THREE.MeshStandardMaterial({ color: 0xd0cec4, roughness: 0.7 });
 
+  const apronMat = new THREE.MeshStandardMaterial({ color: 0x45494d, roughness: 0.92 });
   for (const af of AIRFIELDS) {
     const g = new THREE.Group();
     g.position.set(af.x, af.y, af.z);
     g.rotation.y = af.angle;
 
-    // Main Runway
-    const rw = new THREE.Mesh(new THREE.BoxGeometry(38, 1.2, 380), rwMat);
+    // Wide Main Runway (72m wide × 540m long — plenty of room to turn around for takeoff!)
+    const rw = new THREE.Mesh(new THREE.BoxGeometry(72, 1.2, 540), rwMat);
     rw.position.y = 0.6;
     g.add(rw);
 
-    // Arched Quonset Hangars (3 along east apron)
+    // Wide Turnaround Apron Pads (120m × 80m) at both ends of the runway
+    for (const endZ of [-245, 245]) {
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(120, 1.1, 80), apronMat);
+      pad.position.set(0, 0.55, endZ);
+      g.add(pad);
+    }
+
+    // Arched Quonset Hangars (3 along east apron, clear of wide runway)
     for (let k = -1; k <= 1; k++) {
       const hg = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 40, 10, 1, false, 0, Math.PI), hangarMat);
       hg.rotation.z = Math.PI / 2;
       hg.rotation.y = Math.PI / 2;
-      hg.position.set(42, 0.5, k * 68);
+      hg.position.set(84, 0.5, k * 82);
       g.add(hg);
     }
 
     // Control Tower + Rotating Radar Dish
     const tower = new THREE.Mesh(new THREE.BoxGeometry(11, 22, 11), towerMat);
-    tower.position.set(-36, 11, -30);
+    tower.position.set(-76, 11, -38);
     g.add(tower);
     const cab = new THREE.Mesh(new THREE.BoxGeometry(13, 6, 13), glassMat);
-    cab.position.set(-36, 24, -30);
+    cab.position.set(-76, 24, -38);
     g.add(cab);
     const dish = new THREE.Mesh(new THREE.BoxGeometry(9, 3.5, 1.2), tankMat);
-    dish.position.set(-36, 30, -30);
+    dish.position.set(-76, 30, -38);
     g.add(dish);
     radarDishes.push(dish);
 
     // Fuel Tanks
     for (let t = 0; t < 3; t++) {
       const tk = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 10, 10), tankMat);
-      tk.position.set(-42, 5, 35 + t * 18);
+      tk.position.set(-82, 5, 42 + t * 20);
       g.add(tk);
     }
 
@@ -317,7 +342,7 @@ function createWorld() {
       new THREE.BoxGeometry(16, 0.8, 16),
       new THREE.MeshBasicMaterial({ color: af.side === 'allied' ? 0x3b8ed6 : 0xc84438 })
     );
-    flag.position.set(-36, 27.6, -30);
+    flag.position.set(-76, 27.6, -38);
     g.add(flag);
 
     // 4 Destructible 3D AA Flak Emplacements guarding each airfield
@@ -331,10 +356,10 @@ function createWorld() {
     const craterMat = new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 0.98 });
 
     const flakOffsets = [
-      { lx: -78, lz: -155 },
-      { lx:  82, lz: -155 },
-      { lx: -78, lz:  155 },
-      { lx:  82, lz:  155 }
+      { lx: -116, lz: -235 },
+      { lx:  118, lz: -235 },
+      { lx: -116, lz:  235 },
+      { lx:  118, lz:  235 }
     ];
     const cosA = Math.cos(af.angle);
     const sinA = Math.sin(af.angle);
@@ -483,7 +508,7 @@ function createWorld() {
     if (th < 8) continue;
     // Keep clear of airfields
     let nearAF = false;
-    for (const af of AIRFIELDS) if (Math.hypot(tx - af.x, tz - af.z) < 340) nearAF = true;
+    for (const af of AIRFIELDS) if (Math.hypot(tx - af.x, tz - af.z) < 430) nearAF = true;
     if (nearAF) continue;
     const sc = 0.75 + Math.random() * 0.9;
     dummy.position.set(tx, th + 10 * sc, tz);

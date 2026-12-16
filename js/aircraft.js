@@ -24,6 +24,7 @@ class Aircraft {
     this.mesh = built.root;
     this.propGroup = built.propGroup;
     this.canopyMesh = built.canopy;
+    this.gearGroup = built.gearGroup;
     scene.add(this.mesh);
 
     this.cockpit = null;
@@ -40,6 +41,11 @@ class Aircraft {
     this.throttle = 0.82;
     this.wep = false;
     this.flaps = false;
+    this.gearDown = false;
+    this.onGround = false;
+    this.repairing = false;
+    this.repairTimer = 0;
+    this.repairDoneTimer = 0;
     this.engineTemp = 72;
     this.aoa = 0;
     this.stallAmount = 0;
@@ -92,15 +98,28 @@ class Aircraft {
     this.aiBreakDir = Math.random() < 0.5 ? 1 : -1;
   }
 
-  spawn(pos, headingRad) {
+  spawn(pos, headingRad, onRunway = false) {
     this.pos.copy(pos);
     this.quat.setFromEuler(new THREE.Euler(0, headingRad, 0, 'YXZ'));
     _fwd.set(0, 0, -1).applyQuaternion(this.quat);
-    this.speed = this.spec.cruiseSpeed;
-    this.vel.copy(_fwd).multiplyScalar(this.speed);
-    this.throttle = 0.82;
+    this.onGround = !!onRunway;
+    this.gearDown = !!onRunway;
+    if (this.gearGroup) this.gearGroup.visible = this.gearDown;
+    if (this.onGround) {
+      this.pos.y = Math.max(0, getTerrainHeight(pos.x, pos.z)) + 2.2;
+      this.speed = 0;
+      this.vel.set(0, 0, 0);
+      this.throttle = 0.0;
+    } else {
+      this.speed = this.spec.cruiseSpeed;
+      this.vel.copy(_fwd).multiplyScalar(this.speed);
+      this.throttle = 0.82;
+    }
     this.wep = false;
     this.flaps = false;
+    this.repairing = false;
+    this.repairTimer = 0;
+    this.repairDoneTimer = 0;
     this.engineTemp = 72;
     this.aoa = 0;
     this.stallAmount = 0;
@@ -131,6 +150,120 @@ class Aircraft {
     if (!this.alive) return;
 
     const s = this.spec;
+    if (this.gearGroup) this.gearGroup.visible = this.gearDown;
+    if (this.repairDoneTimer > 0) this.repairDoneTimer = Math.max(0, this.repairDoneTimer - dt);
+
+    // -----------------------------------------------------------------------
+    // GROUND ROLL, TAXI TURNING, BRAKING, TAKEOFF & 30s HOME AIRFIELD REPAIR
+    // -----------------------------------------------------------------------
+    if (this.onGround) {
+      _euler.setFromQuaternion(this.quat, 'YXZ');
+      let yaw = _euler.y;
+
+      // Responsive differential-brake & tailwheel steering so you can turn 180° cleanly on the runway
+      const steerInput = Math.max(-1, Math.min(1, this.inYaw - this.inRoll * 0.85));
+      if (this.speed > 0.4) {
+        const turnRate = Math.min(1.25, 0.55 + this.speed * 0.032);
+        yaw += steerInput * turnRate * dt;
+      }
+
+      // Realistic runway takeoff acceleration (~5-8s roll down the 540m runway) & wheel brakes at 0% throttle
+      const engHealth = 0.25 + 0.75 * (this.parts.engine / 100);
+      const effThr = this.wep ? s.wepMult : this.throttle;
+      const thrustAcc = s.thrust * 0.24 * effThr * engHealth;
+      const aeroDrag = (s.dragCoeff + (this.flaps ? 0.00055 : 0)) * this.speed * this.speed * 0.65;
+      const rollingDrag = this.gearDown ? 0.85 : 7.5;
+      const brakeDecel = (!this.wep && this.throttle <= 0.04) ? 4.5 : 0;
+      const af = (typeof getAirfieldAt === 'function') ? getAirfieldAt(this.pos.x, this.pos.z) : null;
+      const offRunwayDrag = af ? 0 : 12.0;
+
+      this.speed = Math.max(0, this.speed + (thrustAcc - aeroDrag - rollingDrag - brakeDecel - offRunwayDrag) * dt);
+      if (this.speed < 0.15 && !this.wep && this.throttle <= 0.04) this.speed = 0;
+
+      // Crash if speeding off the airfield into rough terrain
+      if (!af && this.speed > 36) {
+        this.kill(this.lastAttacker, L().causes.ground, true);
+        return;
+      }
+
+      // Keep aircraft level on runway (taildragger nose settles level as tail lifts, rotates smoothly when pulling back)
+      const isTricycle = (s.id === 'p38' || s.id === 'me262' || s.id === 'he162');
+      const takeoffSpd = s.stallSpeed * (this.flaps ? 0.94 : 1.05);
+      const rotatePitch = (this.gearDown && this.speed > takeoffSpd * 0.72 && this.inPitch > 0.10)
+        ? Math.min(0.11, this.inPitch * 0.12)
+        : 0.0;
+      const groundPitch = isTricycle
+        ? rotatePitch
+        : (this.gearDown ? Math.max(rotatePitch, 0.07 * Math.max(0, 1 - this.speed / (s.stallSpeed * 0.75))) : 0.0);
+      this.quat.setFromEuler(new THREE.Euler(groundPitch, yaw, 0, 'YXZ'));
+      _fwd.set(0, 0, -1).applyQuaternion(this.quat);
+      this.vel.copy(_fwd).multiplyScalar(this.speed);
+      this.vel.y = 0;
+      this.pos.addScaledVector(this.vel, dt);
+
+      const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
+      this.pos.y = groundH + (this.gearDown ? 2.2 : 1.4);
+      this.pitchAngle = groundPitch;
+      this.rollAngle = 0;
+      this.aoa = 0;
+      this.stallAmount = 0;
+      this.gForce = 1.0;
+      this.angVelP = 0; this.angVelR = 0; this.angVelY = 0;
+
+      // Engine cools gently on the ground
+      const targetTemp = 66 + effThr * 24;
+      this.engineTemp += (targetTemp - this.engineTemp) * Math.min(1, dt * 0.4);
+
+      // Home Airfield 30-Second Repair & Rearm when stopped on friendly airfield!
+      const onHomeAF = !!(af && af.side === this.side);
+      const needsService = (this.hp < s.hp - 0.5)
+        || (this.parts.engine < 99.5) || (this.parts.wingL < 99.5) || (this.parts.wingR < 99.5) || (this.parts.tail < 99.5)
+        || (this.mgAmmo < s.mgAmmo) || (this.cannonAmmo < s.cannonAmmo) || (this.engineTemp > 78);
+
+      if (this.isPlayer && onHomeAF && this.speed < 6.0 && needsService) {
+        if (!this.repairing) {
+          this.repairing = true;
+          this.repairTimer = 30.0;
+        }
+        this.repairTimer = Math.max(0, this.repairTimer - dt);
+        if (this.repairTimer <= 0) {
+          this.hp = s.hp;
+          this.parts = { engine: 100, wingL: 100, wingR: 100, tail: 100 };
+          this.engineTemp = 68;
+          this.mgAmmo = s.mgAmmo;
+          this.cannonAmmo = s.cannonAmmo;
+          this.gearDown = true;
+          this.repairing = false;
+          this.repairDoneTimer = 5.0;
+        }
+      } else if (this.speed >= 7.0 || !onHomeAF || !needsService) {
+        this.repairing = false;
+        this.repairTimer = 0;
+      }
+
+      // Active pilot rotation liftoff (pull back on stick past Vr; only auto-lifts at extreme overspeed)
+      if (this.gearDown && this.speed >= takeoffSpd && (this.inPitch > 0.12 || this.speed >= takeoffSpd * 1.65)) {
+        this.onGround = false;
+        this.repairing = false;
+        this.repairTimer = 0;
+        this.quat.setFromEuler(new THREE.Euler(0.11, yaw, 0, 'YXZ'));
+        _fwd.set(0, 0, -1).applyQuaternion(this.quat);
+        this.vel.copy(_fwd).multiplyScalar(this.speed);
+        this.pos.y = groundH + 3.0;
+      }
+
+      // Spin propellers on ground
+      const spinStep = dt * (10 + this.throttle * 55);
+      if (this.propGroup.userData && this.propGroup.userData.twinProps) {
+        this.propGroup.userData.twinProps[0].rotation.z += spinStep;
+        this.propGroup.userData.twinProps[1].rotation.z += this.spec.twinBoom ? -spinStep : spinStep;
+      } else {
+        this.propGroup.rotation.z += spinStep;
+      }
+      this.syncMesh();
+      return;
+    }
+
     // Basis vectors of aircraft orientation
     _fwd.set(0, 0, -1).applyQuaternion(this.quat);
     _up.set(0, 1, 0).applyQuaternion(this.quat);
@@ -234,8 +367,9 @@ class Aircraft {
 
     // Parasitic + Induced Drag (tight turns bleed energy!)
     const flapDrag = this.flaps ? 0.00055 : 0;
+    const gearDrag = this.gearDown ? 0.00065 : 0;
     const gTurnLoad = Math.abs(pRate) * (this.speed / s.cruiseSpeed);
-    const dragAccel = (s.dragCoeff + flapDrag) * this.speed * this.speed * altDensity
+    const dragAccel = (s.dragCoeff + flapDrag + gearDrag) * this.speed * this.speed * altDensity
                     + s.inducedDrag * (cl * cl + gTurnLoad * gTurnLoad * 0.65) * 9.5;
 
     // Side-slip restoring force (vertical stabilizer weathercocking)
@@ -290,11 +424,38 @@ class Aircraft {
       if (this.pos.y > ceiling + 500) this.pos.y = ceiling + 500;
     }
 
-    // Terrain & Ocean collision
+    // Terrain & Airfield Landing Check (landings ONLY possible on an airfield!)
     const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
     if (this.pos.y < groundH + 2.5) {
-      this.kill(this.lastAttacker, L().causes.ground, true);
-      return;
+      const af = (typeof getAirfieldAt === 'function') ? getAirfieldAt(this.pos.x, this.pos.z) : null;
+      const safeTouchdown = af
+        && this.vel.y > -12.5
+        && Math.abs(this.rollAngle) < 0.45
+        && this.pitchAngle > -0.32 && this.pitchAngle < 0.48
+        && this.speed < s.stallSpeed * 2.55;
+
+      if (safeTouchdown && this.gearDown) {
+        // Clean airfield landing on landing gear!
+        this.onGround = true;
+        this.pos.y = groundH + 2.2;
+        this.vel.y = 0;
+        this.wep = false;
+        this.stallAmount = 0;
+        spawnParticle(this.pos, 'smoke', false);
+      } else if (safeTouchdown && !this.gearDown && this.speed < s.stallSpeed * 1.9 && this.vel.y > -7.5) {
+        // Emergency belly landing on airfield runway
+        this.takeDamage(s.hp * 0.22, null, false, 'fuselage');
+        if (!this.alive) return;
+        this.onGround = true;
+        this.pos.y = groundH + 1.4;
+        this.vel.y = 0;
+        this.wep = false;
+        this.throttle = 0;
+        for (let k = 0; k < 5; k++) spawnParticle(this.pos, 'spark', false);
+      } else {
+        this.kill(this.lastAttacker, L().causes.ground, true);
+        return;
+      }
     }
 
     // Euler angles for instruments

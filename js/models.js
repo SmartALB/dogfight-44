@@ -1328,7 +1328,40 @@ function buildAircraftMesh(spec) {
 
   root.add(canopy);
 
-  return { root, propGroup, wings, canopy };
+  // -------------------------------------------------------------------------
+  // 7. RETRACTABLE 3D LANDING GEAR (toggled via L key; visible when extended)
+  // -------------------------------------------------------------------------
+  const gearGroup = new THREE.Group();
+  const isTricycle = (id === 'p38' || id === 'me262' || id === 'he162');
+  const strutMat = new THREE.MeshStandardMaterial({ color: 0x8e969e, roughness: 0.4, metalness: 0.72 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x181a1c, roughness: 0.9, metalness: 0.08 });
+  const mainX = spec.twinEngine ? 2.45 : 1.75;
+  const mainZ = isTricycle ? 0.35 : -1.05;
+  for (const s of [-1, 1]) {
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 1.55, 8), strutMat);
+    strut.position.set(s * mainX, -1.12, mainZ);
+    gearGroup.add(strut);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.15, 0.45), bellyMat);
+    door.position.set(s * (mainX + 0.14), -0.95, mainZ);
+    gearGroup.add(door);
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 12), tireMat);
+    tire.rotation.z = Math.PI / 2;
+    tire.position.set(s * (mainX - 0.12), -1.85, mainZ);
+    gearGroup.add(tire);
+  }
+  if (isTricycle) {
+    const noseStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 1.45, 8), strutMat);
+    noseStrut.position.set(0, -1.08, -2.85);
+    gearGroup.add(noseStrut);
+    const noseTire = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.18, 10), tireMat);
+    noseTire.rotation.z = Math.PI / 2;
+    noseTire.position.set(0, -1.78, -2.85);
+    gearGroup.add(noseTire);
+  }
+  gearGroup.visible = false; // retracted in flight by default
+  root.add(gearGroup);
+
+  return { root, propGroup, wings, canopy, gearGroup };
 }
 
 /* Offscreen 3D Hangar Thumbnails (cached once per aircraft, zero external assets) */

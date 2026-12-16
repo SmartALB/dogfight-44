@@ -219,6 +219,11 @@ function updateHUD(dt) {
   document.getElementById('fp-g').className = 'fp-v' + (Math.abs(p.gForce) > 5.5 ? ' warn' : '');
   document.getElementById('fp-temp').textContent = `${Math.round(p.engineTemp)}°C · ${p.flaps ? L().flapsOn : L().flapsOff}`;
   document.getElementById('fp-temp').className = 'fp-v' + (p.engineTemp > 105 ? ' crit' : '');
+  const gearEl = document.getElementById('fp-gear');
+  if (gearEl) {
+    gearEl.textContent = p.onGround ? L().gearGround : (p.gearDown ? L().gearDown : L().gearUp);
+    gearEl.className = 'fp-v' + (p.gearDown ? ' warn' : '');
+  }
   const infAmmo = inputOpts.infiniteAmmo || gameMode === 'practice';
   const mgTxt = p.spec.mgAmmo > 0 ? (infAmmo ? '∞' : p.mgAmmo) : '—';
   const cnTxt = p.spec.cannonAmmo > 0 ? (infAmmo ? '∞' : p.cannonAmmo) : '—';
@@ -240,10 +245,31 @@ function updateHUD(dt) {
 
   // Warnings
   const groundH = Math.max(0, getTerrainHeight(p.pos.x, p.pos.z));
-  document.getElementById('warn-stall').style.display = p.stallAmount > 0.42 ? 'block' : 'none';
+  document.getElementById('warn-stall').style.display = (!p.onGround && p.stallAmount > 0.42) ? 'block' : 'none';
   document.getElementById('warn-overspeed').style.display = p.speed > p.spec.maxSpeed * 1.12 ? 'block' : 'none';
   document.getElementById('warn-temp').style.display = p.engineTemp > 106 ? 'block' : 'none';
-  document.getElementById('warn-low').style.display = (p.pos.y - groundH < 95 && p.vel.y < -8) ? 'block' : 'none';
+  document.getElementById('warn-low').style.display = (!p.onGround && !p.gearDown && p.pos.y - groundH < 95 && p.vel.y < -8) ? 'block' : 'none';
+
+  // Home Airfield 30s Repair & Rearm Banner
+  const repWrap = document.getElementById('repair-banner');
+  if (repWrap) {
+    const repTxt = document.getElementById('repair-text');
+    const repFill = document.getElementById('repair-bar-fill');
+    if (p.repairing) {
+      repWrap.style.display = 'block';
+      repWrap.classList.remove('done');
+      const sec = Math.ceil(p.repairTimer);
+      if (repTxt) repTxt.textContent = `${L().repairing} ${sec}s`;
+      if (repFill) repFill.style.width = `${Math.min(100, Math.round(((30 - p.repairTimer) / 30) * 100))}%`;
+    } else if (p.repairDoneTimer > 0) {
+      repWrap.style.display = 'block';
+      repWrap.classList.add('done');
+      if (repTxt) repTxt.textContent = L().repairDone;
+      if (repFill) repFill.style.width = '100%';
+    } else {
+      repWrap.style.display = 'none';
+    }
+  }
 
   // Mouse reticle position (Mouse-Joystick vs Mouse-Aim)
   const dot = document.getElementById('mj-dot');

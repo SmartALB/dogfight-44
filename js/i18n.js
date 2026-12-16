@@ -9,6 +9,7 @@ const I18N = {
     optInvert: 'Nick-Achse klassisch (W/↑ = Nase runter, S/↓ = hoch)',
     optMarkers: 'Zielmarker & Vorhaltepunkt',
     optInfAmmo: 'Unbegrenzte Munition',
+    optRunwayStart: 'Auf Startbahn starten (Heimflugplatz)',
     optControl: 'Steuerung:',
     optMode: 'Modus:',
     optRival: 'Gegner:',
@@ -108,6 +109,12 @@ const I18N = {
     lblThr: 'SCHUB',
     lblG: 'G-LAST / AoA',
     lblTemp: 'TEMP / KLAPPEN',
+    lblGear: 'FAHRWERK (L)',
+    gearDown: 'AUSGEFAHREN',
+    gearUp: 'EINGEFAHREN',
+    gearGround: 'AM BODEN',
+    repairing: '🔧 REPARATUR & MUNITION:',
+    repairDone: '✅ REPARATUR ABGESCHLOSSEN — STARTBEREIT!',
     lblAmmo: 'MG / KANONE',
     lblHp: 'STRUKTUR',
     flapsOn: 'KAMPF',
@@ -143,7 +150,7 @@ const I18N = {
     practiceLabels: ['Ziel-1 (Leicht)', 'Ziel-2 (Acht)', 'Ziel-3 (Kurve)', 'Ziel-4 (Leicht)', 'Ziel-5 (Acht)', 'Ziel-6 (Kurve)'],
     controlsHint: (ctrl) =>
       `<b>W/S</b> o. <b>↑/↓</b> Nick · <b>A/D</b> o. <b>←/→</b> Roll · <b>Q/E</b> Seitenruder<br>` +
-      `<b>R/F</b> o. <b>Mausrad</b> Schub · <b>Tab</b> WEP · <b>G</b> Kampfklappen<br>` +
+      `<b>R/F</b> o. <b>Mausrad</b> Schub · <b>Tab</b> WEP · <b>G</b> Kampfklappen · <b>L</b> Fahrwerk<br>` +
       `<b>Leertaste / LMB</b> MG · <b>X / B / RMB</b> Kanone<br>` +
       `<b>M</b> Steuerung (<span id="hud-ctrl-mode">${ctrl}</span>) · <b>T</b> Ziel · <b>C</b> Ansicht · <b>H</b> Marker · <b>U</b> Ton · <b>P / Esc</b> Pause`,
     controlsHintGamepad: () =>
@@ -156,6 +163,7 @@ const I18N = {
     optInvert: 'Classic pitch axis (W/↑ = nose down, S/↓ = pull up)',
     optMarkers: 'Target markers & lead indicator',
     optInfAmmo: 'Unlimited ammo',
+    optRunwayStart: 'Take off from home runway',
     optControl: 'Controls:',
     optMode: 'Mode:',
     optRival: 'Opponent:',
@@ -255,6 +263,12 @@ const I18N = {
     lblThr: 'THROTTLE',
     lblG: 'G-LOAD / AoA',
     lblTemp: 'TEMP / FLAPS',
+    lblGear: 'GEAR (L)',
+    gearDown: 'DOWN',
+    gearUp: 'UP',
+    gearGround: 'ON GROUND',
+    repairing: '🔧 REPAIR & REARM:',
+    repairDone: '✅ REPAIR COMPLETE — READY FOR TAKEOFF!',
     lblAmmo: 'MG / CANNON',
     lblHp: 'HULL',
     flapsOn: 'COMBAT',
@@ -290,7 +304,7 @@ const I18N = {
     practiceLabels: ['Target-1 (Easy)', 'Target-2 (Fig-8)', 'Target-3 (Turn)', 'Target-4 (Easy)', 'Target-5 (Fig-8)', 'Target-6 (Turn)'],
     controlsHint: (ctrl) =>
       `<b>W/S</b> or <b>↑/↓</b> Pitch · <b>A/D</b> or <b>←/→</b> Roll · <b>Q/E</b> Rudder<br>` +
-      `<b>R/F</b> or <b>Wheel</b> Throttle · <b>Tab</b> WEP · <b>G</b> Combat Flaps<br>` +
+      `<b>R/F</b> or <b>Wheel</b> Throttle · <b>Tab</b> WEP · <b>G</b> Flaps · <b>L</b> Gear<br>` +
       `<b>Space / LMB</b> MG · <b>X / B / RMB</b> Cannon<br>` +
       `<b>M</b> Controls (<span id="hud-ctrl-mode">${ctrl}</span>) · <b>T</b> Lock · <b>C</b> Cam · <b>H</b> HUD · <b>U</b> Mute · <b>P / Esc</b> Pause`,
     controlsHintGamepad: () =>

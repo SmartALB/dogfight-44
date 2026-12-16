@@ -228,6 +228,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'Tab') { e.preventDefault(); if (playerPlane) playerPlane.wep = !playerPlane.wep; }
   if (e.code === 'KeyG' && playerPlane) { playerPlane.flaps = !playerPlane.flaps; }
+  if (e.code === 'KeyL' && playerPlane && !playerPlane.onGround) { playerPlane.gearDown = !playerPlane.gearDown; }
   if (e.code === 'KeyC') {
     inputOpts.cameraMode = inputOpts.cameraMode === 'cockpit' ? 'chase' : 'cockpit';
     updateCameraVisibility();
