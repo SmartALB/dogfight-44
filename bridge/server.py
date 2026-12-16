@@ -30,33 +30,75 @@ STATS_PATH = os.path.join(BASE_DIR, "kill_shares.json")
 DIFF1_TARGET = 0x00000000FFFF0000000000000000000000000000000000000000000000000000
 
 
+def detect_local_stratum_pool():
+    """Probe common local Stratum v1 ports (ckpool, Umbrel, Start9, RaspiBlitz, public-pool)."""
+    candidates = [
+        ("127.0.0.1", 3333),
+        ("127.0.0.1", 2018),
+        ("127.0.0.1", 21496),
+        ("127.0.0.1", 3334),
+    ]
+    probe_msg = b'{"id":1,"method":"mining.subscribe","params":["dogfight44-probe"]}\n'
+    for host, port in candidates:
+        try:
+            with socket.create_connection((host, port), timeout=0.35) as s:
+                s.settimeout(0.5)
+                s.sendall(probe_msg)
+                data = s.recv(1024)
+                if data and b'"result"' in data:
+                    return (host, port)
+        except Exception:
+            continue
+    return None
+
+
 def run_setup_wizard():
     print("\n=== Dogfight '44 Kill-Miner Bridge — First-Time Setup ===", flush=True)
-    print("No valid bridge/config.json found. Let's create one in 2 quick steps.\n", flush=True)
+    print("No valid bridge/config.json found. Let's create one in 3 quick steps.\n", flush=True)
     while True:
         addr = input("1) Your Bitcoin payout address (bc1q... / 1... / 3...): ").strip()
         if addr and "YOUR_BITCOIN_ADDRESS" not in addr:
             break
         print("   Please enter a valid Bitcoin address.", flush=True)
 
+    detected = detect_local_stratum_pool()
     print("\n2) Choose a Stratum v1 solo pool:", flush=True)
-    print("   [1] solo.ckpool.org:3333   (Public solo pool — no local node needed)")
-    print("   [2] public-pool.io:21496   (Public open-source solo pool)")
-    print("   [3] 127.0.0.1:3333         (Local ckpool on this machine)")
-    print("   [4] Custom host:port")
-    choice = input("   Selection [1]: ").strip() or "1"
-
-    if choice == "2":
-        s_host, s_port = "public-pool.io", 21496
-    elif choice == "3":
-        s_host, s_port = "127.0.0.1", 3333
-    elif choice == "4":
-        raw = input("   Enter host:port (e.g. 192.168.1.10:3333): ").strip()
-        parts = raw.rsplit(":", 1)
-        s_host = parts[0].strip()
-        s_port = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 3333
+    if detected:
+        d_host, d_port = detected
+        print(f"   ✓ Local Stratum pool detected at {d_host}:{d_port}!", flush=True)
+        print(f"   [1] {d_host}:{d_port}        (✓ Detected local solo pool — recommended)")
+        print("   [2] solo.ckpool.org:3333   (Public solo pool)")
+        print("   [3] public-pool.io:21496   (Public open-source solo pool)")
+        print("   [4] Custom host:port")
+        choice = input("   Selection [1]: ").strip() or "1"
+        if choice == "2":
+            s_host, s_port = "solo.ckpool.org", 3333
+        elif choice == "3":
+            s_host, s_port = "public-pool.io", 21496
+        elif choice == "4":
+            raw = input("   Enter host:port (e.g. 192.168.1.10:3333): ").strip()
+            parts = raw.rsplit(":", 1)
+            s_host = parts[0].strip()
+            s_port = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 3333
+        else:
+            s_host, s_port = d_host, d_port
     else:
-        s_host, s_port = "solo.ckpool.org", 3333
+        print("   [1] solo.ckpool.org:3333   (Public solo pool — no local node needed)")
+        print("   [2] public-pool.io:21496   (Public open-source solo pool)")
+        print("   [3] 127.0.0.1:3333         (Local ckpool on this machine)")
+        print("   [4] Custom host:port")
+        choice = input("   Selection [1]: ").strip() or "1"
+        if choice == "2":
+            s_host, s_port = "public-pool.io", 21496
+        elif choice == "3":
+            s_host, s_port = "127.0.0.1", 3333
+        elif choice == "4":
+            raw = input("   Enter host:port (e.g. 192.168.1.10:3333): ").strip()
+            parts = raw.rsplit(":", 1)
+            s_host = parts[0].strip()
+            s_port = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 3333
+        else:
+            s_host, s_port = "solo.ckpool.org", 3333
 
     worker = addr if "." in addr else f"{addr}.dogfight44"
     print("\n3) CPU cores for kill bursts:", flush=True)
