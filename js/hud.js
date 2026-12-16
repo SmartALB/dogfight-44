@@ -168,26 +168,50 @@ function updateMarkers() {
     markersLayer.appendChild(div);
   }
 
-  // 4. Draw exact Lead Indicator + dashed connecting line to the tracked aircraft
+  // 4. Exact iterative ballistic Lead Indicator (+ secondary Cannon ring when MG & Cannon ballistics differ)
   if (leadEntry) {
-    const useMG = playerPlane.spec.mgAmmo > 0;
-    const bulletSpd = useMG ? playerPlane.spec.mgSpeed : playerPlane.spec.cannonSpeed;
-    const bulletGrav = useMG ? (playerPlane.spec.mgGravity || 1.0) : (playerPlane.spec.cannonGravity || 1.15);
-    const t = leadEntry.dist / bulletSpd;
-    _v2.copy(leadEntry.other.pos)
-      .addScaledVector(leadEntry.other.vel, t)
-      .addScaledVector(playerPlane.vel, -t);
-    _v2.y += 0.5 * 9.81 * bulletGrav * t * t; // compensate weapon-specific ballistic drop
+    const s = playerPlane.spec;
+    const infAmmo = inputOpts.infiniteAmmo || gameMode === 'practice';
+    const hasMG = s.mgAmmo > 0 && (playerPlane.mgAmmo > 0 || infAmmo);
+    const hasCannon = s.cannonAmmo > 0 && (playerPlane.cannonAmmo > 0 || infAmmo);
+    const usePrimaryMG = hasMG || !hasCannon;
+    const primSpd = usePrimaryMG ? (s.mgSpeed || s.cannonSpeed) : s.cannonSpeed;
+    const primGrav = usePrimaryMG ? (s.mgGravity || 1.0) : (s.cannonGravity || 1.15);
+
+    _fwd.set(0, 0, -1).applyQuaternion(playerPlane.quat);
+    const muzzleX = playerPlane.pos.x + _fwd.x * 3.6;
+    const muzzleY = playerPlane.pos.y + _fwd.y * 3.6;
+    const muzzleZ = playerPlane.pos.z + _fwd.z * 3.6;
+    const relVx = leadEntry.other.vel.x - playerPlane.vel.x;
+    const relVy = leadEntry.other.vel.y - playerPlane.vel.y;
+    const relVz = leadEntry.other.vel.z - playerPlane.vel.z;
+
+    const solveLead = (spd, grav, out) => {
+      let t = leadEntry.dist / Math.max(120, spd);
+      for (let it = 0; it < 3; it++) {
+        const px = leadEntry.other.pos.x + relVx * t;
+        const py = leadEntry.other.pos.y + relVy * t + 0.5 * 9.81 * grav * t * t;
+        const pz = leadEntry.other.pos.z + relVz * t;
+        t = Math.min(2.35, Math.hypot(px - muzzleX, py - muzzleY, pz - muzzleZ) / Math.max(120, spd));
+      }
+      out.set(
+        leadEntry.other.pos.x + relVx * t,
+        leadEntry.other.pos.y + relVy * t + 0.5 * 9.81 * grav * t * t,
+        leadEntry.other.pos.z + relVz * t
+      );
+      return out;
+    };
+
+    solveLead(primSpd, primGrav, _v2);
     _v2.project(camera);
+    let svgLines = '';
     if (_v2.z <= 1) {
       const lx = (_v2.x * 0.5 + 0.5) * w;
       const ly = (-_v2.y * 0.5 + 0.5) * h;
       const onTarget = Math.hypot(lx - w * 0.5, ly - h * 0.5) < 34;
       const col = onTarget ? '#55ff77' : 'rgba(255, 215, 85, 0.92)';
 
-      if (leadSvg) {
-        leadSvg.innerHTML = `<line x1="${leadEntry.sx.toFixed(1)}" y1="${leadEntry.sy.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}" stroke="${col}" stroke-width="1.5" stroke-dasharray="5,4" opacity="0.72"/>`;
-      }
+      svgLines += `<line x1="${leadEntry.sx.toFixed(1)}" y1="${leadEntry.sy.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}" stroke="${col}" stroke-width="1.5" stroke-dasharray="5,4" opacity="0.72"/>`;
 
       const leadEl = document.createElement('div');
       leadEl.className = 'tgt-marker';
@@ -199,7 +223,37 @@ function updateMarkers() {
       leadEl.style.border = `2px solid ${col}`;
       if (onTarget) leadEl.style.boxShadow = '0 0 10px rgba(85, 255, 119, 0.8)';
       markersLayer.appendChild(leadEl);
+
+      // Secondary Cannon lead ring when both MG & Cannon are available with distinct ballistics
+      const distinctCannon = hasMG && hasCannon && (
+        Math.abs(s.mgSpeed - s.cannonSpeed) > 35 ||
+        Math.abs((s.mgGravity || 1.0) - (s.cannonGravity || 1.15)) > 0.10
+      );
+      if (distinctCannon) {
+        solveLead(s.cannonSpeed, s.cannonGravity || 1.15, _v3);
+        _v3.project(camera);
+        if (_v3.z <= 1) {
+          const cx = (_v3.x * 0.5 + 0.5) * w;
+          const cy = (-_v3.y * 0.5 + 0.5) * h;
+          if (Math.hypot(cx - lx, cy - ly) > 7) {
+            const cOn = Math.hypot(cx - w * 0.5, cy - h * 0.5) < 30;
+            const cCol = cOn ? '#55ff77' : 'rgba(255, 115, 58, 0.92)';
+            svgLines += `<line x1="${lx.toFixed(1)}" y1="${ly.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="${cCol}" stroke-width="1.2" stroke-dasharray="3,3" opacity="0.7"/>`;
+            const cEl = document.createElement('div');
+            cEl.className = 'tgt-marker';
+            cEl.style.left = cx + 'px';
+            cEl.style.top = cy + 'px';
+            cEl.style.width = '13px';
+            cEl.style.height = '13px';
+            cEl.style.borderRadius = '50%';
+            cEl.style.border = `2px solid ${cCol}`;
+            if (cOn) cEl.style.boxShadow = '0 0 8px rgba(85, 255, 119, 0.8)';
+            markersLayer.appendChild(cEl);
+          }
+        }
+      }
     }
+    if (leadSvg) leadSvg.innerHTML = svgLines;
   }
 }
 
