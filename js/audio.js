@@ -5,98 +5,118 @@
    ============================================================================ */
 const SOUND_PROFILES = {
   spitfire: {
-    // Rolls-Royce Merlin V12: crisp, tighter mid-high V12 purr
+    // Rolls-Royce Merlin V12: crisp, silky V12 purr + fast .303 wing chatter + sharp 20mm Hispano whip
     engBase: 46, engSpan: 64, harmMult: 2.0, subGain: 0.22, filtBase: 200, filtSpan: 310,
+    chugRate: 26, chugDepth: 12,
     wave1: 'sawtooth', wave2: 'triangle',
-    mg:     { freq: 1550, q: 1.6, dur: 0.048, vol: 0.14, thumpStart: 220, thumpEnd: 95,  thumpVol: 0.06 },
-    cannon: { freq: 440,  q: 1.0, dur: 0.135, vol: 0.30, thumpStart: 195, thumpEnd: 58,  thumpVol: 0.24 }
+    mg:     { freq: 1750, q: 1.4, dur: 0.044, vol: 0.16, thumpStart: 230, thumpEnd: 105, thumpVol: 0.06, snapFreq: 2800, snapVol: 0.42 },
+    cannon: { freq: 480,  q: 0.9, dur: 0.145, vol: 0.34, thumpStart: 205, thumpEnd: 56,  thumpVol: 0.28, snapFreq: 1850, snapVol: 0.58 }
   },
   bf109: {
-    // Daimler-Benz DB 605: gritty, aggressive detuned inverted V12 roar
-    engBase: 39, engSpan: 58, harmMult: 1.96, subGain: 0.42, filtBase: 165, filtSpan: 280,
+    // Daimler-Benz DB 605: gritty, aggressive detuned inverted V12 + tight 13mm nose hammer + heavy 20mm MG151
+    engBase: 39, engSpan: 58, harmMult: 1.96, subGain: 0.44, filtBase: 165, filtSpan: 280,
+    chugRate: 21, chugDepth: 24,
     wave1: 'sawtooth', wave2: 'sawtooth',
-    mg:     { freq: 940,  q: 1.2, dur: 0.065, vol: 0.17, thumpStart: 185, thumpEnd: 75,  thumpVol: 0.11 },
-    cannon: { freq: 270,  q: 0.85,dur: 0.165, vol: 0.36, thumpStart: 155, thumpEnd: 42,  thumpVol: 0.32 }
+    mg:     { freq: 980,  q: 1.15,dur: 0.062, vol: 0.20, thumpStart: 190, thumpEnd: 74,  thumpVol: 0.14, snapFreq: 2300, snapVol: 0.45 },
+    cannon: { freq: 265,  q: 0.80,dur: 0.175, vol: 0.40, thumpStart: 155, thumpEnd: 40,  thumpVol: 0.36, snapFreq: 1350, snapVol: 0.54 }
   },
   p51: {
-    // Packard Merlin V12: deep, smooth baritone V12 hum
+    // Packard Merlin V12: deep, smooth baritone V12 + rhythmic heavy 6x .50 cal Browning M2
     engBase: 35, engSpan: 54, harmMult: 2.02, subGain: 0.48, filtBase: 150, filtSpan: 260,
+    chugRate: 24, chugDepth: 14,
     wave1: 'sawtooth', wave2: 'triangle',
-    mg:     { freq: 780,  q: 1.05,dur: 0.068, vol: 0.21, thumpStart: 170, thumpEnd: 62,  thumpVol: 0.16 },
-    cannon: { freq: 780,  q: 1.05,dur: 0.068, vol: 0.21, thumpStart: 170, thumpEnd: 62,  thumpVol: 0.16 }
+    mg:     { freq: 740,  q: 0.95,dur: 0.074, vol: 0.26, thumpStart: 172, thumpEnd: 58,  thumpVol: 0.22, snapFreq: 1950, snapVol: 0.48 },
+    cannon: { freq: 740,  q: 0.95,dur: 0.074, vol: 0.26, thumpStart: 172, thumpEnd: 58,  thumpVol: 0.22, snapFreq: 1950, snapVol: 0.48 }
   },
   fw190: {
-    // BMW 801 14-cyl Radial: choppy, throaty Sternmotor growl
-    engBase: 30, engSpan: 48, harmMult: 1.5, subGain: 0.72, filtBase: 130, filtSpan: 240,
+    // BMW 801 14-cyl Radial: choppy, throaty Sternmotor growl + massive 4x 20mm MG151 wing battery
+    engBase: 30, engSpan: 48, harmMult: 1.5, subGain: 0.76, filtBase: 130, filtSpan: 240,
+    chugRate: 16, chugDepth: 48,
     wave1: 'sawtooth', wave2: 'square',
-    mg:     { freq: 960,  q: 1.2, dur: 0.062, vol: 0.17, thumpStart: 180, thumpEnd: 72,  thumpVol: 0.11 },
-    cannon: { freq: 240,  q: 0.72,dur: 0.185, vol: 0.42, thumpStart: 145, thumpEnd: 36,  thumpVol: 0.38 }
+    mg:     { freq: 960,  q: 1.15,dur: 0.062, vol: 0.19, thumpStart: 182, thumpEnd: 70,  thumpVol: 0.14, snapFreq: 2250, snapVol: 0.44 },
+    cannon: { freq: 225,  q: 0.68,dur: 0.195, vol: 0.46, thumpStart: 142, thumpEnd: 34,  thumpVol: 0.44, snapFreq: 1250, snapVol: 0.60 }
   },
   p47: {
-    // Pratt & Whitney R-2800 18-cyl Radial: massive deep bass thunder
-    engBase: 24, engSpan: 40, harmMult: 1.5, subGain: 0.95, filtBase: 110, filtSpan: 205,
+    // Pratt & Whitney R-2800 18-cyl Radial: massive deep bass thunder + 8x .50 cal wall-of-lead roar
+    engBase: 24, engSpan: 40, harmMult: 1.5, subGain: 0.98, filtBase: 110, filtSpan: 205,
+    chugRate: 13, chugDepth: 56,
     wave1: 'sawtooth', wave2: 'square',
-    mg:     { freq: 660,  q: 0.9, dur: 0.072, vol: 0.25, thumpStart: 150, thumpEnd: 52,  thumpVol: 0.21 },
-    cannon: { freq: 660,  q: 0.9, dur: 0.072, vol: 0.25, thumpStart: 150, thumpEnd: 52,  thumpVol: 0.21 }
+    mg:     { freq: 610,  q: 0.80,dur: 0.082, vol: 0.32, thumpStart: 152, thumpEnd: 46,  thumpVol: 0.28, snapFreq: 1750, snapVol: 0.54 },
+    cannon: { freq: 610,  q: 0.80,dur: 0.082, vol: 0.32, thumpStart: 152, thumpEnd: 46,  thumpVol: 0.28, snapFreq: 1750, snapVol: 0.54 }
   },
   me262: {
-    // Twin Jumo 004 Jet Turbines: smooth roaring jet rush (no piston buzz, no harsh sine whine!)
-    jet: true,
-    engBase: 28, engSpan: 32, harmMult: 1.5, subGain: 0.45, filtBase: 95, filtSpan: 140,
+    // Twin Jumo 004 Jet Turbines: deep twin-jet roar + brutal 4x 30mm MK 108 "pneumatic hammer" boom
+    jet: true, jetFreqBase: 280, jetFreqSpan: 1080,
+    engBase: 26, engSpan: 30, harmMult: 1.5, subGain: 0.48, filtBase: 90, filtSpan: 135,
+    chugRate: 0, chugDepth: 0,
     wave1: 'triangle', wave2: 'triangle',
-    mg:     { freq: 190,  q: 0.65,dur: 0.22,  vol: 0.46, thumpStart: 125, thumpEnd: 30,  thumpVol: 0.44 },
-    cannon: { freq: 190,  q: 0.65,dur: 0.22,  vol: 0.46, thumpStart: 125, thumpEnd: 30,  thumpVol: 0.44 }
+    mg:     { freq: 175,  q: 0.60,dur: 0.245, vol: 0.52, thumpStart: 118, thumpEnd: 28,  thumpVol: 0.52, snapFreq: 1050, snapVol: 0.62 },
+    cannon: { freq: 175,  q: 0.60,dur: 0.245, vol: 0.52, thumpStart: 118, thumpEnd: 28,  thumpVol: 0.52, snapFreq: 1050, snapVol: 0.62 }
   },
   yak3: {
-    // Klimov VK-105PF2 V12: crisp, nimble high-revving Soviet inline growl
-    engBase: 43, engSpan: 64, harmMult: 2.02, subGain: 0.26, filtBase: 195, filtSpan: 300,
+    // Klimov VK-105PF2 V12: crisp, nimble high-revving Soviet inline + rapid 12.7mm UBS & 20mm ShVAK
+    engBase: 44, engSpan: 66, harmMult: 2.02, subGain: 0.26, filtBase: 195, filtSpan: 300,
+    chugRate: 25, chugDepth: 16,
     wave1: 'sawtooth', wave2: 'triangle',
-    mg:     { freq: 1020, q: 1.25,dur: 0.06,  vol: 0.18, thumpStart: 190, thumpEnd: 78,  thumpVol: 0.12 },
-    cannon: { freq: 380,  q: 0.95,dur: 0.13,  vol: 0.30, thumpStart: 175, thumpEnd: 52,  thumpVol: 0.25 }
+    mg:     { freq: 1080, q: 1.2, dur: 0.058, vol: 0.20, thumpStart: 195, thumpEnd: 78,  thumpVol: 0.14, snapFreq: 2450, snapVol: 0.44 },
+    cannon: { freq: 410,  q: 0.90,dur: 0.132, vol: 0.35, thumpStart: 180, thumpEnd: 52,  thumpVol: 0.29, snapFreq: 1750, snapVol: 0.54 }
   },
   la7: {
-    // Shvetsov ASh-82FN 14-cyl Radial: punchy, compact radial growl + rapid B-20 20mm nose chatter
-    engBase: 32, engSpan: 52, harmMult: 1.5, subGain: 0.66, filtBase: 142, filtSpan: 255,
+    // Shvetsov ASh-82FN 14-cyl Radial: punchy compact radial + rapid-fire 3x 20mm B-20 nose chatter
+    engBase: 32, engSpan: 52, harmMult: 1.5, subGain: 0.70, filtBase: 142, filtSpan: 255,
+    chugRate: 18, chugDepth: 44,
     wave1: 'sawtooth', wave2: 'square',
-    mg:     { freq: 350,  q: 0.9, dur: 0.12,  vol: 0.34, thumpStart: 168, thumpEnd: 48,  thumpVol: 0.28 },
-    cannon: { freq: 350,  q: 0.9, dur: 0.12,  vol: 0.34, thumpStart: 168, thumpEnd: 48,  thumpVol: 0.28 }
+    mg:     { freq: 370,  q: 0.85,dur: 0.125, vol: 0.38, thumpStart: 172, thumpEnd: 48,  thumpVol: 0.32, snapFreq: 1650, snapVol: 0.56 },
+    cannon: { freq: 370,  q: 0.85,dur: 0.125, vol: 0.38, thumpStart: 172, thumpEnd: 48,  thumpVol: 0.32, snapFreq: 1650, snapVol: 0.56 }
   },
   hurricane: {
-    engBase: 42, engSpan: 58, harmMult: 2.0, subGain: 0.28, filtBase: 185, filtSpan: 280,
+    // Merlin XX V12: warmer older Merlin hum + heavy 4x 20mm Hispano wing battery
+    engBase: 41, engSpan: 56, harmMult: 2.0, subGain: 0.32, filtBase: 180, filtSpan: 270,
+    chugRate: 23, chugDepth: 18,
     wave1: 'sawtooth', wave2: 'triangle',
-    mg:     { freq: 420,  q: 0.95,dur: 0.14,  vol: 0.34, thumpStart: 190, thumpEnd: 54,  thumpVol: 0.28 },
-    cannon: { freq: 420,  q: 0.95,dur: 0.14,  vol: 0.34, thumpStart: 190, thumpEnd: 54,  thumpVol: 0.28 }
+    mg:     { freq: 430,  q: 0.88,dur: 0.155, vol: 0.40, thumpStart: 192, thumpEnd: 52,  thumpVol: 0.34, snapFreq: 1700, snapVol: 0.58 },
+    cannon: { freq: 430,  q: 0.88,dur: 0.155, vol: 0.40, thumpStart: 192, thumpEnd: 52,  thumpVol: 0.34, snapFreq: 1700, snapVol: 0.58 }
   },
   corsair: {
-    engBase: 26, engSpan: 44, harmMult: 1.5, subGain: 0.88, filtBase: 118, filtSpan: 220,
+    // R-2800 Double Wasp + whistling/throaty naval radial roar + 6x .50 cal M2
+    engBase: 26, engSpan: 44, harmMult: 1.5, subGain: 0.90, filtBase: 118, filtSpan: 225,
+    chugRate: 14, chugDepth: 52,
     wave1: 'sawtooth', wave2: 'square',
-    mg:     { freq: 720,  q: 0.95,dur: 0.07,  vol: 0.22, thumpStart: 160, thumpEnd: 58,  thumpVol: 0.18 },
-    cannon: { freq: 720,  q: 0.95,dur: 0.07,  vol: 0.22, thumpStart: 160, thumpEnd: 58,  thumpVol: 0.18 }
+    mg:     { freq: 690,  q: 0.88,dur: 0.076, vol: 0.27, thumpStart: 162, thumpEnd: 54,  thumpVol: 0.23, snapFreq: 1880, snapVol: 0.49 },
+    cannon: { freq: 690,  q: 0.88,dur: 0.076, vol: 0.27, thumpStart: 162, thumpEnd: 54,  thumpVol: 0.23, snapFreq: 1880, snapVol: 0.49 }
   },
   zero: {
-    engBase: 36, engSpan: 54, harmMult: 1.5, subGain: 0.48, filtBase: 155, filtSpan: 265,
+    // Nakajima Sakae 14-cyl light radial: lively lighter radial purr + fast 7.7mm + hollow 20mm Type 99 thump
+    engBase: 36, engSpan: 54, harmMult: 1.5, subGain: 0.50, filtBase: 155, filtSpan: 265,
+    chugRate: 19, chugDepth: 36,
     wave1: 'sawtooth', wave2: 'triangle',
-    mg:     { freq: 1480, q: 1.5, dur: 0.048, vol: 0.14, thumpStart: 210, thumpEnd: 90,  thumpVol: 0.06 },
-    cannon: { freq: 330,  q: 0.9, dur: 0.15,  vol: 0.30, thumpStart: 165, thumpEnd: 46,  thumpVol: 0.24 }
+    mg:     { freq: 1620, q: 1.45,dur: 0.045, vol: 0.16, thumpStart: 215, thumpEnd: 94,  thumpVol: 0.07, snapFreq: 2700, snapVol: 0.40 },
+    cannon: { freq: 310,  q: 0.85,dur: 0.165, vol: 0.34, thumpStart: 160, thumpEnd: 44,  thumpVol: 0.29, snapFreq: 1450, snapVol: 0.48 }
   },
   ki84: {
-    engBase: 29, engSpan: 48, harmMult: 1.5, subGain: 0.72, filtBase: 132, filtSpan: 245,
+    // Nakajima Homare 18-cyl Radial: muscular deep radial growl + crisp 12.7mm Ho-103 + punchy 20mm Ho-5
+    engBase: 29, engSpan: 48, harmMult: 1.5, subGain: 0.76, filtBase: 132, filtSpan: 245,
+    chugRate: 15, chugDepth: 48,
     wave1: 'sawtooth', wave2: 'square',
-    mg:     { freq: 980,  q: 1.2, dur: 0.06,  vol: 0.17, thumpStart: 182, thumpEnd: 74,  thumpVol: 0.11 },
-    cannon: { freq: 340,  q: 0.9, dur: 0.14,  vol: 0.32, thumpStart: 168, thumpEnd: 48,  thumpVol: 0.26 }
+    mg:     { freq: 1020, q: 1.15,dur: 0.060, vol: 0.20, thumpStart: 186, thumpEnd: 74,  thumpVol: 0.14, snapFreq: 2350, snapVol: 0.44 },
+    cannon: { freq: 345,  q: 0.86,dur: 0.148, vol: 0.36, thumpStart: 168, thumpEnd: 46,  thumpVol: 0.31, snapFreq: 1580, snapVol: 0.54 }
   },
   ta152: {
-    engBase: 37, engSpan: 58, harmMult: 1.98, subGain: 0.44, filtBase: 160, filtSpan: 285,
+    // Jumo 213E inverted V12: deep, resonant high-altitude V12 growl + devastating 30mm MK 108 + 2x 20mm MG151
+    engBase: 36, engSpan: 58, harmMult: 1.98, subGain: 0.48, filtBase: 158, filtSpan: 285,
+    chugRate: 20, chugDepth: 26,
     wave1: 'sawtooth', wave2: 'sawtooth',
-    mg:     { freq: 230,  q: 0.75,dur: 0.18,  vol: 0.40, thumpStart: 142, thumpEnd: 36,  thumpVol: 0.36 },
-    cannon: { freq: 230,  q: 0.75,dur: 0.18,  vol: 0.40, thumpStart: 142, thumpEnd: 36,  thumpVol: 0.36 }
+    mg:     { freq: 210,  q: 0.70,dur: 0.205, vol: 0.46, thumpStart: 136, thumpEnd: 32,  thumpVol: 0.44, snapFreq: 1200, snapVol: 0.58 },
+    cannon: { freq: 210,  q: 0.70,dur: 0.205, vol: 0.46, thumpStart: 136, thumpEnd: 32,  thumpVol: 0.44, snapFreq: 1200, snapVol: 0.58 }
   },
   he162: {
-    jet: true,
-    engBase: 34, engSpan: 38, harmMult: 1.5, subGain: 0.35, filtBase: 115, filtSpan: 170,
+    // Single dorsal BMW 003 Jet: brighter, tighter single-turbine rush + snappy twin 20mm MG151 nose cannons
+    jet: true, jetFreqBase: 450, jetFreqSpan: 1450,
+    engBase: 36, engSpan: 40, harmMult: 1.5, subGain: 0.32, filtBase: 120, filtSpan: 180,
+    chugRate: 0, chugDepth: 0,
     wave1: 'triangle', wave2: 'triangle',
-    mg:     { freq: 310,  q: 0.9, dur: 0.14,  vol: 0.33, thumpStart: 160, thumpEnd: 46,  thumpVol: 0.27 },
-    cannon: { freq: 310,  q: 0.9, dur: 0.14,  vol: 0.33, thumpStart: 160, thumpEnd: 46,  thumpVol: 0.27 }
+    mg:     { freq: 300,  q: 0.85,dur: 0.155, vol: 0.37, thumpStart: 160, thumpEnd: 44,  thumpVol: 0.32, snapFreq: 1520, snapVol: 0.54 },
+    cannon: { freq: 300,  q: 0.85,dur: 0.155, vol: 0.37, thumpStart: 160, thumpEnd: 44,  thumpVol: 0.32, snapFreq: 1520, snapVol: 0.54 }
   }
 };
 
@@ -196,6 +216,16 @@ class SoundEngine {
     this.engineSub.connect(this.engineSubGain);
     this.engineSubGain.connect(this.engineFilter);
     this.engineSub.start();
+
+    // Radial / prop-blade chug LFO modulating engine filter cutoff (distinct radial throb vs smooth V12!)
+    this.chugOsc = this.ctx.createOscillator();
+    this.chugOsc.type = 'sine';
+    this.chugOsc.frequency.value = 18;
+    this.chugGain = this.ctx.createGain();
+    this.chugGain.gain.value = this.profile.chugDepth || 0;
+    this.chugOsc.connect(this.chugGain);
+    this.chugGain.connect(this.engineFilter.frequency);
+    this.chugOsc.start();
 
     // Jet Turbine Roar (filtered noise rush — only active for jet aircraft like Me 262)
     const jetSrc = this.ctx.createBufferSource();
@@ -298,11 +328,18 @@ class SoundEngine {
     this.engineOsc2.frequency.setTargetAtTime(baseFreq * pr.harmMult, now, 0.05);
     this.engineSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.05);
     this.engineFilter.frequency.setTargetAtTime(pr.filtBase + rpmNorm * pr.filtSpan, now, 0.06);
+    if (this.chugOsc && this.chugGain) {
+      const chugF = (pr.chugRate || 0) * (0.65 + rpmNorm * 0.65);
+      this.chugOsc.frequency.setTargetAtTime(Math.max(4, chugF), now, 0.06);
+      this.chugGain.gain.setTargetAtTime(pr.jet ? 0 : (pr.chugDepth || 0) * (0.5 + rpmNorm * 0.7), now, 0.06);
+    }
     if (pr.jet) {
-      // Smooth turbine rush + subtle deep jet rumble (no propeller buzz)
+      // Smooth turbine rush + subtle deep jet rumble (distinct twin Jumo 004 vs compact BMW 003!)
       this.engineGain.gain.setTargetAtTime(0.03 + rpmNorm * 0.04, now, 0.08);
       if (this.jetFilter && this.jetGain) {
-        this.jetFilter.frequency.setTargetAtTime(340 + rpmNorm * 1250 + speedNorm * 350, now, 0.08);
+        const jfBase = pr.jetFreqBase || 340;
+        const jfSpan = pr.jetFreqSpan || 1250;
+        this.jetFilter.frequency.setTargetAtTime(jfBase + rpmNorm * jfSpan + speedNorm * 350, now, 0.08);
         this.jetGain.gain.setTargetAtTime(0.07 + rpmNorm * 0.17, now, 0.08);
       }
     } else {
@@ -463,14 +500,14 @@ class SoundEngine {
     src.start(now);
     src.stop(now + dur + 0.015);
 
-    // 2. Sharp mechanical breech crack (crisp 14-20ms transient)
+    // 2. Sharp mechanical breech crack (per-weapon caliber transient)
     const snap = this.ctx.createBufferSource();
     snap.buffer = this.noiseBuf;
     const snapFilt = this.ctx.createBiquadFilter();
     snapFilt.type = 'highpass';
-    snapFilt.frequency.value = isCannon ? 1400 : 2100;
+    snapFilt.frequency.value = cfg.snapFreq || (isCannon ? 1400 : 2100);
     const sg = this.ctx.createGain();
-    sg.gain.setValueAtTime(isCannon ? 0.55 : 0.36, now);
+    sg.gain.setValueAtTime(cfg.snapVol || (isCannon ? 0.55 : 0.36), now);
     sg.gain.exponentialRampToValueAtTime(0.001, now + (isCannon ? 0.022 : 0.015));
     snap.connect(snapFilt);
     snapFilt.connect(sg);
