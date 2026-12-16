@@ -674,5 +674,13 @@ const AIRCRAFT_SPECS = {
   }
 };
 
-const CALLSIGNS_ALLIED = ['Red-1', 'Blue-2', 'Eagle-4', 'Spit-7', 'Hawk-3', 'Viper-5', 'Ace-9', 'Falcon-6'];
-const CALLSIGNS_AXIS   = ['Falke-1', 'Adler-2', 'Blitz-4', 'Sturm-3', 'Wolf-6', 'Habicht-5', 'Kranich-7', 'Bär-8'];
+const CALLSIGNS_ALLIED = [
+  'Red-1', 'Blue-2', 'Eagle-4', 'Spit-7', 'Hawk-3', 'Viper-5', 'Ace-9', 'Falcon-6',
+  'Green-1', 'Gold-2', 'Mustang-8', 'Bolt-3', 'Corsair-5', 'Yak-11', 'Sokol-2', 'Tiger-4',
+  'Lancer-6', 'Dagger-7', 'Comet-9', 'Fox-10'
+];
+const CALLSIGNS_AXIS = [
+  'Falke-1', 'Adler-2', 'Blitz-4', 'Sturm-3', 'Wolf-6', 'Habicht-5', 'Kranich-7', 'Bär-8',
+  'Bussard-1', 'Greif-2', 'Pfeil-3', 'Donner-4', 'Luchs-5', 'Rabe-6', 'Tatsu-7', 'Hayabusa-8',
+  'Kaze-9', 'Sperber-10', 'Würger-11', 'Schwalbe-12'
+];

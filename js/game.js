@@ -86,20 +86,23 @@ function spawnPlaneInArena(plane) {
   }
   if (gameMode === 'ffa') {
     const angle = Math.random() * Math.PI * 2;
-    const dist = 750 + Math.random() * 1200;
+    const dist = 900 + Math.random() * 2200;
     pos = new THREE.Vector3(
       Math.cos(angle) * dist,
-      540 + Math.random() * 380,
+      580 + Math.random() * 720,
       Math.sin(angle) * dist
     );
   } else {
     const isAllied = plane.side === 'allied';
-    const base = isAllied ? AIRFIELDS[0] : AIRFIELDS[1];
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 120 + Math.random() * 380;
+    // Spread large formations across both main & forward airfields + wider altitude bands to avoid spawn collisions
+    const base = isAllied
+      ? (plane.id % 2 === 0 ? AIRFIELDS[0] : AIRFIELDS[2])
+      : (plane.id % 2 === 0 ? AIRFIELDS[1] : AIRFIELDS[3]);
+    const angle = (plane.id * 1.37) + Math.random() * 0.4;
+    const dist = 160 + (plane.id % 5) * 140 + Math.random() * 120;
     pos = new THREE.Vector3(
       base.x + Math.cos(angle) * dist,
-      560 + Math.random() * 320,
+      580 + (plane.id % 6) * 110 + Math.random() * 90,
       base.z + Math.sin(angle) * dist
     );
   }
@@ -480,6 +483,9 @@ function applyLanguage(lang) {
   botsSel.options[0].textContent = tr.bots4;
   botsSel.options[1].textContent = tr.bots6;
   botsSel.options[2].textContent = tr.bots8;
+  if (botsSel.options[3]) botsSel.options[3].textContent = tr.bots12;
+  if (botsSel.options[4]) botsSel.options[4].textContent = tr.bots16;
+  if (botsSel.options[5]) botsSel.options[5].textContent = tr.bots20;
 
   const aiDiffSel = document.getElementById('opt-ai-diff');
   if (aiDiffSel) {
@@ -561,6 +567,16 @@ if (aiDiffInit) {
   aiDiffInit.addEventListener('change', () => {
     aiDifficulty = aiDiffInit.value || 'veteran';
     try { localStorage.setItem('dogfight44_ai_diff', aiDifficulty); } catch (_) {}
+  });
+}
+const botsInit = document.getElementById('opt-bots');
+if (botsInit) {
+  try {
+    const savedBots = localStorage.getItem('dogfight44_bots');
+    if (savedBots && [...botsInit.options].some((o) => o.value === savedBots)) botsInit.value = savedBots;
+  } catch (_) {}
+  botsInit.addEventListener('change', () => {
+    try { localStorage.setItem('dogfight44_bots', botsInit.value); } catch (_) {}
   });
 }
 document.getElementById('opt-mode').addEventListener('change', syncModeOptionVisibility);
