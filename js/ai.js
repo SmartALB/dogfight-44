@@ -29,36 +29,36 @@ const AI_PROFILES = {
     burstPause: 0.85
   },
   veteran: {
-    resp: 3.2,
-    aimResp: 4.5,
-    maxPitch: 0.82,
-    gLimit: 5.8,
+    resp: 3.8,
+    aimResp: 6.2,
+    maxPitch: 0.90,
+    gLimit: 6.4,
     evadeChance: 0.85,
-    evadeDist: 520,
+    evadeDist: 500,
     useFlaps: true,
     useBnZ: true,
-    fireRangeMG: 640,
-    fireRangeCannon: 470,
-    fireCos: -0.974,
-    leadError: 0.06,
-    burstLen: 1.05,
-    burstPause: 0.50
+    fireRangeMG: 740,
+    fireRangeCannon: 560,
+    fireCos: -0.962,
+    leadError: 0.025,
+    burstLen: 1.35,
+    burstPause: 0.30
   },
   ace: {
-    resp: 4.1,
-    aimResp: 5.8,
-    maxPitch: 0.92,
-    gLimit: 6.8,
+    resp: 5.0,
+    aimResp: 8.2,
+    maxPitch: 1.0,
+    gLimit: 7.5,
     evadeChance: 1.0,
-    evadeDist: 620,
+    evadeDist: 580,
     useFlaps: true,
     useBnZ: true,
-    fireRangeMG: 720,
-    fireRangeCannon: 540,
-    fireCos: -0.968,
-    leadError: 0.015,
-    burstLen: 1.30,
-    burstPause: 0.32
+    fireRangeMG: 840,
+    fireRangeCannon: 660,
+    fireCos: -0.955,
+    leadError: 0.005,
+    burstLen: 1.75,
+    burstPause: 0.16
   }
 };
 
@@ -198,12 +198,13 @@ function updateAI(ai, dt) {
     ai.aiEvadeFlipTimer -= dt;
     if (ai.aiEvadeFlipTimer <= 0) {
       ai.aiBreakDir = -ai.aiBreakDir;
-      ai.aiEvadeFlipTimer = 1.6 + Math.random() * 0.9;
+      ai.aiEvadeFlipTimer = 1.1 + Math.random() * 0.6;
     }
-  } else if (agl > 310 && (ai.aiHitTimer > 2.4 || sixThreat)) {
-    if (ai.aiHitTimer > 2.4 || Math.random() < prof.evadeChance) {
-      ai.aiEvadeTimer = 2.4 + Math.random() * 1.4;
-      ai.aiEvadeFlipTimer = 1.5 + Math.random() * 0.8;
+  } else if (agl > 310 && (ai.aiHitTimer > 2.6 || sixThreat)) {
+    if (ai.aiHitTimer > 2.6 || Math.random() < prof.evadeChance) {
+      // Short, sharp break-turn so AI spoils the shot then quickly reverses onto the attacker!
+      ai.aiEvadeTimer = 1.45 + Math.random() * 0.8;
+      ai.aiEvadeFlipTimer = 0.95 + Math.random() * 0.5;
       ai.aiBreakDir = Math.random() < 0.5 ? 1 : -1;
       ai.aiExtendTimer = 0;
       ai.aiZoomTimer = 0;
@@ -304,14 +305,14 @@ function updateAI(ai, dt) {
   } else if (ai.aiExtendTimer > 0) {
     ai.aiExtendTimer -= dt;
     ai.flaps = false;
-  } else if (target && !evading && bestDist < 220 && toAim.z > 0.35 && agl > 280) {
-    if (prof.useBnZ && isBnZ && ai.speed > ai.spec.cruiseSpeed * 0.92) {
+  } else if (target && !evading && bestDist < 200 && toAim.z > 0.38 && agl > 280) {
+    if (prof.useBnZ && isBnZ && ai.speed > ai.spec.cruiseSpeed * 0.95) {
       // Boom-and-Zoom: trade excess speed back into altitude
-      ai.aiZoomTimer = 2.6 + Math.random() * 1.1;
+      ai.aiZoomTimer = 1.9 + Math.random() * 0.8;
       ai.flaps = false;
     } else {
-      // Realistic post-merge extension
-      ai.aiExtendTimer = (isTurnFighter ? 1.5 : 2.2) + Math.random() * 0.8;
+      // Crisp post-merge extension before reversing hard back into the fight
+      ai.aiExtendTimer = (isTurnFighter ? 1.0 : 1.5) + Math.random() * 0.5;
       ai.flaps = false;
     }
   }
@@ -347,35 +348,39 @@ function updateAI(ai, dt) {
     cmdYaw = 0;
     ai.throttle = 0.96;
   } else {
-    // Human-like flying: bank toward target first, respect pilot G-limit
-    const desiredRoll = Math.atan2(toAim.x, Math.max(0.18, toAim.y));
+    // Allow full inverted roll-in onto diving targets when safely high (Split-S / diving pursuit!)
+    const rollY = (agl > 430 && toAim.y < -0.15) ? toAim.y : Math.max(0.18, toAim.y);
+    const desiredRoll = Math.atan2(toAim.x, rollY);
     const localPitch = Math.atan2(toAim.y, Math.max(0.15, -toAim.z));
     const gEase = ai.gForce > prof.gLimit
-      ? Math.max(0.25, 1 - (ai.gForce - prof.gLimit) * 0.35)
+      ? Math.max(0.3, 1 - (ai.gForce - prof.gLimit) * 0.32)
       : 1.0;
 
-    cmdRoll = Math.max(-0.92, Math.min(0.92, desiredRoll * (evading ? 1.4 : 1.22)));
-    const bankAlign = Math.max(0.22, Math.cos(Math.min(Math.PI, Math.abs(desiredRoll))));
-    const pullCap = (evading ? Math.min(0.95, prof.maxPitch + 0.08) : prof.maxPitch) * gEase;
-    cmdPitch = Math.max(-0.28, Math.min(pullCap, localPitch * 1.55 * bankAlign));
-    cmdYaw = Math.max(-0.42, Math.min(0.42, -toAim.x * 0.65));
+    cmdRoll = Math.max(-1.0, Math.min(1.0, desiredRoll * (evading ? 1.5 : 1.35)));
+    const bankAlign = Math.max(0.25, Math.cos(Math.min(Math.PI, Math.abs(desiredRoll))));
+    const pullCap = (evading ? Math.min(1.0, prof.maxPitch + 0.08) : prof.maxPitch) * gEase;
+    cmdPitch = Math.max(-0.35, Math.min(pullCap, localPitch * 1.75 * bankAlign));
+    cmdYaw = Math.max(-0.5, Math.min(0.5, -toAim.x * 0.85));
   }
 
   // Faster fine-aiming response when lined up near target, smooth human feel otherwise
-  const nearAim = !evading && target && toAim.z < -0.88 && bestDist < 750;
-  const respRate = evading ? (prof.resp * 1.25) : (nearAim ? prof.aimResp : prof.resp);
+  const nearAim = !evading && target && toAim.z < -0.82 && bestDist < 900;
+  const respRate = evading ? (prof.resp * 1.3) : (nearAim ? prof.aimResp : prof.resp);
   const aiResp = Math.min(1, dt * respRate);
   ai.inRoll  += (cmdRoll  - ai.inRoll)  * aiResp;
   ai.inPitch += (cmdPitch - ai.inPitch) * aiResp;
   ai.inYaw   += (cmdYaw   - ai.inYaw)   * aiResp;
 
-  // 5. Controlled burst fire when cleanly lined up within range
+  // 5. Controlled burst fire when cleanly lined up within range (including head-on snap-shots!)
   ai.aiBurstTimer -= dt;
-  if (target && !evading && bestDist < prof.fireRangeMG && toAim.z < prof.fireCos && ai.aiExtendTimer <= 0 && ai.aiZoomTimer <= 0) {
+  const canFire = target && !evading && bestDist < prof.fireRangeMG && toAim.z < prof.fireCos &&
+    ai.aiExtendTimer <= 0 && ai.aiZoomTimer <= 0;
+  const headOnShot = headOnAvoid && bestDist > 120 && toAim.z < -0.94;
+  if (canFire || headOnShot) {
     if (ai.aiBurstTimer <= -prof.burstPause) {
       ai.aiBurstTimer = prof.burstLen + Math.random() * 0.4;
     }
-    if (ai.aiBurstTimer > 0) {
+    if (ai.aiBurstTimer > 0 || headOnShot) {
       ai.fireMG = true;
       if (bestDist < prof.fireRangeCannon && (ai.cannonAmmo > 0 || ai.spec.mgAmmo === 0)) {
         ai.fireCannon = true;
