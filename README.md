@@ -86,7 +86,7 @@ dogfight-44/
 │   └── main.js             # Main animation loop & camera management
 └── bridge/
     ├── server.py           # Optional Python 3 Stratum v1 bridge (serves game + /api/kill-mine)
-    ├── fast_miner.c        # Optional multi-threaded OpenSSL C turbo (auto-detected if compiled)
+    ├── fast_miner.c        # Optional multi-threaded C turbo (ARMv8 SHA2 hardware kernel + OpenSSL fallback)
     └── config.example.json # Example configuration for public solo pools or local ckpool
 ```
 
@@ -104,26 +104,29 @@ Dogfight '44 includes an optional zero-dependency Python 3 bridge (`bridge/serve
    cd dogfight-44
    python3 bridge/server.py
    ```
-   On first run, an **interactive setup wizard** asks for your Bitcoin address and lets you pick a pool:
-   - `[1] solo.ckpool.org:3333` — Public solo pool (no local node needed)
-   - `[2] public-pool.io:21496` — Public open-source solo pool
-   - `[3] 127.0.0.1:3333` — Your own local `ckpool`
-   - `[4]` Any custom Stratum v1 `host:port`
+   On first run, an **interactive setup wizard** asks for your Bitcoin address, **auto-detects local Stratum v1 pools** (`ckpool`, Umbrel, Start9, RaspiBlitz, `public-pool`), and lets you pick a pool and CPU core count:
+   - Local pool (if detected on `127.0.0.1:3333 / 2018 / 21496 / 3334`)
+   - `solo.ckpool.org:3333` — Public solo pool (no local node needed)
+   - `public-pool.io:21496` — Public open-source solo pool
+   - Any custom Stratum v1 `host:port`
 
    Then open **`http://localhost:8044`** (or `http://<your-lan-ip>:8044` on any device in your LAN). For mobile PWA & gyroscope support over HTTPS, you can expose it via `tailscale serve --bg --https=8443 http://127.0.0.1:8044`.
 
 2. **How a Kill-Hash works:**
    - On each player kill, `js/killminer.js` sends the kill telemetry — aircraft types, 3D crash coordinates, speed, altitude, G-force, **fired shots** (`shotsMG`, `shotsCannon`, `shotsTotal`, `shotsSinceLastKill`), timestamp, and client entropy — to `POST /api/kill-mine`.
    - `bridge/server.py` hashes this payload with `SHA-256` to derive **`extranonce2`** (8 bytes, embedded in the real coinbase transaction → unique `merkle_root`) and the starting **`nonce`** (4 bytes).
-   - It then hashes the real 80-byte Bitcoin mainnet block header (`SHA256(SHA256(header))`) using either a hardware-adaptive **time budget** (`Auto · 0.5 s / 1.0 s / 2.0 s` — works smoothly on any CPU!) or a fixed hash count (`100k – 5M` hashes).
-   - **Optional Native C-Turbo (10–30× faster, multi-core):** Out of the box, `bridge/server.py` runs in pure Python with zero dependencies. If you have `gcc` and OpenSSL headers (`libssl-dev`), compile the optional multi-threaded C helper once and the bridge auto-detects it:
+   - It then hashes the real 80-byte Bitcoin mainnet block header (`SHA256(SHA256(header))`) using either a hardware-adaptive **time budget** (`Auto · 0.5 s / 1.0 s / 2.0 s / 3.0 s / 5.0 s`, automatically capped by `max_burst_seconds`) or a fixed hash count (`100k – 5M` hashes).
+   - **Optional Native C-Turbo (up to ~45 MH/s on Raspberry Pi 5):** Out of the box, `bridge/server.py` runs in pure Python with zero dependencies. On Linux/macOS with `gcc` and OpenSSL headers (`libssl-dev`), compile the optional multi-threaded C helper once and the bridge auto-detects it:
      ```bash
      gcc -O3 -march=native -Wno-deprecated-declarations bridge/fast_miner.c -lcrypto -lpthread -o bridge/fast_miner
      ```
-     Configure `"worker_processes": "auto"` (uses `cores - 1`, leaving 1 core free) or `"worker_processes": 1` in `bridge/config.json`.
+     On ARM64 CPUs with SHA-2 crypto extensions (e.g. Raspberry Pi 5, Apple Silicon), `fast_miner.c` automatically compiles a direct **ARMv8 SHA-256 hardware-intrinsic midstate kernel**; on other CPUs (x86_64) it falls back to multi-core OpenSSL. Bursts run at low CPU priority (`nice 15`) so other services stay responsive. Configure `"worker_processes": "auto"` (`cores - 1`), `"all"` (all cores), or a fixed integer (`1..32`) and `"max_burst_seconds"` in `bridge/config.json`.
    - Each kill prints a live summary line in the terminal, shows the hash & difficulty in the in-game killfeed, and submits any qualifying share via `mining.submit`.
 
-3. **Privacy & GitHub Pages:** On GitHub Pages (without a running bridge), the kill-mining UI stays completely hidden and makes no background mining requests. `bridge/config.json` and `bridge/kill_shares.json` are git-ignored so your Bitcoin address is never committed.
+3. **Security, Privacy & GitHub Pages:**
+   - On GitHub Pages (without a running bridge), the kill-mining UI stays completely hidden and makes no background mining requests. `bridge/config.json` and `bridge/kill_shares.json` are git-ignored so your Bitcoin address is never committed.
+   - **Stratum v1 note:** Stratum v1 is unencrypted plaintext TCP. Only your public receive address is transmitted (never private keys), so funds cannot be stolen; for best privacy, use a dedicated receive address with public pools or connect to your own local pool on `127.0.0.1`.
+   - **Network exposure:** Keep `bridge/server.py` on your local LAN or behind Tailscale/VPN — do not port-forward port `8044` directly to the public internet, as `POST /api/kill-mine` is unauthenticated.
 
 ## Support / Donate
 
