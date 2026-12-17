@@ -169,6 +169,34 @@ function updateMarkers() {
     markersLayer.appendChild(div);
   }
 
+  // 3b. Render Airfield AA Flak markers + live health bars when Flak is enabled & within attack range
+  if (inputOpts.flakEnabled && typeof flakBatteries !== 'undefined') {
+    for (let f = 0; f < flakBatteries.length; f++) {
+      const fb = flakBatteries[f];
+      if (!fb.alive) continue;
+      const dist = playerPlane.pos.distanceTo(fb.pos);
+      const damaged = fb.hp < fb.maxHp;
+      if (dist > (damaged ? 2200 : 1550)) continue;
+
+      _v1.set(fb.pos.x, fb.pos.y + 6, fb.pos.z).project(camera);
+      if (_v1.z > 1) continue;
+      const sx = (_v1.x * 0.5 + 0.5) * w;
+      const sy = (-_v1.y * 0.5 + 0.5) * h;
+      if (sx < -30 || sx > w + 30 || sy < -30 || sy > h + 30) continue;
+
+      const hostileFlak = (gameMode === 'ffa') ? true : (fb.side !== playerPlane.side);
+      const hpPct = Math.max(0, Math.round((fb.hp / fb.maxHp) * 100));
+      const div = document.createElement('div');
+      div.className = 'tgt-marker flak ' + (hostileFlak ? 'enemy ' : 'friendly ') + fb.side;
+      div.style.left = sx + 'px';
+      div.style.top = sy + 'px';
+      div.innerHTML =
+        `<div class="tgt-pill">${L().flakLabel} · ${Math.round(dist)}m</div>` +
+        `<div class="tgt-hp-bg"><div class="tgt-hp-fill" style="width:${hpPct}%"></div></div>`;
+      markersLayer.appendChild(div);
+    }
+  }
+
   // 4. Exact iterative ballistic Lead Indicator (+ secondary Cannon ring when MG & Cannon ballistics differ)
   if (leadEntry) {
     const s = playerPlane.spec;
