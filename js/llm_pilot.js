@@ -24,7 +24,10 @@ const llmPilot = {
   endpoint: (() => {
     try { return localStorage.getItem('dogfight44_llm_url') || 'http://127.0.0.1:1234/v1'; } catch (_) { return 'http://127.0.0.1:1234/v1'; }
   })(),
-  model: '',
+  model: (() => {
+    try { return localStorage.getItem('dogfight44_llm_model') || ''; } catch (_) { return ''; }
+  })(),
+  models: [],
   connected: false,
   inFlight: false,
   lastCallTime: 0,
@@ -56,7 +59,7 @@ function normalizeLlmBaseUrl(raw) {
   return u;
 }
 
-async function testLlmPilotConnection(statusEl) {
+async function testLlmPilotConnection(statusEl, modelSelEl) {
   const base = normalizeLlmBaseUrl(llmPilot.endpoint);
   llmPilot.endpoint = base;
   try { localStorage.setItem('dogfight44_llm_url', base); } catch (_) {}
@@ -65,36 +68,62 @@ async function testLlmPilotConnection(statusEl) {
     statusEl.style.color = '#f2dfa8';
   }
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
   try {
-    // 1. Try LM Studio's /api/v0/models first so we auto-pick the actually LOADED model!
-    let picked = '';
+    // 1. Try LM Studio's /api/v0/models first so we see loaded vs. available models!
+    let entries = []; // { id, loaded }
     const rootBase = base.replace(/\/v1$/i, '');
     try {
       const r0 = await fetch(`${rootBase}/api/v0/models`, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
       if (r0.ok) {
         const d0 = await r0.json();
         const l0 = Array.isArray(d0.data) ? d0.data : [];
-        const active = l0.find((m) => m && m.state === 'loaded' && !/embed/i.test(m.id || ''));
-        if (active && active.id) picked = active.id;
+        entries = l0
+          .filter((m) => m && m.id && !/embed/i.test(m.id))
+          .map((m) => ({ id: m.id, loaded: m.state === 'loaded' }));
       }
     } catch (_) {}
 
     // 2. Fallback to standard OpenAI-compatible /v1/models (Ollama, llama.cpp, vLLM, etc.)
-    if (!picked) {
+    if (!entries.length) {
       const resp = await fetch(`${base}/models`, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
       const list = Array.isArray(data.data) ? data.data : [];
-      const loaded = list.find((m) => m && m.id && !/embed/i.test(m.id)) || list[0];
-      picked = loaded ? loaded.id : 'local-model';
+      entries = list
+        .filter((m) => m && m.id && !/embed/i.test(m.id))
+        .map((m) => ({ id: m.id, loaded: false }));
     }
     if (timer) clearTimeout(timer);
+
+    // Sort: loaded models first, then alphabetically
+    entries.sort((a, b) => (b.loaded ? 1 : 0) - (a.loaded ? 1 : 0) || a.id.localeCompare(b.id));
+    llmPilot.models = entries;
+
+    // Pick saved model if still present, otherwise first loaded model, otherwise first entry
+    const savedValid = llmPilot.model && entries.some((e) => e.id === llmPilot.model);
+    const loadedEntry = entries.find((e) => e.loaded);
+    const picked = savedValid
+      ? llmPilot.model
+      : (loadedEntry ? loadedEntry.id : (entries[0] ? entries[0].id : 'local-model'));
     llmPilot.model = picked;
     llmPilot.connected = true;
+    try { localStorage.setItem('dogfight44_llm_model', picked); } catch (_) {}
+
+    const sel = modelSelEl || document.getElementById('opt-llm-model');
+    if (sel && entries.length) {
+      sel.innerHTML = '';
+      for (const e of entries) {
+        const opt = document.createElement('option');
+        opt.value = e.id;
+        opt.textContent = (e.loaded ? '● ' : '○ ') + e.id;
+        sel.appendChild(opt);
+      }
+      sel.value = picked;
+      sel.style.display = 'inline-block';
+    }
     if (statusEl) {
-      const shortName = llmPilot.model.length > 26 ? llmPilot.model.slice(0, 25) + '…' : llmPilot.model;
-      statusEl.textContent = `✓ ${shortName}`;
+      statusEl.textContent = `✓ ${entries.length} ${entries.length === 1 ? 'Model' : 'Models'}`;
       statusEl.style.color = '#7ee081';
     }
     return true;

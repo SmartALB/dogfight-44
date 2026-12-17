@@ -597,6 +597,7 @@ function syncModeOptionVisibility() {
 document.getElementById('opt-control').value = inputOpts.controlMode;
 const llmChk = document.getElementById('opt-llm-pilot');
 const llmUrlEl = document.getElementById('opt-llm-url');
+const llmModelEl = document.getElementById('opt-llm-model');
 const llmBtn = document.getElementById('btn-llm-test');
 const llmStatusEl = document.getElementById('llm-status');
 if (llmChk && llmUrlEl && typeof llmPilot !== 'undefined') {
@@ -606,18 +607,28 @@ if (llmChk && llmUrlEl && typeof llmPilot !== 'undefined') {
     llmPilot.enabled = llmChk.checked;
     try { localStorage.setItem('dogfight44_llm_enabled', llmPilot.enabled ? '1' : '0'); } catch (_) {}
     if (llmPilot.enabled && !llmPilot.connected && typeof testLlmPilotConnection === 'function') {
-      testLlmPilotConnection(llmStatusEl);
+      testLlmPilotConnection(llmStatusEl, llmModelEl);
     }
   });
   llmUrlEl.addEventListener('change', () => {
     llmPilot.endpoint = llmUrlEl.value.trim() || 'http://127.0.0.1:1234/v1';
     try { localStorage.setItem('dogfight44_llm_url', llmPilot.endpoint); } catch (_) {}
   });
+  if (llmModelEl) {
+    llmModelEl.addEventListener('change', () => {
+      llmPilot.model = llmModelEl.value;
+      try { localStorage.setItem('dogfight44_llm_model', llmPilot.model); } catch (_) {}
+    });
+  }
   if (llmBtn) {
     llmBtn.addEventListener('click', () => {
       llmPilot.endpoint = llmUrlEl.value.trim() || 'http://127.0.0.1:1234/v1';
-      testLlmPilotConnection(llmStatusEl);
+      testLlmPilotConnection(llmStatusEl, llmModelEl);
     });
+  }
+  // Auto-populate model dropdown on startup if LLM pilot is already enabled
+  if (llmPilot.enabled && typeof testLlmPilotConnection === 'function') {
+    testLlmPilotConnection(llmStatusEl, llmModelEl);
   }
 }
 const aiDiffInit = document.getElementById('opt-ai-diff');

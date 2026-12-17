@@ -197,7 +197,8 @@
         </label>
         <div class="opt-label" id="wrap-llm-pilot" style="display:none; gap:6px; flex-wrap:wrap; align-items:center;">
           <label class="opt-label"><input type="checkbox" id="opt-llm-pilot"> <span id="lbl-opt-llm">🧠 LLM-Pilot (LM Studio)</span></label>
-          <input type="text" id="opt-llm-url" value="http://127.0.0.1:1234/v1" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:2px 6px; font-size:12px; width:175px;" title="LM Studio / OpenAI-compatible API URL (CORS enabled)">
+          <input type="text" id="opt-llm-url" value="http://127.0.0.1:1234/v1" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:2px 6px; font-size:12px; width:165px;" title="LM Studio / OpenAI-compatible API URL (CORS enabled)">
+          <select id="opt-llm-model" style="display:none; background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:2px 6px; font-size:12px; max-width:230px;"></select>
           <button type="button" id="btn-llm-test" style="background:#1e2b3a; color:#f2dfa8; border:1px solid #556; border-radius:4px; padding:2px 8px; font-size:11px; cursor:pointer;">Test</button>
           <span id="llm-status" style="font-size:11px; color:#9eb2c4;"></span>
         </div>
