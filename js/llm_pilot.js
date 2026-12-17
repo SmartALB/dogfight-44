@@ -269,11 +269,17 @@ function buildLlmTacticalState(ai, player) {
     (ai.spec.cannonAmmo > 0 ? Math.max(0, ai.cannonAmmo) : 0);
   const ammoPct = maxAmmo > 0 ? Math.round((curAmmo / maxAmmo) * 100) : 100;
 
+  let enemyBehavior = 'LEVEL';
+  if (Math.abs(player.gForce) > 3.5) enemyBehavior = 'TURNING_HARD';
+  else if (player.vel.y > 18) enemyBehavior = 'CLIMBING';
+  else if (player.vel.y < -18) enemyBehavior = 'DIVING';
+
   return {
     myPlane: ai.spec.name,
     myStyle: getPlaneCombatStyle(ai.spec),
     enemyPlane: player.spec.name,
     enemyStyle: getPlaneCombatStyle(player.spec),
+    enemyBehavior,
     distM: dist,
     distDeltaM,
     closingSpeedKmh,
@@ -318,7 +324,8 @@ function parseLlmDecision(text) {
 function pollLlmTacticalPilot(ai, player) {
   if (!llmPilot.enabled || gameMode !== 'duel' || !ai.alive || !player || !player.alive) return;
   const now = performance.now();
-  if (llmPilot.inFlight || llmPilot.warming || now - llmPilot.lastCallTime < 1350) return;
+  const minInterval = llmPilot.warmModel === llmPilot.model ? 980 : 1350;
+  if (llmPilot.inFlight || llmPilot.warming || now - llmPilot.lastCallTime < minInterval) return;
 
   llmPilot.inFlight = true;
   llmPilot.lastCallTime = now;
@@ -344,8 +351,8 @@ function pollLlmTacticalPilot(ai, player) {
     'Maneuvers: LEAD_PURSUIT, GET_ON_SIX, HIGH_YOYO, ZOOM_CLIMB, SPLIT_S, BREAK_LEFT, BREAK_RIGHT, SCISSORS, ENERGY_TRAP. ' +
     matchupDoctrine +
     'Winning doctrine: ' +
-    '1) If onEnemySix is true OR (bearing is AHEAD/FRONT_LEFT/FRONT_RIGHT and distM < 850): pick LEAD_PURSUIT to shoot them down (use CRUISE/CUT if distM < 280 and closingSpeedKmh > 60 to avoid overshoot). ' +
-    '2) If NOT onEnemySix and NOT under direct fire (playerAimingAtMe=false and justHit=false): use GET_ON_SIX (or HIGH_YOYO/ZOOM_CLIMB for BnZ energy recovery) to get behind their tail. ' +
+    '1) If onEnemySix is true OR (bearing is AHEAD/FRONT_LEFT/FRONT_RIGHT and distM < 880) OR enemyHpPct < 50: pick LEAD_PURSUIT to finish the kill (use CRUISE/CUT if distM < 280 and closingSpeedKmh > 60 to avoid overshoot). ' +
+    '2) If NOT onEnemySix and NOT under direct fire (playerAimingAtMe=false and justHit=false): use GET_ON_SIX (or HIGH_YOYO if enemyBehavior is TURNING_HARD and you are faster; ZOOM_CLIMB if BnZ low speed). ' +
     '3) ONLY use BREAK_LEFT, BREAK_RIGHT, SCISSORS, or SPLIT_S (aglM > 750) when playerAimingAtMe or justHit is true. Never evade when not threatened! ' +
     '4) Use throttle FULL normally, WEP only when engTemp < 98 and chasing/climbing, CRUISE/CUT to prevent overshoot or force attacker overshoot in SCISSORS. Keep radio empty most of the time.';
 

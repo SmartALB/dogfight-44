@@ -47,21 +47,21 @@ const AI_PROFILES = {
     burstPause: 0.22
   },
   ace: {
-    resp: 5.5,
-    aimResp: 9.5,
-    aimGain: 4.2,
+    resp: 6.2,
+    aimResp: 10.5,
+    aimGain: 4.8,
     maxPitch: 1.0,
-    gLimit: 7.8,
+    gLimit: 8.2,
     evadeChance: 1.0,
-    evadeDist: 540,
+    evadeDist: 560,
     useFlaps: true,
     useBnZ: true,
-    fireRangeMG: 860,
-    fireRangeCannon: 700,
-    fireCos: -0.982,
-    leadError: 0.004,
-    burstLen: 2.10,
-    burstPause: 0.10
+    fireRangeMG: 900,
+    fireRangeCannon: 740,
+    fireCos: -0.976,
+    leadError: 0.002,
+    burstLen: 2.30,
+    burstPause: 0.08
   }
 };
 
@@ -209,9 +209,10 @@ function updateAI(ai, dt) {
       }
     }
 
-    // Score offensive target: prefer closer, already in front, recent attacker, or enemies threatening allies ("Clear Six"!)
+    // Score offensive target: prefer closer, already in front, wounded ("Hunter instinct"), recent attacker, or defending base/allies
     let score = d;
     if (_aiTmp1.z < -0.25) score *= 0.82;
+    if (other.hp < other.spec.hp * 0.55) score *= 0.65; // finish damaged targets!
     if (ai.aiHitTimer > 0 && other === ai.lastAttacker) score *= 0.72;
     if (gameMode === 'team') {
       // Base Defense priority: scramble to intercept enemies strafing our own airfields / Flak!
@@ -468,13 +469,23 @@ function updateAI(ai, dt) {
     ai.wep = ai.engineTemp < 102;
   } else if (target) {
     pursuingTarget = true;
-    // Exact 3-step iterative ballistic lead: relative velocity + gravity drop compensation!
-    const useCannonLead = (ai.spec.mgAmmo === 0) ||
-      (bestDist < prof.fireRangeCannon && ai.cannonAmmo > 0 && ai.spec.cannonSpeed > 0);
-    const projSpeed = useCannonLead ? ai.spec.cannonSpeed : ai.spec.mgSpeed;
-    const gravMult = useCannonLead ? (ai.spec.cannonGravity ?? 1.15) : (ai.spec.mgGravity ?? 1.0);
-    const leadMult = 1.0 + Math.sin(ai.aiManeuverTimer * 1.9 + ai.id) * prof.leadError;
-    computeIterativeLead(ai, target, projSpeed, gravMult, leadMult, aimPoint);
+    // Smart Lag-to-Lead Pursuit: when off-axis at medium range, swing behind the target's 6 o'clock first, then snap onto exact iterative lead!
+    _aiTmp2.copy(target.pos).sub(ai.pos).normalize().applyQuaternion(invQ);
+    const offAxisPursuit = prof.useFlaps && bestDist > 360 && bestDist < 1200 && _aiTmp2.z > -0.65;
+    if (offAxisPursuit) {
+      _aiEnemyFwd.set(0, 0, -1).applyQuaternion(target.quat);
+      const tailOffset = Math.min(200, bestDist * 0.36);
+      aimPoint.copy(target.pos).addScaledVector(_aiEnemyFwd, -tailOffset);
+      aimPoint.y = Math.max(groundH + 220, aimPoint.y + 30);
+    } else {
+      // Exact 3-step iterative ballistic lead: relative velocity + gravity drop compensation!
+      const useCannonLead = (ai.spec.mgAmmo === 0) ||
+        (bestDist < prof.fireRangeCannon && ai.cannonAmmo > 0 && ai.spec.cannonSpeed > 0);
+      const projSpeed = useCannonLead ? ai.spec.cannonSpeed : ai.spec.mgSpeed;
+      const gravMult = useCannonLead ? (ai.spec.cannonGravity ?? 1.15) : (ai.spec.mgGravity ?? 1.0);
+      const leadMult = 1.0 + Math.sin(ai.aiManeuverTimer * 1.9 + ai.id) * prof.leadError;
+      computeIterativeLead(ai, target, projSpeed, gravMult, leadMult, aimPoint);
+    }
 
     // Subtle flak-jinking if pursuing closely over an active enemy airfield
     if (dangerEnemyAF) {
