@@ -14,6 +14,9 @@ const inputOpts = {
   showMarkers: true,
   infiniteAmmo: false,
   friendlyFire: true,
+  flakEnabled: (() => {
+    try { return localStorage.getItem('dogfight44_flak') !== '0'; } catch (_) { return true; }
+  })(),
   cameraMode: 'cockpit' // 'cockpit' | 'chase'
 };
 const CTRL_LABELS = { keyboard: 'Tastatur', mousejoy: 'Maus-Stick', mouseaim: 'Mouse-Aim', touch: 'Touch', gyro: 'Gyro', gamepad: 'Gamepad' };

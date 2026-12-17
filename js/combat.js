@@ -445,7 +445,7 @@ function fireFlakTracer(fb, targetPos) {
 }
 
 function updateFlak(dt) {
-  if (typeof flakBatteries === 'undefined') return;
+  if (!inputOpts.flakEnabled || typeof flakBatteries === 'undefined') return;
 
   // 1. Advance active heavy flak airburst shells
   for (let i = flakShells.length - 1; i >= 0; i--) {
