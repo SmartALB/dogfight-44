@@ -16,12 +16,15 @@ let matchEnded = false;
 function checkMatchEnd() {
   if (!gameActive || matchEnded || gameMode === 'practice' || !playerPlane || !playerPlane.alive) return;
   let hostilesAlive = 0;
+  let hostilesCrashing = 0;
   for (const p of planes) {
-    if (p.alive && isHostile(playerPlane, p)) hostilesAlive++;
+    if (!isHostile(playerPlane, p)) continue;
+    if (p.alive) hostilesAlive++;
+    else if (p.dyingMode) hostilesCrashing++;
   }
-  if (hostilesAlive === 0) {
+  // Wait until the last enemy has finished spiraling down and impacted/exploded before ending the match!
+  if (hostilesAlive === 0 && hostilesCrashing === 0) {
     matchEnded = true;
-    // Brief dramatic delay so the player sees the last enemy burst into flames/spiral!
     setTimeout(() => {
       if (!gameActive || !matchEnded) return;
       showVictoryScreen();
@@ -143,6 +146,9 @@ function startArena() {
   inputOpts.runwayStart = !!(rwStartEl && rwStartEl.checked);
   const ffEl = document.getElementById('opt-friendly-fire');
   inputOpts.friendlyFire = ffEl ? ffEl.checked : true;
+  const flakEl = document.getElementById('opt-flak');
+  inputOpts.flakEnabled = flakEl ? flakEl.checked : true;
+  try { localStorage.setItem('dogfight44_flak', inputOpts.flakEnabled ? '1' : '0'); } catch (_) {}
   gameMode = document.getElementById('opt-mode').value || 'team';
   const aiDiffEl = document.getElementById('opt-ai-diff');
   if (aiDiffEl) {
@@ -467,6 +473,8 @@ function applyLanguage(lang) {
   if (rwLbl) rwLbl.textContent = tr.optRunwayStart;
   const ffLbl = document.getElementById('lbl-opt-friendly-fire');
   if (ffLbl) ffLbl.textContent = tr.optFriendlyFire;
+  const flakLbl = document.getElementById('lbl-opt-flak');
+  if (flakLbl) flakLbl.textContent = tr.optFlak;
   const kmLbl = document.getElementById('lbl-opt-killminer');
   if (kmLbl) kmLbl.textContent = tr.kmLabel;
   const kmHelpEl = document.getElementById('killminer-help');
@@ -597,6 +605,14 @@ function syncModeOptionVisibility() {
   if (aiWrap) aiWrap.style.display = m === 'practice' ? 'none' : 'flex';
 }
 document.getElementById('opt-control').value = inputOpts.controlMode;
+const flakInitEl = document.getElementById('opt-flak');
+if (flakInitEl) {
+  flakInitEl.checked = inputOpts.flakEnabled;
+  flakInitEl.addEventListener('change', () => {
+    inputOpts.flakEnabled = flakInitEl.checked;
+    try { localStorage.setItem('dogfight44_flak', inputOpts.flakEnabled ? '1' : '0'); } catch (_) {}
+  });
+}
 const llmChk = document.getElementById('opt-llm-pilot');
 const llmUrlEl = document.getElementById('opt-llm-url');
 const llmModelEl = document.getElementById('opt-llm-model');

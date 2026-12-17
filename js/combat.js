@@ -204,7 +204,8 @@ function updateProjectiles(dt) {
       hit = true;
     } else if (!hit) {
       // Swept segment-to-sphere hit check (eliminates bullet tunneling at 800m/s)
-      const hitRadSq = p.owner.isPlayer ? 110 : 56; // ~10.5m wingspan hitbox for player, ~7.5m for AI
+      const aiHitRadSq = (typeof aiDifficulty !== 'undefined' && aiDifficulty === 'ace') ? 72 : 56;
+      const hitRadSq = p.owner.isPlayer ? 110 : aiHitRadSq; // ~10.5m for player, ~8.5m for Ace AI, ~7.5m otherwise
       for (let j = 0; j < planes.length; j++) {
         const tgt = planes[j];
         if (!tgt.alive || tgt === p.owner) continue;
@@ -445,7 +446,7 @@ function fireFlakTracer(fb, targetPos) {
 }
 
 function updateFlak(dt) {
-  if (typeof flakBatteries === 'undefined') return;
+  if (!inputOpts.flakEnabled || typeof flakBatteries === 'undefined') return;
 
   // 1. Advance active heavy flak airburst shells
   for (let i = flakShells.length - 1; i >= 0; i--) {
