@@ -214,6 +214,8 @@
   .tgt-hp-fill { height: 100%; background: #ff5544; }
   .tgt-marker.allied .tgt-hp-fill { background: #f5d142; }
   .tgt-marker.axis .tgt-hp-fill { background: #d05cff; }
+  .tgt-marker.flak .tgt-pill { font-size: 9px; padding: 1px 4px; opacity: 0.9; }
+  .tgt-marker.flak .tgt-hp-bg { width: 40px; height: 4px; border: 1px solid rgba(255,255,255,0.22); }
   .tgt-marker.enemy.locked .tgt-icon-enemy {
     border-color: #ffffff;
     box-shadow: 0 0 14px rgba(255, 255, 255, 0.95);
