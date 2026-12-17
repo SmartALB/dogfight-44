@@ -172,7 +172,7 @@ function parseLlmDecision(text) {
 function pollLlmTacticalPilot(ai, player) {
   if (!llmPilot.enabled || gameMode !== 'duel' || !ai.alive || !player || !player.alive) return;
   const now = performance.now();
-  if (llmPilot.inFlight || now - llmPilot.lastCallTime < 1900) return;
+  if (llmPilot.inFlight || now - llmPilot.lastCallTime < 1350) return;
 
   llmPilot.inFlight = true;
   llmPilot.lastCallTime = now;
@@ -182,12 +182,13 @@ function pollLlmTacticalPilot(ai, player) {
   const langName = currentLang === 'de' ? 'German' : 'English';
 
   const systemPrompt =
-    'You are an ace WWII fighter pilot in a 1v1 dogfight. ' +
-    'Given telemetry JSON, reply ONLY with a single compact JSON object (no markdown, no explanation): ' +
-    '{"maneuver":"<ONE_OF>","throttle":"WEP|FULL|CRUISE|CUT","flaps":true|false,"radio":"<short 4-9 word WWII radio taunt/callout in ' + langName + '>"}. ' +
-    'Allowed maneuvers: LEAD_PURSUIT, HIGH_YOYO, ZOOM_CLIMB, SPLIT_S, BREAK_LEFT, BREAK_RIGHT, SCISSORS, ENERGY_TRAP. ' +
-    'Rules: If playerAimingAtMe or justHit, use BREAK_LEFT, BREAK_RIGHT, SCISSORS, or SPLIT_S (only if aglM > 750). ' +
-    'If faster or higher, use HIGH_YOYO or ZOOM_CLIMB or LEAD_PURSUIT. If enemy is climbing behind you, use ENERGY_TRAP.';
+    'You are a ruthless WWII fighter ace in a 1v1 dogfight. Your #1 priority is getting a firing solution and shooting down the enemy. ' +
+    'Reply ONLY with compact JSON (no markdown): ' +
+    '{"maneuver":"<ONE_OF>","throttle":"WEP|FULL|CRUISE|CUT","flaps":true|false,"radio":"<optional 2-5 word ' + langName + ' callout or empty string>"}. ' +
+    'Maneuvers: LEAD_PURSUIT, HIGH_YOYO, ZOOM_CLIMB, SPLIT_S, BREAK_LEFT, BREAK_RIGHT, SCISSORS, ENERGY_TRAP. ' +
+    'Tactics: DEFAULT to LEAD_PURSUIT whenever enemy is AHEAD, FRONT_LEFT, FRONT_RIGHT, or distM < 900 and you are not under direct fire. ' +
+    'Use HIGH_YOYO only if distM > 450 and you are much faster. Use ZOOM_CLIMB only if you have high speed (>520 km/h) and just passed the enemy. ' +
+    'Use BREAK_LEFT, BREAK_RIGHT, SCISSORS, or SPLIT_S (aglM > 750) ONLY when playerAimingAtMe or justHit is true. Keep radio empty most of the time.';
 
   const body = {
     model: llmPilot.model || 'local-model',
@@ -195,8 +196,8 @@ function pollLlmTacticalPilot(ai, player) {
       { role: 'system', content: systemPrompt },
       { role: 'user', content: JSON.stringify(state) }
     ],
-    temperature: 0.45,
-    max_tokens: 95,
+    temperature: 0.35,
+    max_tokens: 68,
     stream: false
   };
 
@@ -220,15 +221,15 @@ function pollLlmTacticalPilot(ai, player) {
 
       llmPilot.connected = true;
       llmPilot.currentManeuver = dec.maneuver;
-      llmPilot.maneuverUntil = performance.now() + 2600;
+      llmPilot.maneuverUntil = performance.now() + 2100;
       llmPilot.throttleCmd = dec.throttle;
       llmPilot.flapsCmd = dec.flaps;
       llmPilot.history.push(dec.maneuver);
       if (llmPilot.history.length > 6) llmPilot.history.shift();
 
-      // Show short in-character WWII radio callout in killfeed (rate-limited to avoid spam)
+      // Show concise WWII radio callout only occasionally (every >= 9s) so it stays punchy, not chatty
       const nowMs = performance.now();
-      if (dec.radio && dec.radio !== llmPilot.lastRadioText && nowMs - llmPilot.lastRadioTime > 3600) {
+      if (dec.radio && dec.radio !== llmPilot.lastRadioText && nowMs - llmPilot.lastRadioTime > 9000) {
         llmPilot.lastRadioTime = nowMs;
         llmPilot.lastRadioText = dec.radio;
         if (typeof addKillFeed === 'function') {

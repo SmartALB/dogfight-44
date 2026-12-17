@@ -273,9 +273,15 @@ function updateAI(ai, dt) {
     // Poll local LLM (LM Studio / OpenAI-compat) asynchronously every ~1.9s
     if (typeof pollLlmTacticalPilot === 'function') pollLlmTacticalPilot(ai, target);
 
-    const mv = (llmPilot.currentManeuver && performance.now() < llmPilot.maneuverUntil)
-      ? llmPilot.currentManeuver
-      : 'LEAD_PURSUIT';
+    // Opportunistic gunnery check: if enemy is right in front within 780m and not threatening our six, ALWAYS take the shot!
+    _aiTmp1.copy(target.pos).sub(ai.pos).normalize().applyQuaternion(invQ);
+    const hasFreeShot = _aiTmp1.z < -0.78 && bestDist < 780 && !sixThreat;
+
+    const mv = hasFreeShot
+      ? 'LEAD_PURSUIT'
+      : ((llmPilot.currentManeuver && performance.now() < llmPilot.maneuverUntil)
+          ? llmPilot.currentManeuver
+          : 'LEAD_PURSUIT');
 
     if (mv === 'BREAK_LEFT' || mv === 'BREAK_RIGHT' || mv === 'SCISSORS') {
       evading = true;
@@ -312,7 +318,7 @@ function updateAI(ai, dt) {
       const spiral = mv === 'ENERGY_TRAP' ? Math.sin(ai.aiManeuverTimer * 1.4) * 260 : 0;
       aimPoint.set(
         ai.pos.x + fwdHoriz.x * 700 - fwdHoriz.z * spiral,
-        ai.pos.y + (mv === 'ZOOM_CLIMB' ? 520 : 420),
+        ai.pos.y + (mv === 'ZOOM_CLIMB' ? 440 : 360),
         ai.pos.z + fwdHoriz.z * 700 + fwdHoriz.x * spiral
       );
     } else {
@@ -326,8 +332,9 @@ function updateAI(ai, dt) {
       _aiTmp1.copy(target.vel).sub(ai.vel);
       aimPoint.copy(target.pos).addScaledVector(_aiTmp1, timeToTarget);
       aimPoint.y += 0.5 * 9.81 * gravMult * timeToTarget * timeToTarget;
-      if (mv === 'HIGH_YOYO' && agl > 340) {
-        aimPoint.y += 220;
+      // Only add High Yo-Yo climb bias outside close gun range so it drops cleanly onto lead to shoot!
+      if (mv === 'HIGH_YOYO' && bestDist > 420 && agl > 340) {
+        aimPoint.y += 170;
       }
     }
 
