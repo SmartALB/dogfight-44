@@ -67,13 +67,30 @@ async function testLlmPilotConnection(statusEl) {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
   try {
-    const resp = await fetch(`${base}/models`, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+    // 1. Try LM Studio's /api/v0/models first so we auto-pick the actually LOADED model!
+    let picked = '';
+    const rootBase = base.replace(/\/v1$/i, '');
+    try {
+      const r0 = await fetch(`${rootBase}/api/v0/models`, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+      if (r0.ok) {
+        const d0 = await r0.json();
+        const l0 = Array.isArray(d0.data) ? d0.data : [];
+        const active = l0.find((m) => m && m.state === 'loaded' && !/embed/i.test(m.id || ''));
+        if (active && active.id) picked = active.id;
+      }
+    } catch (_) {}
+
+    // 2. Fallback to standard OpenAI-compatible /v1/models (Ollama, llama.cpp, vLLM, etc.)
+    if (!picked) {
+      const resp = await fetch(`${base}/models`, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      const list = Array.isArray(data.data) ? data.data : [];
+      const loaded = list.find((m) => m && m.id && !/embed/i.test(m.id)) || list[0];
+      picked = loaded ? loaded.id : 'local-model';
+    }
     if (timer) clearTimeout(timer);
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const data = await resp.json();
-    const list = Array.isArray(data.data) ? data.data : [];
-    const loaded = list.find((m) => m && m.id && !/embed/i.test(m.id)) || list[0];
-    llmPilot.model = loaded ? loaded.id : 'local-model';
+    llmPilot.model = picked;
     llmPilot.connected = true;
     if (statusEl) {
       const shortName = llmPilot.model.length > 26 ? llmPilot.model.slice(0, 25) + '…' : llmPilot.model;
