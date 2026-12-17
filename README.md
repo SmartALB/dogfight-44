@@ -14,6 +14,8 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 | ![Dogfight '44 Hangar](screenshots/hangar.webp) | ![Cockpit Dogfight](screenshots/cockpit-dogfight.webp) |
 | **Mid-Air Explosion & Hit-Zone Feedback** | **Optional Live Bitcoin Kill-Mining (`Diff 282.7` Share)** |
 | ![Mid-Air Explosion](screenshots/explosion-hitzone.webp) | ![Bitcoin Kill-Mining Share Accepted](screenshots/kill-mining-share.webp) |
+| **1v1 Local LLM Pilot + Live LM Studio** | **Dynamic Model Picker (LM Studio / Ollama)** |
+| ![1v1 LLM Pilot with LM Studio](screenshots/llm-pilot-live.webp) | ![LLM Pilot Model Selector](screenshots/llm-pilot-hangar.webp) |
 
 ## Features
 
@@ -40,7 +42,7 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 - **3D Cockpit:** WWII reflector gunsight with concentric 50/100-mil deflection rings, animated control stick, and live analog instruments (IAS, artificial horizon, altimeter, RPM, G-meter, engine temp, stall lamp).
 - **Modular Hit-Zone Damage Model:** Engine, cockpit, left/right wings, tail, and fuselage with realistic flight consequences (thrust loss, overheating/oil smoke, asymmetric wing roll, sluggish controls) and varied crash behaviors (mid-air explosion, engine fire, wing-loss spin, control loss).
 - **4 Game Modes & Large Air Battles (up to 40 Pilots):** Team Arena (Allies vs. Axis, from `4v4` up to `20v20` with spread airfield spawns), **1 vs 1 Duel**, Free-for-All (FFA), and Practice Mode (unarmed target drones with live hit accuracy).
-- **Tactical WWII AI (Rookie / Veteran / Ace):** Break-turns, Boom & Zoom, inverted diving pursuits, combat flaps, and true ballistic lead tracking.
+- **Tactical WWII AI (Rookie / Veteran / Ace) + Optional 1v1 Local LLM Pilot:** Break-turns, Boom & Zoom, inverted diving pursuits, combat flaps, and true ballistic lead tracking — plus an optional **1v1 Local LLM Tactical Pilot** (`js/llm_pilot.js`) that connects directly to **LM Studio**, **Ollama**, or any OpenAI-compatible API so a real LLM commands your 1v1 opponent's maneuvers & radio callouts in real time!
 - **Active & Destructible Airfield AA Flak:** 16 3D flak emplacements (4 per airfield) track hostile aircraft with heavy timed airburst shells (88mm/90mm shrapnel & shockwaves) and low-altitude rapid tracer fire — and can be strafed and destroyed by players and AI.
 - **6 Control Modes** (switchable anytime in flight with `M` or in the Hangar): **Keyboard**, **Mouse-Joystick (Sim-Stick)**, **Mouse-Aim**, **Touch-Joystick** (auto-selected on touch devices), **Touch + Tilt (Gyroscope)**, and **Gamepad / Controller** (Web Gamepad API, Xbox / PlayStation / Bluetooth).
 - **Installable PWA & Offline Play:** Includes `manifest.webmanifest`, app icons, and a Service Worker (`sw.js`) so you can install Dogfight '44 to your phone's home screen and play offline in fullscreen landscape.
@@ -105,6 +107,20 @@ dogfight-44/
 ## Running Locally
 
 No build step or dependencies required — simply open `index.html` in any modern browser.
+
+## Optional: 1v1 Local LLM Tactical Pilot (LM Studio / Ollama / OpenAI-Compatible API)
+
+In **1 vs 1 (Duel)** mode, you can let a real local LLM act as the tactical brain of your opponent (`js/llm_pilot.js`) while the 60 Hz flight controller (`js/ai.js`) executes the maneuvers smoothly with full physics:
+
+1. **Start your local LLM server with CORS enabled:**
+   - **LM Studio (recommended):** Start the Local Server on port `1234` and enable **CORS** (or via CLI: `lms server start --port 1234 --cors`).
+   - **Ollama / llama.cpp / vLLM:** Point the Hangar URL field to your OpenAI-compatible `/v1` endpoint (e.g. `http://127.0.0.1:11434/v1`).
+2. **Pick your opponent model right in the Hangar:**
+   - Select **Mode → 1 vs 1 (Duel)**, enable **🧠 LLM Pilot (LM Studio)**, and click **Test**.
+   - Dogfight '44 automatically queries `/api/v0/models` (or `/v1/models`) and lists all available models on your machine (`●` loaded, `○` available via JIT loading). Selecting a model pre-warms it right in the Hangar before takeoff.
+3. **How it fights:**
+   - Every ~1.35 s, the game sends live 1v1 combat telemetry (planes, altitudes, speeds, distance, bearing, `onEnemySix`, threat status, HP) and the LLM commands one of **9 WWII tactical maneuvers** (`LEAD_PURSUIT`, `GET_ON_SIX`, `HIGH_YOYO`, `ZOOM_CLIMB`, `SPLIT_S`, `BREAK_LEFT`, `BREAK_RIGHT`, `SCISSORS`, `ENERGY_TRAP`), throttle (`WEP / FULL / CRUISE / CUT`), combat flaps, and occasional in-character WWII radio callouts.
+   - Fast non-thinking models (e.g. `google/gemma-4-26b-a4b-qat`, `google/gemma-4-e4b`, `qwen/qwen3-4b-2507`, `liquid/lfm2-24b-a2b`) respond in **~400–600 ms**; `reasoning_effort: "none"` is sent automatically to prevent thinking delays.
 
 ## Optional: Bitcoin Kill-Mining (Stratum v1 Solo Pools & Local `ckpool`)
 
