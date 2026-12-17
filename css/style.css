@@ -24,8 +24,8 @@
     padding: 6px 18px; border-radius: 6px; backdrop-filter: blur(4px);
     font-size: 13px; letter-spacing: 0.6px; text-transform: uppercase;
   }
-  .score-allied { color: #6ec4ff; font-weight: 700; }
-  .score-axis { color: #ff7a6e; font-weight: 700; }
+  .score-allied { color: #f5d142; font-weight: 700; }
+  .score-axis { color: #d05cff; font-weight: 700; }
   .score-sep { color: rgba(255,255,255,0.3); }
 
   /* Kill Feed */
@@ -38,8 +38,8 @@
     padding: 4px 8px; border-radius: 0 4px 4px 0;
     animation: fadeIn 0.2s ease-out;
   }
-  .kf-item.allied { border-left-color: #5bb8ff; }
-  .kf-item.axis { border-left-color: #ff6b5e; }
+  .kf-item.allied { border-left-color: #f5d142; }
+  .kf-item.axis { border-left-color: #c84bff; }
   .kf-item.btc {
     border-left-color: #f7931a;
     background: rgba(34, 22, 8, 0.84);
@@ -168,39 +168,59 @@
   }
   .tgt-icon-enemy {
     width: 14px; height: 14px; margin: 0 auto 4px;
-    border: 2px solid #ff4236; background: rgba(255, 50, 35, 0.16);
+    border: 2px solid #d05cff; background: rgba(200, 75, 255, 0.18);
     transform: rotate(45deg);
-    box-shadow: 0 0 8px rgba(255, 60, 45, 0.75);
+    box-shadow: 0 0 8px rgba(200, 75, 255, 0.75);
   }
   .tgt-icon-friendly {
     width: 0; height: 0; margin: 0 auto 4px;
     border-left: 7px solid transparent; border-right: 7px solid transparent;
-    border-bottom: 12px solid #48b8ff;
-    filter: drop-shadow(0 0 4px rgba(72, 184, 255, 0.75));
+    border-bottom: 12px solid #f5d142;
+    filter: drop-shadow(0 0 4px rgba(245, 209, 66, 0.75));
   }
   .tgt-pill {
     display: inline-block; padding: 1px 6px; border-radius: 3px;
     line-height: 1.3; letter-spacing: 0.3px;
   }
-  .tgt-marker.enemy .tgt-pill {
-    background: rgba(36, 8, 8, 0.78); color: #ff8e85;
-    border: 1px solid rgba(255, 75, 60, 0.65);
+  /* Fixed faction colors independent of player side: Allies = Yellow, Axis = Purple */
+  .tgt-marker.allied .tgt-icon-enemy {
+    border-color: #f5d142; background: rgba(245, 209, 66, 0.18);
+    box-shadow: 0 0 8px rgba(245, 209, 66, 0.78);
   }
-  .tgt-marker.friendly .tgt-pill {
-    background: rgba(8, 22, 38, 0.66); color: #7ed0ff;
-    border: 1px solid rgba(85, 185, 255, 0.45);
+  .tgt-marker.allied .tgt-icon-friendly {
+    border-bottom-color: #f5d142;
+    filter: drop-shadow(0 0 4px rgba(245, 209, 66, 0.78));
+  }
+  .tgt-marker.allied .tgt-pill {
+    background: rgba(40, 32, 6, 0.80); color: #ffe87a;
+    border: 1px solid rgba(245, 209, 66, 0.68);
+  }
+  .tgt-marker.axis .tgt-icon-enemy {
+    border-color: #d05cff; background: rgba(200, 75, 255, 0.18);
+    box-shadow: 0 0 8px rgba(200, 75, 255, 0.78);
+  }
+  .tgt-marker.axis .tgt-icon-friendly {
+    border-bottom-color: #d05cff;
+    filter: drop-shadow(0 0 4px rgba(200, 75, 255, 0.78));
+  }
+  .tgt-marker.axis .tgt-pill {
+    background: rgba(34, 8, 44, 0.80); color: #e8a2ff;
+    border: 1px solid rgba(208, 92, 255, 0.68);
   }
   .tgt-hp-bg {
     width: 44px; height: 3px; margin: 2px auto 0;
     background: rgba(0, 0, 0, 0.65); border-radius: 2px; overflow: hidden;
   }
   .tgt-hp-fill { height: 100%; background: #ff5544; }
+  .tgt-marker.allied .tgt-hp-fill { background: #f5d142; }
+  .tgt-marker.axis .tgt-hp-fill { background: #d05cff; }
   .tgt-marker.enemy.locked .tgt-icon-enemy {
-    border-color: #ffdd55; background: rgba(255, 220, 80, 0.22);
-    box-shadow: 0 0 12px rgba(255, 220, 80, 0.9);
+    border-color: #ffffff;
+    box-shadow: 0 0 14px rgba(255, 255, 255, 0.95);
   }
   .tgt-marker.enemy.locked .tgt-pill {
-    border-color: #ffdd55; color: #fff2b8; background: rgba(55, 16, 10, 0.88);
+    border-color: #ffffff; color: #ffffff;
+    box-shadow: 0 0 10px rgba(255, 255, 255, 0.45);
   }
   #lead-svg {
     position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
@@ -247,11 +267,12 @@
   .plane-thumb {
     width: 100%; height: 84px; margin-bottom: 8px; border-radius: 6px;
     display: flex; align-items: center; justify-content: center; overflow: hidden;
-    background: radial-gradient(ellipse at 50% 45%, rgba(120, 172, 215, 0.22), rgba(14, 22, 32, 0.55));
-    border: 1px solid rgba(255,255,255,0.08);
+    background: radial-gradient(ellipse at 50% 45%, rgba(245, 209, 66, 0.22), rgba(24, 22, 12, 0.55));
+    border: 1px solid rgba(245, 209, 66, 0.16);
   }
   .plane-thumb.axis {
-    background: radial-gradient(ellipse at 50% 45%, rgba(215, 130, 110, 0.18), rgba(20, 18, 22, 0.55));
+    background: radial-gradient(ellipse at 50% 45%, rgba(200, 75, 255, 0.22), rgba(22, 12, 28, 0.55));
+    border-color: rgba(200, 75, 255, 0.18);
   }
   .plane-thumb img {
     width: 100%; height: 100%; object-fit: contain; pointer-events: none;
@@ -261,8 +282,8 @@
   .plane-card:hover .plane-thumb img, .plane-card.selected .plane-thumb img { transform: scale(1.06); }
   .plane-name { font-size: 15px; font-weight: 700; color: #fff; margin-bottom: 2px; }
   .plane-side { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
-  .plane-side.allied { color: #6ec4ff; }
-  .plane-side.axis { color: #ff7a6e; }
+  .plane-side.allied { color: #f5d142; }
+  .plane-side.axis { color: #d05cff; }
   .stat-row { font-size: 11px; color: #b8c2cc; margin-bottom: 5px; }
   .stat-bar { height: 5px; background: rgba(255,255,255,0.1); border-radius: 3px; margin-top: 2px; overflow: hidden; }
   .stat-fill { height: 100%; background: #e8c97a; }

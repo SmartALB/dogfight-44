@@ -55,7 +55,7 @@ function updateRadar() {
     const rz = dx * Math.sin(-hdg) + dz * Math.cos(-hdg);
     const px = cx + (rx / range) * r;
     const py = cy + (rz / range) * r;
-    ctx.strokeStyle = af.side === 'allied' ? 'rgba(110,196,255,0.8)' : 'rgba(255,110,95,0.8)';
+    ctx.strokeStyle = af.side === 'allied' ? 'rgba(245,209,66,0.9)' : 'rgba(208,92,255,0.9)';
     ctx.lineWidth = 1.6;
     ctx.strokeRect(px - 4, py - 4, 8, 8);
   }
@@ -76,7 +76,8 @@ function updateRadar() {
       py = cy + ((py - cy) / d) * (r - 4);
     }
     const hostile = isHostile(playerPlane, other);
-    ctx.fillStyle = hostile ? '#ff3b30' : '#4db8ff';
+    // Fixed team colors independent of player faction: Allies = Yellow, Axis = Purple
+    ctx.fillStyle = other.side === 'allied' ? '#f5d142' : '#d05cff';
     ctx.beginPath(); ctx.arc(px, py, hostile ? 3.8 : 2.7, 0, Math.PI * 2); ctx.fill();
     if (hostile) {
       ctx.strokeStyle = 'rgba(255,255,255,0.75)';
@@ -152,7 +153,7 @@ function updateMarkers() {
   for (const e of visible) {
     const isTracked = leadEntry && e.other === leadEntry.other;
     const div = document.createElement('div');
-    div.className = 'tgt-marker ' + (e.hostile ? 'enemy' : 'friendly') + (isTracked ? ' locked' : '');
+    div.className = 'tgt-marker ' + (e.hostile ? 'enemy ' : 'friendly ') + e.other.side + (isTracked ? ' locked' : '');
     div.style.left = e.sx + 'px';
     div.style.top = e.sy + 'px';
     const hpPct = Math.max(0, Math.round((e.other.hp / e.other.spec.hp) * 100));

@@ -340,7 +340,7 @@ function createWorld() {
     // Faction Beacon Marker (subtle blue/red painted roof stripe for quick recognition)
     const flag = new THREE.Mesh(
       new THREE.BoxGeometry(16, 0.8, 16),
-      new THREE.MeshBasicMaterial({ color: af.side === 'allied' ? 0x3b8ed6 : 0xc84438 })
+      new THREE.MeshBasicMaterial({ color: af.side === 'allied' ? 0xf2c938 : 0xb030d8 })
     );
     flag.position.set(-76, 27.6, -38);
     g.add(flag);
