@@ -273,17 +273,33 @@ function updateAI(ai, dt) {
     // Poll local LLM (LM Studio / OpenAI-compat) asynchronously every ~1.9s
     if (typeof pollLlmTacticalPilot === 'function') pollLlmTacticalPilot(ai, target);
 
-    // Opportunistic gunnery check: if enemy is right in front within 780m and not threatening our six, ALWAYS take the shot!
+    // Opportunistic gunnery check: if enemy is right in front within 820m and not threatening our six, ALWAYS take the shot!
     _aiTmp1.copy(target.pos).sub(ai.pos).normalize().applyQuaternion(invQ);
-    const hasFreeShot = _aiTmp1.z < -0.78 && bestDist < 780 && !sixThreat;
+    const hasFreeShot = _aiTmp1.z < -0.74 && bestDist < 820 && !sixThreat;
 
-    const mv = hasFreeShot
+    let mv = hasFreeShot
       ? 'LEAD_PURSUIT'
       : ((llmPilot.currentManeuver && performance.now() < llmPilot.maneuverUntil)
           ? llmPilot.currentManeuver
-          : 'LEAD_PURSUIT');
+          : 'GET_ON_SIX');
 
-    if (mv === 'BREAK_LEFT' || mv === 'BREAK_RIGHT' || mv === 'SCISSORS') {
+    // Never waste time evading if nobody is actually behind us or shooting at us!
+    if ((mv === 'BREAK_LEFT' || mv === 'BREAK_RIGHT' || mv === 'SCISSORS' || mv === 'SPLIT_S') && !sixThreat && ai.aiHitTimer <= 0.8) {
+      mv = 'GET_ON_SIX';
+    }
+
+    if (mv === 'GET_ON_SIX') {
+      // Aggressive Lag-Pursuit / Tail-Attack: swing sharply behind the enemy's 6 o'clock!
+      pursuingTarget = true;
+      _aiEnemyFwd.set(0, 0, -1).applyQuaternion(target.quat);
+      const tailOffset = Math.min(220, Math.max(90, bestDist * 0.42));
+      aimPoint.copy(target.pos).addScaledVector(_aiEnemyFwd, -tailOffset);
+      aimPoint.y = Math.max(groundH + 340, aimPoint.y + 35);
+      // Automatically use combat flaps in tight turning engagements to out-turn the player!
+      if (ai.speed < ai.spec.cruiseSpeed * 0.98 && ai.speed > ai.spec.stallSpeed * 1.32 && agl > 300) {
+        ai.flaps = true;
+      }
+    } else if (mv === 'BREAK_LEFT' || mv === 'BREAK_RIGHT' || mv === 'SCISSORS') {
       evading = true;
       const dir = mv === 'BREAK_LEFT' ? -1 : (mv === 'BREAK_RIGHT' ? 1 : (Math.sin(ai.aiManeuverTimer * 2.8) >= 0 ? 1 : -1));
       _aiTmp1.copy(target.pos).sub(ai.pos);

@@ -8,6 +8,7 @@
    ============================================================================ */
 const LLM_MANEUVERS = new Set([
   'LEAD_PURSUIT',
+  'GET_ON_SIX',
   'HIGH_YOYO',
   'ZOOM_CLIMB',
   'SPLIT_S',
@@ -205,6 +206,8 @@ function buildLlmTacticalState(ai, player) {
   const pFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(player.quat);
   const pToAi = new THREE.Vector3().copy(ai.pos).sub(player.pos).normalize();
   const playerAimingAtMe = pFwd.dot(pToAi) > 0.72 && dist < 850;
+  // True when AI is already behind the player's tail (the winning 6-o'clock position!)
+  const onEnemySix = pFwd.dot(pToAi) < -0.35 && rel.z < -0.35 && dist < 1100;
 
   const mySpdKmh = Math.round(ai.speed * 3.6);
   const enemySpdKmh = Math.round(player.speed * 3.6);
@@ -225,6 +228,7 @@ function buildLlmTacticalState(ai, player) {
     enemySpdKmh,
     hpPct,
     engTemp: Math.round(ai.engineTemp),
+    onEnemySix,
     playerAimingAtMe,
     justHit: ai.aiHitTimer > 1.2,
     lastMoves: llmPilot.history.slice(-2)
@@ -264,13 +268,15 @@ function pollLlmTacticalPilot(ai, player) {
   const langName = currentLang === 'de' ? 'German' : 'English';
 
   const systemPrompt =
-    'You are a ruthless WWII fighter ace in a 1v1 dogfight. Your #1 priority is getting a firing solution and shooting down the enemy. ' +
-    'Reply ONLY with compact JSON (no markdown): ' +
+    'You are a lethal WWII fighter ace fighting to WIN a 1v1 dogfight. Your ONLY goal is to get behind the enemy tail and shoot them down. ' +
+    'Reply ONLY with compact JSON (no markdown, no thinking): ' +
     '{"maneuver":"<ONE_OF>","throttle":"WEP|FULL|CRUISE|CUT","flaps":true|false,"radio":"<optional 2-5 word ' + langName + ' callout or empty string>"}. ' +
-    'Maneuvers: LEAD_PURSUIT, HIGH_YOYO, ZOOM_CLIMB, SPLIT_S, BREAK_LEFT, BREAK_RIGHT, SCISSORS, ENERGY_TRAP. ' +
-    'Tactics: DEFAULT to LEAD_PURSUIT whenever enemy is AHEAD, FRONT_LEFT, FRONT_RIGHT, or distM < 900 and you are not under direct fire. ' +
-    'Use HIGH_YOYO only if distM > 450 and you are much faster. Use ZOOM_CLIMB only if you have high speed (>520 km/h) and just passed the enemy. ' +
-    'Use BREAK_LEFT, BREAK_RIGHT, SCISSORS, or SPLIT_S (aglM > 750) ONLY when playerAimingAtMe or justHit is true. Keep radio empty most of the time.';
+    'Maneuvers: LEAD_PURSUIT, GET_ON_SIX, HIGH_YOYO, ZOOM_CLIMB, SPLIT_S, BREAK_LEFT, BREAK_RIGHT, SCISSORS, ENERGY_TRAP. ' +
+    'Winning doctrine: ' +
+    '1) If onEnemySix is true OR (bearing is AHEAD/FRONT_LEFT/FRONT_RIGHT and distM < 850): ALWAYS pick LEAD_PURSUIT to shoot them down! ' +
+    '2) If NOT onEnemySix and NOT under direct fire (playerAimingAtMe=false and justHit=false): pick GET_ON_SIX (with flaps=true if mySpdKmh < 420) to swing aggressively behind their tail! ' +
+    '3) ONLY use BREAK_LEFT, BREAK_RIGHT, SCISSORS, or SPLIT_S (aglM > 750) when playerAimingAtMe or justHit is true. Never evade when not threatened! ' +
+    '4) Use throttle FULL normally, WEP only when engTemp < 98 and chasing/climbing, CRUISE/CUT to avoid overshooting when close behind. Keep radio empty most of the time.';
 
   const targetModel = llmPilot.model || 'local-model';
   const body = {
@@ -279,8 +285,10 @@ function pollLlmTacticalPilot(ai, player) {
       { role: 'system', content: systemPrompt },
       { role: 'user', content: JSON.stringify(state) }
     ],
-    temperature: 0.35,
-    max_tokens: 68,
+    temperature: 0.3,
+    max_tokens: 72,
+    reasoning_effort: 'none',
+    chat_template_kwargs: { enable_thinking: false },
     stream: false
   };
 
