@@ -69,6 +69,28 @@ const _aiTmp1 = new THREE.Vector3();
 const _aiTmp2 = new THREE.Vector3();
 const _aiEnemyFwd = new THREE.Vector3();
 
+function computeIterativeLead(ai, target, projSpeed, gravMult, leadMult, out) {
+  const spd = Math.max(250, projSpeed);
+  const relVx = target.vel.x - ai.vel.x;
+  const relVy = target.vel.y - ai.vel.y;
+  const relVz = target.vel.z - ai.vel.z;
+  const d0 = ai.pos.distanceTo(target.pos);
+  let t = Math.min(1.85, (d0 / spd) * leadMult);
+  for (let it = 0; it < 3; it++) {
+    const px = target.pos.x + relVx * t;
+    const py = target.pos.y + relVy * t + 0.5 * 9.81 * gravMult * t * t;
+    const pz = target.pos.z + relVz * t;
+    const dist = Math.hypot(px - ai.pos.x, py - ai.pos.y, pz - ai.pos.z);
+    t = Math.min(1.85, (dist / spd) * leadMult);
+  }
+  out.set(
+    target.pos.x + relVx * t,
+    target.pos.y + relVy * t + 0.5 * 9.81 * gravMult * t * t,
+    target.pos.z + relVz * t
+  );
+  return out;
+}
+
 function updateAI(ai, dt) {
   if (!ai.alive) {
     // Only respawn target drones continuously in Practice Mode; combat modes play to a real victory!
@@ -135,10 +157,12 @@ function updateAI(ai, dt) {
   const isTurnFighter = !isBnZ;
 
   // 1. Predictive terrain avoidance ALWAYS has top priority!
+  // Allows shallow low-altitude pursuit (~120m AGL) over flat airfields while still pulling up early from steep dives
   const groundH = Math.max(0, getTerrainHeight(ai.pos.x, ai.pos.z));
   const agl = ai.pos.y - groundH;
-  const futureAgl = agl + ai.vel.y * 3.5;
-  const terrainDanger = agl < 260 || (ai.vel.y < -12 && futureAgl < 160);
+  const futureAgl = agl + ai.vel.y * 3.2;
+  const steepDive = ai.vel.y < -14;
+  const terrainDanger = agl < 115 || (ai.vel.y < -8 && futureAgl < 110) || (steepDive && futureAgl < 185);
 
   if (terrainDanger) {
     const wingsUpright = Math.cos(ai.rollAngle) > 0.35;
@@ -190,6 +214,16 @@ function updateAI(ai, dt) {
     if (_aiTmp1.z < -0.25) score *= 0.82;
     if (ai.aiHitTimer > 0 && other === ai.lastAttacker) score *= 0.72;
     if (gameMode === 'team') {
+      // Base Defense priority: scramble to intercept enemies strafing our own airfields / Flak!
+      if (typeof AIRFIELDS !== 'undefined') {
+        for (const af of AIRFIELDS) {
+          if (af.side !== ai.side) continue;
+          if (Math.hypot(other.pos.x - af.x, other.pos.z - af.z) < 1450) {
+            score *= 0.42;
+            break;
+          }
+        }
+      }
       _aiEnemyFwd.set(0, 0, -1).applyQuaternion(other.quat);
       for (const ally of planes) {
         if (!ally.alive || ally === ai || ally.side !== ai.side) continue;
@@ -218,12 +252,18 @@ function updateAI(ai, dt) {
       ai.aiBreakDir = -ai.aiBreakDir;
       ai.aiEvadeFlipTimer = 1.1 + Math.random() * 0.6;
     }
-  } else if (agl > 310 && (ai.aiHitTimer > 2.6 || sixThreat)) {
+  } else if (agl > 240 && (ai.aiHitTimer > 2.6 || sixThreat)) {
     if (ai.aiHitTimer > 2.6 || Math.random() < prof.evadeChance) {
-      // Short, sharp break-turn so AI spoils the shot then quickly reverses onto the attacker!
+      // Short, sharp break-turn INTO the attacker's side to maximize angular crossing rate!
       ai.aiEvadeTimer = 1.45 + Math.random() * 0.8;
       ai.aiEvadeFlipTimer = 0.95 + Math.random() * 0.5;
-      ai.aiBreakDir = Math.random() < 0.5 ? 1 : -1;
+      const evadeThreat = sixThreat || (ai.lastAttacker && ai.lastAttacker.alive ? ai.lastAttacker : null);
+      if (evadeThreat) {
+        _aiTmp1.copy(evadeThreat.pos).sub(ai.pos).applyQuaternion(invQ);
+        ai.aiBreakDir = Math.abs(_aiTmp1.x) > 15 ? (_aiTmp1.x >= 0 ? 1 : -1) : (Math.random() < 0.5 ? 1 : -1);
+      } else {
+        ai.aiBreakDir = Math.random() < 0.5 ? 1 : -1;
+      }
       ai.aiExtendTimer = 0;
       ai.aiZoomTimer = 0;
     }
@@ -338,16 +378,13 @@ function updateAI(ai, dt) {
         ai.pos.z + fwdHoriz.z * 700 + fwdHoriz.x * spiral
       );
     } else {
-      // LEAD_PURSUIT or HIGH_YOYO (with full ballistic lead!)
+      // LEAD_PURSUIT or HIGH_YOYO (with exact 3-step iterative ballistic lead!)
       pursuingTarget = true;
       const useCannonLead = (ai.spec.mgAmmo === 0) ||
         (bestDist < prof.fireRangeCannon && ai.cannonAmmo > 0 && ai.spec.cannonSpeed > 0);
       const projSpeed = useCannonLead ? ai.spec.cannonSpeed : ai.spec.mgSpeed;
       const gravMult = useCannonLead ? (ai.spec.cannonGravity ?? 1.15) : (ai.spec.mgGravity ?? 1.0);
-      const timeToTarget = Math.min(1.85, bestDist / Math.max(250, projSpeed));
-      _aiTmp1.copy(target.vel).sub(ai.vel);
-      aimPoint.copy(target.pos).addScaledVector(_aiTmp1, timeToTarget);
-      aimPoint.y += 0.5 * 9.81 * gravMult * timeToTarget * timeToTarget;
+      computeIterativeLead(ai, target, projSpeed, gravMult, 1.0, aimPoint);
       // Only add High Yo-Yo climb bias outside close gun range so it drops cleanly onto lead to shoot!
       if (mv === 'HIGH_YOYO' && bestDist > 420 && agl > 340) {
         aimPoint.y += 170;
@@ -365,27 +402,44 @@ function updateAI(ai, dt) {
       ai.flaps = true;
     }
   } else if (ai.aiEvadeTimer > 0 && (sixThreat || (ai.lastAttacker && ai.lastAttacker.alive))) {
-    // Active defensive Break-Turn / Scissors perpendicular to attacker's nose!
+    // Active defensive Break-Turn / Overshoot-Forcing Scissors across attacker's gun line!
     evading = true;
     const threat = sixThreat || ai.lastAttacker;
+    const threatDist = ai.pos.distanceTo(threat.pos);
+    _aiTmp2.copy(ai.pos).sub(threat.pos);
+    const tLen = Math.max(1, _aiTmp2.length());
+    const closingSpd = (
+      (threat.vel.x - ai.vel.x) * _aiTmp2.x +
+      (threat.vel.y - ai.vel.y) * _aiTmp2.y +
+      (threat.vel.z - ai.vel.z) * _aiTmp2.z
+    ) / tLen;
+
     _aiTmp1.copy(threat.pos).sub(ai.pos);
     _aiTmp1.y = 0;
     if (_aiTmp1.lengthSq() < 1) _aiTmp1.set(1, 0, 0);
     _aiTmp1.normalize();
-    // Perpendicular vector in XZ plane (break hard across attacker's gun line)
     const perpX = -_aiTmp1.z * ai.aiBreakDir;
     const perpZ =  _aiTmp1.x * ai.aiBreakDir;
-    // Climb slightly if low, or dive gently if high & slow to regain speed
-    const altBias = agl < 480 ? 180 : (ai.speed < ai.spec.cruiseSpeed * 0.82 ? -110 : 70);
+
+    // Force an overshoot when a faster attacker closes within 340m!
+    const forceOvershoot = prof.useFlaps && threatDist < 340 && closingSpd > 18 &&
+      ai.speed > ai.spec.stallSpeed * 1.45 && agl > 340;
+    const altBias = agl < 480 ? 180 : (forceOvershoot ? 40 : (ai.speed < ai.spec.cruiseSpeed * 0.82 ? -110 : 70));
     aimPoint.set(
       ai.pos.x + perpX * 650,
-      Math.max(groundH + 340, ai.pos.y + altBias),
+      Math.max(groundH + 260, ai.pos.y + altBias),
       ai.pos.z + perpZ * 650
     );
-    ai.throttle = 1.0;
-    ai.wep = ai.engineTemp < 106;
-    if (prof.useFlaps && ai.speed < ai.spec.cruiseSpeed * 1.02 && ai.speed > ai.spec.stallSpeed * 1.35 && agl > 320) {
+    if (forceOvershoot) {
+      ai.throttle = 0.25;
+      ai.wep = false;
       ai.flaps = true;
+    } else {
+      ai.throttle = 1.0;
+      ai.wep = ai.engineTemp < 106;
+      if (prof.useFlaps && ai.speed < ai.spec.cruiseSpeed * 1.02 && ai.speed > ai.spec.stallSpeed * 1.35 && agl > 260) {
+        ai.flaps = true;
+      }
     }
   } else if (needsRTB && typeof AIRFIELDS !== 'undefined') {
     // Retreat toward nearest friendly airfield (luring pursuers under friendly AA Flak!)
@@ -414,19 +468,13 @@ function updateAI(ai, dt) {
     ai.wep = ai.engineTemp < 102;
   } else if (target) {
     pursuingTarget = true;
-    // True ballistic lead: relative velocity (bullets inherit ai.vel!) + gravity drop compensation!
+    // Exact 3-step iterative ballistic lead: relative velocity + gravity drop compensation!
     const useCannonLead = (ai.spec.mgAmmo === 0) ||
       (bestDist < prof.fireRangeCannon && ai.cannonAmmo > 0 && ai.spec.cannonSpeed > 0);
     const projSpeed = useCannonLead ? ai.spec.cannonSpeed : ai.spec.mgSpeed;
     const gravMult = useCannonLead ? (ai.spec.cannonGravity ?? 1.15) : (ai.spec.mgGravity ?? 1.0);
     const leadMult = 1.0 + Math.sin(ai.aiManeuverTimer * 1.9 + ai.id) * prof.leadError;
-    const timeToTarget = Math.min(1.85, (bestDist / Math.max(250, projSpeed)) * leadMult);
-
-    // Account for both target velocity and our own inherited projectile velocity
-    _aiTmp1.copy(target.vel).sub(ai.vel);
-    aimPoint.copy(target.pos).addScaledVector(_aiTmp1, timeToTarget);
-    // Compensate for ballistic bullet drop (0.5 * g * gravMult * t^2)
-    aimPoint.y += 0.5 * 9.81 * gravMult * timeToTarget * timeToTarget;
+    computeIterativeLead(ai, target, projSpeed, gravMult, leadMult, aimPoint);
 
     // Subtle flak-jinking if pursuing closely over an active enemy airfield
     if (dangerEnemyAF) {

@@ -18,6 +18,39 @@ const LLM_MANEUVERS = new Set([
   'ENERGY_TRAP'
 ]);
 
+const LLM_RESPONSE_FORMAT = {
+  type: 'json_schema',
+  json_schema: {
+    name: 'dogfight_decision',
+    strict: true,
+    schema: {
+      type: 'object',
+      properties: {
+        maneuver: { type: 'string', enum: Array.from(LLM_MANEUVERS) },
+        throttle: { type: 'string', enum: ['WEP', 'FULL', 'CRUISE', 'CUT'] },
+        flaps: { type: 'boolean' },
+        radio: { type: 'string' }
+      },
+      required: ['maneuver', 'throttle', 'flaps', 'radio'],
+      additionalProperties: false
+    }
+  }
+};
+
+function getPlaneCombatStyle(spec) {
+  if (!spec) return 'TURN';
+  const isBnZ = !!(
+    spec.jet ||
+    spec.twinEngine ||
+    spec.id === 'p47' ||
+    spec.id === 'p51' ||
+    spec.id === 'fw190' ||
+    spec.id === 'ta152' ||
+    spec.id === 'corsair'
+  );
+  return isBnZ ? 'BnZ' : 'TURN';
+}
+
 const llmPilot = {
   enabled: (() => {
     try { return localStorage.getItem('dogfight44_llm_enabled') === '1'; } catch (_) { return false; }
@@ -40,6 +73,8 @@ const llmPilot = {
   maneuverUntil: 0,
   throttleCmd: null, // 'WEP' | 'FULL' | 'CRUISE' | 'CUT' | null
   flapsCmd: null,    // true | false | null
+  lastDistM: null,
+  useJsonSchema: true,
   history: []
 };
 
@@ -52,6 +87,7 @@ function resetLlmPilotState() {
   llmPilot.maneuverUntil = 0;
   llmPilot.throttleCmd = null;
   llmPilot.flapsCmd = null;
+  llmPilot.lastDistM = null;
   llmPilot.history = [];
 }
 
@@ -205,9 +241,21 @@ function buildLlmTacticalState(ai, player) {
 
   const pFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(player.quat);
   const pToAi = new THREE.Vector3().copy(ai.pos).sub(player.pos).normalize();
-  const playerAimingAtMe = pFwd.dot(pToAi) > 0.72 && dist < 850;
-  // True when AI is already behind the player's tail (the winning 6-o'clock position!)
-  const onEnemySix = pFwd.dot(pToAi) < -0.35 && rel.z < -0.35 && dist < 1100;
+  const aspectDot = pFwd.dot(pToAi);
+  const playerAimingAtMe = aspectDot > 0.72 && dist < 850;
+  const onEnemySix = aspectDot < -0.35 && rel.z < -0.35 && dist < 1100;
+  const aspect = aspectDot > 0.5 ? 'HEAD_ON' : (aspectDot < -0.5 ? 'TAIL_CHASE' : 'BEAM');
+
+  const aiToP = new THREE.Vector3().copy(player.pos).sub(ai.pos);
+  const aiToPLen = Math.max(1, aiToP.length());
+  const closingSpdMs = (
+    (ai.vel.x - player.vel.x) * aiToP.x +
+    (ai.vel.y - player.vel.y) * aiToP.y +
+    (ai.vel.z - player.vel.z) * aiToP.z
+  ) / aiToPLen;
+  const closingSpeedKmh = Math.round(closingSpdMs * 3.6);
+  const distDeltaM = llmPilot.lastDistM !== null ? (dist - llmPilot.lastDistM) : 0;
+  llmPilot.lastDistM = dist;
 
   const mySpdKmh = Math.round(ai.speed * 3.6);
   const enemySpdKmh = Math.round(player.speed * 3.6);
@@ -215,18 +263,30 @@ function buildLlmTacticalState(ai, player) {
   const enemyAlt = Math.round(player.pos.y);
   const agl = Math.round(ai.pos.y - Math.max(0, getTerrainHeight(ai.pos.x, ai.pos.z)));
   const hpPct = Math.round((ai.hp / ai.spec.hp) * 100);
+  const enemyHpPct = Math.round((player.hp / player.spec.hp) * 100);
+  const maxAmmo = (ai.spec.mgAmmo || 0) + (ai.spec.cannonAmmo || 0);
+  const curAmmo = (ai.spec.mgAmmo > 0 ? Math.max(0, ai.mgAmmo) : 0) +
+    (ai.spec.cannonAmmo > 0 ? Math.max(0, ai.cannonAmmo) : 0);
+  const ammoPct = maxAmmo > 0 ? Math.round((curAmmo / maxAmmo) * 100) : 100;
 
   return {
     myPlane: ai.spec.name,
+    myStyle: getPlaneCombatStyle(ai.spec),
     enemyPlane: player.spec.name,
+    enemyStyle: getPlaneCombatStyle(player.spec),
     distM: dist,
+    distDeltaM,
+    closingSpeedKmh,
     bearing,
+    aspect,
     myAltM: myAlt,
     aglM: agl,
     altDiffM: myAlt - enemyAlt,
     mySpdKmh,
     enemySpdKmh,
     hpPct,
+    enemyHpPct,
+    ammoPct,
     engTemp: Math.round(ai.engineTemp),
     onEnemySix,
     playerAimingAtMe,
@@ -267,18 +327,30 @@ function pollLlmTacticalPilot(ai, player) {
   const state = buildLlmTacticalState(ai, player);
   const langName = currentLang === 'de' ? 'German' : 'English';
 
+  let matchupDoctrine =
+    'Matchup: Even styles — watch closingSpeedKmh and distDeltaM; if distDeltaM > 0 repeatedly, switch tactics (HIGH_YOYO or ENERGY_TRAP). ';
+  if (state.myStyle === 'BnZ' && state.enemyStyle === 'TURN') {
+    matchupDoctrine =
+      'Matchup: You fly a fast Boom-and-Zoom aircraft vs a nimble turn-fighter! Protect your speed: if mySpdKmh < 340 and not onEnemySix, use ZOOM_CLIMB, HIGH_YOYO, or ENERGY_TRAP instead of slow turn-fighting. ';
+  } else if (state.myStyle === 'TURN' && state.enemyStyle === 'BnZ') {
+    matchupDoctrine =
+      'Matchup: You fly a nimble turn-fighter vs a faster BnZ aircraft! Force close turning fights with GET_ON_SIX (flaps=true when mySpdKmh < 420) and SCISSORS if they dive on you. ';
+  }
+
   const systemPrompt =
     'You are a lethal WWII fighter ace fighting to WIN a 1v1 dogfight. Your ONLY goal is to get behind the enemy tail and shoot them down. ' +
     'Reply ONLY with compact JSON (no markdown, no thinking): ' +
     '{"maneuver":"<ONE_OF>","throttle":"WEP|FULL|CRUISE|CUT","flaps":true|false,"radio":"<optional 2-5 word ' + langName + ' callout or empty string>"}. ' +
     'Maneuvers: LEAD_PURSUIT, GET_ON_SIX, HIGH_YOYO, ZOOM_CLIMB, SPLIT_S, BREAK_LEFT, BREAK_RIGHT, SCISSORS, ENERGY_TRAP. ' +
+    matchupDoctrine +
     'Winning doctrine: ' +
-    '1) If onEnemySix is true OR (bearing is AHEAD/FRONT_LEFT/FRONT_RIGHT and distM < 850): ALWAYS pick LEAD_PURSUIT to shoot them down! ' +
-    '2) If NOT onEnemySix and NOT under direct fire (playerAimingAtMe=false and justHit=false): pick GET_ON_SIX (with flaps=true if mySpdKmh < 420) to swing aggressively behind their tail! ' +
+    '1) If onEnemySix is true OR (bearing is AHEAD/FRONT_LEFT/FRONT_RIGHT and distM < 850): pick LEAD_PURSUIT to shoot them down (use CRUISE/CUT if distM < 280 and closingSpeedKmh > 60 to avoid overshoot). ' +
+    '2) If NOT onEnemySix and NOT under direct fire (playerAimingAtMe=false and justHit=false): use GET_ON_SIX (or HIGH_YOYO/ZOOM_CLIMB for BnZ energy recovery) to get behind their tail. ' +
     '3) ONLY use BREAK_LEFT, BREAK_RIGHT, SCISSORS, or SPLIT_S (aglM > 750) when playerAimingAtMe or justHit is true. Never evade when not threatened! ' +
-    '4) Use throttle FULL normally, WEP only when engTemp < 98 and chasing/climbing, CRUISE/CUT to avoid overshooting when close behind. Keep radio empty most of the time.';
+    '4) Use throttle FULL normally, WEP only when engTemp < 98 and chasing/climbing, CRUISE/CUT to prevent overshoot or force attacker overshoot in SCISSORS. Keep radio empty most of the time.';
 
   const targetModel = llmPilot.model || 'local-model';
+  const usedSchema = llmPilot.useJsonSchema;
   const body = {
     model: targetModel,
     messages: [
@@ -291,6 +363,9 @@ function pollLlmTacticalPilot(ai, player) {
     chat_template_kwargs: { enable_thinking: false },
     stream: false
   };
+  if (usedSchema) {
+    body.response_format = LLM_RESPONSE_FORMAT;
+  }
 
   // Generous 35s timeout if model is still JIT-loading in LM Studio; crisp 4.5s once warm!
   const timeoutMs = llmPilot.warmModel === targetModel ? 4500 : 35000;
@@ -303,12 +378,23 @@ function pollLlmTacticalPilot(ai, player) {
     body: JSON.stringify(body),
     signal: ctrl ? ctrl.signal : undefined
   })
-    .then((r) => (r.ok ? r.json() : null))
+    .then((r) => {
+      if (!r.ok) {
+        if (usedSchema && (r.status === 400 || r.status === 422)) {
+          llmPilot.useJsonSchema = false;
+          llmPilot.lastCallTime = 0;
+        }
+        return null;
+      }
+      return r.json();
+    })
     .then((data) => {
       if (timer) clearTimeout(timer);
       llmPilot.inFlight = false;
       if (!data) {
-        llmPilot.lastCallTime = performance.now() + 2500; // backoff on error
+        if (llmPilot.lastCallTime !== 0) {
+          llmPilot.lastCallTime = performance.now() + 2500;
+        }
         return;
       }
       llmPilot.warmModel = targetModel;
@@ -319,7 +405,7 @@ function pollLlmTacticalPilot(ai, player) {
 
       llmPilot.connected = true;
       llmPilot.currentManeuver = dec.maneuver;
-      llmPilot.maneuverUntil = performance.now() + 2100;
+      llmPilot.maneuverUntil = performance.now() + 3000;
       llmPilot.throttleCmd = dec.throttle;
       llmPilot.flapsCmd = dec.flaps;
       llmPilot.history.push(dec.maneuver);
