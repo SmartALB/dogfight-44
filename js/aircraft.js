@@ -647,11 +647,12 @@ class Aircraft {
 
     // Impact terrain or timeout -> final crash explosion!
     const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
-    if (this.pos.y <= groundH + 3.0 || this.dyingTimer > 9.5) {
+    if (this.pos.y <= groundH + 3.0 || this.dyingTimer > 18.0) {
       this.dyingMode = null;
       this.mesh.visible = false;
       for (let i = 0; i < 20; i++) spawnParticle(this.pos, i < 11 ? 'fire' : 'smoke', true);
       if (playerPlane) sound.playExplosion(this.pos.distanceTo(playerPlane.pos));
+      if (typeof checkMatchEnd === 'function') checkMatchEnd();
     }
   }
 

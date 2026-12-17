@@ -16,12 +16,15 @@ let matchEnded = false;
 function checkMatchEnd() {
   if (!gameActive || matchEnded || gameMode === 'practice' || !playerPlane || !playerPlane.alive) return;
   let hostilesAlive = 0;
+  let hostilesCrashing = 0;
   for (const p of planes) {
-    if (p.alive && isHostile(playerPlane, p)) hostilesAlive++;
+    if (!isHostile(playerPlane, p)) continue;
+    if (p.alive) hostilesAlive++;
+    else if (p.dyingMode) hostilesCrashing++;
   }
-  if (hostilesAlive === 0) {
+  // Wait until the last enemy has finished spiraling down and impacted/exploded before ending the match!
+  if (hostilesAlive === 0 && hostilesCrashing === 0) {
     matchEnded = true;
-    // Brief dramatic delay so the player sees the last enemy burst into flames/spiral!
     setTimeout(() => {
       if (!gameActive || !matchEnded) return;
       showVictoryScreen();
