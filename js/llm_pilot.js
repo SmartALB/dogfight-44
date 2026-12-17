@@ -27,8 +27,10 @@ const llmPilot = {
   model: (() => {
     try { return localStorage.getItem('dogfight44_llm_model') || ''; } catch (_) { return ''; }
   })(),
+  warmModel: '',
   models: [],
   connected: false,
+  warming: false,
   inFlight: false,
   lastCallTime: 0,
   lastRadioTime: 0,
@@ -108,6 +110,9 @@ async function testLlmPilotConnection(statusEl, modelSelEl) {
       : (loadedEntry ? loadedEntry.id : (entries[0] ? entries[0].id : 'local-model'));
     llmPilot.model = picked;
     llmPilot.connected = true;
+    if (loadedEntry && loadedEntry.id === picked) {
+      llmPilot.warmModel = picked;
+    }
     try { localStorage.setItem('dogfight44_llm_model', picked); } catch (_) {}
 
     const sel = modelSelEl || document.getElementById('opt-llm-model');
@@ -135,6 +140,54 @@ async function testLlmPilotConnection(statusEl, modelSelEl) {
       statusEl.style.color = '#ff7a6e';
     }
     return false;
+  }
+}
+
+async function warmupLlmModel(statusEl) {
+  if (!llmPilot.model || llmPilot.warming) return;
+  const targetModel = llmPilot.model;
+  if (llmPilot.warmModel === targetModel) return;
+  llmPilot.warming = true;
+  if (statusEl) {
+    statusEl.textContent = currentLang === 'de' ? '⏳ Lade Modell…' : '⏳ Loading model…';
+    statusEl.style.color = '#f2dfa8';
+  }
+  const base = normalizeLlmBaseUrl(llmPilot.endpoint);
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 45000) : null;
+  try {
+    const resp = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: targetModel,
+        messages: [{ role: 'user', content: 'ok' }],
+        max_tokens: 1,
+        temperature: 0,
+        stream: false
+      }),
+      signal: ctrl ? ctrl.signal : undefined
+    });
+    if (timer) clearTimeout(timer);
+    llmPilot.warming = false;
+    if (resp.ok) {
+      llmPilot.warmModel = targetModel;
+      llmPilot.connected = true;
+      if (statusEl) {
+        statusEl.textContent = currentLang === 'de' ? '✓ Geladen & bereit' : '✓ Loaded & ready';
+        statusEl.style.color = '#7ee081';
+      }
+    } else if (statusEl) {
+      statusEl.textContent = `✗ HTTP ${resp.status}`;
+      statusEl.style.color = '#ff7a6e';
+    }
+  } catch (_) {
+    if (timer) clearTimeout(timer);
+    llmPilot.warming = false;
+    if (statusEl) {
+      statusEl.textContent = L().llmFail;
+      statusEl.style.color = '#ff7a6e';
+    }
   }
 }
 
@@ -201,7 +254,7 @@ function parseLlmDecision(text) {
 function pollLlmTacticalPilot(ai, player) {
   if (!llmPilot.enabled || gameMode !== 'duel' || !ai.alive || !player || !player.alive) return;
   const now = performance.now();
-  if (llmPilot.inFlight || now - llmPilot.lastCallTime < 1350) return;
+  if (llmPilot.inFlight || llmPilot.warming || now - llmPilot.lastCallTime < 1350) return;
 
   llmPilot.inFlight = true;
   llmPilot.lastCallTime = now;
@@ -219,8 +272,9 @@ function pollLlmTacticalPilot(ai, player) {
     'Use HIGH_YOYO only if distM > 450 and you are much faster. Use ZOOM_CLIMB only if you have high speed (>520 km/h) and just passed the enemy. ' +
     'Use BREAK_LEFT, BREAK_RIGHT, SCISSORS, or SPLIT_S (aglM > 750) ONLY when playerAimingAtMe or justHit is true. Keep radio empty most of the time.';
 
+  const targetModel = llmPilot.model || 'local-model';
   const body = {
-    model: llmPilot.model || 'local-model',
+    model: targetModel,
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: JSON.stringify(state) }
@@ -230,8 +284,10 @@ function pollLlmTacticalPilot(ai, player) {
     stream: false
   };
 
+  // Generous 35s timeout if model is still JIT-loading in LM Studio; crisp 4.5s once warm!
+  const timeoutMs = llmPilot.warmModel === targetModel ? 4500 : 35000;
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), 3800) : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
 
   fetch(`${base}/chat/completions`, {
     method: 'POST',
@@ -243,7 +299,12 @@ function pollLlmTacticalPilot(ai, player) {
     .then((data) => {
       if (timer) clearTimeout(timer);
       llmPilot.inFlight = false;
-      if (!data || !gameActive || !ai.alive) return;
+      if (!data) {
+        llmPilot.lastCallTime = performance.now() + 2500; // backoff on error
+        return;
+      }
+      llmPilot.warmModel = targetModel;
+      if (!gameActive || !ai.alive) return;
       const content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
       const dec = parseLlmDecision(content);
       if (!dec) return;
@@ -269,5 +330,6 @@ function pollLlmTacticalPilot(ai, player) {
     .catch(() => {
       if (timer) clearTimeout(timer);
       llmPilot.inFlight = false;
+      llmPilot.lastCallTime = performance.now() + 2500; // backoff so we never hammer LM Studio
     });
 }

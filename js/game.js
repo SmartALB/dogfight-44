@@ -618,6 +618,8 @@ if (llmChk && llmUrlEl && typeof llmPilot !== 'undefined') {
     llmModelEl.addEventListener('change', () => {
       llmPilot.model = llmModelEl.value;
       try { localStorage.setItem('dogfight44_llm_model', llmPilot.model); } catch (_) {}
+      // Pre-warm the selected model right in the Hangar so LM Studio finishes JIT loading before takeoff!
+      if (typeof warmupLlmModel === 'function') warmupLlmModel(llmStatusEl);
     });
   }
   if (llmBtn) {
