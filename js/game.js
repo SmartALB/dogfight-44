@@ -481,6 +481,8 @@ function applyLanguage(lang) {
   if (llmLbl) llmLbl.textContent = tr.llmLabel;
   const llmTestBtn = document.getElementById('btn-llm-test');
   if (llmTestBtn) llmTestBtn.textContent = tr.llmTest;
+  const llmHelpEl = document.getElementById('llm-help');
+  if (llmHelpEl) llmHelpEl.innerHTML = tr.llmHelp || '';
   document.getElementById('lbl-opt-bots').textContent = tr.optBots;
 
   const rivalSel = document.getElementById('opt-rival');
@@ -626,6 +628,14 @@ if (llmChk && llmUrlEl && typeof llmPilot !== 'undefined') {
     llmBtn.addEventListener('click', () => {
       llmPilot.endpoint = llmUrlEl.value.trim() || 'http://127.0.0.1:1234/v1';
       testLlmPilotConnection(llmStatusEl, llmModelEl);
+    });
+  }
+  const llmInfoBtn = document.getElementById('btn-llm-info');
+  const llmHelpBox = document.getElementById('llm-help');
+  if (llmInfoBtn && llmHelpBox) {
+    llmInfoBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      llmHelpBox.style.display = llmHelpBox.style.display === 'none' ? 'block' : 'none';
     });
   }
   // Auto-populate model dropdown on startup if LLM pilot is already enabled
