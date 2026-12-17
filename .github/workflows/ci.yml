@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Syntax, Assets & Fast-Miner Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check JavaScript syntax (js/*.js & sw.js)
+        run: |
+          for f in js/*.js sw.js; do
+            echo "Checking $f"
+            node --check "$f"
+          done
+
+      - name: Check index.html local script & CSS references
+        run: |
+          python3 -c '
+          import os, re, sys
+          html = open("index.html", encoding="utf-8").read()
+          refs = re.findall(r"(?:src|href)=\"\./([^\"]+)\"", html)
+          missing = [r for r in refs if not os.path.exists(r)]
+          if missing:
+              print("Missing local assets referenced in index.html:", missing)
+              sys.exit(1)
+          print(f"Verified {len(refs)} local asset references in index.html.")
+          '
+
+      - name: Check Python bridge syntax & JSON configs
+        run: |
+          python3 -m py_compile bridge/server.py
+          python3 -m json.tool bridge/config.example.json > /dev/null
+          python3 -m json.tool manifest.webmanifest > /dev/null
+
+      - name: Compile C fast_miner & verify double-SHA256 bit-for-bit
+        run: |
+          gcc -O3 -Wall -Wextra -Wno-deprecated-declarations bridge/fast_miner.c -lcrypto -lpthread -o /tmp/fast_miner
+          python3 -c '
+          import hashlib, json, struct, subprocess, sys
+          hdr = bytes(range(76))
+          out = json.loads(subprocess.check_output(["/tmp/fast_miner", hdr.hex(), "12345", "10000", "0", "2"]).decode())
+          ref = hashlib.sha256(hashlib.sha256(hdr + struct.pack("<I", out["bestNonce"])).digest()).digest()[::-1].hex()
+          assert out["hashes"] == 10000, f"Unexpected hash count: {out}"
+          bh = out["bestHash"]
+          assert bh == ref, f"Hash mismatch: {bh} != {ref}"
+          print("fast_miner verified OK:", out)
+          '
