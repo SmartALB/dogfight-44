@@ -320,7 +320,12 @@ class Aircraft {
     const isTwin = !!(s.twinEngine || s.id === 'me262');
     const asymYaw = (isTwin && engRatio < 0.65) ? (1 - engRatio) * 0.16 : 0; // single-engine yaw pull on damaged twins
     const gLimiter = Math.abs(this.gForce) > 7.5 ? Math.max(0.55, 1 - (Math.abs(this.gForce) - 7.5) * 0.20) : 1.0;
-    const aiTurnCap = this.isPlayer ? 1.0 : 0.72; // AI flies smoother, wider tactical arcs instead of UFO snaps
+    // Scale AI turn authority with selected difficulty (Rookie 72%, Veteran 88%, Ace 98% full aircraft performance!)
+    const aiTurnCap = this.isPlayer ? 1.0 : (
+      typeof aiDifficulty !== 'undefined'
+        ? (aiDifficulty === 'ace' ? 0.98 : (aiDifficulty === 'veteran' ? 0.88 : 0.72))
+        : 0.86
+    );
     let tgtP = this.inPitch * s.pitchRate * 0.84 * aiTurnCap * qNorm * compress * flapBonus * gLimiter * (0.48 + 0.52 * tailRatio);
     let tgtR = this.inRoll  * s.rollRate  * 0.96 * qNorm * rollCompress * (0.55 + 0.45 * avgWing) - wingImbal * 0.55;
     let tgtY = this.inYaw   * s.yawRate   * 0.94 * qNorm * (0.45 + 0.55 * tailRatio) + asymYaw;
