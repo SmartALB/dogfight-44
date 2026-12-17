@@ -241,7 +241,7 @@ function updateAI(ai, dt) {
 
   // Check if dangerously close to an enemy airfield with active Flak batteries
   let dangerEnemyAF = null;
-  if (gameMode === 'team' && typeof AIRFIELDS !== 'undefined' && ai.pos.y < 4200) {
+  if (inputOpts.flakEnabled && gameMode === 'team' && typeof AIRFIELDS !== 'undefined' && ai.pos.y < 4200) {
     for (const af of AIRFIELDS) {
       if (af.side === ai.side) continue;
       if (Math.hypot(ai.pos.x - af.x, ai.pos.z - af.z) < 1550) {
