@@ -131,6 +131,7 @@ function startArena() {
   for (const pr of projectiles) scene.remove(pr.mesh);
   projectiles.length = 0;
   if (typeof clearTrailSegments === 'function') clearTrailSegments();
+  if (typeof resetLlmPilotState === 'function') resetLlmPilotState();
   if (typeof clearFlakShells === 'function') clearFlakShells();
   if (typeof resetFlakBatteries === 'function') resetFlakBatteries();
 
@@ -476,6 +477,10 @@ function applyLanguage(lang) {
   document.getElementById('lbl-opt-rival').textContent = tr.optRival;
   const aiDiffLbl = document.getElementById('lbl-opt-ai-diff');
   if (aiDiffLbl) aiDiffLbl.textContent = tr.optAiDiff;
+  const llmLbl = document.getElementById('lbl-opt-llm');
+  if (llmLbl) llmLbl.textContent = tr.llmLabel;
+  const llmTestBtn = document.getElementById('btn-llm-test');
+  if (llmTestBtn) llmTestBtn.textContent = tr.llmTest;
   document.getElementById('lbl-opt-bots').textContent = tr.optBots;
 
   const rivalSel = document.getElementById('opt-rival');
@@ -583,11 +588,38 @@ for (const f of ['all', 'allied', 'axis']) {
 function syncModeOptionVisibility() {
   const m = document.getElementById('opt-mode').value;
   document.getElementById('wrap-duel-rival').style.display = m === 'duel' ? 'flex' : 'none';
+  const llmWrap = document.getElementById('wrap-llm-pilot');
+  if (llmWrap) llmWrap.style.display = m === 'duel' ? 'flex' : 'none';
   document.getElementById('wrap-bots').style.display = (m === 'team' || m === 'ffa') ? 'flex' : 'none';
   const aiWrap = document.getElementById('wrap-ai-diff');
   if (aiWrap) aiWrap.style.display = m === 'practice' ? 'none' : 'flex';
 }
 document.getElementById('opt-control').value = inputOpts.controlMode;
+const llmChk = document.getElementById('opt-llm-pilot');
+const llmUrlEl = document.getElementById('opt-llm-url');
+const llmBtn = document.getElementById('btn-llm-test');
+const llmStatusEl = document.getElementById('llm-status');
+if (llmChk && llmUrlEl && typeof llmPilot !== 'undefined') {
+  llmChk.checked = llmPilot.enabled;
+  llmUrlEl.value = llmPilot.endpoint;
+  llmChk.addEventListener('change', () => {
+    llmPilot.enabled = llmChk.checked;
+    try { localStorage.setItem('dogfight44_llm_enabled', llmPilot.enabled ? '1' : '0'); } catch (_) {}
+    if (llmPilot.enabled && !llmPilot.connected && typeof testLlmPilotConnection === 'function') {
+      testLlmPilotConnection(llmStatusEl);
+    }
+  });
+  llmUrlEl.addEventListener('change', () => {
+    llmPilot.endpoint = llmUrlEl.value.trim() || 'http://127.0.0.1:1234/v1';
+    try { localStorage.setItem('dogfight44_llm_url', llmPilot.endpoint); } catch (_) {}
+  });
+  if (llmBtn) {
+    llmBtn.addEventListener('click', () => {
+      llmPilot.endpoint = llmUrlEl.value.trim() || 'http://127.0.0.1:1234/v1';
+      testLlmPilotConnection(llmStatusEl);
+    });
+  }
+}
 const aiDiffInit = document.getElementById('opt-ai-diff');
 if (aiDiffInit) {
   aiDiffInit.value = aiDifficulty;

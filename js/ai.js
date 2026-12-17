@@ -264,6 +264,83 @@ function updateAI(ai, dt) {
     ai.throttle = 0.88;
     ai.wep = false;
     ai.aiEvadeTimer = 0;
+  } else if (
+    gameMode === 'duel' &&
+    typeof llmPilot !== 'undefined' &&
+    llmPilot.enabled &&
+    target
+  ) {
+    // Poll local LLM (LM Studio / OpenAI-compat) asynchronously every ~1.9s
+    if (typeof pollLlmTacticalPilot === 'function') pollLlmTacticalPilot(ai, target);
+
+    const mv = (llmPilot.currentManeuver && performance.now() < llmPilot.maneuverUntil)
+      ? llmPilot.currentManeuver
+      : 'LEAD_PURSUIT';
+
+    if (mv === 'BREAK_LEFT' || mv === 'BREAK_RIGHT' || mv === 'SCISSORS') {
+      evading = true;
+      const dir = mv === 'BREAK_LEFT' ? -1 : (mv === 'BREAK_RIGHT' ? 1 : (Math.sin(ai.aiManeuverTimer * 2.8) >= 0 ? 1 : -1));
+      _aiTmp1.copy(target.pos).sub(ai.pos);
+      _aiTmp1.y = 0;
+      if (_aiTmp1.lengthSq() < 1) _aiTmp1.set(1, 0, 0);
+      _aiTmp1.normalize();
+      const perpX = -_aiTmp1.z * dir;
+      const perpZ =  _aiTmp1.x * dir;
+      const altBias = agl < 480 ? 190 : (mv === 'SCISSORS' ? 40 : 90);
+      aimPoint.set(
+        ai.pos.x + perpX * 680,
+        Math.max(groundH + 360, ai.pos.y + altBias),
+        ai.pos.z + perpZ * 680
+      );
+    } else if (mv === 'SPLIT_S' && agl > 680) {
+      evading = true;
+      _aiTmp1.copy(ai.pos).sub(target.pos);
+      _aiTmp1.y = 0;
+      if (_aiTmp1.lengthSq() < 1) _aiTmp1.set(1, 0, 0);
+      _aiTmp1.normalize();
+      aimPoint.set(
+        ai.pos.x - _aiTmp1.x * 550,
+        Math.max(groundH + 380, ai.pos.y - 360),
+        ai.pos.z - _aiTmp1.z * 550
+      );
+    } else if (mv === 'ZOOM_CLIMB' || mv === 'ENERGY_TRAP') {
+      evading = (mv === 'ZOOM_CLIMB');
+      const fwdHoriz = _aiTmp1.set(0, 0, -1).applyQuaternion(ai.quat);
+      fwdHoriz.y = 0;
+      if (fwdHoriz.lengthSq() < 0.01) fwdHoriz.set(0, 0, -1);
+      fwdHoriz.normalize();
+      const spiral = mv === 'ENERGY_TRAP' ? Math.sin(ai.aiManeuverTimer * 1.4) * 260 : 0;
+      aimPoint.set(
+        ai.pos.x + fwdHoriz.x * 700 - fwdHoriz.z * spiral,
+        ai.pos.y + (mv === 'ZOOM_CLIMB' ? 520 : 420),
+        ai.pos.z + fwdHoriz.z * 700 + fwdHoriz.x * spiral
+      );
+    } else {
+      // LEAD_PURSUIT or HIGH_YOYO (with full ballistic lead!)
+      pursuingTarget = true;
+      const useCannonLead = (ai.spec.mgAmmo === 0) ||
+        (bestDist < prof.fireRangeCannon && ai.cannonAmmo > 0 && ai.spec.cannonSpeed > 0);
+      const projSpeed = useCannonLead ? ai.spec.cannonSpeed : ai.spec.mgSpeed;
+      const gravMult = useCannonLead ? (ai.spec.cannonGravity ?? 1.15) : (ai.spec.mgGravity ?? 1.0);
+      const timeToTarget = Math.min(1.85, bestDist / Math.max(250, projSpeed));
+      _aiTmp1.copy(target.vel).sub(ai.vel);
+      aimPoint.copy(target.pos).addScaledVector(_aiTmp1, timeToTarget);
+      aimPoint.y += 0.5 * 9.81 * gravMult * timeToTarget * timeToTarget;
+      if (mv === 'HIGH_YOYO' && agl > 340) {
+        aimPoint.y += 220;
+      }
+    }
+
+    // Apply LLM throttle & flaps commands safely
+    const tCmd = llmPilot.throttleCmd;
+    if (tCmd === 'WEP') { ai.throttle = 1.0; ai.wep = ai.engineTemp < 106; }
+    else if (tCmd === 'CRUISE') { ai.throttle = 0.80; ai.wep = false; }
+    else if (tCmd === 'CUT') { ai.throttle = 0.55; ai.wep = false; }
+    else { ai.throttle = 1.0; ai.wep = bestDist > 600 && ai.engineTemp < 104; }
+
+    if (llmPilot.flapsCmd === true && ai.speed < ai.spec.cruiseSpeed * 1.02 && ai.speed > ai.spec.stallSpeed * 1.35 && agl > 320) {
+      ai.flaps = true;
+    }
   } else if (ai.aiEvadeTimer > 0 && (sixThreat || (ai.lastAttacker && ai.lastAttacker.alive))) {
     // Active defensive Break-Turn / Scissors perpendicular to attacker's nose!
     evading = true;

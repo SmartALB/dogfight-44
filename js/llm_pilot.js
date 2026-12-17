@@ -1,0 +1,226 @@
+'use strict';
+
+/* ============================================================================
+   7b. OPTIONAL LLM TACTICAL PILOT (LM Studio / OpenAI-Compatible Local API)
+   Sends a compact 1v1 dogfight telemetry snapshot every ~1.8s to a local LLM
+   (e.g. LM Studio at http://127.0.0.1:1234/v1) and receives a high-level WWII
+   tactical maneuver + short in-character radio callout executed by the 60Hz AI.
+   ============================================================================ */
+const LLM_MANEUVERS = new Set([
+  'LEAD_PURSUIT',
+  'HIGH_YOYO',
+  'ZOOM_CLIMB',
+  'SPLIT_S',
+  'BREAK_LEFT',
+  'BREAK_RIGHT',
+  'SCISSORS',
+  'ENERGY_TRAP'
+]);
+
+const llmPilot = {
+  enabled: (() => {
+    try { return localStorage.getItem('dogfight44_llm_enabled') === '1'; } catch (_) { return false; }
+  })(),
+  endpoint: (() => {
+    try { return localStorage.getItem('dogfight44_llm_url') || 'http://127.0.0.1:1234/v1'; } catch (_) { return 'http://127.0.0.1:1234/v1'; }
+  })(),
+  model: '',
+  connected: false,
+  inFlight: false,
+  lastCallTime: 0,
+  lastRadioTime: 0,
+  lastRadioText: '',
+  currentManeuver: null,
+  maneuverUntil: 0,
+  throttleCmd: null, // 'WEP' | 'FULL' | 'CRUISE' | 'CUT' | null
+  flapsCmd: null,    // true | false | null
+  history: []
+};
+
+function resetLlmPilotState() {
+  llmPilot.inFlight = false;
+  llmPilot.lastCallTime = 0;
+  llmPilot.lastRadioTime = 0;
+  llmPilot.lastRadioText = '';
+  llmPilot.currentManeuver = null;
+  llmPilot.maneuverUntil = 0;
+  llmPilot.throttleCmd = null;
+  llmPilot.flapsCmd = null;
+  llmPilot.history = [];
+}
+
+function normalizeLlmBaseUrl(raw) {
+  let u = String(raw || '').trim().replace(/\/+$/, '');
+  if (!u) u = 'http://127.0.0.1:1234/v1';
+  if (!/\/v1$/i.test(u)) u += '/v1';
+  return u;
+}
+
+async function testLlmPilotConnection(statusEl) {
+  const base = normalizeLlmBaseUrl(llmPilot.endpoint);
+  llmPilot.endpoint = base;
+  try { localStorage.setItem('dogfight44_llm_url', base); } catch (_) {}
+  if (statusEl) {
+    statusEl.textContent = L().llmTesting;
+    statusEl.style.color = '#f2dfa8';
+  }
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
+  try {
+    const resp = await fetch(`${base}/models`, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+    if (timer) clearTimeout(timer);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    const list = Array.isArray(data.data) ? data.data : [];
+    const loaded = list.find((m) => m && m.id && !/embed/i.test(m.id)) || list[0];
+    llmPilot.model = loaded ? loaded.id : 'local-model';
+    llmPilot.connected = true;
+    if (statusEl) {
+      const shortName = llmPilot.model.length > 26 ? llmPilot.model.slice(0, 25) + '…' : llmPilot.model;
+      statusEl.textContent = `✓ ${shortName}`;
+      statusEl.style.color = '#7ee081';
+    }
+    return true;
+  } catch (err) {
+    if (timer) clearTimeout(timer);
+    llmPilot.connected = false;
+    if (statusEl) {
+      statusEl.textContent = L().llmFail;
+      statusEl.style.color = '#ff7a6e';
+    }
+    return false;
+  }
+}
+
+function buildLlmTacticalState(ai, player) {
+  const dist = Math.round(ai.pos.distanceTo(player.pos));
+  const invQ = new THREE.Quaternion().copy(ai.quat).invert();
+  const rel = new THREE.Vector3().copy(player.pos).sub(ai.pos).normalize().applyQuaternion(invQ);
+
+  let bearing = 'AHEAD';
+  if (rel.z > 0.35) bearing = 'BEHIND';
+  else if (rel.z > -0.35) bearing = rel.x >= 0 ? 'RIGHT' : 'LEFT';
+  else if (rel.x > 0.35) bearing = 'FRONT_RIGHT';
+  else if (rel.x < -0.35) bearing = 'FRONT_LEFT';
+
+  const pFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(player.quat);
+  const pToAi = new THREE.Vector3().copy(ai.pos).sub(player.pos).normalize();
+  const playerAimingAtMe = pFwd.dot(pToAi) > 0.72 && dist < 850;
+
+  const mySpdKmh = Math.round(ai.speed * 3.6);
+  const enemySpdKmh = Math.round(player.speed * 3.6);
+  const myAlt = Math.round(ai.pos.y);
+  const enemyAlt = Math.round(player.pos.y);
+  const agl = Math.round(ai.pos.y - Math.max(0, getTerrainHeight(ai.pos.x, ai.pos.z)));
+  const hpPct = Math.round((ai.hp / ai.spec.hp) * 100);
+
+  return {
+    myPlane: ai.spec.name,
+    enemyPlane: player.spec.name,
+    distM: dist,
+    bearing,
+    myAltM: myAlt,
+    aglM: agl,
+    altDiffM: myAlt - enemyAlt,
+    mySpdKmh,
+    enemySpdKmh,
+    hpPct,
+    engTemp: Math.round(ai.engineTemp),
+    playerAimingAtMe,
+    justHit: ai.aiHitTimer > 1.2,
+    lastMoves: llmPilot.history.slice(-2)
+  };
+}
+
+function parseLlmDecision(text) {
+  if (!text) return null;
+  let cleaned = String(text).trim();
+  // Strip markdown code fences or <think>...</think> blocks from reasoning models
+  cleaned = cleaned.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const match = cleaned.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  try {
+    const obj = JSON.parse(match[0]);
+    const mv = String(obj.maneuver || '').toUpperCase().trim();
+    if (!LLM_MANEUVERS.has(mv)) return null;
+    const thr = String(obj.throttle || 'FULL').toUpperCase().trim();
+    const flaps = typeof obj.flaps === 'boolean' ? obj.flaps : null;
+    const radio = typeof obj.radio === 'string' ? obj.radio.trim().slice(0, 90) : '';
+    return { maneuver: mv, throttle: thr, flaps, radio };
+  } catch (_) {
+    return null;
+  }
+}
+
+function pollLlmTacticalPilot(ai, player) {
+  if (!llmPilot.enabled || gameMode !== 'duel' || !ai.alive || !player || !player.alive) return;
+  const now = performance.now();
+  if (llmPilot.inFlight || now - llmPilot.lastCallTime < 1900) return;
+
+  llmPilot.inFlight = true;
+  llmPilot.lastCallTime = now;
+
+  const base = normalizeLlmBaseUrl(llmPilot.endpoint);
+  const state = buildLlmTacticalState(ai, player);
+  const langName = currentLang === 'de' ? 'German' : 'English';
+
+  const systemPrompt =
+    'You are an ace WWII fighter pilot in a 1v1 dogfight. ' +
+    'Given telemetry JSON, reply ONLY with a single compact JSON object (no markdown, no explanation): ' +
+    '{"maneuver":"<ONE_OF>","throttle":"WEP|FULL|CRUISE|CUT","flaps":true|false,"radio":"<short 4-9 word WWII radio taunt/callout in ' + langName + '>"}. ' +
+    'Allowed maneuvers: LEAD_PURSUIT, HIGH_YOYO, ZOOM_CLIMB, SPLIT_S, BREAK_LEFT, BREAK_RIGHT, SCISSORS, ENERGY_TRAP. ' +
+    'Rules: If playerAimingAtMe or justHit, use BREAK_LEFT, BREAK_RIGHT, SCISSORS, or SPLIT_S (only if aglM > 750). ' +
+    'If faster or higher, use HIGH_YOYO or ZOOM_CLIMB or LEAD_PURSUIT. If enemy is climbing behind you, use ENERGY_TRAP.';
+
+  const body = {
+    model: llmPilot.model || 'local-model',
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: JSON.stringify(state) }
+    ],
+    temperature: 0.45,
+    max_tokens: 95,
+    stream: false
+  };
+
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 3800) : null;
+
+  fetch(`${base}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: ctrl ? ctrl.signal : undefined
+  })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      if (timer) clearTimeout(timer);
+      llmPilot.inFlight = false;
+      if (!data || !gameActive || !ai.alive) return;
+      const content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+      const dec = parseLlmDecision(content);
+      if (!dec) return;
+
+      llmPilot.connected = true;
+      llmPilot.currentManeuver = dec.maneuver;
+      llmPilot.maneuverUntil = performance.now() + 2600;
+      llmPilot.throttleCmd = dec.throttle;
+      llmPilot.flapsCmd = dec.flaps;
+      llmPilot.history.push(dec.maneuver);
+      if (llmPilot.history.length > 6) llmPilot.history.shift();
+
+      // Show short in-character WWII radio callout in killfeed (rate-limited to avoid spam)
+      const nowMs = performance.now();
+      if (dec.radio && dec.radio !== llmPilot.lastRadioText && nowMs - llmPilot.lastRadioTime > 3600) {
+        llmPilot.lastRadioTime = nowMs;
+        llmPilot.lastRadioText = dec.radio;
+        if (typeof addKillFeed === 'function') {
+          addKillFeed(`📻 ${ai.callsign} [${dec.maneuver.replace('_', ' ')}]: „${dec.radio}“`, ai.side);
+        }
+      }
+    })
+    .catch(() => {
+      if (timer) clearTimeout(timer);
+      llmPilot.inFlight = false;
+    });
+}
