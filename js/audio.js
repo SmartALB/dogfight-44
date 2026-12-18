@@ -155,6 +155,7 @@ class SoundEngine {
     this.stallOsc = null;
     this.stallGain = null;
     this.noiseBuf = null;
+    this.lastImpactTime = -Infinity;
     this.flybys = [];
     this.lastDistantGunTime = 0;
     this.lastWhizTime = 0;
@@ -187,7 +188,18 @@ class SoundEngine {
     // Master gain
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.55;
-    this.master.connect(this.ctx.destination);
+    // Leave normal levels untouched; soften peaks when gunfire and hits coincide.
+    const headroom = this.ctx.createGain();
+    headroom.gain.value = 0.5;
+    const peakGuard = this.ctx.createWaveShaper();
+    peakGuard.curve = Float32Array.from({ length: 1025 }, (_, i) => {
+      const x = (i - 512) / 256;
+      const excess = Math.abs(x) - 0.85;
+      return excess <= 0 ? x : Math.sign(x) * (0.85 + 0.13 * Math.tanh(excess / 0.13));
+    });
+    this.master.connect(headroom);
+    headroom.connect(peakGuard);
+    peakGuard.connect(this.ctx.destination);
 
     // Soft-clipping overdrive for punchy WWII gun bark & cannon boom
     this.gunDrive = this.ctx.createWaveShaper();
@@ -198,7 +210,14 @@ class SoundEngine {
     }
     this.gunDrive.curve = curve;
     this.gunDrive.oversample = '2x';
-    this.gunDrive.connect(this.master);
+    // Raise gunfire after saturation to preserve the existing weapon timbre.
+    const gunLevel = this.ctx.createGain();
+    gunLevel.gain.value = 10 ** (2 / 20); // +2 dB
+    this.gunDrive.connect(gunLevel);
+    gunLevel.connect(this.master);
+    this.impactLevel = this.ctx.createGain();
+    this.impactLevel.gain.value = 10 ** (3 / 20); // +3 dB
+    this.impactLevel.connect(this.master);
 
     // Piston engine (3-layer: primary + harmonic + radial sub-rumble)
     this.engineFilter = this.ctx.createBiquadFilter();
@@ -563,6 +582,55 @@ class SoundEngine {
     og.connect(out);
     osc.start(now);
     osc.stop(now + dur);
+  }
+
+  playImpact(zone, heavy) {
+    if (!this.started || !this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    // Merge simultaneous rounds from paired guns without losing the burst rhythm.
+    if (now - this.lastImpactTime < 0.024) return;
+    this.lastImpactTime = now;
+    const pan = zone === 'wingL' ? -0.75 : zone === 'wingR' ? 0.75 : 0;
+    const out = ctx.createStereoPanner ? ctx.createStereoPanner() : this.impactLevel;
+    if (out !== this.impactLevel) {
+      out.pan.value = pan;
+      out.connect(this.impactLevel);
+    }
+
+    // Broad noise bands only: no sustained note or regular echo.
+    const brightness = (0.9 + Math.random() * 0.2) * (heavy ? 0.88 : 1);
+    const burst = (hz, q, level, duration, delay = 0) => {
+      const start = now + delay;
+      const source = ctx.createBufferSource();
+      source.buffer = this.noiseBuf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = Math.min(hz * brightness, ctx.sampleRate * 0.45);
+      filter.Q.value = q;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(level, start);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(out);
+      source.start(start, Math.random() * 1.5, duration);
+    };
+
+    // Dry crack, then the short body impact transmitted through the airframe.
+    burst(7600, 0.65, heavy ? 0.67 : 0.56, 0.026);
+    burst(zone === 'engine' ? 490 : 780, 0.7, heavy ? 0.76 : 0.47, heavy ? 0.14 : 0.085, 0.001);
+
+    // Ragged tearing: several closely spaced, differently coloured fragments.
+    const edge = pan ? 5400 : zone === 'engine' ? 3100 : 4400;
+    let delay = 0.002;
+    const fragments = heavy ? 6 : 4;
+    for (let i = 0; i < fragments; i++) {
+      const hz = edge * (0.65 + Math.random() * 0.9);
+      const level = (0.32 + Math.random() * 0.12) * (1 - i / fragments);
+      burst(hz, 0.85 + Math.random() * 0.7, level, 0.022 + Math.random() * 0.036, delay);
+      delay += 0.002 + Math.random() * (0.005 + i * 0.003);
+    }
   }
 
   playHit(onPlayer) {

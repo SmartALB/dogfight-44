@@ -215,7 +215,7 @@ function updateProjectiles(dt) {
         if (!canHit) continue;
         if (distSqPointToSegment(tgt.pos, _prevProjPos, p.pos) < hitRadSq) {
           const zone = classifyHitZone(tgt, p.pos);
-          tgt.takeDamage(p.dmg, p.owner, p.isCannon, zone);
+          tgt.takeDamage(p.dmg, p.owner, p.isCannon, zone, true);
           spawnParticle(p.pos, zone === 'engine' || zone === 'cockpit' ? 'fire' : 'spark');
           hit = true;
           break;
@@ -492,7 +492,7 @@ function updateFlak(dt) {
           const falloff = 1 - (d / 48);
           const dmg = 10 + falloff * 32;
           const zone = FLAK_ZONES[Math.floor(Math.random() * FLAK_ZONES.length)];
-          tgt.takeDamage(dmg, flakOwner, true, zone);
+          tgt.takeDamage(dmg, flakOwner, true, zone, true);
           spawnParticle(tgt.pos, 'spark');
         }
       }

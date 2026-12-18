@@ -149,6 +149,31 @@ class Aircraft {
     this.syncMesh();
   }
 
+  get enginePower() {
+    const health = this.parts.engine / 100;
+    // The shared engine damage zone on twins represents one of two engines.
+    return (this.spec.twinEngine || this.spec.id === 'me262') ? (1 + health) / 2 : health;
+  }
+
+  get wingGLimit() {
+    // Soft control limit, not an instantaneous structural failure.
+    return 3 + 4.5 * Math.min(this.parts.wingL, this.parts.wingR) / 100;
+  }
+
+  // Use the weaker wing as the reference for rotation and approach speeds.
+  get stallReference() {
+    const lift = 0.65 + 0.0035 * Math.min(this.parts.wingL, this.parts.wingR);
+    return this.spec.stallSpeed * (this.flaps ? 0.84 : 1) / Math.sqrt(lift);
+  }
+
+  get rotationSpeed() {
+    return this.stallReference * (this.flaps ? 1.12 : 1.05);
+  }
+
+  get nearRunway() {
+    return AIRFIELDS.some(af => Math.hypot(this.pos.x - af.x, this.pos.z - af.z) < 1100);
+  }
+
   stepPhysics(dt) {
     if (!this.alive) return;
 
@@ -156,10 +181,14 @@ class Aircraft {
     if (this.gearGroup) this.gearGroup.visible = this.gearDown;
     if (this.repairDoneTimer > 0) this.repairDoneTimer = Math.max(0, this.repairDoneTimer - dt);
 
-    // Early WWII Jet Turbine Spool-Up lag (~2.2s for Me 262 / He 162) vs snappy piston response
-    const targetThr = this.wep ? s.wepMult : this.throttle;
-    const spoolRate = s.jet ? 0.50 : 6.5;
-    this.effThrottle += (targetThr - this.effThrottle) * Math.min(1, dt * spoolRate);
+    const handling = s.handling;
+    const power = this.enginePower;
+    if (!power) {
+      this.wep = false;
+      this.effThrottle = 0;
+    }
+    const targetThr = !power ? 0 : (this.wep ? s.wepMult : this.throttle);
+    this.effThrottle += (targetThr - this.effThrottle) * (1 - Math.exp(-dt * handling.spool));
 
     // -----------------------------------------------------------------------
     // GROUND ROLL, TAXI TURNING, BRAKING, TAKEOFF & 30s HOME AIRFIELD REPAIR
@@ -175,14 +204,13 @@ class Aircraft {
         yaw += steerInput * turnRate * dt;
       }
 
-      // Realistic runway takeoff acceleration (~5-8s roll down the 540m runway) & wheel brakes at 0% throttle
-      const isTwinG = !!(s.twinEngine || s.id === 'me262');
-      const engHealth = (isTwinG ? 0.50 : 0.25) + (isTwinG ? 0.50 : 0.75) * (this.parts.engine / 100);
-      const effThr = this.effThrottle;
-      const thrustAcc = s.thrust * 0.24 * effThr * engHealth;
+      // Longer rolls for fast, heavy aircraft. Keep room for braking on the 540 m strip.
+      const effThr = this.effThrottle * power;
+      const thrustAcc = s.thrust * (s.jet ? 0.165 : 0.18) * effThr;
       const aeroDrag = (s.dragCoeff + (this.flaps ? 0.00055 : 0)) * this.speed * this.speed * 0.65;
       const rollingDrag = this.gearDown ? 0.85 : 7.5;
-      const brakeDecel = (!this.wep && this.throttle <= 0.04) ? 4.5 : 0;
+      const braking = !power || (!this.wep && this.throttle <= 0.04);
+      const brakeDecel = braking ? 8.6 - 4 * s.inertia : 0;
       const af = (typeof getAirfieldAt === 'function') ? getAirfieldAt(this.pos.x, this.pos.z) : null;
       const offRunwayDrag = af ? 0 : 12.0;
 
@@ -197,7 +225,7 @@ class Aircraft {
 
       // Keep aircraft level on runway (taildragger nose settles level as tail lifts, rotates smoothly when pulling back)
       const isTricycle = (s.id === 'p38' || s.id === 'me262' || s.id === 'he162');
-      const takeoffSpd = s.stallSpeed * (this.flaps ? 0.94 : 1.05);
+      const takeoffSpd = this.rotationSpeed;
       const rotatePitch = (this.gearDown && this.speed > takeoffSpd * 0.72 && this.inPitch > 0.10)
         ? Math.min(0.11, this.inPitch * 0.12)
         : 0.0;
@@ -251,7 +279,7 @@ class Aircraft {
       }
 
       // Active pilot rotation liftoff (pull back on stick past Vr; only auto-lifts at extreme overspeed)
-      if (this.gearDown && this.speed >= takeoffSpd && (this.inPitch > 0.12 || this.speed >= takeoffSpd * 1.65)) {
+      if (!braking && this.gearDown && this.speed >= takeoffSpd && (this.inPitch > 0.12 || this.speed >= takeoffSpd * 1.65)) {
         this.onGround = false;
         this.repairing = false;
         this.repairTimer = 0;
@@ -292,20 +320,23 @@ class Aircraft {
     const compress = this.speed > s.compressSpeed
       ? Math.max(0.55, 1 - (this.speed - s.compressSpeed) / 140)
       : 1.0;
-    // Historical high-speed aileron lockup (Zero stiffens >460 km/h, Bf 109 / Hurricane >560 km/h)
-    let rollCompress = compress;
-    if (s.id === 'zero' && this.speed > 128) {
-      rollCompress = Math.max(0.28, 1 - (this.speed - 128) / 72);
-    } else if ((s.id === 'bf109' || s.id === 'hurricane') && this.speed > 155) {
-      rollCompress = Math.max(0.40, 1 - (this.speed - 155) / 95);
-    } else if (s.id === 'fw190' || s.id === 'p47' || s.id === 'p51' || s.id === 'me262' || s.id === 'corsair' || s.id === 'p38') {
-      rollCompress = Math.max(0.74, compress);
-    }
+    // Blend low-speed controls back to the normal rates at cruise speed.
+    const slow = Math.max(0, Math.min(1, (s.cruiseSpeed - this.speed) / (s.cruiseSpeed - s.stallSpeed)));
+    const pitchAuthority = 1 + slow * (handling.slowPitch - 1);
+    const rollAuthority = 1 + slow * (handling.slowRoll - 1);
+    const stiffness = handling.rollStiffness;
+    const rollCompress = Math.max(handling.rollFloor, stiffness
+      ? 1 - Math.max(0, this.speed - stiffness[0]) / stiffness[1] : compress);
     const flapBonus = this.flaps ? 1.20 : 1.0;
 
     // Stall evaluation (low speed OR excessive AoA)
+    // Reduced lift capacity raises each wing's stall speed independently.
+    const leftLift = 1 - 0.35 * (1 - this.parts.wingL / 100);
+    const rightLift = 1 - 0.35 * (1 - this.parts.wingR / 100);
     const effectiveStallSpd = s.stallSpeed * (this.flaps ? 0.84 : 1.0);
-    const speedStall = Math.max(0, (effectiveStallSpd - vFwd) / 14);
+    const leftStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(leftLift) - vFwd) / 14));
+    const rightStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(rightLift) - vFwd) / 14));
+    const speedStall = (leftStall + rightStall) / 2;
     const aoaStall = Math.max(0, (Math.abs(this.aoa) - s.critAoA) / 0.14);
     const rawStall = Math.min(1, Math.max(speedStall, aoaStall));
     this.stallAmount += (rawStall - this.stallAmount) * Math.min(1, dt * 6);
@@ -318,16 +349,19 @@ class Aircraft {
 
     // Target rotational rates: crisp & responsive for player while keeping realistic aerodynamic G-limits
     const isTwin = !!(s.twinEngine || s.id === 'me262');
-    const asymYaw = (isTwin && engRatio < 0.65) ? (1 - engRatio) * 0.16 : 0; // single-engine yaw pull on damaged twins
-    const gLimiter = Math.abs(this.gForce) > 7.5 ? Math.max(0.55, 1 - (Math.abs(this.gForce) - 7.5) * 0.20) : 1.0;
+    const asymYaw = (isTwin && engRatio < 0.65) ? (1 - engRatio) * 0.16 * this.effThrottle : 0;
+    const excessG = Math.max(0, Math.abs(this.gForce) - this.wingGLimit);
+    const gLimiter = Math.max(0.55, 1 - excessG * 0.20);
     // Scale AI turn authority with selected difficulty (Rookie 72%, Veteran 88%, Ace 98% full aircraft performance!)
     const aiTurnCap = this.isPlayer ? 1.0 : (
       typeof aiDifficulty !== 'undefined'
         ? (aiDifficulty === 'ace' ? 0.98 : (aiDifficulty === 'veteran' ? 0.88 : 0.72))
         : 0.86
     );
-    let tgtP = this.inPitch * s.pitchRate * 0.84 * aiTurnCap * qNorm * compress * flapBonus * gLimiter * (0.48 + 0.52 * tailRatio);
-    let tgtR = this.inRoll  * s.rollRate  * 0.96 * qNorm * rollCompress * (0.55 + 0.45 * avgWing) - wingImbal * 0.55;
+    let tgtP = this.inPitch * s.pitchRate * 0.84 * aiTurnCap * qNorm * pitchAuthority * compress * flapBonus * gLimiter * (0.48 + 0.52 * tailRatio);
+    const rollBias = wingImbal * 0.55 + (leftStall - rightStall) * 0.45;
+    const propRoll = handling.torque * power * this.effThrottle * slow * slow;
+    let tgtR = this.inRoll * s.rollRate * 0.96 * qNorm * rollAuthority * rollCompress * (0.55 + 0.45 * avgWing) - rollBias + propRoll;
     let tgtY = this.inYaw   * s.yawRate   * 0.94 * qNorm * (0.45 + 0.55 * tailRatio) + asymYaw;
 
     // Stall behavior: nose drops naturally into the airflow; pushing nose down ALWAYS retains recovery authority!
@@ -361,7 +395,7 @@ class Aircraft {
 
     // Engine temperature & WEP (damaged engine runs significantly hotter!)
     const engHeatPenalty = (1 - engRatio) * 44;
-    const targetTemp = (this.wep ? 124 : (50 + this.throttle * 44)) + engHeatPenalty;
+    const targetTemp = power ? (this.wep ? 124 : (50 + this.throttle * 44)) + engHeatPenalty : 50;
     const coolRate = this.wep ? 0.14 : 0.22;
     this.engineTemp += (targetTemp - this.engineTemp) * dt * coolRate;
     if (this.engineTemp > 116) this.wep = false; // auto-cut WEP on overheat
@@ -383,13 +417,16 @@ class Aircraft {
       altPowerFactor = Math.max(isLowAltSpec ? 0.14 : 0.22, 1.0 - (overFrac ** dropExp) * (isLowAltSpec ? 0.86 : 0.76));
     }
 
-    // Thrust force (twin-engine fighters retain 50% thrust on single surviving engine so they can limp home to repair!)
-    const engThrustFloor = isTwin ? 0.50 : 0.35;
-    const thrustAccel = this.effThrottle * s.thrust * altPowerFactor * (engThrustFloor + (1 - engThrustFloor) * engRatio);
+    // Low-level acceleration bonus fades with altitude and speed; high-altitude
+    // boost builds above half the engine's rated altitude without raising its ceiling.
+    if (handling.lowBoost) altPowerFactor *= 1 + handling.lowBoost * slow * Math.max(0, 1 - alt / optAlt);
+    if (handling.highBoost) altPowerFactor *= 1 + handling.highBoost * Math.max(0, Math.min(1, 2 * alt / optAlt - 1));
+    const thrustAccel = this.effThrottle * s.thrust * altPowerFactor * power;
 
     // Lift & Induced Drag (thinner air reduces lift smoothly while keeping high-altitude control flyable)
     const liftDensity = 0.36 + 0.64 * altDensity;
-    const liftEff = (1 - this.stallAmount * 0.72) * s.liftFactor * (this.flaps ? 1.22 : 1.0) * liftDensity;
+    const liftEff = (1 - this.stallAmount * 0.72) * s.liftFactor * (this.flaps ? 1.22 : 1.0)
+                  * liftDensity * (leftLift + rightLift) / 2;
     const cl = Math.max(-1.2, Math.min(1.6, this.aoa * 4.8 + (this.flaps ? 0.28 : 0.12)));
     const liftAccel = 0.0068 * this.speed * this.speed * cl * liftEff;
 
@@ -397,8 +434,14 @@ class Aircraft {
     const flapDrag = this.flaps ? 0.00055 : 0;
     const gearDrag = this.gearDown ? 0.00065 : 0;
     const gTurnLoad = Math.abs(pRate) * (this.speed / s.cruiseSpeed);
-    const dragAccel = (s.dragCoeff + flapDrag + gearDrag) * this.speed * this.speed * altDensity
-                    + s.inducedDrag * (cl * cl + gTurnLoad * gTurnLoad * 0.65) * 9.5;
+    const damageDrag = (1 - avgWing) * 0.00055;
+    const fast = Math.max(0, Math.min(1, (this.speed - s.cruiseSpeed) / (s.maxSpeed - s.cruiseSpeed)));
+    const cleanFactor = handling.cleanDrag && !this.gearDown && !this.flaps ? 1 + fast * (handling.cleanDrag - 1) : 1;
+    const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
+    const clearance = Math.max(0, this.pos.y - groundH - 2.5);
+    const cushion = Math.max(0, 1 - clearance / 12);
+    const dragAccel = (s.dragCoeff * cleanFactor + flapDrag + gearDrag + damageDrag) * this.speed * this.speed * altDensity
+                    + s.inducedDrag * (cl * cl + gTurnLoad * gTurnLoad * 0.65) * 9.5 * (1 - 0.3 * cushion);
 
     // Side-slip restoring force (vertical stabilizer weathercocking)
     const sideAccel = -vRight * (1.8 + 0.012 * this.speed);
@@ -432,6 +475,13 @@ class Aircraft {
     const targetG = Math.max(-4, Math.min(10, normalAcc * 0.4 + pitchG * 0.6));
     this.gForce += (targetG - this.gForce) * Math.min(1, dt * 8);
 
+    // Gentle flare only during a gear-down approach. Pushing forward overrides it.
+    if (cushion > 0 && this.gearDown && this.vel.y < -2 && this.vel.y >= -22
+        && this.speed < s.stallSpeed * 2.55 && this.inPitch > -0.3
+        && Math.abs(this.rollAngle) < 0.45 && Math.abs(this.pitchAngle) < 0.32 && this.nearRunway) {
+      this.vel.y += Math.min(-2 - this.vel.y, 6 * cushion * dt);
+    }
+
     // Integrate position
     this.pos.addScaledVector(this.vel, dt);
 
@@ -453,29 +503,40 @@ class Aircraft {
     }
 
     // Terrain & Airfield Landing Check (landings ONLY possible on an airfield!)
-    const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
-    if (this.pos.y < groundH + 2.5) {
+    const surface = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
+    if (this.pos.y < surface + 2.5) {
       const af = (typeof getAirfieldAt === 'function') ? getAirfieldAt(this.pos.x, this.pos.z) : null;
       const safeTouchdown = af
-        && this.vel.y > -12.5
+        && (this.gearDown ? this.vel.y >= -22 : this.vel.y > -7.5)
         && Math.abs(this.rollAngle) < 0.45
         && this.pitchAngle > -0.32 && this.pitchAngle < 0.48
         && this.speed < s.stallSpeed * 2.55;
 
       if (safeTouchdown && this.gearDown) {
-        // Clean airfield landing on landing gear!
+        // Forgive firm landings. Severe impacts collapse the gear into a belly slide.
+        const sink = -this.vel.y;
+        if (sink > 15) {
+          this.takeDamage(s.hp * (sink - 15) * 0.035, null, false, 'fuselage');
+          if (!this.alive) return;
+          if (sink > 18) {
+            this.gearDown = false;
+            this.throttle = 0;
+          }
+        }
         this.onGround = true;
-        this.pos.y = groundH + 2.2;
+        this.pos.y = surface + (this.gearDown ? 2.2 : 1.4);
+        this.speed = Math.hypot(this.vel.x, this.vel.z);
         this.vel.y = 0;
         this.wep = false;
         this.stallAmount = 0;
         spawnParticle(this.pos, 'smoke', false);
-      } else if (safeTouchdown && !this.gearDown && this.speed < s.stallSpeed * 1.9 && this.vel.y > -7.5) {
+      } else if (safeTouchdown && !this.gearDown && this.speed < s.stallSpeed * 1.9) {
         // Emergency belly landing on airfield runway
         this.takeDamage(s.hp * 0.22, null, false, 'fuselage');
         if (!this.alive) return;
         this.onGround = true;
-        this.pos.y = groundH + 1.4;
+        this.pos.y = surface + 1.4;
+        this.speed = Math.hypot(this.vel.x, this.vel.z);
         this.vel.y = 0;
         this.wep = false;
         this.throttle = 0;
@@ -661,7 +722,7 @@ class Aircraft {
     this.mesh.quaternion.copy(this.quat);
   }
 
-  takeDamage(amount, attacker, isCannon = false, zone = 'fuselage') {
+  takeDamage(amount, attacker, isCannon = false, zone = 'fuselage', fromWeapon = false) {
     if (!this.alive) return;
     // Armor reduces MG damage strongly; 20mm cannons penetrate armor much better
     const armorFactor = isCannon ? (this.spec.armor * 0.45) : this.spec.armor;
@@ -690,7 +751,8 @@ class Aircraft {
       this.aiHitTimer = 3.2;
     }
     if (this.isPlayer) {
-      sound.playHit(true);
+      if (fromWeapon) sound.playImpact(zone, isCannon || attacker?.isFlak);
+      else sound.playHit(true);
       flashDamage();
     } else if (attacker && attacker.isPlayer) {
       const ffHit = !isHostile(attacker, this);

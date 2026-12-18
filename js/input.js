@@ -9,10 +9,10 @@ const isTouchDevice = ('ontouchstart' in window)
 
 const keys = {};
 const inputOpts = {
-  controlMode: isTouchDevice ? 'touch' : 'keyboard', // 'keyboard' | 'mousejoy' | 'mouseaim' | 'touch' | 'gyro'
+  controlMode: isTouchDevice ? 'touch' : 'mouseaim',
   invertPitch: true,
   showMarkers: true,
-  infiniteAmmo: false,
+  infiniteAmmo: true,
   friendlyFire: true,
   flakEnabled: (() => {
     try { return localStorage.getItem('dogfight44_flak') !== '0'; } catch (_) { return true; }
@@ -616,6 +616,9 @@ function initTouchControls() {
 
   bindTap('btn-touch-lock', () => { if (!paused) lockClosestTargetToCrosshair(); });
   bindTap('btn-touch-flaps', () => { if (!paused && playerPlane) playerPlane.flaps = !playerPlane.flaps; });
+  bindTap('btn-touch-gear', () => {
+    if (!paused && playerPlane && !playerPlane.onGround) playerPlane.gearDown = !playerPlane.gearDown;
+  });
   bindTap('btn-touch-cam', () => {
     if (paused) return;
     inputOpts.cameraMode = inputOpts.cameraMode === 'cockpit' ? 'chase' : 'cockpit';

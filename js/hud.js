@@ -4,18 +4,21 @@
    10. HUD, RADAR & TARGET MARKERS RENDERING
    ============================================================================ */
 const radarCtx = document.getElementById('radar-canvas').getContext('2d');
+const RADAR_RANGE = 4800;
+document.getElementById('radar-range').textContent = `${RADAR_RANGE / 1000} km`;
 const markersLayer = document.getElementById('markers-layer');
 
 function updateRadar() {
   if (!playerPlane) return;
   const ctx = radarCtx;
-  const w = 156, h = 156, cx = 78, cy = 78, r = 74;
+  const w = 200, h = 200, cx = 100, cy = 100, r = 89;
+  ctx.setTransform(ctx.canvas.width / w, 0, 0, ctx.canvas.height / h, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
   // Rings & cross
-  ctx.strokeStyle = 'rgba(130, 210, 140, 0.22)';
+  ctx.strokeStyle = 'rgba(140, 226, 225, 0.32)';
   ctx.lineWidth = 1;
-  for (const frac of [0.33, 0.66, 1.0]) {
+  for (const frac of [1/3, 2/3, 1]) {
     ctx.beginPath(); ctx.arc(cx, cy, r * frac, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.beginPath();
@@ -26,7 +29,30 @@ function updateRadar() {
   // Heading-up rotation
   _fwd.set(0, 0, -1).applyQuaternion(playerPlane.quat);
   const hdg = Math.atan2(_fwd.x, -_fwd.z);
-  const range = 4800;
+  const range = RADAR_RANGE;
+  const course = (Math.round(hdg * 180 / Math.PI) + 360) % 360;
+  const courseEl = document.getElementById('radar-course');
+  const headingText = String(course).padStart(3, '0') + '°';
+  if (courseEl.textContent !== headingText) courseEl.textContent = headingText;
+
+  // Heading-up scope: fixed forward sector, rotating compass and north index.
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = 'rgba(113,225,230,.09)';
+  ctx.beginPath(); ctx.moveTo(0, 0);
+  ctx.arc(0, 0, r, -Math.PI * 2/3, -Math.PI / 3); ctx.fill();
+  ctx.rotate(-hdg);
+  ctx.beginPath();
+  for (let i = 0; i < 36; i++) {
+    ctx.moveTo(0, -r); ctx.lineTo(0, -r + (i % 3 ? 3 : 7));
+    ctx.rotate(Math.PI / 18);
+  }
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#ffdb83';
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('N', cx - 94 * Math.sin(hdg), cy - 94 * Math.cos(hdg));
 
   // Draw winding front-line river on radar
   ctx.save();
@@ -53,14 +79,25 @@ function updateRadar() {
     const dz = af.z - playerPlane.pos.z;
     const rx = dx * Math.cos(-hdg) - dz * Math.sin(-hdg);
     const rz = dx * Math.sin(-hdg) + dz * Math.cos(-hdg);
-    const px = cx + (rx / range) * r;
-    const py = cy + (rz / range) * r;
-    ctx.strokeStyle = af.side === 'allied' ? 'rgba(245,209,66,0.9)' : 'rgba(208,92,255,0.9)';
+    const home = af.side === playerPlane.side;
+    const distance = Math.hypot(rx, rz);
+    if (!home && distance > range) continue;
+    const scale = Math.min(r / range, (r - 10) / Math.max(1, distance));
+    ctx.save();
+    ctx.translate(cx + rx * scale, cy + rz * scale);
+    ctx.strokeStyle = home ? '#83ffcc' : '#ff9480';
     ctx.lineWidth = 1.6;
-    ctx.strokeRect(px - 4, py - 4, 8, 8);
+    if (home) {
+      ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.stroke();
+    }
+    // Local runway axis transformed to the same heading as the terrain.
+    ctx.rotate(-af.angle - hdg);
+    ctx.strokeRect(-2, -5, 4, 10);
+    ctx.restore();
   }
   ctx.restore();
 
+  let locked = null;
   for (const other of planes) {
     if (!other.alive || other === playerPlane) continue;
     const dx = other.pos.x - playerPlane.pos.x;
@@ -76,31 +113,43 @@ function updateRadar() {
       py = cy + ((py - cy) / d) * (r - 4);
     }
     const hostile = isHostile(playerPlane, other);
-    // Fixed team colors independent of player faction: Allies = Yellow, Axis = Purple
-    ctx.fillStyle = other.side === 'allied' ? '#f5d142' : '#d05cff';
-    ctx.beginPath(); ctx.arc(px, py, hostile ? 3.8 : 2.7, 0, Math.PI * 2); ctx.fill();
-    if (hostile) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
+    if (hostile && other.id === lockedTargetId) locked = { px, py };
+    ctx.fillStyle = other.side === 'allied' ? '#ffe06b' : '#e69aff';
+    ctx.strokeStyle = '#08161b';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    if (d > r) {
+      // Out-of-range contacts are directional pointers rather than false distances.
+      const a = Math.atan2(rz, rx);
+      ctx.moveTo(px + 4 * Math.cos(a), py + 4 * Math.sin(a));
+      ctx.lineTo(px + 6 * Math.cos(a + 2.45), py + 6 * Math.sin(a + 2.45));
+      ctx.lineTo(px + 6 * Math.cos(a - 2.45), py + 6 * Math.sin(a - 2.45));
+    } else if (hostile) {
+      ctx.moveTo(px, py - 5); ctx.lineTo(px + 4.5, py);
+      ctx.lineTo(px, py + 5); ctx.lineTo(px - 4.5, py);
+    } else ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
 
     // Altitude delta tick (up or down)
     const dy = other.pos.y - playerPlane.pos.y;
-    if (Math.abs(dy) > 120) {
+    if (Math.abs(dy) > 120 && d <= r) {
       ctx.strokeStyle = ctx.fillStyle;
       ctx.beginPath();
-      ctx.moveTo(px + 4, py);
-      ctx.lineTo(px + 4, py + (dy > 0 ? -4 : 4));
+      ctx.moveTo(px + 5, py);
+      ctx.lineTo(px + 5, py + (dy > 0 ? -6 : 6));
       ctx.stroke();
     }
   }
 
-  // Player triangle
-  ctx.fillStyle = '#f2dfa8';
+  if (locked) {
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(locked.px - 7, locked.py - 7, 14, 14);
+  }
+  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = '#09202a'; ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(cx, cy - 5); ctx.lineTo(cx - 4, cy + 4); ctx.lineTo(cx + 4, cy + 4);
-  ctx.closePath(); ctx.fill();
+  ctx.moveTo(cx, cy - 7); ctx.lineTo(cx - 5, cy + 5); ctx.lineTo(cx, cy + 3); ctx.lineTo(cx + 5, cy + 5);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
 }
 
 function updateMarkers() {
@@ -286,6 +335,30 @@ function updateMarkers() {
   }
 }
 
+function updateRunwayGuide(p, agl) {
+  const el = document.getElementById('fp-assist');
+  const labels = L().runway;
+  const rolling = p.onGround && ((!p.wep && p.throttle <= 0.04) || !p.enginePower);
+  const approach = !p.onGround && agl < 300 && p.vel.y <= 1 && p.nearRunway &&
+    (p.gearDown || (agl < 90 && p.speed < 2 * p.spec.stallSpeed));
+  el.hidden = !p.onGround && !approach;
+  if (el.hidden) return;
+  let text, state = '';
+  if (p.onGround) {
+    text = rolling && p.speed > 2 ? labels.brake : `${labels.rotate} · ${Math.ceil(p.rotationSpeed * 3.6)} km/h`;
+  } else {
+    const ref = p.stallReference * 3.6;
+    const min = Math.ceil(ref * 1.18), max = Math.round(ref * 1.48);
+    const speed = Math.round(p.speed * 3.6);
+    const issue = !p.gearDown ? 'gear' : p.vel.y < -10 ? 'sink'
+      : Math.abs(p.rollAngle) > 0.35 ? 'bank' : speed < min ? 'slow' : speed > max ? 'fast' : 'stable';
+    state = issue === 'stable' ? 'ok' : (!p.gearDown || p.vel.y < -15 || speed < ref) ? 'danger' : 'caution';
+    text = `${labels[issue]} · ${labels.target} ${min}–${max} · ${Math.round(agl)} m AGL`;
+  }
+  if (el.textContent !== text) el.textContent = text;
+  if (el.className !== state) el.className = state;
+}
+
 function updateHUD(dt) {
   if (!playerPlane) return;
   const p = playerPlane;
@@ -293,44 +366,63 @@ function updateHUD(dt) {
   const alt = Math.max(0, Math.round(p.pos.y));
   const aoaDeg = Math.round(p.aoa * 57.3);
 
-  document.getElementById('fp-ias').textContent = `${kmh} km/h`;
+  document.getElementById('fp-ias').textContent = kmh;
   document.getElementById('fp-ias').className = 'fp-v' + (p.stallAmount > 0.4 ? ' crit' : '');
-  document.getElementById('fp-alt').textContent = `${alt} m`;
-  document.getElementById('fp-thr').textContent = p.wep ? 'WEP 110%' : `${Math.round(p.throttle * 100)}%`;
-  document.getElementById('fp-thr').className = 'fp-v' + (p.wep ? ' warn' : '');
+  document.getElementById('fp-alt').textContent = alt;
+  const vertical = document.getElementById('fp-vs');
+  vertical.textContent = (p.vel.y >= 0.05 ? '+' : '') + p.vel.y.toFixed(1);
+  vertical.className = 'fp-v' + (p.gearDown && p.vel.y < -10 ? ' warn' : '');
+  const engineOut = p.enginePower === 0;
+  const output = Math.round(100 * p.effThrottle * p.enginePower);
+  document.getElementById('fp-thr').textContent = `${p.wep ? 'WEP ' : ''}${output}%`;
+  document.getElementById('fp-power').style.width = `${Math.min(100, output)}%`;
+  document.getElementById('fp-thr').className = 'fp-v' + (engineOut ? ' crit' : p.wep ? ' warn' : '');
   document.getElementById('fp-g').textContent = `${p.gForce.toFixed(1)} G · ${aoaDeg}°`;
-  document.getElementById('fp-g').className = 'fp-v' + (Math.abs(p.gForce) > 5.5 ? ' warn' : '');
-  document.getElementById('fp-temp').textContent = `${Math.round(p.engineTemp)}°C · ${p.flaps ? L().flapsOn : L().flapsOff}`;
+  document.getElementById('fp-g').className = 'fp-v' + (Math.abs(p.gForce) > Math.min(5.5, p.wingGLimit) ? ' warn' : '');
+  document.getElementById('fp-temp').textContent = `${Math.round(p.engineTemp)}°C`;
   document.getElementById('fp-temp').className = 'fp-v' + (p.engineTemp > 105 ? ' crit' : '');
-  const gearEl = document.getElementById('fp-gear');
-  if (gearEl) {
-    gearEl.textContent = p.onGround ? L().gearGround : (p.gearDown ? L().gearDown : L().gearUp);
-    gearEl.className = 'fp-v' + (p.gearDown ? ' warn' : '');
-  }
+  document.getElementById('light-flaps').hidden = !p.flaps;
+  document.getElementById('light-gear').hidden = !p.gearDown;
   const infAmmo = inputOpts.infiniteAmmo || gameMode === 'practice';
   const mgTxt = p.spec.mgAmmo > 0 ? (infAmmo ? '∞' : p.mgAmmo) : '—';
   const cnTxt = p.spec.cannonAmmo > 0 ? (infAmmo ? '∞' : p.cannonAmmo) : '—';
   document.getElementById('fp-ammo').textContent = `${mgTxt} / ${cnTxt}`;
 
   const hpPct = Math.max(0, Math.round((p.hp / p.spec.hp) * 100));
-  document.getElementById('fp-hp').textContent = `${hpPct}%`;
-  const hpBar = document.getElementById('fp-hp-bar');
-  hpBar.style.width = hpPct + '%';
-  hpBar.style.background = hpPct > 60 ? '#5bd678' : (hpPct > 30 ? '#f0b840' : '#ff5544');
+  const hull = document.getElementById('fp-hp');
+  if (hull.textContent !== `${hpPct}%` || !hull.style.color) {
+    hull.textContent = `${hpPct}%`;
+    hull.style.color = hpPct > 60 ? '#83edab' : (hpPct > 30 ? '#ffcd64' : '#ff7465');
+    const hpBar = document.getElementById('fp-hp-bar');
+    hpBar.style.width = hull.textContent;
+    hpBar.style.background = hull.style.color;
+  }
 
   // Update component damage badges
+  let critical = hpPct <= 30;
   for (const key of ['engine', 'wingL', 'wingR', 'tail']) {
     const el = document.getElementById('pt-' + key);
     if (!el) continue;
-    const val = p.parts[key];
-    el.className = 'part-badge' + (val < 35 ? ' crit' : (val < 70 ? ' warn' : ''));
+    const val = Math.round(p.parts[key]);
+    if (val < 35) critical = true;
+    const label = `${L().parts[key]}\n${val}%`;
+    if (el.textContent !== label) {
+      el.textContent = label;
+      el.style.setProperty('--health', `${val}%`);
+      el.className = 'part-badge' + (val < 35 ? ' crit' : (val < 70 ? ' warn' : ''));
+    }
   }
+  document.getElementById('airframe-status').classList.toggle('critical', critical);
 
   // Warnings
   const groundH = Math.max(0, getTerrainHeight(p.pos.x, p.pos.z));
+  updateRunwayGuide(p, Math.max(0, p.pos.y - groundH - 2.5));
   document.getElementById('warn-stall').style.display = (!p.onGround && p.stallAmount > 0.42) ? 'block' : 'none';
   document.getElementById('warn-overspeed').style.display = p.speed > p.spec.maxSpeed * 1.12 ? 'block' : 'none';
-  document.getElementById('warn-temp').style.display = p.engineTemp > 106 ? 'block' : 'none';
+  const engineWarning = document.getElementById('warn-temp');
+  const message = engineOut ? L().warnEngineOut : L().warnTemp;
+  if (engineWarning.textContent !== message) engineWarning.textContent = message;
+  engineWarning.style.display = engineOut || p.engineTemp > 106 ? 'block' : 'none';
   document.getElementById('warn-low').style.display = (!p.onGround && !p.gearDown && p.pos.y - groundH < 95 && p.vel.y < -8) ? 'block' : 'none';
 
   // Home Airfield 30s Repair & Rearm Banner
@@ -379,6 +471,7 @@ function updateHUD(dt) {
 
     const bFlaps = document.getElementById('btn-touch-flaps');
     if (bFlaps) bFlaps.classList.toggle('active', !!p.flaps);
+    document.getElementById('btn-touch-gear').classList.toggle('active', p.gearDown);
     const bMute = document.getElementById('btn-touch-mute');
     if (bMute) bMute.classList.toggle('active', !!sound.muted);
     const bCam = document.getElementById('btn-touch-cam');

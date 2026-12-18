@@ -3,9 +3,16 @@
 /* ============================================================================
    1. AIRCRAFT SPECIFICATIONS (Simulation-oriented WWII stats)
    ============================================================================ */
+// Handling profiles are gameplay tuning, not measured flight-test data.
+// slowPitch/slowRoll: authority relative to normal at stall speed.
+// torque: signed roll rate (rad/s) at full power in slow flight.
+// spool: throttle response (1/s); rollFloor: minimum high-speed roll authority.
+// Optional: rollStiffness [onset m/s, fade range m/s], lowBoost/highBoost
+// (fractional thrust), cleanDrag (high-speed drag multiplier).
 const AIRCRAFT_SPECS = {
   spitfire: {
     id: 'spitfire',
+    handling: { slowPitch: 1.18, slowRoll: 1.10, torque: -0.035, spool: 7, rollFloor: 0.55 },
     serviceCeiling: 13100, // m (historical Mk.IX)
     optAlt: 6500,          // m (Merlin 66 two-stage supercharger)
     name: 'Spitfire Mk.IX',
@@ -53,6 +60,7 @@ const AIRCRAFT_SPECS = {
   },
   bf109: {
     id: 'bf109',
+    handling: { slowPitch: 1.04, slowRoll: 0.96, torque: -0.075, spool: 6.5, rollFloor: 0.40, rollStiffness: [155, 95] },
     serviceCeiling: 12000, // m (DB 605A)
     optAlt: 6000,
     name: 'Bf 109 G-6',
@@ -100,6 +108,7 @@ const AIRCRAFT_SPECS = {
   },
   p51: {
     id: 'p51',
+    handling: { slowPitch: 0.95, slowRoll: 0.98, torque: -0.045, spool: 6, rollFloor: 0.74, cleanDrag: 0.93 },
     serviceCeiling: 12800, // m (Packard V-1650-7)
     optAlt: 7600,
     name: 'P-51D Mustang',
@@ -147,6 +156,7 @@ const AIRCRAFT_SPECS = {
   },
   fw190: {
     id: 'fw190',
+    handling: { slowPitch: 0.94, slowRoll: 1.18, torque: -0.060, spool: 6, rollFloor: 0.82 },
     serviceCeiling: 11400, // m (BMW 801D-2, strongest low-to-mid alt)
     optAlt: 4500,
     name: 'Fw 190 A-8',
@@ -195,6 +205,7 @@ const AIRCRAFT_SPECS = {
   },
   p47: {
     id: 'p47',
+    handling: { slowPitch: 0.88, slowRoll: 0.86, torque: -0.055, spool: 4.8, rollFloor: 0.74, cleanDrag: 0.94 },
     serviceCeiling: 13100, // m (R-2800 turbosupercharger high-alt beast)
     optAlt: 8200,
     name: 'P-47D Thunderbolt',
@@ -243,6 +254,7 @@ const AIRCRAFT_SPECS = {
   },
   me262: {
     id: 'me262',
+    handling: { slowPitch: 0.90, slowRoll: 0.92, torque: 0, spool: 0.42, rollFloor: 0.74 },
     serviceCeiling: 11500, // m (Twin Jumo 004B jets)
     optAlt: 6000,
     name: 'Me 262 A-1a',
@@ -291,6 +303,7 @@ const AIRCRAFT_SPECS = {
   },
   yak3: {
     id: 'yak3',
+    handling: { slowPitch: 1.12, slowRoll: 1.14, torque: 0.035, spool: 7.5, rollFloor: 0.55, lowBoost: 0.05 },
     serviceCeiling: 10700, // m (Klimov VK-105PF2 low-alt specialist)
     optAlt: 3800,
     name: 'Yak-3',
@@ -338,6 +351,7 @@ const AIRCRAFT_SPECS = {
   },
   la7: {
     id: 'la7',
+    handling: { slowPitch: 1.02, slowRoll: 1.05, torque: 0.055, spool: 7, rollFloor: 0.62, lowBoost: 0.08 },
     serviceCeiling: 10500, // m (ASh-82FN low-to-mid alt brawler)
     optAlt: 4000,
     name: 'La-7',
@@ -386,6 +400,7 @@ const AIRCRAFT_SPECS = {
   },
   hurricane: {
     id: 'hurricane',
+    handling: { slowPitch: 1.12, slowRoll: 1.16, torque: -0.025, spool: 6, rollFloor: 0.40, rollStiffness: [155, 95] },
     serviceCeiling: 10900, // m (Merlin XX)
     optAlt: 4500,
     name: 'Hurricane Mk.IIc',
@@ -433,6 +448,7 @@ const AIRCRAFT_SPECS = {
   },
   corsair: {
     id: 'corsair',
+    handling: { slowPitch: 0.96, slowRoll: 0.95, torque: -0.105, spool: 5.5, rollFloor: 0.74 },
     serviceCeiling: 12600, // m (R-2800-8W two-stage)
     optAlt: 6200,
     name: 'F4U-1D Corsair',
@@ -481,6 +497,7 @@ const AIRCRAFT_SPECS = {
   },
   zero: {
     id: 'zero',
+    handling: { slowPitch: 1.18, slowRoll: 1.20, torque: -0.030, spool: 7, rollFloor: 0.28, rollStiffness: [128, 72] },
     serviceCeiling: 10000, // m (Sakae 21)
     optAlt: 4200,
     name: 'A6M5 Zero',
@@ -529,6 +546,7 @@ const AIRCRAFT_SPECS = {
   },
   ki84: {
     id: 'ki84',
+    handling: { slowPitch: 1.07, slowRoll: 1.08, torque: -0.050, spool: 6.8, rollFloor: 0.65, lowBoost: 0.035 },
     serviceCeiling: 10500, // m (Nakajima Homare)
     optAlt: 5500,
     name: 'Ki-84 Hayate',
@@ -577,6 +595,7 @@ const AIRCRAFT_SPECS = {
   },
   ta152: {
     id: 'ta152',
+    handling: { slowPitch: 1.02, slowRoll: 0.92, torque: -0.055, spool: 5.8, rollFloor: 0.68, highBoost: 0.08 },
     serviceCeiling: 14800, // m (Jumo 213E + GM-1/MW-50 high-alt interceptor!)
     optAlt: 9500,
     name: 'Ta 152 H-1',
@@ -625,6 +644,7 @@ const AIRCRAFT_SPECS = {
   },
   he162: {
     id: 'he162',
+    handling: { slowPitch: 0.92, slowRoll: 1.05, torque: 0, spool: 0.58, rollFloor: 0.66 },
     serviceCeiling: 12000, // m (BMW 003E-1 jet)
     optAlt: 6000,
     name: 'He 162 A-2',
@@ -674,6 +694,7 @@ const AIRCRAFT_SPECS = {
   },
   me410: {
     id: 'me410',
+    handling: { slowPitch: 0.86, slowRoll: 0.82, torque: -0.035, spool: 5, rollFloor: 0.60 },
     serviceCeiling: 10000, // m (Twin DB 603A heavy Zerstörer)
     optAlt: 5800,
     name: 'Me 410 Hornisse',
@@ -722,6 +743,7 @@ const AIRCRAFT_SPECS = {
   },
   p38: {
     id: 'p38',
+    handling: { slowPitch: 1.00, slowRoll: 1.04, torque: 0, spool: 5.6, rollFloor: 0.74, highBoost: 0.04 },
     serviceCeiling: 13400, // m (Twin Allison V-1710 turbosupercharged!)
     optAlt: 7800,
     name: 'P-38L Lightning',
