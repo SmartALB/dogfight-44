@@ -152,26 +152,65 @@ function updateRadar() {
   ctx.closePath(); ctx.fill(); ctx.stroke();
 }
 
+const bearingArrow = document.getElementById('target-bearing');
+const bearingVector = new THREE.Vector3();
+let lastTrackedPlane = null;
+
+function updateBearing(target, w, h) {
+  if (!target || inputOpts.cameraMode !== 'cockpit' || !playerPlane.alive) {
+    bearingArrow.style.opacity = '0';
+    return;
+  }
+  // Camera space keeps left/right intact even behind the pilot, unlike projection.
+  const v = bearingVector.copy(target.pos).applyMatrix4(camera.matrixWorldInverse);
+  const behind = v.z >= 0;
+  const projection = camera.projectionMatrix.elements;
+  const x = v.x * projection[0], y = -v.y * projection[5];
+  if (!behind && Math.abs(x) <= -v.z && Math.abs(y) <= -v.z) {
+    bearingArrow.style.opacity = '0';
+    return;
+  }
+  // Intersect the bearing ray with the inset screen rectangle, not a circle.
+  const aft = behind && Math.hypot(v.x, v.y) <= v.z * 0.035;
+  const angle = aft ? Math.PI / 2 : Math.atan2(y * h, x * w);
+  const inset = 24;
+  const radius = Math.min(
+    (w / 2 - inset) / Math.abs(Math.cos(angle)),
+    (h / 2 - inset) / Math.abs(Math.sin(angle))
+  );
+  bearingArrow.style.transform = `translate(-50%, -50%) rotate(${angle}rad) translateX(${radius}px)`;
+  bearingArrow.style.opacity = '0.42';
+}
+
 function updateMarkers() {
   const leadSvg = document.getElementById('lead-svg');
+  markersLayer.innerHTML = '';
   if (!playerPlane || !inputOpts.showMarkers) {
+    bearingArrow.style.opacity = '0';
+    lastTrackedPlane = null;
     if (leadSvg) leadSvg.innerHTML = '';
     return;
   }
-  markersLayer.innerHTML = '';
+  camera.updateMatrixWorld();
   if (leadSvg) leadSvg.innerHTML = '';
   const w = window.innerWidth, h = window.innerHeight;
 
   // 1. Collect all visible planes on screen
   const visible = [];
   let lockedEntry = null;
+  let nearest = null, nearestDist = Infinity, tracked = null;
 
   for (const other of planes) {
     if (!other.alive || other === playerPlane) continue;
     const dist = playerPlane.pos.distanceTo(other.pos);
-    if (dist > 2600) continue;
-
     const hostile = isHostile(playerPlane, other);
+    if (hostile) {
+      if (dist < nearestDist) { nearest = other; nearestDist = dist; }
+      if (other.id === lockedTargetId || (lockedTargetId === null && other === lastTrackedPlane)) {
+        tracked = other;
+      }
+    }
+    if (dist > 2600) continue;
     _v1.copy(other.pos).project(camera);
     if (_v1.z > 1) continue; // behind camera
     const sx = (_v1.x * 0.5 + 0.5) * w;
@@ -197,6 +236,10 @@ function updateMarkers() {
     }
     lockedTargetId = leadEntry ? leadEntry.other.id : null;
   }
+
+  // Remember a lost visual contact without extending the gun sight's lock range.
+  lastTrackedPlane = leadEntry?.other || tracked;
+  updateBearing(lastTrackedPlane || nearest, w, h);
 
   // 3. Render plane markers (highlight the currently tracked lead target!)
   for (const e of visible) {
@@ -359,10 +402,48 @@ function updateRunwayGuide(p, agl) {
   if (el.className !== state) el.className = state;
 }
 
+let nextPilotDisplay = 0;
+function updatePilotDisplay(p) {
+  const box = document.getElementById('pilot-debug');
+  box.hidden = !showPilotDebug || gameMode === 'practice';
+  const now = performance.now();
+  if (box.hidden || now < nextPilotDisplay) return;
+  nextPilotDisplay = now + 150;
+  let ai = null;
+  for (const other of planes) {
+    if (!other.alive || other === p || !isHostile(p, other)) continue;
+    if (other.id === lockedTargetId) { ai = other; break; }
+    if (!ai || other.pos.distanceToSquared(p.pos) < ai.pos.distanceToSquared(p.pos)) ai = other;
+  }
+  if (!ai) { box.hidden = true; box.textContent = ''; return; }
+  const plan = ai.pilotPlan;
+  const lines = [`${ai.spec.name} · ${L().profiles[pilotPersonality]}`];
+  if (plan) {
+    lines.push(`${plan.name} ${plan.phase}/${plan.total} · ${plan.model ? 'LLM' : 'AI'}`);
+    lines.push(`${plan.intent} · ← ${plan.previous}`);
+    const duel = ai.duelState;
+    if (duel?.active || plan.defensive) {
+      const change = Math.round((duel.score - plan.entry) * 100);
+      lines.push(`${currentLang === 'de' ? 'Lage' : 'Position'} ${Math.round(duel.score * 100)}/100 · Δ ${change > 0 ? '+' : ''}${change}`);
+    }
+    for (const move of duel?.history.slice(0,3) || []) {
+      const symbol = {reversed:'✓', improved:'↗', failed:'×', pending:'…', inconclusive:'–'}[move.result];
+      lines.push(`${symbol} ${move.name}`);
+    }
+  } else lines.push('RECOVERY');
+  if (gameMode === 'duel' && llmPilot.enabled) {
+    if (now < llmPilot.maneuverUntil) lines.push(`LLM → ${llmPilot.currentManeuver}`);
+    const rate = now < llmPilot.maneuverUntil ? llmPilot.decisionsPerSecond : 0;
+    lines.push(llmPilot.model || 'local-model', `${llmPilot.latencyMs ?? '—'} ms · ${rate.toFixed(1)}/s`);
+  }
+  box.textContent = lines.join('\n');
+}
+
 function updateHUD(dt) {
   if (!playerPlane) return;
   const p = playerPlane;
   const kmh = Math.round(p.speed * 3.6);
+  updatePilotDisplay(p);
   const alt = Math.max(0, Math.round(p.pos.y));
   const aoaDeg = Math.round(p.aoa * 57.3);
 

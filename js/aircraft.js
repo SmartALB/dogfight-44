@@ -143,6 +143,10 @@ class Aircraft {
     this.aiEvadeFlipTimer = 0;
     this.aiHitTimer = 0;
     this.aiZoomTimer = 0;
+    this.pilotPlan = null;
+    this.duelState = null;
+    this.pilotChoices = [];
+    this.nextPilotScan = 0;
     this.prevContrailPts = null;
     this.prevVortexPts = null;
     this.mesh.visible = true;
@@ -170,8 +174,16 @@ class Aircraft {
     return this.stallReference * (this.flaps ? 1.12 : 1.05);
   }
 
+  get runwayDistance() {
+    let distance = Infinity;
+    for (const af of AIRFIELDS) {
+      distance = Math.min(distance, Math.hypot(this.pos.x - af.x, this.pos.z - af.z));
+    }
+    return distance;
+  }
+
   get nearRunway() {
-    return AIRFIELDS.some(af => Math.hypot(this.pos.x - af.x, this.pos.z - af.z) < 1100);
+    return this.runwayDistance < 1100;
   }
 
   stepPhysics(dt) {
@@ -348,20 +360,30 @@ class Aircraft {
     const wingImbal = (this.parts.wingR - this.parts.wingL) / 100; // >0 => left wing damaged => rolls left
 
     // Target rotational rates: crisp & responsive for player while keeping realistic aerodynamic G-limits
+    // Blend in approach trim before reaching the runway, not just during flare.
+    const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
+    const clearance = Math.max(0, this.pos.y - groundH - 2.5);
+    const approach = this.gearDown && clearance < 450
+      ? THREE.MathUtils.smoothstep(450 - clearance, 0, 150)
+        * THREE.MathUtils.smoothstep(1800 - this.runwayDistance, 0, 700)
+        * THREE.MathUtils.smoothstep(2.4 - this.speed / s.stallSpeed, 0, 0.5)
+      : 0;
     const isTwin = !!(s.twinEngine || s.id === 'me262');
-    const asymYaw = (isTwin && engRatio < 0.65) ? (1 - engRatio) * 0.16 * this.effThrottle : 0;
+    const asymYaw = (isTwin && engRatio < 0.65) ? (1 - engRatio) * 0.16 * this.effThrottle * (1 - approach * 0.8) : 0;
     const excessG = Math.max(0, Math.abs(this.gForce) - this.wingGLimit);
     const gLimiter = Math.max(0.55, 1 - excessG * 0.20);
     // Scale AI turn authority with selected difficulty (Rookie 72%, Veteran 88%, Ace 98% full aircraft performance!)
     const aiTurnCap = this.isPlayer ? 1.0 : (
       typeof aiDifficulty !== 'undefined'
-        ? (aiDifficulty === 'ace' ? 0.98 : (aiDifficulty === 'veteran' ? 0.88 : 0.72))
+        ? (aiDifficulty === 'legend' ? 1 : aiDifficulty === 'ace' ? 0.98 : (aiDifficulty === 'veteran' ? 0.88 : 0.72))
         : 0.86
     );
     let tgtP = this.inPitch * s.pitchRate * 0.84 * aiTurnCap * qNorm * pitchAuthority * compress * flapBonus * gLimiter * (0.48 + 0.52 * tailRatio);
-    const rollBias = wingImbal * 0.55 + (leftStall - rightStall) * 0.45;
+    const stallImbal = leftStall - rightStall;
+    const rollBias = wingImbal * 0.55 + stallImbal * 0.45;
     const propRoll = handling.torque * power * this.effThrottle * slow * slow;
-    let tgtR = this.inRoll * s.rollRate * 0.96 * qNorm * rollAuthority * rollCompress * (0.55 + 0.45 * avgWing) - rollBias + propRoll;
+    const maxRoll = s.rollRate * 0.96 * qNorm * rollAuthority * rollCompress * (0.55 + 0.45 * avgWing);
+    let stallRoll = 0;
     let tgtY = this.inYaw   * s.yawRate   * 0.94 * qNorm * (0.45 + 0.55 * tailRatio) + asymYaw;
 
     // Stall behavior: nose drops naturally into the airflow; pushing nose down ALWAYS retains recovery authority!
@@ -371,8 +393,20 @@ class Aircraft {
       const aoaRestore = Math.max(-1.1, Math.min(1.1, -this.aoa * 1.35)) * st;
       if (tgtP > 0) tgtP *= (1 - st * 0.55); // pulling back loses authority in stall, pushing down stays effective!
       tgtP += aoaRestore - st * 0.55;
-      tgtR += Math.sin(performance.now() * 0.005 + this.id * 2) * st * 0.95 * (s.stallSnap || 1.0);
+      stallRoll = Math.sin(performance.now() * 0.005 + this.id * 2) * st * 0.95 * (s.stallSnap || 1.0);
     }
+
+    // Scale approach trim to the available aileron authority, not a fixed roll
+    // rate. A damaged wing still pulls, especially as that wing starts to stall.
+    const approachPull = maxRoll * (0.22 * wingImbal + 0.18 * stallImbal);
+    const biasRate = THREE.MathUtils.lerp(propRoll - rollBias + stallRoll,
+      0.5 * propRoll - approachPull + 0.25 * stallRoll, approach);
+    // Always leave at least 30% for counter-steering. Allow more bank in a stall.
+    const biasLimit = maxRoll * (0.70 - 0.18 * approach);
+    const bias = THREE.MathUtils.clamp(biasRate, -biasLimit, biasLimit);
+    const level = approach * (1 - THREE.MathUtils.smoothstep(Math.abs(this.inRoll), 0, 0.35))
+      * THREE.MathUtils.clamp(this.rollAngle * 0.85, -0.4 * maxRoll, 0.4 * maxRoll);
+    const tgtR = this.inRoll * maxRoll + bias + level;
 
     const respP = Math.min(1, dt / Math.max(0.06, s.inertia || 0.2));
     const respR = Math.min(1, dt / Math.max(0.06, s.rollInertia || 0.2));
@@ -437,8 +471,6 @@ class Aircraft {
     const damageDrag = (1 - avgWing) * 0.00055;
     const fast = Math.max(0, Math.min(1, (this.speed - s.cruiseSpeed) / (s.maxSpeed - s.cruiseSpeed)));
     const cleanFactor = handling.cleanDrag && !this.gearDown && !this.flaps ? 1 + fast * (handling.cleanDrag - 1) : 1;
-    const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
-    const clearance = Math.max(0, this.pos.y - groundH - 2.5);
     const cushion = Math.max(0, 1 - clearance / 12);
     const dragAccel = (s.dragCoeff * cleanFactor + flapDrag + gearDrag + damageDrag) * this.speed * this.speed * altDensity
                     + s.inducedDrag * (cl * cl + gTurnLoad * gTurnLoad * 0.65) * 9.5 * (1 - 0.3 * cushion);

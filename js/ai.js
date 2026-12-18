@@ -6,7 +6,7 @@
 let aiDifficulty = (() => {
   try {
     const v = localStorage.getItem('dogfight44_ai_diff');
-    if (v === 'rookie' || v === 'veteran' || v === 'ace') return v;
+    if (['rookie','veteran','ace','legend'].includes(v)) return v;
   } catch (_) {}
   return 'veteran';
 })();
@@ -65,6 +65,10 @@ const AI_PROFILES = {
   }
 };
 
+AI_PROFILES.legend = {
+  ...AI_PROFILES.ace, resp: 9, aimResp: 14, aimGain: 5.2, evadeDist: 720,
+  leadError: 0, burstPause: 0.05, fireCos: -0.985
+};
 const _aiTmp1 = new THREE.Vector3();
 const _aiTmp2 = new THREE.Vector3();
 const _aiEnemyFwd = new THREE.Vector3();
@@ -165,6 +169,8 @@ function updateAI(ai, dt) {
   const terrainDanger = agl < 115 || (ai.vel.y < -8 && futureAgl < 110) || (steepDive && futureAgl < 185);
 
   if (terrainDanger) {
+    ai.pilotPlan = null;
+    ai.duelState = null;
     const wingsUpright = Math.cos(ai.rollAngle) > 0.35;
     const emergRoll = Math.abs(ai.rollAngle) > 1.7
       ? (Math.sign(ai.rollAngle) || 1)
@@ -299,109 +305,35 @@ function updateAI(ai, dt) {
     }
   }
 
-  if (ai.pos.length() > 5400) {
+  const useModel = gameMode === 'duel' && llmPilot.enabled;
+  const outside = ai.pos.length() > 5400;
+  const defensive = !!(sixThreat || (ai.aiHitTimer > 2.6 && ai.lastAttacker?.alive));
+  if (defensive) {
+    target = sixThreat || ai.lastAttacker;
+    bestDist = ai.pos.distanceTo(target.pos);
+  } else if (ai.duelState?.active && ai.duelState.target.alive &&
+             ai.aiManeuverTimer < ai.duelState.until) {
+    target = ai.duelState.target;
+    bestDist = ai.pos.distanceTo(target.pos);
+  }
+  const avoidFlak = dangerEnemyAF && (!target || bestDist > 520);
+  const plan = target && !outside && !needsRTB && !avoidFlak
+    ? advancePilot(ai, target, bestDist, agl, defensive, dt, useModel) : null;
+  if (!plan) {
+    ai.pilotPlan = null;
+    if (ai.duelState) ai.duelState.active = false;
+  }
+  if (outside) {
     // Return to arena center
     aimPoint.set(0, 1200, 0);
     ai.throttle = 0.88;
     ai.wep = false;
     ai.aiEvadeTimer = 0;
-  } else if (
-    gameMode === 'duel' &&
-    typeof llmPilot !== 'undefined' &&
-    llmPilot.enabled &&
-    target
-  ) {
-    // Poll local LLM (LM Studio / OpenAI-compat) asynchronously every ~1.9s
-    if (typeof pollLlmTacticalPilot === 'function') pollLlmTacticalPilot(ai, target);
-
-    // Opportunistic gunnery check: if enemy is right in front within 820m and not threatening our six, ALWAYS take the shot!
-    _aiTmp1.copy(target.pos).sub(ai.pos).normalize().applyQuaternion(invQ);
-    const hasFreeShot = _aiTmp1.z < -0.74 && bestDist < 820 && !sixThreat;
-
-    let mv = hasFreeShot
-      ? 'LEAD_PURSUIT'
-      : ((llmPilot.currentManeuver && performance.now() < llmPilot.maneuverUntil)
-          ? llmPilot.currentManeuver
-          : 'GET_ON_SIX');
-
-    // Never waste time evading if nobody is actually behind us or shooting at us!
-    if ((mv === 'BREAK_LEFT' || mv === 'BREAK_RIGHT' || mv === 'SCISSORS' || mv === 'SPLIT_S') && !sixThreat && ai.aiHitTimer <= 0.8) {
-      mv = 'GET_ON_SIX';
-    }
-
-    if (mv === 'GET_ON_SIX') {
-      // Aggressive Lag-Pursuit / Tail-Attack: swing sharply behind the enemy's 6 o'clock!
-      pursuingTarget = true;
-      _aiEnemyFwd.set(0, 0, -1).applyQuaternion(target.quat);
-      const tailOffset = Math.min(220, Math.max(90, bestDist * 0.42));
-      aimPoint.copy(target.pos).addScaledVector(_aiEnemyFwd, -tailOffset);
-      aimPoint.y = Math.max(groundH + 340, aimPoint.y + 35);
-      // Automatically use combat flaps in tight turning engagements to out-turn the player!
-      if (ai.speed < ai.spec.cruiseSpeed * 0.98 && ai.speed > ai.spec.stallSpeed * 1.32 && agl > 300) {
-        ai.flaps = true;
-      }
-    } else if (mv === 'BREAK_LEFT' || mv === 'BREAK_RIGHT' || mv === 'SCISSORS') {
-      evading = true;
-      const dir = mv === 'BREAK_LEFT' ? -1 : (mv === 'BREAK_RIGHT' ? 1 : (Math.sin(ai.aiManeuverTimer * 2.8) >= 0 ? 1 : -1));
-      _aiTmp1.copy(target.pos).sub(ai.pos);
-      _aiTmp1.y = 0;
-      if (_aiTmp1.lengthSq() < 1) _aiTmp1.set(1, 0, 0);
-      _aiTmp1.normalize();
-      const perpX = -_aiTmp1.z * dir;
-      const perpZ =  _aiTmp1.x * dir;
-      const altBias = agl < 480 ? 190 : (mv === 'SCISSORS' ? 40 : 90);
-      aimPoint.set(
-        ai.pos.x + perpX * 680,
-        Math.max(groundH + 360, ai.pos.y + altBias),
-        ai.pos.z + perpZ * 680
-      );
-    } else if (mv === 'SPLIT_S' && agl > 680) {
-      evading = true;
-      _aiTmp1.copy(ai.pos).sub(target.pos);
-      _aiTmp1.y = 0;
-      if (_aiTmp1.lengthSq() < 1) _aiTmp1.set(1, 0, 0);
-      _aiTmp1.normalize();
-      aimPoint.set(
-        ai.pos.x - _aiTmp1.x * 550,
-        Math.max(groundH + 380, ai.pos.y - 360),
-        ai.pos.z - _aiTmp1.z * 550
-      );
-    } else if (mv === 'ZOOM_CLIMB' || mv === 'ENERGY_TRAP') {
-      evading = (mv === 'ZOOM_CLIMB');
-      const fwdHoriz = _aiTmp1.set(0, 0, -1).applyQuaternion(ai.quat);
-      fwdHoriz.y = 0;
-      if (fwdHoriz.lengthSq() < 0.01) fwdHoriz.set(0, 0, -1);
-      fwdHoriz.normalize();
-      const spiral = mv === 'ENERGY_TRAP' ? Math.sin(ai.aiManeuverTimer * 1.4) * 260 : 0;
-      aimPoint.set(
-        ai.pos.x + fwdHoriz.x * 700 - fwdHoriz.z * spiral,
-        ai.pos.y + (mv === 'ZOOM_CLIMB' ? 440 : 360),
-        ai.pos.z + fwdHoriz.z * 700 + fwdHoriz.x * spiral
-      );
-    } else {
-      // LEAD_PURSUIT or HIGH_YOYO (with exact 3-step iterative ballistic lead!)
-      pursuingTarget = true;
-      const useCannonLead = (ai.spec.mgAmmo === 0) ||
-        (bestDist < prof.fireRangeCannon && ai.cannonAmmo > 0 && ai.spec.cannonSpeed > 0);
-      const projSpeed = useCannonLead ? ai.spec.cannonSpeed : ai.spec.mgSpeed;
-      const gravMult = useCannonLead ? (ai.spec.cannonGravity ?? 1.15) : (ai.spec.mgGravity ?? 1.0);
-      computeIterativeLead(ai, target, projSpeed, gravMult, 1.0, aimPoint);
-      // Only add High Yo-Yo climb bias outside close gun range so it drops cleanly onto lead to shoot!
-      if (mv === 'HIGH_YOYO' && bestDist > 420 && agl > 340) {
-        aimPoint.y += 170;
-      }
-    }
-
-    // Apply LLM throttle & flaps commands safely
-    const tCmd = llmPilot.throttleCmd;
-    if (tCmd === 'WEP') { ai.throttle = 1.0; ai.wep = ai.engineTemp < 106; }
-    else if (tCmd === 'CRUISE') { ai.throttle = 0.80; ai.wep = false; }
-    else if (tCmd === 'CUT') { ai.throttle = 0.55; ai.wep = false; }
-    else { ai.throttle = 1.0; ai.wep = bestDist > 600 && ai.engineTemp < 104; }
-
-    if (llmPilot.flapsCmd === true && ai.speed < ai.spec.cruiseSpeed * 1.02 && ai.speed > ai.spec.stallSpeed * 1.35 && agl > 320) {
-      ai.flaps = true;
-    }
+  } else if (plan) {
+    flyPilotPhase(ai, target, plan, aimPoint, bestDist, agl, dt, prof, invQ);
+    pursuingTarget = plan.firing;
+    evading = plan.defensive && !plan.firing;
+    ai.aiZoomTimer = ai.aiExtendTimer = 0;
   } else if (ai.aiEvadeTimer > 0 && (sixThreat || (ai.lastAttacker && ai.lastAttacker.alive))) {
     // Active defensive Break-Turn / Overshoot-Forcing Scissors across attacker's gun line!
     evading = true;
@@ -541,13 +473,13 @@ function updateAI(ai, dt) {
   }
 
   // Post-merge extension or Boom-and-Zoom climb after flying closely past an enemy
-  if (ai.aiZoomTimer > 0) {
+  if (!plan && ai.aiZoomTimer > 0) {
     ai.aiZoomTimer -= dt;
     ai.flaps = false;
   } else if (ai.aiExtendTimer > 0) {
     ai.aiExtendTimer -= dt;
     ai.flaps = false;
-  } else if (target && !evading && bestDist < 200 && toAim.z > 0.38 && agl > 280) {
+  } else if (!plan && target && !evading && bestDist < 200 && toAim.z > 0.38 && agl > 280) {
     if (prof.useBnZ && isBnZ && ai.speed > ai.spec.cruiseSpeed * 0.95) {
       // Boom-and-Zoom: trade excess speed back into altitude
       ai.aiZoomTimer = 1.9 + Math.random() * 0.8;
@@ -563,7 +495,7 @@ function updateAI(ai, dt) {
   let cmdPitch = 0, cmdRoll = 0, cmdYaw = 0;
 
   const nearAim = !evading && pursuingTarget && target && toAim.z < -0.84 && bestDist < 950;
-  if (ai.stallAmount > 0.32 || ai.speed < ai.spec.stallSpeed * 1.25) {
+  if (ai.stallAmount > 0.32 || ai.speed < ai.stallReference * 1.25) {
     // Stall recovery
     cmdPitch = -0.5;
     cmdRoll = 0;
@@ -577,6 +509,10 @@ function updateAI(ai, dt) {
     cmdPitch = 0.45;
     cmdYaw = 0.25 * ai.aiBreakDir;
     ai.throttle = 1.0;
+  } else if (plan?.manual) {
+    cmdRoll = plan.roll;
+    cmdPitch = plan.pitch;
+    cmdYaw = plan.yaw;
   } else if (ai.aiZoomTimer > 0 && agl > 260) {
     // Boom-and-Zoom climb recovery: wings level, steady zoom climb
     cmdPitch = 0.34;

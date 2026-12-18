@@ -29,6 +29,7 @@
   </div>
 
   <div id="killfeed"></div>
+  <div id="pilot-debug" hidden></div>
 
   <div id="radar-wrap">
     <div id="deployment-lights">
@@ -63,6 +64,10 @@
   </div>
 
   <div id="markers-layer"></div>
+  <svg id="target-bearing" viewBox="0 0 36 36" aria-hidden="true">
+    <path d="M6 7 L16 18 L6 29" opacity=".55"/>
+    <path d="M17 7 L27 18 L17 29"/>
+  </svg>
   <svg id="lead-svg"></svg>
 
   <div id="flight-panel">
@@ -230,6 +235,8 @@
           <button type="button" id="btn-llm-test" style="background:#1e2b3a; color:#f2dfa8; border:1px solid #556; border-radius:4px; padding:2px 8px; font-size:11px; cursor:pointer;">Test</button>
           <button type="button" class="km-info-btn" id="btn-llm-info" title="Info">?</button>
           <span id="llm-status" style="font-size:11px; color:#9eb2c4;"></span>
+          <button type="button" class="ftab-btn" id="pilot-bench">Benchmark</button>
+          <output id="pilot-result"></output>
           <div id="llm-help" class="km-help-box" style="display:none;"></div>
         </div>
         <label class="opt-label" id="wrap-ai-diff"><span id="lbl-opt-ai-diff">KI:</span>
@@ -237,7 +244,14 @@
             <option value="rookie">Rekrut</option>
             <option value="veteran" selected>Veteran</option>
             <option value="ace">Ass</option>
+            <option value="legend">Legende</option>
           </select>
+        </label>
+        <label class="opt-label" id="wrap-personality"><span id="pilot-label">Pilotenprofil</span>
+          <select id="pilot-style"></select>
+        </label>
+        <label class="opt-label" id="wrap-debug">
+          <span><input type="checkbox" id="opt-pilot-debug"> <span id="debug-label">KI-Telemetrie</span></span>
         </label>
         <label class="opt-label" id="wrap-bots"><span id="lbl-opt-bots">Piloten:</span>
           <select id="opt-bots" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:3px 6px;">
@@ -286,6 +300,7 @@
 <script src="./js/aircraft.js"></script>
 <script src="./js/combat.js"></script>
 <script src="./js/llm_pilot.js"></script>
+<script src="./js/maneuvers.js"></script>
 <script src="./js/ai.js"></script>
 <script src="./js/input.js"></script>
 <script src="./js/game.js"></script>

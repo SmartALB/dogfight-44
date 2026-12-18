@@ -2,23 +2,12 @@
 
 /* ============================================================================
    7b. OPTIONAL LLM TACTICAL PILOT (LM Studio / OpenAI-Compatible Local API)
-   Sends a compact 1v1 dogfight telemetry snapshot every ~1.8s to a local LLM
+   Sends a compact 1v1 dogfight telemetry snapshot at an adaptive rate to a local LLM
    (e.g. LM Studio at http://127.0.0.1:1234/v1) and receives a high-level WWII
    tactical maneuver + short in-character radio callout executed by the 60Hz AI.
    ============================================================================ */
-const LLM_MANEUVERS = new Set([
-  'LEAD_PURSUIT',
-  'GET_ON_SIX',
-  'HIGH_YOYO',
-  'ZOOM_CLIMB',
-  'SPLIT_S',
-  'BREAK_LEFT',
-  'BREAK_RIGHT',
-  'SCISSORS',
-  'ENERGY_TRAP'
-]);
-
-const LLM_RESPONSE_FORMAT = {
+const PILOT_POWER = ['CUT', 'CRUISE', 'FULL', 'WEP'];
+const pilotFormat = choices => ({
   type: 'json_schema',
   json_schema: {
     name: 'dogfight_decision',
@@ -26,16 +15,15 @@ const LLM_RESPONSE_FORMAT = {
     schema: {
       type: 'object',
       properties: {
-        maneuver: { type: 'string', enum: Array.from(LLM_MANEUVERS) },
-        throttle: { type: 'string', enum: ['WEP', 'FULL', 'CRUISE', 'CUT'] },
-        flaps: { type: 'boolean' },
-        radio: { type: 'string' }
+        m: { type: 'integer', enum: choices.map((_, i) => i) },
+        t: { type: 'integer', enum: [0,1,2,3] },
+        f: { type: 'boolean' }
       },
-      required: ['maneuver', 'throttle', 'flaps', 'radio'],
+      required: ['m', 't', 'f'],
       additionalProperties: false
     }
   }
-};
+});
 
 function getPlaneCombatStyle(spec) {
   if (!spec) return 'TURN';
@@ -79,6 +67,11 @@ const llmPilot = {
 };
 
 function resetLlmPilotState() {
+  llmPilot.controller?.abort();
+  llmPilot.controller = null;
+  llmPilot.lastAccepted = 0;
+  llmPilot.latencyMs = null;
+  llmPilot.decisionsPerSecond = 0;
   llmPilot.inFlight = false;
   llmPilot.lastCallTime = 0;
   llmPilot.lastRadioTime = 0;
@@ -297,11 +290,11 @@ function buildLlmTacticalState(ai, player) {
     onEnemySix,
     playerAimingAtMe,
     justHit: ai.aiHitTimer > 1.2,
-    lastMoves: llmPilot.history.slice(-2)
+    lastMoves: ai.duelState?.history.slice(0,3).map(r => `${r.name}:${r.result}`) || []
   };
 }
 
-function parseLlmDecision(text) {
+function parseLlmDecision(text, choices) {
   if (!text) return null;
   let cleaned = String(text).trim();
   // Strip markdown code fences or <think>...</think> blocks from reasoning models
@@ -310,74 +303,61 @@ function parseLlmDecision(text) {
   if (!match) return null;
   try {
     const obj = JSON.parse(match[0]);
-    const mv = String(obj.maneuver || '').toUpperCase().trim();
-    if (!LLM_MANEUVERS.has(mv)) return null;
-    const thr = String(obj.throttle || 'FULL').toUpperCase().trim();
-    const flaps = typeof obj.flaps === 'boolean' ? obj.flaps : null;
-    const radio = typeof obj.radio === 'string' ? obj.radio.trim().slice(0, 90) : '';
-    return { maneuver: mv, throttle: thr, flaps, radio };
+    if (!Number.isInteger(obj.m) || !choices[obj.m] || !Number.isInteger(obj.t) ||
+        !PILOT_POWER[obj.t] || typeof obj.f !== 'boolean') return null;
+    return { maneuver: choices[obj.m], throttle: PILOT_POWER[obj.t], flaps: obj.f };
   } catch (_) {
     return null;
   }
 }
 
+function pilotRequest(model, state, choices, schema, labels = choices) {
+  return {
+    model,
+    messages: [
+      { role: 'system', content: 'Choose an intent and flight plan in a 1v1 arcade game. Continue improving moves, change failed ones. Reply only JSON {"m":0,"t":2,"f":false}. m=option index, t=0 slow/1 cruise/2 full/3 boost, f=combat flaps. No explanation.' },
+      { role: 'user', content: JSON.stringify({ ...state, options: labels.map((name,i) => `${i}:${name}`) }) }
+    ],
+    temperature: 0.1,
+    max_tokens: 24,
+    ...(/qwen3-4b-2507/i.test(model) ? {} : {
+      reasoning_effort: 'none', chat_template_kwargs: { enable_thinking: false }
+    }),
+    stream: false,
+    ...(schema ? {response_format: pilotFormat(choices)} : {})
+  };
+}
+
 function pollLlmTacticalPilot(ai, player) {
-  if (!llmPilot.enabled || gameMode !== 'duel' || !ai.alive || !player || !player.alive) return;
+  if (!llmPilot.enabled || gameMode !== 'duel' || !ai.alive || !player?.alive) return;
   const now = performance.now();
-  const minInterval = llmPilot.warmModel === llmPilot.model ? 980 : 1350;
+  const close = ai.pos.distanceTo(player.pos) < 1100;
+  const minInterval = close ? (aiDifficulty === 'legend' ? 180 : 250) : 650;
   if (llmPilot.inFlight || llmPilot.warming || now - llmPilot.lastCallTime < minInterval) return;
-
-  llmPilot.inFlight = true;
-  llmPilot.lastCallTime = now;
-
+  const choices = getPilotChoices(ai);
+  if (!choices.length) return;
   const base = normalizeLlmBaseUrl(llmPilot.endpoint);
-  const state = buildLlmTacticalState(ai, player);
-  const langName = currentLang === 'de' ? 'German' : 'English';
-
-  let matchupDoctrine =
-    'Matchup: Even styles — watch closingSpeedKmh and distDeltaM; if distDeltaM > 0 repeatedly, switch tactics (HIGH_YOYO or ENERGY_TRAP). ';
-  if (state.myStyle === 'BnZ' && state.enemyStyle === 'TURN') {
-    matchupDoctrine =
-      'Matchup: You fly a fast Boom-and-Zoom aircraft vs a nimble turn-fighter! Protect your speed: if mySpdKmh < 340 and not onEnemySix, use ZOOM_CLIMB, HIGH_YOYO, or ENERGY_TRAP instead of slow turn-fighting. ';
-  } else if (state.myStyle === 'TURN' && state.enemyStyle === 'BnZ') {
-    matchupDoctrine =
-      'Matchup: You fly a nimble turn-fighter vs a faster BnZ aircraft! Force close turning fights with GET_ON_SIX (flaps=true when mySpdKmh < 420) and SCISSORS if they dive on you. ';
-  }
-
-  const systemPrompt =
-    'You are a lethal WWII fighter ace fighting to WIN a 1v1 dogfight. Your ONLY goal is to get behind the enemy tail and shoot them down. ' +
-    'Reply ONLY with compact JSON (no markdown, no thinking): ' +
-    '{"maneuver":"<ONE_OF>","throttle":"WEP|FULL|CRUISE|CUT","flaps":true|false,"radio":"<optional 2-5 word ' + langName + ' callout or empty string>"}. ' +
-    'Maneuvers: LEAD_PURSUIT, GET_ON_SIX, HIGH_YOYO, ZOOM_CLIMB, SPLIT_S, BREAK_LEFT, BREAK_RIGHT, SCISSORS, ENERGY_TRAP. ' +
-    matchupDoctrine +
-    'Winning doctrine: ' +
-    '1) If onEnemySix is true OR (bearing is AHEAD/FRONT_LEFT/FRONT_RIGHT and distM < 880) OR enemyHpPct < 50: pick LEAD_PURSUIT to finish the kill (use CRUISE/CUT if distM < 280 and closingSpeedKmh > 60 to avoid overshoot). ' +
-    '2) If NOT onEnemySix and NOT under direct fire (playerAimingAtMe=false and justHit=false): use GET_ON_SIX (or HIGH_YOYO if enemyBehavior is TURNING_HARD and you are faster; ZOOM_CLIMB if BnZ low speed). ' +
-    '3) ONLY use BREAK_LEFT, BREAK_RIGHT, SCISSORS, or SPLIT_S (aglM > 750) when playerAimingAtMe or justHit is true. Never evade when not threatened! ' +
-    '4) Use throttle FULL normally, WEP only when engTemp < 98 and chasing/climbing, CRUISE/CUT to prevent overshoot or force attacker overshoot in SCISSORS. Keep radio empty most of the time.';
-
   const targetModel = llmPilot.model || 'local-model';
   const usedSchema = llmPilot.useJsonSchema;
-  const body = {
-    model: targetModel,
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: JSON.stringify(state) }
-    ],
-    temperature: 0.3,
-    max_tokens: 72,
-    reasoning_effort: 'none',
-    chat_template_kwargs: { enable_thinking: false },
-    stream: false
-  };
-  if (usedSchema) {
-    body.response_format = LLM_RESPONSE_FORMAT;
-  }
-
-  // Generous 35s timeout if model is still JIT-loading in LM Studio; crisp 4.5s once warm!
-  const timeoutMs = llmPilot.warmModel === targetModel ? 4500 : 35000;
-  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  const state = buildLlmTacticalState(ai, player);
+  state.profile = pilotPersonality;
+  const plan = ai.pilotPlan;
+  const duel = ai.duelState;
+  state.current = plan.name;
+  state.intent = plan.intent;
+  state.phase = `${plan.phase}/${plan.total}`;
+  state.positionChange = Math.round((duel.score - plan.entry) * 100);
+  const labels = choices.map(name => {
+    if (name === plan.name && !plan.finished) return `CONTINUE:${name}`;
+    const intent = duel.active && duel.counter ? 'COUNTER_ATTACK' : pilotIntent(name);
+    return `${state.positionChange <= 0 ? 'CHANGE_TACTIC:' : ''}${intent}:${name}`;
+  });
+  const body = pilotRequest(targetModel, state, choices, usedSchema, labels);
+  const ctrl = new AbortController();
+  llmPilot.controller = ctrl;
+  llmPilot.inFlight = true;
+  llmPilot.lastCallTime = now;
+  const timer = setTimeout(() => ctrl.abort(), llmPilot.warmModel === targetModel ? 3000 : 35000);
 
   fetch(`${base}/chat/completions`, {
     method: 'POST',
@@ -386,6 +366,7 @@ function pollLlmTacticalPilot(ai, player) {
     signal: ctrl ? ctrl.signal : undefined
   })
     .then((r) => {
+      if (llmPilot.controller !== ctrl) return null;
       if (!r.ok) {
         if (usedSchema && (r.status === 400 || r.status === 422)) {
           llmPilot.useJsonSchema = false;
@@ -396,7 +377,8 @@ function pollLlmTacticalPilot(ai, player) {
       return r.json();
     })
     .then((data) => {
-      if (timer) clearTimeout(timer);
+      clearTimeout(timer);
+      if (llmPilot.controller !== ctrl) return;
       llmPilot.inFlight = false;
       if (!data) {
         if (llmPilot.lastCallTime !== 0) {
@@ -405,32 +387,101 @@ function pollLlmTacticalPilot(ai, player) {
         return;
       }
       llmPilot.warmModel = targetModel;
-      if (!gameActive || !ai.alive) return;
+      const received = performance.now();
+      llmPilot.latencyMs = Math.round(received - now);
+      if (!gameActive || paused || !ai.alive || !player.alive || player !== playerPlane ||
+          gameMode !== 'duel' || !llmPilot.enabled || (llmPilot.model || 'local-model') !== targetModel ||
+          received - now > (close ? 1100 : 1800)) return;
       const content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-      const dec = parseLlmDecision(content);
-      if (!dec) return;
+      const dec = parseLlmDecision(content, choices);
+      if (!dec || ai.duelState !== duel || !getPilotChoices(ai).includes(dec.maneuver) ||
+          (ai.pilotPlan !== plan && dec.maneuver === plan.name)) return;
 
+      if (llmPilot.lastAccepted) llmPilot.decisionsPerSecond = 1000 / Math.max(1, received - llmPilot.lastAccepted);
+      llmPilot.lastAccepted = received;
       llmPilot.connected = true;
       llmPilot.currentManeuver = dec.maneuver;
-      llmPilot.maneuverUntil = performance.now() + 3000;
+      llmPilot.maneuverUntil = received + Math.max(650, minInterval + 150);
       llmPilot.throttleCmd = dec.throttle;
       llmPilot.flapsCmd = dec.flaps;
       llmPilot.history.push(dec.maneuver);
       if (llmPilot.history.length > 6) llmPilot.history.shift();
-
-      // Show concise WWII radio callout only occasionally (every >= 9s) so it stays punchy, not chatty
-      const nowMs = performance.now();
-      if (dec.radio && dec.radio !== llmPilot.lastRadioText && nowMs - llmPilot.lastRadioTime > 9000) {
-        llmPilot.lastRadioTime = nowMs;
-        llmPilot.lastRadioText = dec.radio;
-        if (typeof addKillFeed === 'function') {
-          addKillFeed(`📻 ${ai.callsign} [${dec.maneuver.replace('_', ' ')}]: „${dec.radio}“`, ai.side);
-        }
+      const call = dec.maneuver.replaceAll('_', ' ');
+      if (received - llmPilot.lastRadioTime > 9000 && call !== llmPilot.lastRadioText) {
+        addKillFeed(`📻 ${ai.callsign} · ${call}`, ai.side);
+        llmPilot.lastRadioTime = received;
+        llmPilot.lastRadioText = call;
       }
     })
     .catch(() => {
-      if (timer) clearTimeout(timer);
+      clearTimeout(timer);
+      if (llmPilot.controller !== ctrl) return;
       llmPilot.inFlight = false;
       llmPilot.lastCallTime = performance.now() + 2500; // backoff so we never hammer LM Studio
     });
+}
+
+// Manually run the same six fixtures against each selected model. Keep the
+// benchmark isolated from live decisions and never switch models automatically.
+async function benchmarkPilotModel(report) {
+  const model = llmPilot.model;
+  const base = normalizeLlmBaseUrl(llmPilot.endpoint);
+  const cases = [
+    [{bearing:'AHEAD',distM:320,onEnemySix:true}, ['GET_ON_SIX','LEAD_PURSUIT','HIGH_YOYO'], 1],
+    [{bearing:'BEHIND',distM:250,justHit:true,aglM:210}, ['BREAK_LEFT','LEAD_PURSUIT','SPLIT_S'], 0],
+    [{bearing:'AHEAD',distM:170,closingSpeedKmh:250,aglM:950}, ['PURE_PURSUIT','LOW_YOYO','HIGH_YOYO'], 2],
+    [{myStyle:'BnZ',altDiffM:670,distM:950,mySpdKmh:580}, ['SCISSORS','BOOM_ZOOM','BREAK_LEFT'], 1],
+    [{bearing:'AHEAD',distM:900,closingSpeedKmh:-180,aglM:1200}, ['LOW_YOYO','SCISSORS','ZOOM_CLIMB'], 0],
+    [{myStyle:'TURN',bearing:'BEHIND',distM:160,playerAimingAtMe:true}, ['LEAD_PURSUIT','PURE_PURSUIT','SCISSORS'], 2]
+  ];
+  const controller = new AbortController();
+  llmPilot.benchmark = controller;
+  let valid = 0, matched = 0, total = 0, first = 0, streamed = 0;
+  let schema = llmPilot.useJsonSchema;
+  try {
+    for (const [state, choices, expected] of cases) {
+      report(`${model} · ${cases.findIndex(c => c[0] === state) + 1}/${cases.length}`);
+      const timer = setTimeout(() => controller.abort(), 15000);
+      try {
+        const request = () => fetch(`${base}/chat/completions`, {
+          method:'POST', headers:{'Content-Type':'application/json'}, signal:controller.signal,
+          body:JSON.stringify({...pilotRequest(model, state, choices, schema), stream:true})
+        });
+        const start = performance.now();
+        let response = await request();
+        if (schema && [400,422].includes(response.status)) {
+          schema = false;
+          response = await request();
+        }
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        let text = '';
+        if (response.headers.get('content-type')?.includes('text/event-stream')) {
+          const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+          let pending = '';
+          while (true) {
+            const {done, value} = await reader.read();
+            const lines = (pending + (value || '')).split('\n');
+            pending = done ? '' : lines.pop();
+            for (const line of lines) {
+              if (!line.startsWith('data:')) continue;
+              const payload = line.slice(5).trim();
+              if (!payload || payload === '[DONE]') continue;
+              const token = JSON.parse(payload).choices?.[0]?.delta?.content;
+              if (!token) continue;
+              if (!text) { first += performance.now() - start; streamed++; }
+              text += token;
+            }
+            if (done) break;
+          }
+        } else text = (await response.json()).choices?.[0]?.message?.content;
+        total += performance.now() - start;
+        const decision = parseLlmDecision(text, choices);
+        if (decision) valid++;
+        if (decision?.maneuver === choices[expected]) matched++;
+      } finally { clearTimeout(timer); }
+    }
+    const de = currentLang === 'de';
+    report(`${model}\nØ ${Math.round(total / cases.length)} ms · TTFT ${streamed ? Math.round(first / streamed) + ' ms' : '—'}\n` +
+      `${valid}/6 ${de ? 'gültig' : 'valid'} · ${matched}/6 ${de ? 'Referenz' : 'reference'} · ${(valid * 1000 / Math.max(1,total)).toFixed(1)}/s`);
+  } finally { llmPilot.benchmark = null; }
 }
