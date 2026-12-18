@@ -155,6 +155,7 @@ class SoundEngine {
     this.stallOsc = null;
     this.stallGain = null;
     this.noiseBuf = null;
+    this.lastImpactTime = -Infinity;
     this.flybys = [];
     this.lastDistantGunTime = 0;
     this.lastWhizTime = 0;
@@ -563,6 +564,56 @@ class SoundEngine {
     og.connect(out);
     osc.start(now);
     osc.stop(now + dur);
+  }
+
+  playImpact(zone, heavy) {
+    if (!this.started || !this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    // Merge simultaneous rounds from paired guns without losing the burst rhythm.
+    if (now - this.lastImpactTime < 0.024) return;
+    this.lastImpactTime = now;
+    const pan = zone === 'wingL' ? -0.75 : zone === 'wingR' ? 0.75 : 0;
+    const out = ctx.createStereoPanner ? ctx.createStereoPanner() : this.master;
+    if (out !== this.master) {
+      out.pan.value = pan;
+      out.connect(this.master);
+    }
+
+    const pitch = (0.90 + Math.random() * 0.20) * (heavy ? 0.78 : 1);
+    const envelope = (source, level, duration) => {
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(level, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      source.connect(gain);
+      gain.connect(out);
+    };
+
+    // Short, broadband crack followed by the lower punch of the airframe.
+    const crack = ctx.createBufferSource();
+    crack.buffer = this.noiseBuf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 0.65;
+    filter.frequency.setValueAtTime(4800 * pitch, now);
+    filter.frequency.exponentialRampToValueAtTime(650, now + 0.045);
+    crack.connect(filter);
+    envelope(filter, heavy ? 0.82 : 0.68, heavy ? 0.125 : 0.075);
+    crack.start(now, Math.random() * 1.5, 0.13);
+
+    const strike = (hz, endHz, level, duration) => {
+      const osc = ctx.createOscillator();
+      osc.frequency.setValueAtTime(hz * pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(endHz * pitch, now + duration);
+      envelope(osc, level, duration);
+      osc.start(now);
+      osc.stop(now + duration);
+    };
+    strike(245, 58, heavy ? 0.45 : 0.22, heavy ? 0.24 : 0.12);
+    // Inharmonic sheet-metal resonances: brighter wings, duller engine block.
+    const metal = pan ? 1280 : zone === 'engine' ? 640 : 940;
+    strike(metal, metal * 0.96, 0.18, heavy ? 0.27 : 0.18);
+    strike(metal * 2.37, metal * 2.3, 0.11, 0.105);
   }
 
   playHit(onPlayer) {

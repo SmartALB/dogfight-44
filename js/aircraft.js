@@ -722,7 +722,7 @@ class Aircraft {
     this.mesh.quaternion.copy(this.quat);
   }
 
-  takeDamage(amount, attacker, isCannon = false, zone = 'fuselage') {
+  takeDamage(amount, attacker, isCannon = false, zone = 'fuselage', fromWeapon = false) {
     if (!this.alive) return;
     // Armor reduces MG damage strongly; 20mm cannons penetrate armor much better
     const armorFactor = isCannon ? (this.spec.armor * 0.45) : this.spec.armor;
@@ -751,7 +751,8 @@ class Aircraft {
       this.aiHitTimer = 3.2;
     }
     if (this.isPlayer) {
-      sound.playHit(true);
+      if (fromWeapon) sound.playImpact(zone, isCannon || attacker?.isFlak);
+      else sound.playHit(true);
       flashDamage();
     } else if (attacker && attacker.isPlayer) {
       const ffHit = !isHostile(attacker, this);

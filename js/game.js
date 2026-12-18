@@ -70,14 +70,10 @@ function spawnPlaneInArena(plane) {
 
   let pos, heading;
   if (gameMode === 'duel') {
-    // Classic fair 1v1 head-on pass over the river valley
-    if (plane.isPlayer) {
-      pos = new THREE.Vector3(0, 700, 700);
-      heading = 0; // facing North (-Z)
-    } else {
-      pos = new THREE.Vector3(0, 700, -700);
-      heading = Math.PI; // facing South (+Z)
-    }
+    // Symmetric head-on start over the river valley, distances in metres.
+    const duelSeparation = 3000;
+    pos = new THREE.Vector3(0, 700, (plane.isPlayer ? 1 : -1) * duelSeparation / 2);
+    heading = plane.isPlayer ? 0 : Math.PI;
     plane.spawn(pos, heading);
     return;
   }
