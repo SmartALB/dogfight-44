@@ -8,6 +8,7 @@ let playerPlane = null;
 let selectedSpecId = 'spitfire';
 let pilotPersonality = 'adaptive';
 let showPilotDebug = false;
+let showAirTraffic = false;
 try {
   const saved = localStorage.getItem('dogfight44_personality');
   if (Object.hasOwn(L().profiles, saved)) pilotPersonality = saved;
@@ -132,6 +133,10 @@ function spawnPlaneInArena(plane) {
 function startArena() {
   llmPilot.benchmark?.abort();
   showPilotDebug = document.getElementById('opt-pilot-debug').checked;
+  showAirTraffic = document.getElementById('opt-traffic').checked && document.getElementById('opt-mode').value !== 'practice';
+  resetAirfieldStats();
+  nextTrafficDisplay = 0;
+  document.getElementById('air-traffic').hidden = !showAirTraffic;
   sound.init();
   // Clean old planes & projectiles
   for (const p of planes) scene.remove(p.mesh);
@@ -287,6 +292,7 @@ function openHangar() {
 }
 
 function showDeathScreen(reason) {
+  renderAirTraffic(true);
   gameActive = false;
   resetTouchInputs();
   matchEnded = gameMode !== 'practice';
@@ -300,6 +306,7 @@ function showDeathScreen(reason) {
 }
 
 function showVictoryScreen() {
+  renderAirTraffic(true);
   gameActive = false;
   resetTouchInputs();
   const tr = L();
@@ -609,6 +616,7 @@ function applyLanguage(lang) {
   const aiDiffSel = document.getElementById('opt-ai-diff');
   document.getElementById('pilot-label').textContent = tr.pilotLabel;
   document.getElementById('debug-label').textContent = tr.debugLabel;
+  document.getElementById('traffic-label').textContent = tr.traffic.title;
   const styles = document.getElementById('pilot-style');
   styles.replaceChildren(...Object.entries(tr.profiles).map(([id,label]) => new Option(label,id)));
   styles.value = pilotPersonality;
@@ -697,7 +705,7 @@ function syncModeOptionVisibility() {
   document.getElementById('wrap-bots').style.display = ['team', 'nations', 'ffa'].includes(m) ? 'flex' : 'none';
   const aiWrap = document.getElementById('wrap-ai-diff');
   if (aiWrap) aiWrap.style.display = m === 'practice' ? 'none' : 'flex';
-  for (const id of ['wrap-personality','wrap-debug']) {
+  for (const id of ['wrap-personality','wrap-debug','wrap-traffic']) {
     document.getElementById(id).style.display = m === 'practice' ? 'none' : 'flex';
   }
 }

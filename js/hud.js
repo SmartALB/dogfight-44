@@ -276,7 +276,7 @@ function updateMarkers() {
       const sy = (-_v1.y * 0.5 + 0.5) * h;
       if (sx < -30 || sx > w + 30 || sy < -30 || sy > h + 30) continue;
 
-      const hostileFlak = (gameMode === 'ffa') ? true : (fb.side !== playerPlane.side);
+      const hostileFlak = isFlakHostile(fb.side, playerPlane);
       const hpPct = Math.max(0, Math.round((fb.hp / fb.maxHp) * 100));
       const div = document.createElement('div');
       div.className = 'tgt-marker flak ' + (hostileFlak ? 'enemy ' : 'friendly ') + fb.side;
@@ -402,6 +402,46 @@ function updateRunwayGuide(p, agl) {
   if (el.className !== state) el.className = state;
 }
 
+let nextTrafficDisplay = 0;
+function renderAirTraffic(summary = false) {
+  const box = document.getElementById(summary ? 'traffic-summary' : 'air-traffic');
+  box.hidden = gameMode === 'practice' || (!summary && !showAirTraffic);
+  if (box.hidden) return;
+  const tr = L(), labels = tr.traffic;
+  const sides = ['allied','axis'];
+  const counts = {};
+  for (const side of sides) {
+    counts[side] = {inbound:0, final:0, ground:0, service:0, ...airfieldStats[side]};
+  }
+  if (!summary) {
+    for (const p of planes) {
+      if (p.isPlayer || !p.alive) continue;
+      const row = counts[p.side], phase = p.airfieldPlan?.phase;
+      if (p.onGround) {
+        row.ground++;
+        if (p.repairing) row.service++;
+      } else if (phase === 'final') row.final++;
+      else if (phase && phase !== 'climb') row.inbound++;
+    }
+  }
+  const keys = summary ? Object.keys(airfieldStats.allied) : Object.keys(counts.allied);
+  const names = sides.map(side => teamNations ? tr.nations[teamNations[side]] :
+    (side === 'allied' ? tr.hudAllies : tr.hudAxis));
+  const columns = gameMode === 'ffa' ? ['Σ'] : names;
+  const cells = ['', ...columns];
+  for (const key of keys) {
+    cells.push(labels[key]);
+    if (gameMode === 'ffa') cells.push(counts.allied[key] + counts.axis[key]);
+    else cells.push(counts.allied[key], counts.axis[key]);
+  }
+  box.style.gridTemplateColumns = `1fr repeat(${columns.length}, auto)`;
+  box.replaceChildren(...[labels.title, ...cells].map((text,i) => {
+    const node = document.createElement(i <= columns.length + 1 ? 'strong' : 'span');
+    node.textContent = text;
+    return node;
+  }));
+}
+
 let nextPilotDisplay = 0;
 function updatePilotDisplay(p) {
   const box = document.getElementById('pilot-debug');
@@ -430,6 +470,9 @@ function updatePilotDisplay(p) {
       const symbol = {reversed:'✓', improved:'↗', failed:'×', pending:'…', inconclusive:'–'}[move.result];
       lines.push(`${symbol} ${move.name}`);
     }
+  } else if (ai.airfieldPlan) {
+    lines.push(`${ai.airfieldPlan.af.name} · ${ai.airfieldPlan.phase.toUpperCase()}`);
+    if (ai.repairing) lines.push(`${L().repairing} ${Math.floor(ai.serviceProgress * 100)}%`);
   } else lines.push('RECOVERY');
   if (gameMode === 'duel' && llmPilot.enabled) {
     if (now < llmPilot.maneuverUntil) lines.push(`LLM → ${llmPilot.currentManeuver}`);
@@ -444,6 +487,10 @@ function updateHUD(dt) {
   const p = playerPlane;
   const kmh = Math.round(p.speed * 3.6);
   updatePilotDisplay(p);
+  if (showAirTraffic && performance.now() >= nextTrafficDisplay) {
+    renderAirTraffic();
+    nextTrafficDisplay = performance.now() + 500;
+  }
   const alt = Math.max(0, Math.round(p.pos.y));
   const aoaDeg = Math.round(p.aoa * 57.3);
 
@@ -506,7 +553,7 @@ function updateHUD(dt) {
   engineWarning.style.display = engineOut || p.engineTemp > 106 ? 'block' : 'none';
   document.getElementById('warn-low').style.display = (!p.onGround && !p.gearDown && p.pos.y - groundH < 95 && p.vel.y < -8) ? 'block' : 'none';
 
-  // Home Airfield 30s Repair & Rearm Banner
+  // Home airfield service: actual work completed, not elapsed time.
   const repWrap = document.getElementById('repair-banner');
   if (repWrap) {
     const repTxt = document.getElementById('repair-text');
@@ -514,9 +561,9 @@ function updateHUD(dt) {
     if (p.repairing) {
       repWrap.style.display = 'block';
       repWrap.classList.remove('done');
-      const sec = Math.ceil(p.repairTimer);
-      if (repTxt) repTxt.textContent = `${L().repairing} ${sec}s`;
-      if (repFill) repFill.style.width = `${Math.min(100, Math.round(((30 - p.repairTimer) / 30) * 100))}%`;
+      const percent = Math.floor(p.serviceProgress * 100);
+      if (repTxt) repTxt.textContent = `${L().repairing} ${percent}%`;
+      if (repFill) repFill.style.width = `${percent}%`;
     } else if (p.repairDoneTimer > 0) {
       repWrap.style.display = 'block';
       repWrap.classList.add('done');

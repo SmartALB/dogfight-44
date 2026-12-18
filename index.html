@@ -30,6 +30,7 @@
 
   <div id="killfeed"></div>
   <div id="pilot-debug" hidden></div>
+  <div id="air-traffic" class="traffic-panel" hidden></div>
 
   <div id="radar-wrap">
     <div id="deployment-lights">
@@ -46,7 +47,7 @@
     <div id="warn-temp" class="warn-badge amber">MOTOR ÜBERHITZT</div>
     <div id="warn-low" class="warn-badge">TERRAIN — HOCHZIEHEN!</div>
     <div id="repair-banner" class="repair-banner" style="display:none;">
-      <div id="repair-text">🔧 REPARATUR &amp; MUNITION: 30s</div>
+      <div id="repair-text">🔧 REPARATUR &amp; MUNITION: 0%</div>
       <div class="repair-bar-bg"><div id="repair-bar-fill"></div></div>
     </div>
   </div>
@@ -177,7 +178,7 @@
       <div class="opt-group">
         <label class="opt-label"><input type="checkbox" id="opt-invert" checked> <span id="lbl-opt-invert">Nick-Achse klassisch (W/↑ = Nase runter, S/↓ = hoch)</span></label>
         <label class="opt-label"><input type="checkbox" id="opt-markers" checked> <span id="lbl-opt-markers">Zielmarker & Vorhaltepunkt</span></label>
-        <label class="opt-label"><input type="checkbox" id="opt-inf-ammo" checked> <span id="lbl-opt-inf-ammo">Unbegrenzte Munition</span></label>
+        <label class="opt-label"><input type="checkbox" id="opt-inf-ammo" checked> <span id="lbl-opt-inf-ammo">Unbegrenzte Munition für alle</span></label>
         <label class="opt-label"><input type="checkbox" id="opt-runway-start"> <span id="lbl-opt-runway-start">Auf Startbahn starten (Heimflugplatz)</span></label>
         <label class="opt-label"><input type="checkbox" id="opt-friendly-fire" checked> <span id="lbl-opt-friendly-fire">Friendly Fire (Eigenbeschuss)</span></label>
         <label class="opt-label"><input type="checkbox" id="opt-flak" checked> <span id="lbl-opt-flak">Flugplatz-Flak</span></label>
@@ -253,6 +254,9 @@
         <label class="opt-label" id="wrap-debug">
           <span><input type="checkbox" id="opt-pilot-debug"> <span id="debug-label">KI-Telemetrie</span></span>
         </label>
+        <label class="opt-label" id="wrap-traffic">
+          <span><input type="checkbox" id="opt-traffic"> <span id="traffic-label">Flugplatzverkehr</span></span>
+        </label>
         <label class="opt-label" id="wrap-bots"><span id="lbl-opt-bots">Piloten:</span>
           <select id="opt-bots" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:3px 6px;">
             <option value="4">8 Piloten (4v4 / FFA)</option>
@@ -285,6 +289,7 @@
 <div id="death-overlay">
   <div class="death-title" id="death-title">ABGESCHOSSEN</div>
   <div class="death-sub" id="death-sub">Deine Maschine ist abgestürzt.</div>
+  <div id="traffic-summary" class="traffic-panel" hidden></div>
   <div class="death-btns">
     <button class="btn-launch" id="btn-respawn">Sofort neu starten (Enter)</button>
     <button class="btn-sec" id="btn-hangar">Hangar</button>
@@ -301,6 +306,7 @@
 <script src="./js/combat.js"></script>
 <script src="./js/llm_pilot.js"></script>
 <script src="./js/maneuvers.js"></script>
+<script src="./js/airfield_ai.js"></script>
 <script src="./js/ai.js"></script>
 <script src="./js/input.js"></script>
 <script src="./js/game.js"></script>

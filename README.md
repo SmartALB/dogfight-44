@@ -60,6 +60,9 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
 - **AI pilots:** Choose Rookie, Veteran, Ace or Legend and one of eight pilot profiles. The built-in AI and optional local LLM opponent share 31 multi-phase maneuvers. No model is required to play.
 - **Cockpit navigation:** With markers enabled, pale chevrons at the screen edge point toward the tracked enemy, or the nearest enemy if there is no tracked contact. They disappear as soon as the target enters view.
 - **Runway operations:** Start on the runway or in the air. Wing damage raises the speed needed for a safe approach and changes how the aircraft responds to roll input.
+- **Ammunition and ground service:** The unlimited ammo switch applies to every combat pilot. With limited ammo, stop on a friendly runway to reload. Repairs and rearming happen in parallel while stationary. Rolling away preserves work already completed.
+- **NPC landings:** Pilots return with less than 50% structural health, 60% engine health, 40% health on either wing or the tail, or 15% of combined ammunition. They can evade pursuers en route. They check for a clear path and no more than two other aircraft on the ground, then reserve the strip for approach, service and departure. If the strip becomes unavailable, they can go around or divert. In Free-for-All, other pilots remain hostile but your home flak will not fire on you.
+- **NPC airfield traffic:** Enable this hangar option for live counts and landing, service and departure notifications. The end screen totals returns, landings, departures and losses on return for the current match. These are events, not unique aircraft. Practice is excluded.
 - **Active & Destructible Airfield AA Flak:** 16 3D flak emplacements (4 per airfield) track hostile aircraft with heavy timed airburst shells (88mm/90mm shrapnel & shockwaves) and low-altitude rapid tracer fire — and can be strafed and destroyed by players and AI.
 - **6 Control Modes** (switchable anytime in flight with `M` or in the Hangar): **Keyboard**, **Mouse-Joystick (Sim-Stick)**, **Mouse-Aim**, **Touch-Joystick** (auto-selected on touch devices), **Touch + Tilt (Gyroscope)**, and **Gamepad / Controller** (Web Gamepad API, Xbox / PlayStation / Bluetooth).
 - **Installable PWA & Offline Play:** Includes `manifest.webmanifest`, app icons, and a Service Worker (`sw.js`) so you can install Dogfight '44 to your phone's home screen and play offline in fullscreen landscape.
@@ -119,6 +122,7 @@ dogfight-44/
 │   ├── aircraft.js         # Flight physics, inertia, stalls, hit-zone damage & shot tracking
 │   ├── combat.js           # Tracer projectiles, hit-zone detection, particles & collisions
 │   ├── ai.js               # AI pilots, predictive terrain avoidance & practice drones
+│   ├── airfield_ai.js      # Runway traffic, approaches, taxi and takeoff
 │   ├── maneuvers.js        # Shared flight plans, defensive memory and reversals
 │   ├── llm_pilot.js        # Optional model connection, tactical requests and benchmark
 │   ├── input.js            # Keyboard, Mouse-Stick, Mouse-Aim, Touch, Gyro & Gamepad API
@@ -126,7 +130,9 @@ dogfight-44/
 │   ├── hud.js              # Radar, target markers, lead connector & flight telemetry
 │   ├── killminer.js        # Optional local Bitcoin Stratum kill-mining integration
 │   └── main.js             # Main animation loop & camera management
-├── tests/defense.cjs       # Browser-based pursuit regression scenarios
+├── tests/
+│   ├── defense.cjs         # Browser-based pursuit regression scenarios
+│   └── airfield.cjs        # Approach, traffic and service regression scenarios
 └── bridge/
     ├── server.py           # Optional Python 3 Stratum v1 bridge (serves game + /api/kill-mine)
     ├── fast_miner.c        # Optional multi-threaded C turbo (ARMv8 SHA2 hardware kernel + OpenSSL fallback)
@@ -137,7 +143,7 @@ dogfight-44/
 
 No build step or dependencies required — simply open `index.html` in any modern browser.
 
-### Optional defense regression tests
+### Optional regression tests
 
 With Node.js, `playwright-core` and Chromium installed, run these from the repository root. Set `CHROMIUM` if the executable is not `/usr/bin/chromium`.
 
@@ -147,6 +153,10 @@ node tests/defense.cjs --mock
 ```
 
 Each run tests 16 aircraft at three starting distances and two closing speeds. The scripted pursuer does not fire. The test counts escapes, sustained reversals and return fire, not victories. `--mock` repeats a fixed model reply with 300 ms of simulated latency; neither test needs a model server.
+
+Run `node tests/airfield.cjs traffic` to check runway occupancy, go-arounds and interrupted repairs. Use `normal`, `rotated`, `arena`, `final` or `damage` instead of `traffic` to fly all 16 aircraft through a return, service stop and takeoff.
+
+Run `node tests/traffic-battles.cjs` to simulate 14 seeded 40-pilot battles with flak and friendly fire. The test compares the game's counters against observations of aircraft state transitions.
 
 ## Optional: 1v1 Local LLM Tactical Pilot (LM Studio / Ollama / OpenAI-Compatible API)
 
