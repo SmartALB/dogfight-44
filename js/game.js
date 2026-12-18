@@ -8,7 +8,7 @@ let playerPlane = null;
 let selectedSpecId = 'spitfire';
 let pilotPersonality = 'adaptive';
 let showPilotDebug = false;
-let showAirTraffic = false;
+let showAirTraffic = true;
 try {
   const saved = localStorage.getItem('dogfight44_personality');
   if (Object.hasOwn(L().profiles, saved)) pilotPersonality = saved;
@@ -527,6 +527,7 @@ function updateAircraftPreview() {
   ];
   document.getElementById('aircraft-preview').innerHTML = `
     <div class="aircraft-view">
+      <span class="style-badge">${tr.combatStyles[PILOT_STYLES[id]]}</span>
       <div class="plane-side ${s.side}">${tr.sides[PLANE_SIDE_KEY[id]] || s.sideLabel}</div>
       <h2>${s.name}</h2>
       ${src ? `<img src="${src}" alt="" draggable="false">` : ''}

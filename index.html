@@ -156,11 +156,11 @@
         <button class="lang-btn" id="lang-en">EN</button>
       </div>
     </div>
-    <div class="menu-sub" id="menu-sub">WWII Cockpit-Dogfight · Energiemanagement · Strömungsabriss · G-Kräfte</div>
-
     <div class="hangar-layout">
     <section class="fleet">
+    <h2 class="panel-title" id="menu-sub">Hangar · Wähle dein Flugzeug</h2>
     <div id="aircraft-preview" aria-live="polite"></div>
+    <div class="fleet-filters">
     <div class="faction-tabs">
       <button class="ftab-btn active" id="ftab-all">Alle (16)</button>
       <button class="ftab-btn" id="ftab-allied">Alliierte (8)</button>
@@ -168,22 +168,12 @@
     </div>
 
     <div id="nation-filters"></div>
+    </div>
     <div class="plane-grid" id="plane-grid"></div>
     </section>
 
     <section class="menu-options">
-      <h2 id="mission-title">Einsatz</h2>
-      <details class="flight-options">
-        <summary id="flight-summary">Flug- und Kampfoptionen</summary>
-      <div class="opt-group">
-        <label class="opt-label"><input type="checkbox" id="opt-invert" checked> <span id="lbl-opt-invert">Nick-Achse klassisch (W/↑ = Nase runter, S/↓ = hoch)</span></label>
-        <label class="opt-label"><input type="checkbox" id="opt-markers" checked> <span id="lbl-opt-markers">Zielmarker & Vorhaltepunkt</span></label>
-        <label class="opt-label"><input type="checkbox" id="opt-inf-ammo" checked> <span id="lbl-opt-inf-ammo">Unbegrenzte Munition für alle</span></label>
-        <label class="opt-label"><input type="checkbox" id="opt-runway-start"> <span id="lbl-opt-runway-start">Auf Startbahn starten (Heimflugplatz)</span></label>
-        <label class="opt-label"><input type="checkbox" id="opt-friendly-fire" checked> <span id="lbl-opt-friendly-fire">Friendly Fire (Eigenbeschuss)</span></label>
-        <label class="opt-label"><input type="checkbox" id="opt-flak" checked> <span id="lbl-opt-flak">Flugplatz-Flak</span></label>
-      </div>
-      </details>
+      <h2 class="panel-title" id="mission-title">Einsatz</h2>
         <div class="opt-label" id="wrap-killminer" style="display:none; gap:8px; flex-wrap:wrap; align-items:center;">
           <label class="opt-label"><input type="checkbox" id="opt-killminer" checked> <span id="lbl-opt-killminer">₿ Bitcoin Kill-Mining</span></label>
           <select id="opt-killminer-mode" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:2px 6px; font-size:12px;">
@@ -251,12 +241,6 @@
         <label class="opt-label" id="wrap-personality"><span id="pilot-label">Pilotenprofil</span>
           <select id="pilot-style"></select>
         </label>
-        <label class="opt-label" id="wrap-debug">
-          <span><input type="checkbox" id="opt-pilot-debug"> <span id="debug-label">KI-Telemetrie</span></span>
-        </label>
-        <label class="opt-label" id="wrap-traffic">
-          <span><input type="checkbox" id="opt-traffic"> <span id="traffic-label">Flugplatzverkehr</span></span>
-        </label>
         <label class="opt-label" id="wrap-bots"><span id="lbl-opt-bots">Piloten:</span>
           <select id="opt-bots" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:3px 6px;">
             <option value="4">8 Piloten (4v4 / FFA)</option>
@@ -268,6 +252,21 @@
           </select>
         </label>
       </div>
+      <div class="mission-switches">
+        <label class="opt-label"><input type="checkbox" id="opt-inf-ammo" autocomplete="off"> <span id="lbl-opt-inf-ammo">Unbegrenzte Munition für alle</span></label>
+        <label class="opt-label" id="wrap-traffic"><input type="checkbox" id="opt-traffic" autocomplete="off" checked> <span id="traffic-label">NPC-Flugplatzverkehr</span></label>
+      </div>
+      <details class="flight-options">
+        <summary id="flight-summary">Flug- und Kampfoptionen</summary>
+        <div class="opt-group">
+          <label class="opt-label"><input type="checkbox" id="opt-invert" checked> <span id="lbl-opt-invert">Nick-Achse klassisch (W/↑ = Nase runter, S/↓ = hoch)</span></label>
+          <label class="opt-label"><input type="checkbox" id="opt-markers" checked> <span id="lbl-opt-markers">Zielmarker & Vorhaltepunkt</span></label>
+          <label class="opt-label"><input type="checkbox" id="opt-runway-start"> <span id="lbl-opt-runway-start">Auf Startbahn starten (Heimflugplatz)</span></label>
+          <label class="opt-label"><input type="checkbox" id="opt-friendly-fire" checked> <span id="lbl-opt-friendly-fire">Friendly Fire (Eigenbeschuss)</span></label>
+          <label class="opt-label"><input type="checkbox" id="opt-flak" checked> <span id="lbl-opt-flak">Flugplatz-Flak</span></label>
+          <label class="opt-label" id="wrap-debug"><input type="checkbox" id="opt-pilot-debug"> <span id="debug-label">KI-Telemetrie</span></label>
+        </div>
+      </details>
       <button class="btn-launch" id="btn-launch">Abheben</button>
     </section>
     </div>

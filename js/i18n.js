@@ -7,6 +7,7 @@ const I18N = {
   de: {
     menuSub: 'Hangar · Wähle dein Flugzeug',
     missionTitle: 'Einsatz',
+    combatStyles: { turn: 'Kurvenkampf', energy: 'Energiekampf', pass: 'Schnellangriff', roll: 'Rollmanöver', vertical: 'Vertikalkampf' },
     flightSummary: 'Flug- und Kampfoptionen',
     optInvert: 'Nick-Achse klassisch (W/↑ = Nase runter, S/↓ = hoch)',
     optMarkers: 'Zielmarker & Vorhaltepunkt',
@@ -199,6 +200,7 @@ const I18N = {
   en: {
     menuSub: 'Hangar · Choose your aircraft',
     missionTitle: 'Mission',
+    combatStyles: { turn: 'Turn fighting', energy: 'Energy fighting', pass: 'High-speed pass', roll: 'Roll maneuvers', vertical: 'Vertical fighting' },
     flightSummary: 'Flight and combat options',
     optInvert: 'Classic pitch axis (W/↑ = nose down, S/↓ = pull up)',
     optMarkers: 'Target markers & lead indicator',

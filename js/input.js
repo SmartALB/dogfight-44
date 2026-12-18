@@ -12,7 +12,7 @@ const inputOpts = {
   controlMode: isTouchDevice ? 'touch' : 'mouseaim',
   invertPitch: true,
   showMarkers: true,
-  infiniteAmmo: true,
+  infiniteAmmo: false,
   friendlyFire: true,
   flakEnabled: (() => {
     try { return localStorage.getItem('dogfight44_flak') !== '0'; } catch (_) { return true; }
