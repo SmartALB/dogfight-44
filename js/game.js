@@ -707,7 +707,8 @@ function syncModeOptionVisibility() {
   document.getElementById('wrap-bots').style.display = ['team', 'nations', 'ffa'].includes(m) ? 'flex' : 'none';
   const aiWrap = document.getElementById('wrap-ai-diff');
   if (aiWrap) aiWrap.style.display = m === 'practice' ? 'none' : 'flex';
-  for (const id of ['wrap-personality','wrap-debug','wrap-traffic']) {
+  document.getElementById('wrap-personality').style.display = m === 'duel' ? 'flex' : 'none';
+  for (const id of ['wrap-debug','wrap-traffic']) {
     document.getElementById(id).style.display = m === 'practice' ? 'none' : 'flex';
   }
 }
