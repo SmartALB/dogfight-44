@@ -45,7 +45,7 @@ class Aircraft {
     this.gearDown = false;
     this.onGround = false;
     this.repairing = false;
-    this.repairTimer = 0;
+    this.serviceProgress = 0;
     this.repairDoneTimer = 0;
     this.engineTemp = 72;
     this.aoa = 0;
@@ -121,7 +121,8 @@ class Aircraft {
     this.wep = false;
     this.flaps = false;
     this.repairing = false;
-    this.repairTimer = 0;
+    this.serviceProgress = 0;
+    this.airfieldPlan = null;
     this.repairDoneTimer = 0;
     this.engineTemp = 72;
     this.aoa = 0;
@@ -186,6 +187,46 @@ class Aircraft {
     return this.runwayDistance < 1100;
   }
 
+  // Parallel work: a full overhaul takes longer than replacing a few rounds.
+  get serviceDeficit() {
+    const s = this.spec;
+    return Math.max(0, 1 - this.hp / s.hp, 1 - this.parts.engine / 100,
+      1 - this.parts.wingL / 100, 1 - this.parts.wingR / 100, 1 - this.parts.tail / 100,
+      s.mgAmmo ? 1 - this.mgAmmo / s.mgAmmo : 0,
+      s.cannonAmmo ? 1 - this.cannonAmmo / s.cannonAmmo : 0,
+      (this.engineTemp - 78) / 46, this.gearDown ? 0 : 0.1);
+  }
+
+  serviceOnGround(af, dt) {
+    if (!af || af.side !== this.side || this.speed !== 0) {
+      this.repairing = false;
+      return;
+    }
+    const missing = this.serviceDeficit;
+    if (!missing && !this.repairing) return;
+    if (!this.repairing) {
+      this.serviceStart = missing;
+      this.repairDoneTimer = 0;
+      this.mgCredit = this.cannonCredit = 0;
+    }
+    this.gearDown = true;
+    this.hp = Math.min(this.spec.hp, this.hp + this.spec.hp * dt / 25);
+    for (const part of ['engine', 'wingL', 'wingR', 'tail']) {
+      this.parts[part] = Math.min(100, this.parts[part] + 4 * dt);
+    }
+    if (this.engineTemp > 68) this.engineTemp = Math.max(68, this.engineTemp - 4 * dt);
+    this.mgCredit += this.spec.mgAmmo * dt / 12;
+    this.cannonCredit += this.spec.cannonAmmo * dt / 12;
+    this.mgAmmo = Math.min(this.spec.mgAmmo, this.mgAmmo + Math.floor(this.mgCredit));
+    this.cannonAmmo = Math.min(this.spec.cannonAmmo, this.cannonAmmo + Math.floor(this.cannonCredit));
+    this.mgCredit %= 1;
+    this.cannonCredit %= 1;
+    const remaining = this.serviceDeficit;
+    this.serviceProgress = Math.max(0, 1 - remaining / this.serviceStart);
+    this.repairing = remaining > 0;
+    if (!this.repairing) this.repairDoneTimer = 5;
+  }
+
   stepPhysics(dt) {
     if (!this.alive) return;
 
@@ -203,7 +244,7 @@ class Aircraft {
     this.effThrottle += (targetThr - this.effThrottle) * (1 - Math.exp(-dt * handling.spool));
 
     // -----------------------------------------------------------------------
-    // GROUND ROLL, TAXI TURNING, BRAKING, TAKEOFF & 30s HOME AIRFIELD REPAIR
+    // GROUND ROLL, TAXI TURNING, BRAKING, TAKEOFF & HOME AIRFIELD REPAIR
     // -----------------------------------------------------------------------
     if (this.onGround) {
       _euler.setFromQuaternion(this.quat, 'YXZ');
@@ -263,38 +304,12 @@ class Aircraft {
       const targetTemp = 66 + effThr * 24;
       this.engineTemp += (targetTemp - this.engineTemp) * Math.min(1, dt * 0.4);
 
-      // Home Airfield 30-Second Repair & Rearm when stopped on friendly airfield!
-      const onHomeAF = !!(af && af.side === this.side);
-      const needsService = (this.hp < s.hp - 0.5)
-        || (this.parts.engine < 99.5) || (this.parts.wingL < 99.5) || (this.parts.wingR < 99.5) || (this.parts.tail < 99.5)
-        || (this.mgAmmo < s.mgAmmo) || (this.cannonAmmo < s.cannonAmmo) || (this.engineTemp > 78);
-
-      if (this.isPlayer && onHomeAF && this.speed < 6.0 && needsService) {
-        if (!this.repairing) {
-          this.repairing = true;
-          this.repairTimer = 30.0;
-        }
-        this.repairTimer = Math.max(0, this.repairTimer - dt);
-        if (this.repairTimer <= 0) {
-          this.hp = s.hp;
-          this.parts = { engine: 100, wingL: 100, wingR: 100, tail: 100 };
-          this.engineTemp = 68;
-          this.mgAmmo = s.mgAmmo;
-          this.cannonAmmo = s.cannonAmmo;
-          this.gearDown = true;
-          this.repairing = false;
-          this.repairDoneTimer = 5.0;
-        }
-      } else if (this.speed >= 7.0 || !onHomeAF || !needsService) {
-        this.repairing = false;
-        this.repairTimer = 0;
-      }
+      this.serviceOnGround(af, dt);
 
       // Active pilot rotation liftoff (pull back on stick past Vr; only auto-lifts at extreme overspeed)
       if (!braking && this.gearDown && this.speed >= takeoffSpd && (this.inPitch > 0.12 || this.speed >= takeoffSpd * 1.65)) {
         this.onGround = false;
         this.repairing = false;
-        this.repairTimer = 0;
         this.quat.setFromEuler(new THREE.Euler(0.11, yaw, 0, 'YXZ'));
         _fwd.set(0, 0, -1).applyQuaternion(this.quat);
         this.vel.copy(_fwd).multiplyScalar(this.speed);
@@ -653,7 +668,7 @@ class Aircraft {
     if (this.cannonCooldown > 0) this.cannonCooldown -= dt;
 
     // Me 262 has only 4× 30mm MK 108 cannons — allow firing them with either MG or Cannon trigger!
-    const infAmmo = this.isPlayer && (inputOpts.infiniteAmmo || gameMode === 'practice');
+    const infAmmo = inputOpts.infiniteAmmo || gameMode === 'practice';
     const wantsCannon = this.fireCannon || (s.mgAmmo === 0 && this.fireMG);
     if (this.fireMG && s.mgAmmo > 0 && (this.mgAmmo > 0 || infAmmo) && this.mgCooldown <= 0) {
       this.mgCooldown = s.mgRate;

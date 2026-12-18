@@ -164,6 +164,13 @@ function updateAI(ai, dt) {
   // Allows shallow low-altitude pursuit (~120m AGL) over flat airfields while still pulling up early from steep dives
   const groundH = Math.max(0, getTerrainHeight(ai.pos.x, ai.pos.z));
   const agl = ai.pos.y - groundH;
+  const empty = !inputOpts.infiniteAmmo && ai.mgAmmo <= 0 && ai.cannonAmmo <= 0;
+  const needsService = empty || ai.hp < ai.spec.hp * 0.28 || ai.parts.engine < 35;
+  if (!ai.airfieldPlan && (ai.onGround || needsService)) beginReturn(ai);
+  if (ai.airfieldPlan) {
+    updateAirfieldPilot(ai);
+    return;
+  }
   const futureAgl = agl + ai.vel.y * 3.2;
   const steepDive = ai.vel.y < -14;
   const terrainDanger = agl < 115 || (ai.vel.y < -8 && futureAgl < 110) || (steepDive && futureAgl < 185);
@@ -282,10 +289,6 @@ function updateAI(ai, dt) {
   let pursuingTarget = false;
   let headOnAvoid = false;
 
-  // Check if heavily damaged or Winchester (out of ammo) in Team mode -> RTB to friendly airfield flak umbrella!
-  const outOfAmmo = (ai.spec.mgAmmo > 0 ? ai.mgAmmo <= 0 : true) && (ai.spec.cannonAmmo > 0 ? ai.cannonAmmo <= 0 : true);
-  const needsRTB = (gameMode === 'team') && (ai.hp < ai.spec.hp * 0.28 || ai.parts.engine < 35 || outOfAmmo);
-
   // Check if dangerously close to an enemy airfield with active Flak batteries
   let dangerEnemyAF = null;
   if (inputOpts.flakEnabled && gameMode === 'team' && typeof AIRFIELDS !== 'undefined' && ai.pos.y < 4200) {
@@ -317,7 +320,7 @@ function updateAI(ai, dt) {
     bestDist = ai.pos.distanceTo(target.pos);
   }
   const avoidFlak = dangerEnemyAF && (!target || bestDist > 520);
-  const plan = target && !outside && !needsRTB && !avoidFlak
+  const plan = target && !outside && !avoidFlak
     ? advancePilot(ai, target, bestDist, agl, defensive, dt, useModel) : null;
   if (!plan) {
     ai.pilotPlan = null;
@@ -374,19 +377,6 @@ function updateAI(ai, dt) {
         ai.flaps = true;
       }
     }
-  } else if (needsRTB && typeof AIRFIELDS !== 'undefined') {
-    // Retreat toward nearest friendly airfield (luring pursuers under friendly AA Flak!)
-    let homeAF = AIRFIELDS[0];
-    let bestAfDist = Infinity;
-    for (const af of AIRFIELDS) {
-      if (af.side !== ai.side) continue;
-      const dAf = Math.hypot(ai.pos.x - af.x, ai.pos.z - af.z);
-      if (dAf < bestAfDist) { bestAfDist = dAf; homeAF = af; }
-    }
-    const jink = Math.sin(ai.aiManeuverTimer * 1.7 + ai.id) * 180;
-    aimPoint.set(homeAF.x + jink, Math.max(groundH + 420, homeAF.y + 520), homeAF.z - jink);
-    ai.throttle = 1.0;
-    ai.wep = ai.engineTemp < 100;
   } else if (dangerEnemyAF && (!target || bestDist > 520)) {
     // Steer clear of active enemy airfield AA Flak umbrella when not locked in a close kill shot
     const ax = ai.pos.x - dangerEnemyAF.x;

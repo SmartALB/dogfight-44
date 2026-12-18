@@ -430,6 +430,9 @@ function updatePilotDisplay(p) {
       const symbol = {reversed:'✓', improved:'↗', failed:'×', pending:'…', inconclusive:'–'}[move.result];
       lines.push(`${symbol} ${move.name}`);
     }
+  } else if (ai.airfieldPlan) {
+    lines.push(`${ai.airfieldPlan.af.name} · ${ai.airfieldPlan.phase.toUpperCase()}`);
+    if (ai.repairing) lines.push(`${L().repairing} ${Math.floor(ai.serviceProgress * 100)}%`);
   } else lines.push('RECOVERY');
   if (gameMode === 'duel' && llmPilot.enabled) {
     if (now < llmPilot.maneuverUntil) lines.push(`LLM → ${llmPilot.currentManeuver}`);
@@ -506,7 +509,7 @@ function updateHUD(dt) {
   engineWarning.style.display = engineOut || p.engineTemp > 106 ? 'block' : 'none';
   document.getElementById('warn-low').style.display = (!p.onGround && !p.gearDown && p.pos.y - groundH < 95 && p.vel.y < -8) ? 'block' : 'none';
 
-  // Home Airfield 30s Repair & Rearm Banner
+  // Home airfield service: actual work completed, not elapsed time.
   const repWrap = document.getElementById('repair-banner');
   if (repWrap) {
     const repTxt = document.getElementById('repair-text');
@@ -514,9 +517,9 @@ function updateHUD(dt) {
     if (p.repairing) {
       repWrap.style.display = 'block';
       repWrap.classList.remove('done');
-      const sec = Math.ceil(p.repairTimer);
-      if (repTxt) repTxt.textContent = `${L().repairing} ${sec}s`;
-      if (repFill) repFill.style.width = `${Math.min(100, Math.round(((30 - p.repairTimer) / 30) * 100))}%`;
+      const percent = Math.floor(p.serviceProgress * 100);
+      if (repTxt) repTxt.textContent = `${L().repairing} ${percent}%`;
+      if (repFill) repFill.style.width = `${percent}%`;
     } else if (p.repairDoneTimer > 0) {
       repWrap.style.display = 'block';
       repWrap.classList.add('done');
