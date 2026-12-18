@@ -11,20 +11,45 @@ let aiDifficulty = (() => {
   return 'veteran';
 })();
 
-// Fraction of combined MG and cannon rounds reserved for the flight home.
-const PILOT_RESERVES = {
-  aggressive: 0, turn: 0.08, ace: 0.10, adaptive: 0.15,
-  energy: 0.18, veteran: 0.20, technical: 0.25, unpredictable: null
+// Return below these remaining percentages. Structure = weakest wing or tail.
+const RETURN_LIMITS = {
+  aggressive:    { ammo: 0,  hp: 15, engine: 25, structure: 15 },
+  turn:          { ammo: 8,  hp: 30, engine: 35, structure: 45 },
+  ace:           { ammo: 10, hp: 35, engine: 45, structure: 30 },
+  adaptive:      { ammo: 15, hp: 50, engine: 60, structure: 40 },
+  energy:        { ammo: 18, hp: 40, engine: 65, structure: 35 },
+  veteran:       { ammo: 20, hp: 55, engine: 60, structure: 45 },
+  technical:     { ammo: 25, hp: 60, engine: 70, structure: 50 },
+  unpredictable: null
 };
+
+function setPilotProfile(ai, personality) {
+  ai.personality = personality;
+  // Roll once per pilot, not on every tick or after each repair.
+  if (personality === 'unpredictable') {
+    const hp = 20 + Math.floor(Math.random() * 41);
+    ai.returnLimits = { ammo: 5 + Math.random() * 25, hp, engine: hp + 10, structure: hp - 5 };
+  } else {
+    ai.returnLimits = RETURN_LIMITS[personality] ?? RETURN_LIMITS.adaptive;
+  }
+}
 
 function assignBattlePilot(ai) {
   // Only specialists override the aircraft's native maneuver style.
   const style = PILOT_STYLES[ai.spec.id];
-  const profiles = Object.keys(PILOT_RESERVES).filter(profile =>
+  const profiles = Object.keys(RETURN_LIMITS).filter(profile =>
     profile === style || (profile !== 'turn' && profile !== 'energy'));
-  ai.personality = profiles[Math.floor(Math.random() * profiles.length)];
-  // Roll once per pilot, never on each AI tick.
-  ai.ammoReserve = PILOT_RESERVES[ai.personality] ?? (0.05 + Math.random() * 0.25);
+  setPilotProfile(ai, profiles[Math.floor(Math.random() * profiles.length)]);
+}
+
+function needsAirfieldService(ai) {
+  const limits = ai.returnLimits ?? RETURN_LIMITS.adaptive;
+  const capacity = ai.spec.mgAmmo + ai.spec.cannonAmmo;
+  const remaining = ai.mgAmmo + ai.cannonAmmo;
+  const lowAmmo = !inputOpts.infiniteAmmo && capacity > 0 &&
+    (remaining === 0 || remaining * 100 < capacity * limits.ammo);
+  return lowAmmo || ai.hp * 100 < ai.spec.hp * limits.hp || ai.parts.engine < limits.engine ||
+    Math.min(ai.parts.wingL, ai.parts.wingR, ai.parts.tail) < limits.structure;
 }
 
 const AI_PROFILES = {
@@ -180,13 +205,7 @@ function updateAI(ai, dt) {
   // Allows shallow low-altitude pursuit (~120m AGL) over flat airfields while still pulling up early from steep dives
   const groundH = Math.max(0, getTerrainHeight(ai.pos.x, ai.pos.z));
   const agl = ai.pos.y - groundH;
-  const capacity = ai.spec.mgAmmo + ai.spec.cannonAmmo;
-  const remaining = ai.mgAmmo + ai.cannonAmmo;
-  const lowAmmo = !inputOpts.infiniteAmmo && capacity > 0 &&
-    (remaining === 0 || remaining < capacity * (ai.ammoReserve ?? 0.15));
-  const needsService = lowAmmo || ai.hp < ai.spec.hp * 0.50 || ai.parts.engine < 60 ||
-    Math.min(ai.parts.wingL, ai.parts.wingR, ai.parts.tail) < 40;
-  if (!ai.airfieldPlan && (ai.onGround || needsService)) beginReturn(ai);
+  if (!ai.airfieldPlan && (ai.onGround || needsAirfieldService(ai))) beginReturn(ai);
   if (ai.airfieldPlan) {
     updateAirfieldPilot(ai);
     return;

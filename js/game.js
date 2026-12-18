@@ -200,6 +200,7 @@ function startArena() {
       : rivalPool[Math.floor(Math.random() * rivalPool.length)];
     const rivalName = (rivalSpec.side === 'axis' ? CALLSIGNS_AXIS : CALLSIGNS_ALLIED)[0];
     const ai = new Aircraft(nextId++, rivalSpec, false, rivalName);
+    setPilotProfile(ai, pilotPersonality);
     spawnPlaneInArena(ai);
     planes.push(ai);
     lockedTargetId = ai.id;
