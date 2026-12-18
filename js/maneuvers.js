@@ -10,7 +10,7 @@ const FLIGHT_PLANS = {
   PURE_PURSUIT: ['direct', 'lead'],
   HIGH_YOYO: ['up', 'cutIn', 'lead'],
   LOW_YOYO: ['down', 'cutIn', 'lead'],
-  BOOM_ZOOM: ['dive', 'lead', 'extend', 'zoom'],
+  BOOM_ZOOM: ['gain', 'dive', 'extend', 'zoom'],
   HIGH_SPEED_PASS: ['direct', 'track', 'extend'],
   BARREL_ATTACK: ['barrel', 'lag', 'lead'],
   ZOOM_CLIMB: ['zoom', 'level', 'tail'],
@@ -42,6 +42,11 @@ const PILOT_STYLES = {
   me262: 'pass', he162: 'pass', me410: 'pass',
   fw190: 'roll', corsair: 'roll', la7: 'roll',
   bf109: 'vertical', ki84: 'vertical'
+};
+// Desired height advantage in metres, not an absolute altitude.
+const ATTACK_HEIGHT = {
+  p47: 550, p38: 500, ta152: 500, p51: 450, fw190: 400, corsair: 400,
+  bf109: 350, ki84: 300, me262: 400, he162: 350, me410: 350
 };
 const PILOT_INTERVAL = { rookie: 1.5, veteran: 0.8, ace: 0.4, legend: 0.18 };
 const ROLL_STEPS = { roll: 2, snap: 2, barrel: 2, reverseBarrel: 2, invert: 1 };
@@ -156,7 +161,6 @@ function pilotChoices(ai, target, distance, agl, threat) {
     if (ahead > 0.9 && distance < 850) picks.push('LEAD_PURSUIT');
     if (advanced && ahead > 0 && distance < 420 && closing > 35) picks.push('HIGH_YOYO','LAG_PURSUIT');
     if (advanced && style === 'pass' && fast && ahead > 0) picks.push('HIGH_SPEED_PASS','ZOOM_CLIMB');
-    if (advanced && style === 'energy' && ai.pos.y > target.pos.y + 120) picks.push('BOOM_ZOOM');
     if (advanced && fast && distance < 1250 && (style === 'vertical' || style === 'energy')) picks.push('ENERGY_TRAP','ZOOM_CLIMB');
     if (vertical && ahead < -0.25) picks.push('IMMELMANN','VERTICAL_REVERSAL','LOOP','HALF_CUBAN_EIGHT','HAMMERHEAD');
     if (acro && style === 'roll' && ahead > 0) picks.push('BARREL_ATTACK');
@@ -190,6 +194,14 @@ function pilotChoices(ai, target, distance, agl, threat) {
     pool.unshift(...pool.splice(index, 1));
   } else if (personality === 'ace' && !threat && ahead > 0.65 && distance < 700) {
     pool.unshift(...pool.splice(pool.indexOf('LEAD_PURSUIT'), 1));
+  }
+  const height = ATTACK_HEIGHT[ai.spec.id];
+  const advantage = ai.pos.y - target.pos.y;
+  const canDive = advantage >= 180 && distance > 850 && distance < 2400 && advantage < distance * 0.7;
+  const canClimb = distance > 1800 && distance < 4400 && advantage > -250 &&
+    advantage < height && fast && ai.parts.engine > 55 && ai.engineTemp < 105;
+  if (height && advanced && !threat && !d.active && ahead > 0.6 && (canClimb || canDive)) {
+    pool.unshift('BOOM_ZOOM');
   }
   return pool.slice(0, 6);
 }
@@ -239,8 +251,9 @@ function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
   const repeated = d.history[0]?.result === 'failed' && d.history[0].name === llmPilot.currentManeuver;
   const request = fresh && !(threat && repeated && ai.pilotChoices.length > 1 && distance > 90)
     ? llmPilot.currentManeuver : null;
-  const ready = plan && !passing && now >= plan.unlock && !plan.rotating && !ACROBATIC.has(plan.name);
-  const takePass = ready && request === 'HEAD_ON_PASS';
+  const ready = plan && !passing && plan.name !== 'BOOM_ZOOM' &&
+    now >= plan.unlock && !plan.rotating && !ACROBATIC.has(plan.name);
+  const takePass = request === 'HEAD_ON_PASS' && (ready || plan?.step === 'gain');
   const shot = !threat && distance < 700 && d.ahead > 0.965;
   const switchToLead = ready && !takePass && shot && !plan.firing && plan.name !== 'LEAD_PURSUIT';
   const changeDefense = ready && d.active && threat && request && request !== plan.name &&
@@ -255,6 +268,8 @@ function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
       dir: name === 'BREAK_LEFT' ? -1 : name === 'BREAK_RIGHT' ? 1 : (d.active ? d.side : ai.aiBreakDir) || 1,
       unlock: now + Math.max(0.5, PILOT_INTERVAL[aiDifficulty]), elapsed: 0, angle: 0
     };
+    if (name === 'BOOM_ZOOM' && (distance <= 1800 ||
+        (distance < 2400 && ai.pos.y - target.pos.y >= 180))) plan.phase = 2;
   }
   const step = FLIGHT_PLANS[plan.name][plan.phase - 1];
   plan.elapsed += dt;
@@ -328,15 +343,37 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
     plan.firing = false;
     complete = d.ahead > 0.62;
     duration = 10;
+  } else if (step === 'gain') {
+    // Aim above the opponent, trading only spare speed for altitude.
+    const height = ATTACK_HEIGHT[ai.spec.id];
+    const advantage = ai.pos.y - target.pos.y;
+    const slope = clamp((ai.speed / ai.spec.cruiseSpeed - 0.7) * 0.85, 0.08, 0.36);
+    aim.y = ai.pos.y + Math.min(distance * slope, Math.max(0, height - advantage) * 2);
+    // Slower pitch response needs a longer run-in, especially on the P-47.
+    const runIn = clamp(5.8 / ai.spec.pitchRate, 4.5, 6);
+    complete = advantage >= height - 20 || distance < Math.max(1250, d.closing * runIn) ||
+      ai.speed < Math.max(ai.spec.cruiseSpeed * 0.8, ai.stallReference * 1.6) || ai.engineTemp >= 105;
+    duration = 12;
+    if (d.ahead < 0.25 || agl < 300) plan.finished = true;
+  } else if (plan.name === 'BOOM_ZOOM' && step === 'dive' &&
+      (agl < Math.max(300, -ai.vel.y * 4 + 150) || distance < Math.max(200, d.closing * 1.1) || d.ahead < 0.1)) {
+    plan.firing = false;
+    bank(0, 0.7);
+    complete = true;
   } else if (plan.firing) {
     const cannon = !ai.spec.mgAmmo || (distance < prof.fireRangeCannon && ai.cannonAmmo > 0);
     const speed = cannon ? ai.spec.cannonSpeed : ai.spec.mgSpeed;
     const gravity = cannon ? ai.spec.cannonGravity : ai.spec.mgGravity;
     const error = Math.sin(ai.aiManeuverTimer * 1.9 + ai.id) * prof.leadError;
     computeIterativeLead(ai, target, speed, gravity ?? 1, 1 + error, aim);
-    duration = plan.name === 'HEAD_ON_PASS' ? 8 : step === 'dive' ? 2 : 1.25;
-    complete = step === 'dive' && distance < 550;
-    if (distance < 280 && ai.speed > target.speed) { ai.throttle = 0.65; ai.wep = false; }
+    if (plan.name === 'BOOM_ZOOM') {
+      duration = 12;
+      if (ai.speed > ai.spec.compressSpeed * 0.95) { ai.throttle = 0.25; ai.wep = false; }
+    } else {
+      duration = plan.name === 'HEAD_ON_PASS' ? 8 : step === 'dive' ? 2 : 1.25;
+      complete = step === 'dive' && distance < 550;
+      if (distance < 280 && ai.speed > target.speed) { ai.throttle = 0.65; ai.wep = false; }
+    }
   } else if (step === 'tail' || step === 'lag' || step === 'cutIn' || step === 'direct') {
     const offset = step === 'tail' ? -0.42 : step === 'lag' ? -0.22 : step === 'cutIn' ? 0.16 : 0;
     aim.addScaledVector(_aiEnemyFwd.set(0,0,-1).applyQuaternion(target.quat), Math.min(420, distance) * offset);
@@ -347,6 +384,11 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
     bank(0, ((step === 'extend' ? 0.12 : 0) - ai.pitchAngle) * Math.cos(ai.rollAngle));
     complete = step !== 'extend' && Math.abs(ai.rollAngle) < 0.15 && Math.abs(ai.pitchAngle) < 0.15;
     duration = step === 'extend' ? 1.65 : 2;
+  } else if (step === 'zoom' && plan.name === 'BOOM_ZOOM') {
+    bank(0, (0.45 - ai.pitchAngle) * 1.55);
+    complete = ai.speed < Math.max(ai.spec.cruiseSpeed * 0.85, ai.stallReference * 1.65) ||
+      ai.pos.y - target.pos.y >= ATTACK_HEIGHT[ai.spec.id];
+    duration = 5;
   } else if (step === 'up' || step === 'down' || step === 'zoom' || step === 'vertical') {
     const angle = { up: 0.48, down: -0.31, zoom: 0.64, vertical: 1.28 }[step];
     bank(0, (angle - ai.pitchAngle) * 1.55);
@@ -374,11 +416,11 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
     const turnSpeed = Math.max(ai.stallReference * 1.75, ai.spec.cruiseSpeed * 0.82);
     ai.throttle = clamp(0.45 + (turnSpeed - ai.speed) / 18, 0.05, 1);
     ai.wep = ai.speed < turnSpeed - 12 && ai.engineTemp < 100;
-  } else if (plan.model && !plan.defensive && !plan.manual && ai.speed > ai.stallReference * 1.55) {
+  } else if (plan.model && plan.name !== 'BOOM_ZOOM' && !plan.defensive && !plan.manual && ai.speed > ai.stallReference * 1.55) {
     ai.throttle = ({ CUT: 0.55, CRUISE: 0.8, FULL: 1, WEP: 1 })[llmPilot.throttleCmd] ?? ai.throttle;
     ai.wep = llmPilot.throttleCmd === 'WEP' && ai.engineTemp < 106;
   }
-  ai.flaps = prof.useFlaps && (plan.model && !plan.defensive ? llmPilot.flapsCmd : distance < 540 && !plan.rotating)
+  ai.flaps = plan.name !== 'BOOM_ZOOM' && prof.useFlaps && (plan.model && !plan.defensive ? llmPilot.flapsCmd : distance < 540 && !plan.rotating)
     && ai.speed < ai.spec.cruiseSpeed * 0.96 && ai.speed > ai.stallReference * 1.35 && agl > 300;
   if (d.active && plan.defensive && !plan.rotating && !d.counter &&
       ai.aiManeuverTimer - plan.started > 3.5 && d.score < plan.entry + 0.06) {

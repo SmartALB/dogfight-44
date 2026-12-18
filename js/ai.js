@@ -524,6 +524,8 @@ function updateAI(ai, dt) {
   let cmdPitch = 0, cmdRoll = 0, cmdYaw = 0;
 
   const nearAim = !evading && pursuingTarget && target && toAim.z < -0.84 && bestDist < 950;
+  // Keep the wings upright for a controlled diving pass and subsequent pull-out.
+  const rollInverted = plan?.name !== 'BOOM_ZOOM' && agl > 430 && toAim.y < -0.15;
   if (ai.stallAmount > 0.32 || ai.speed < ai.stallReference * 1.25) {
     // Stall recovery
     cmdPitch = -0.5;
@@ -559,7 +561,7 @@ function updateAI(ai, dt) {
     // Precision gunnery tracking: damped pitch + yaw onto the exact ballistic lead point!
     const localPitch = Math.atan2(toAim.y, Math.max(0.15, -toAim.z));
     const localYaw = -Math.atan2(toAim.x, Math.max(0.15, -toAim.z));
-    const rollY = (agl > 430 && toAim.y < -0.15) ? toAim.y : Math.max(0.22, toAim.y);
+    const rollY = rollInverted ? toAim.y : Math.max(0.22, toAim.y);
     const desiredRoll = Math.atan2(toAim.x, rollY);
     const gEase = ai.gForce > prof.gLimit
       ? Math.max(0.35, 1 - (ai.gForce - prof.gLimit) * 0.3)
@@ -570,7 +572,7 @@ function updateAI(ai, dt) {
     cmdYaw = Math.max(-0.75, Math.min(0.75, localYaw * (prof.aimGain * 0.72) - ai.angVelY * 0.25));
   } else {
     // Allow full inverted roll-in onto diving targets when safely high (Split-S / diving pursuit!)
-    const rollY = (agl > 430 && toAim.y < -0.15) ? toAim.y : Math.max(0.18, toAim.y);
+    const rollY = rollInverted ? toAim.y : Math.max(0.18, toAim.y);
     const desiredRoll = Math.atan2(toAim.x, rollY);
     const localPitch = Math.atan2(toAim.y, Math.max(0.15, -toAim.z));
     const gEase = ai.gForce > prof.gLimit
