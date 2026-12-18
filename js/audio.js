@@ -580,40 +580,31 @@ class SoundEngine {
       out.connect(this.master);
     }
 
-    const pitch = (0.90 + Math.random() * 0.20) * (heavy ? 0.78 : 1);
-    const envelope = (source, level, duration) => {
+    // Excite short bands of metal resonance with fresh noise, not pitched tones.
+    const pitch = (0.91 + Math.random() * 0.18) * (heavy ? 0.88 : 1);
+    const burst = (hz, q, level, duration, delay = 0) => {
+      const start = now + delay;
+      const source = ctx.createBufferSource();
+      source.buffer = this.noiseBuf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = Math.min(hz * pitch, ctx.sampleRate * 0.45);
+      filter.Q.value = q;
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(level, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-      source.connect(gain);
+      gain.gain.setValueAtTime(level, start);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      source.connect(filter);
+      filter.connect(gain);
       gain.connect(out);
+      source.start(start, Math.random() * 1.5, duration);
     };
 
-    // Short, broadband crack followed by the lower punch of the airframe.
-    const crack = ctx.createBufferSource();
-    crack.buffer = this.noiseBuf;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.Q.value = 0.65;
-    filter.frequency.setValueAtTime(4800 * pitch, now);
-    filter.frequency.exponentialRampToValueAtTime(650, now + 0.045);
-    crack.connect(filter);
-    envelope(filter, heavy ? 0.82 : 0.68, heavy ? 0.125 : 0.075);
-    crack.start(now, Math.random() * 1.5, 0.13);
-
-    const strike = (hz, endHz, level, duration) => {
-      const osc = ctx.createOscillator();
-      osc.frequency.setValueAtTime(hz * pitch, now);
-      osc.frequency.exponentialRampToValueAtTime(endHz * pitch, now + duration);
-      envelope(osc, level, duration);
-      osc.start(now);
-      osc.stop(now + duration);
-    };
-    strike(245, 58, heavy ? 0.45 : 0.22, heavy ? 0.24 : 0.12);
-    // Inharmonic sheet-metal resonances: brighter wings, duller engine block.
-    const metal = pan ? 1280 : zone === 'engine' ? 640 : 940;
-    strike(metal, metal * 0.96, 0.18, heavy ? 0.27 : 0.18);
-    strike(metal * 2.37, metal * 2.3, 0.11, 0.105);
+    // Bright puncture, panel vibration, then a slightly delayed splintering tick.
+    const metal = pan ? 3500 : zone === 'engine' ? 1850 : 2750;
+    burst(7200, 0.85, heavy ? 0.66 : 0.56, 0.042);
+    burst(metal, 4.5, 0.54, heavy ? 0.15 : 0.095);
+    burst(metal * 1.83, 6, 0.30, 0.055, 0.004 + Math.random() * 0.009);
+    burst(480, 0.9, heavy ? 0.85 : 0.38, heavy ? 0.16 : 0.08);
   }
 
   playHit(onPlayer) {
