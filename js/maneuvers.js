@@ -24,6 +24,10 @@ const FLIGHT_PLANS = {
   JINK: ['jink', 'counter', 'jink', 'level'],
   BREAK_REVERSAL: ['break', 'reverse', 'direct'],
   TURN_REVERSAL: ['sustain', 'cutIn', 'lead'],
+  CIRCLE_FIGHT: ['tightCircle', 'cutIn', 'lead'],
+  CLIMBING_SPIRAL: ['spiralUp', 'level'],
+  SNAP_REVERSAL: ['feintBank', 'reverseBank', 'level'],
+  DIVING_ESCAPE: ['unload', 'diveRight', 'extend'],
   OVERSHOOT_REVERSAL: ['brakeTurn', 'reverse', 'lead'],
   BARREL_ROLL: ['barrel', 'level'],
   SNAP_ROLL: ['snap', 'level'],
@@ -124,9 +128,27 @@ function recordDefense(ai, plan, d) {
 }
 
 function pilotIntent(name) {
+  if (name === 'CIRCLE_FIGHT' || name === 'SNAP_REVERSAL') return 'REVERSE';
+  if (name === 'DIVING_ESCAPE' || name === 'CLIMBING_SPIRAL') return 'ESCAPE';
   if (['TURN_REVERSAL','BREAK_REVERSAL','OVERSHOOT_REVERSAL','SCISSORS','ROLLING_SCISSORS','SPLIT_S'].includes(name)) return 'REVERSE';
   if (['BREAK_LEFT','BREAK_RIGHT','JINK','DEFENSIVE_SPIRAL','BARREL_ROLL','SNAP_ROLL','AILERON_ROLL'].includes(name)) return 'ESCAPE';
   return 'PURSUE';
+}
+
+// Compare the two airframes, not just the pilot's preferred style.
+function matchupDefense(ai, target, distance, agl) {
+  const own = ai.spec, rival = target.spec;
+  const style = PILOT_STYLES[own.id];
+  if (rival.id === 'zero' && own.diveFactor >= 1.25 && agl > 900 &&
+      ai.speed < own.compressSpeed * 0.94) return 'DIVING_ESCAPE';
+  if (style === 'roll' && own.rollRate > rival.rollRate * 1.12 &&
+      distance < 550 && ai.speed < own.compressSpeed) return 'SNAP_REVERSAL';
+  if (style === 'turn' && own.stats.turn >= rival.stats.turn + 6 &&
+      ai.speed < own.cruiseSpeed * 1.25) return 'CIRCLE_FIGHT';
+  if (own.stats.climb >= 90 && own.stats.climb >= rival.stats.climb + 6 &&
+      !own.jet && distance > 320 && ai.speed > own.cruiseSpeed * 0.95 &&
+      ai.speed >= target.speed && ai.parts.engine > 70 && ai.engineTemp < 100) return 'CLIMBING_SPIRAL';
+  return null;
 }
 
 function pilotChoices(ai, target, distance, agl, threat) {
@@ -143,6 +165,10 @@ function pilotChoices(ai, target, distance, agl, threat) {
   if (threat) {
     const dodge = (d.active ? d.side : ai.aiBreakDir) < 0 ? 'BREAK_LEFT' : 'BREAK_RIGHT';
     const fit = advanced && ai.wingGLimit > 5 && ai.parts.tail > 40;
+    if (fit && d.active && ahead < -0.35) {
+      const tactic = matchupDefense(ai, target, distance, agl);
+      if (tactic) picks.push(tactic);
+    }
     if (fit && closing > 35 && distance < 400 && (style === 'roll' || style === 'pass')) picks.push('OVERSHOOT_REVERSAL');
     if (fit && d.active) picks.push('TURN_REVERSAL');
     if (fit && closing > 35 && distance < 400) picks.push('OVERSHOOT_REVERSAL');
@@ -332,6 +358,35 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
     steer(error * 1.65 - ai.angVelR * 0.18, clamp(Math.cos(error) * 1.5, 0, 1), -local.x);
     plan.firing = false;
     duration = 4;
+  } else if (step === 'unload' || step === 'diveRight') {
+    // Break right after accelerating, rather than turning flat with a Zero.
+    const diving = step === 'unload';
+    const pitch = diving ? -0.32 : -0.12;
+    bank(diving ? 0 : 1.12, (pitch - ai.pitchAngle) * 1.6 + (diving ? 0 : 0.42));
+    duration = diving ? 1.1 : 1.65;
+    complete = diving && ai.pitchAngle < -0.26;
+    if (agl < Math.max(550, 250 - ai.vel.y * 5) || ai.speed >= ai.spec.compressSpeed) {
+      bank(0, 0.55);
+      plan.finished = true;
+    }
+  } else if (step === 'feintBank' || step === 'reverseBank') {
+    const feint = step === 'feintBank';
+    const side = feint ? dir : -dir;
+    const banked = -side * Math.sin(ai.rollAngle);
+    bank(side * 1.22, clamp(banked, 0, 1) * (feint ? 0.55 : 0.95));
+    complete = feint && banked > 0.8;
+    duration = feint ? 0.75 : 1.8;
+  } else if (step === 'tightCircle' || step === 'spiralUp') {
+    const rising = step === 'spiralUp';
+    const pitch = rising ? 0.24 : 0;
+    const inclination = clamp(1.38 + (ai.pitchAngle - pitch) * 1.8, 0.65, 1.5);
+    bank(dir * inclination, clamp(-dir * Math.sin(ai.rollAngle), 0, 1) * (rising ? 0.8 : 1));
+    duration = rising ? 4 : 5;
+    complete = d.ahead > 0.45 || (rising && (ai.engineTemp >= 105 || ai.parts.engine < 65));
+    if (agl < 320 || ai.speed < ai.stallReference * 1.5 || ai.wingGLimit < 5) {
+      bank(0, 0.12);
+      plan.finished = true;
+    }
   } else if (step === 'sustain') {
     // Let the bank develop before pulling. Maintain the turn through a lost
     // tail warning rather than reversing as soon as the pursuer drops off-axis.
@@ -412,7 +467,7 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
     }
     if (step === 'brakeTurn') { ai.throttle = 0.4; ai.wep = false; }
   }
-  if (d.active && (step === 'sustain' || d.counter && d.ahead < 0.88)) {
+  if (d.active && (step === 'sustain' || step === 'tightCircle' || d.counter && d.ahead < 0.88)) {
     const turnSpeed = Math.max(ai.stallReference * 1.75, ai.spec.cruiseSpeed * 0.82);
     ai.throttle = clamp(0.45 + (turnSpeed - ai.speed) / 18, 0.05, 1);
     ai.wep = ai.speed < turnSpeed - 12 && ai.engineTemp < 100;
@@ -420,7 +475,7 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
     ai.throttle = ({ CUT: 0.55, CRUISE: 0.8, FULL: 1, WEP: 1 })[llmPilot.throttleCmd] ?? ai.throttle;
     ai.wep = llmPilot.throttleCmd === 'WEP' && ai.engineTemp < 106;
   }
-  ai.flaps = plan.name !== 'BOOM_ZOOM' && prof.useFlaps && (plan.model && !plan.defensive ? llmPilot.flapsCmd : distance < 540 && !plan.rotating)
+  ai.flaps = plan.name !== 'BOOM_ZOOM' && plan.name !== 'DIVING_ESCAPE' && prof.useFlaps && (plan.model && !plan.defensive ? llmPilot.flapsCmd : distance < 540 && !plan.rotating)
     && ai.speed < ai.spec.cruiseSpeed * 0.96 && ai.speed > ai.stallReference * 1.35 && agl > 300;
   if (d.active && plan.defensive && !plan.rotating && !d.counter &&
       ai.aiManeuverTimer - plan.started > 3.5 && d.score < plan.entry + 0.06) {
