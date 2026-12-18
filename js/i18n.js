@@ -5,6 +5,23 @@
    ============================================================================ */
 const I18N = {
   de: {
+    hangar: {
+      eyebrow: 'FLUGBETRIEB / 1944',
+      subtitle: 'Deine Maschine. Dein Einsatz. Dein Himmel.',
+      optional: 'Optional', llmTitle: 'Lokaler KI-Pilot', miningTitle: 'Bitcoin Kill-Mining',
+      endpoint: 'Server-Adresse', model: 'KI-Modell',
+      networkHint: 'Auf einem anderen Rechner? Dessen Netzwerk-IP statt localhost verwenden. CORS muss aktiviert sein.',
+      hashBudget: 'Hash-Budget pro Zerstörung', controlsTitle: 'Steuerung & Tastenbelegung',
+      readyTitle: 'DEIN EINSATZ', airStart: 'Start in der Luft', runwayStart: 'Startbahn',
+      fleetCount: count => `${count} Maschinen`,
+      briefs: {
+        team: 'Fliege mit deiner Staffel. Schütze deine Verbündeten und besiege das gegnerische Team.',
+        nations: 'Wähle deine Maschine und eine gegnerische Nation. Die Staffeln fliegen mit ihrer nationalen Flotte.',
+        duel: 'Ein Gegner, ein Duell. Bestimme seine Maschine, sein Können und seinen Flugstil.',
+        ffa: 'Jeder Pilot ist ein Gegner. Deine eigenen Flugplätze bleiben dir freundlich gesinnt.',
+        practice: 'Unbewaffnete Zieldrohnen zum Üben. Lerne deine Maschine kennen und trainiere deine Treffer.'
+      }
+    },
     menuSub: 'Hangar · Wähle dein Flugzeug',
     missionTitle: 'Einsatz',
     combatStyles: { turn: 'Kurvenkampf', energy: 'Energiekampf', pass: 'Schnellangriff', roll: 'Rollmanöver', vertical: 'Vertikalkampf' },
@@ -201,6 +218,23 @@ const I18N = {
       `<b>Y</b> Ziel · <b>Select / R3</b> Ansicht · <b>Start</b> Pause (<span id="hud-ctrl-mode">Gamepad</span>)`
   },
   en: {
+    hangar: {
+      eyebrow: 'FLIGHT OPERATIONS / 1944',
+      subtitle: 'Your aircraft. Your mission. Your skies.',
+      optional: 'Optional', llmTitle: 'Local AI pilot', miningTitle: 'Bitcoin kill-mining',
+      endpoint: 'Server address', model: 'AI model',
+      networkHint: 'Running on another computer? Use its network IP instead of localhost. CORS must be enabled.',
+      hashBudget: 'Hash budget per destruction', controlsTitle: 'Controls & key bindings',
+      readyTitle: 'YOUR SORTIE', airStart: 'Airborne start', runwayStart: 'Runway start',
+      fleetCount: count => `${count} aircraft`,
+      briefs: {
+        team: 'Fly with your squadron. Protect your allies and defeat the opposing team.',
+        nations: 'Choose your aircraft and an opposing nation. Each squadron flies its national fleet.',
+        duel: 'One opponent, one duel. Choose their aircraft, skill and flying style.',
+        ffa: 'Every other pilot is an opponent. Your home airfields remain friendly.',
+        practice: 'Unarmed target drones for practice. Learn your aircraft and work on your aim.'
+      }
+    },
     menuSub: 'Hangar · Choose your aircraft',
     missionTitle: 'Mission',
     combatStyles: { turn: 'Turn fighting', energy: 'Energy fighting', pass: 'High-speed pass', roll: 'Roll maneuvers', vertical: 'Vertical fighting' },

@@ -12,6 +12,7 @@
 <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
 <link rel="apple-touch-icon" href="./icons/icon-192.png">
 <link rel="stylesheet" href="./css/style.css">
+<link rel="stylesheet" href="./css/hangar.css">
 </head>
 <body>
 <canvas id="game-canvas"></canvas>
@@ -149,7 +150,11 @@
 <div id="menu-overlay">
   <div class="menu-card">
     <div class="menu-header">
-      <h1 class="menu-title">Dogfight <span>'44</span></h1>
+      <div class="hangar-brand">
+        <p class="hangar-eyebrow" data-hangar-text="eyebrow">FLUGBETRIEB / 1944</p>
+        <h1 class="menu-title">Dogfight <span>'44</span></h1>
+        <p class="hangar-subtitle" data-hangar-text="subtitle">Deine Maschine. Dein Einsatz. Dein Himmel.</p>
+      </div>
       <div class="lang-switch">
         <a class="donate-btn" id="btn-donate" href="https://njump.me/npub1lg7fsn24xm47yx7yr7xl2wgwjw2wcn06daxtverq068dtgwkd98sf6ge63" target="_blank" rel="noopener noreferrer">⚡ Spenden</a>
         <button class="lang-btn" id="lang-de">DE</button>
@@ -157,14 +162,17 @@
       </div>
     </div>
     <div class="hangar-layout">
-    <section class="fleet">
-    <h2 class="panel-title" id="menu-sub">Hangar · Wähle dein Flugzeug</h2>
+    <section class="fleet" aria-labelledby="menu-sub">
+    <div class="hangar-section-head">
+      <h2 class="panel-title" id="menu-sub">Hangar · Wähle dein Flugzeug</h2>
+      <span class="fleet-count" id="fleet-count"></span>
+    </div>
     <div id="aircraft-preview" aria-live="polite"></div>
     <div class="fleet-filters">
     <div class="faction-tabs">
-      <button class="ftab-btn active" id="ftab-all">Alle (16)</button>
-      <button class="ftab-btn" id="ftab-allied">Alliierte (8)</button>
-      <button class="ftab-btn" id="ftab-axis">Achse (8)</button>
+      <button class="ftab-btn active" id="ftab-all" aria-pressed="true">Alle (16)</button>
+      <button class="ftab-btn" id="ftab-allied" aria-pressed="false">Alliierte (8)</button>
+      <button class="ftab-btn" id="ftab-axis" aria-pressed="false">Achse (8)</button>
     </div>
 
     <div id="nation-filters"></div>
@@ -172,28 +180,21 @@
     <div class="plane-grid" id="plane-grid"></div>
     </section>
 
-    <section class="menu-options">
+    <section class="menu-options" aria-labelledby="mission-title">
       <h2 class="panel-title" id="mission-title">Einsatz</h2>
-        <div class="opt-label" id="wrap-killminer" style="display:none; gap:8px; flex-wrap:wrap; align-items:center;">
-          <label class="opt-label"><input type="checkbox" id="opt-killminer" checked> <span id="lbl-opt-killminer">₿ Bitcoin Kill-Mining</span></label>
-          <select id="opt-killminer-mode" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:2px 6px; font-size:12px;">
-            <option value="time:0.5">Auto · 0.5 s</option>
-            <option value="time:1.0" selected>Auto · 1.0 s</option>
-            <option value="time:2.0">Auto · 2.0 s</option>
-            <option value="time:3.0">Auto · 3.0 s</option>
-            <option value="time:5.0">Auto · 5.0 s</option>
-            <option value="hashes:100000">100k Hashes</option>
-            <option value="hashes:500000">500k Hashes</option>
-            <option value="hashes:1000000">1M Hashes</option>
-            <option value="hashes:5000000">5M Hashes</option>
-          </select>
-          <button type="button" class="km-info-btn" id="btn-km-info" title="Info">?</button>
-          <span id="killminer-status" class="btc-badge"></span>
-          <div id="killminer-help" class="km-help-box" style="display:none;"></div>
-        </div>
       <div class="opt-group mission-fields">
-        <label class="opt-label"><span id="lbl-opt-control">Steuerung:</span>
-          <select id="opt-control" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:3px 6px;">
+        <label class="opt-label field-wide"><span id="lbl-opt-mode">Modus:</span>
+          <select id="opt-mode">
+            <option value="team">Team (Alliierte vs. Achse)</option>
+            <option value="nations">Team (Nation gegen Nation)</option>
+            <option value="duel">1 gegen 1 (Duell)</option>
+            <option value="ffa">Jeder gegen Jeden (FFA)</option>
+            <option value="practice">Übungsmodus (Zieltraining)</option>
+          </select>
+        </label>
+        <p id="mission-brief" class="mission-brief field-wide"></p>
+        <label class="opt-label field-wide"><span id="lbl-opt-control">Steuerung:</span>
+          <select id="opt-control">
             <option value="keyboard">Nur Tastatur</option>
             <option value="mousejoy">Maus-Joystick (Sim-Stick)</option>
             <option value="mouseaim" selected>Maus-Zielsteuerung (Mouse-Aim)</option>
@@ -203,36 +204,16 @@
           </select>
           <span id="gamepad-badge" class="gp-badge" style="display:none;"></span>
         </label>
-        <label class="opt-label"><span id="lbl-opt-mode">Modus:</span>
-          <select id="opt-mode" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:3px 6px;">
-            <option value="team">Team (Alliierte vs. Achse)</option>
-            <option value="nations">Team (Nation gegen Nation)</option>
-            <option value="duel">1 gegen 1 (Duell)</option>
-            <option value="ffa">Jeder gegen Jeden (FFA)</option>
-            <option value="practice">Übungsmodus (Zieltraining)</option>
-          </select>
-        </label>
         <label class="opt-label" id="wrap-nations" style="display:none;">
           <span id="lbl-nations"></span>
           <select id="opt-nation"></select>
         </label>
-        <label class="opt-label" id="wrap-duel-rival" style="display:none;"><span id="lbl-opt-rival">Gegner:</span>
-          <select id="opt-rival" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:3px 6px;"></select>
+        <label class="opt-label field-wide" id="wrap-duel-rival" style="display:none;"><span id="lbl-opt-rival">Gegner:</span>
+          <select id="opt-rival"></select>
           <span id="rival-preview" hidden><img alt="" draggable="false"></span>
         </label>
-        <div class="opt-label" id="wrap-llm-pilot" style="display:none; gap:6px; flex-wrap:wrap; align-items:center;">
-          <label class="opt-label"><input type="checkbox" id="opt-llm-pilot"> <span id="lbl-opt-llm">🧠 LLM-Pilot (LM Studio)</span></label>
-          <input type="text" id="opt-llm-url" value="http://127.0.0.1:1234/v1" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:2px 6px; font-size:12px; width:165px;" title="LM Studio / OpenAI-compatible API URL (CORS enabled)">
-          <select id="opt-llm-model" style="display:none; background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:2px 6px; font-size:12px; max-width:230px;"></select>
-          <button type="button" id="btn-llm-test" style="background:#1e2b3a; color:#f2dfa8; border:1px solid #556; border-radius:4px; padding:2px 8px; font-size:11px; cursor:pointer;">Test</button>
-          <button type="button" class="km-info-btn" id="btn-llm-info" title="Info">?</button>
-          <span id="llm-status" style="font-size:11px; color:#9eb2c4;"></span>
-          <button type="button" class="ftab-btn" id="pilot-bench">Benchmark</button>
-          <output id="pilot-result"></output>
-          <div id="llm-help" class="km-help-box" style="display:none;"></div>
-        </div>
         <label class="opt-label" id="wrap-ai-diff"><span id="lbl-opt-ai-diff">KI:</span>
-          <select id="opt-ai-diff" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:3px 6px;">
+          <select id="opt-ai-diff">
             <option value="rookie">Rekrut</option>
             <option value="veteran" selected>Veteran</option>
             <option value="ace">Ass</option>
@@ -243,7 +224,7 @@
           <select id="pilot-style"></select>
         </label>
         <label class="opt-label" id="wrap-bots"><span id="lbl-opt-bots">Piloten:</span>
-          <select id="opt-bots" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:3px 6px;">
+          <select id="opt-bots">
             <option value="4">8 Piloten (4v4 / FFA)</option>
             <option value="6" selected>12 Piloten (6v6 / FFA)</option>
             <option value="8">16 Piloten (8v8 / FFA)</option>
@@ -268,10 +249,59 @@
           <label class="opt-label" id="wrap-debug"><input type="checkbox" id="opt-pilot-debug"> <span id="debug-label">KI-Telemetrie</span></label>
         </div>
       </details>
-      <button class="btn-launch" id="btn-launch">Abheben</button>
+      <details class="hangar-expander" id="llm-panel" hidden>
+        <summary><span data-hangar-text="llmTitle">Lokaler KI-Copilot</span><small data-hangar-text="optional">Optional</small></summary>
+        <div class="integration-fields" id="wrap-llm-pilot" style="display:none;">
+          <label class="opt-label"><input type="checkbox" id="opt-llm-pilot"> <span id="lbl-opt-llm">🧠 LLM-Pilot (LM Studio)</span></label>
+          <label class="integration-label" for="opt-llm-url" data-hangar-text="endpoint">Server-Adresse</label>
+          <input type="url" id="opt-llm-url" value="http://127.0.0.1:1234/v1" spellcheck="false" aria-describedby="llm-network-hint">
+          <p class="integration-hint" id="llm-network-hint" data-hangar-text="networkHint">Auf einem anderen Rechner? Dessen Netzwerk-IP statt localhost verwenden. CORS muss aktiviert sein.</p>
+          <select id="opt-llm-model" style="display:none;" aria-label="LLM model"></select>
+          <div class="integration-actions">
+            <button type="button" class="ftab-btn" id="btn-llm-test">Test</button>
+            <button type="button" class="ftab-btn" id="pilot-bench">Benchmark</button>
+            <button type="button" class="km-info-btn" id="btn-llm-info" title="Info" aria-controls="llm-help">?</button>
+          </div>
+          <span id="llm-status" role="status"></span>
+          <output id="pilot-result"></output>
+          <div id="llm-help" class="km-help-box" style="display:none;"></div>
+        </div>
+      </details>
+      <details class="hangar-expander" id="mining-panel" hidden>
+        <summary><span data-hangar-text="miningTitle">Bitcoin Kill-Mining</span><small data-hangar-text="optional">Optional</small></summary>
+        <div class="integration-fields" id="wrap-killminer" style="display:none;">
+          <label class="opt-label"><input type="checkbox" id="opt-killminer" checked> <span id="lbl-opt-killminer">₿ Bitcoin Kill-Mining</span></label>
+          <label class="integration-label" for="opt-killminer-mode" data-hangar-text="hashBudget">Hash-Budget pro Zerstörung</label>
+          <select id="opt-killminer-mode">
+            <option value="time:0.5">Auto · 0.5 s</option>
+            <option value="time:1.0" selected>Auto · 1.0 s</option>
+            <option value="time:2.0">Auto · 2.0 s</option>
+            <option value="time:3.0">Auto · 3.0 s</option>
+            <option value="time:5.0">Auto · 5.0 s</option>
+            <option value="hashes:100000">100k Hashes</option>
+            <option value="hashes:500000">500k Hashes</option>
+            <option value="hashes:1000000">1M Hashes</option>
+            <option value="hashes:5000000">5M Hashes</option>
+          </select>
+          <span id="killminer-status" class="btc-badge" role="status"></span>
+          <button type="button" class="km-info-btn" id="btn-km-info" title="Info" aria-controls="killminer-help">?</button>
+          <div id="killminer-help" class="km-help-box" style="display:none;"></div>
+        </div>
+      </details>
     </section>
     </div>
-    <div class="controls-summary" id="controls-summary"></div>
+    <details class="hangar-controls">
+      <summary data-hangar-text="controlsTitle">Steuerung & Tastenbelegung</summary>
+      <div class="controls-summary" id="controls-summary"></div>
+    </details>
+    <div class="launch-strip">
+      <div class="launch-brief">
+        <span class="hangar-eyebrow" data-hangar-text="readyTitle">DEIN EINSATZ</span>
+        <strong id="launch-aircraft"></strong>
+        <span id="launch-mission"></span>
+      </div>
+      <button class="btn-launch" id="btn-launch">Abheben</button>
+    </div>
   </div>
 </div>
 

@@ -514,6 +514,16 @@ function buildMenuCards() {
     grid.appendChild(card);
   }
   updateAircraftPreview();
+  document.getElementById('fleet-count').textContent = tr.hangar.fleetCount(grid.children.length);
+}
+
+function updateHangarBrief() {
+  const tr = L().hangar;
+  const mode = document.getElementById('opt-mode');
+  document.getElementById('mission-brief').textContent = tr.briefs[mode.value] || '';
+  document.getElementById('launch-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
+  const start = document.getElementById('opt-runway-start').checked ? tr.runwayStart : tr.airStart;
+  document.getElementById('launch-mission').textContent = `${mode.selectedOptions[0].textContent} · ${start}`;
 }
 
 function updateAircraftPreview() {
@@ -541,6 +551,7 @@ function updateAircraftPreview() {
         <div class="stat-bar"><div class="stat-fill" style="width:${value}%"></div></div>
       </div>`).join('')}
     </div>`;
+  updateHangarBrief();
 }
 
 function applyLanguage(lang) {
@@ -548,6 +559,10 @@ function applyLanguage(lang) {
   try { localStorage.setItem('dogfight44_lang', currentLang); } catch (_) {}
   document.documentElement.lang = currentLang;
   const tr = L();
+  for (const element of document.querySelectorAll('[data-hangar-text]')) {
+    element.textContent = tr.hangar[element.dataset.hangarText];
+  }
+  document.getElementById('opt-llm-model').setAttribute('aria-label', tr.hangar.model);
 
   document.getElementById('lang-de').classList.toggle('active', currentLang === 'de');
   document.getElementById('lang-en').classList.toggle('active', currentLang === 'en');
@@ -698,6 +713,7 @@ for (const f of ['all', 'allied', 'axis']) {
     }
     for (const k of ['all', 'allied', 'axis']) {
       document.getElementById('ftab-' + k).classList.toggle('active', k === f);
+      document.getElementById('ftab-' + k).setAttribute('aria-pressed', k === f);
     }
     buildMenuCards();
   });
@@ -716,6 +732,7 @@ function syncModeOptionVisibility() {
   document.getElementById('wrap-duel-rival').style.display = m === 'duel' ? 'flex' : 'none';
   const llmWrap = document.getElementById('wrap-llm-pilot');
   if (llmWrap) llmWrap.style.display = m === 'duel' ? 'flex' : 'none';
+  document.getElementById('llm-panel').hidden = m !== 'duel';
   document.getElementById('wrap-nations').style.display = m === 'nations' ? 'flex' : 'none';
   document.getElementById('wrap-bots').style.display = ['team', 'nations', 'ffa'].includes(m) ? 'flex' : 'none';
   const aiWrap = document.getElementById('wrap-ai-diff');
@@ -724,6 +741,7 @@ function syncModeOptionVisibility() {
   for (const id of ['wrap-debug','wrap-traffic']) {
     document.getElementById(id).style.display = m === 'practice' ? 'none' : 'flex';
   }
+  updateHangarBrief();
 }
 document.getElementById('pilot-style').addEventListener('change', event => {
   pilotPersonality = event.target.value;
@@ -765,6 +783,7 @@ const llmBtn = document.getElementById('btn-llm-test');
 const llmStatusEl = document.getElementById('llm-status');
 if (llmChk && llmUrlEl && typeof llmPilot !== 'undefined') {
   llmChk.checked = llmPilot.enabled;
+  document.getElementById('llm-panel').open = llmPilot.enabled;
   llmUrlEl.value = llmPilot.endpoint;
   llmChk.addEventListener('change', () => {
     llmPilot.enabled = llmChk.checked;
@@ -823,6 +842,7 @@ if (botsInit) {
   });
 }
 document.getElementById('opt-mode').addEventListener('change', syncModeOptionVisibility);
+document.getElementById('opt-runway-start').addEventListener('change', updateHangarBrief);
 applyLanguage(currentLang);
 syncModeOptionVisibility();
 

@@ -1,0 +1,141 @@
+// Real Chromium smoke/layout checks without npm dependencies (Node >= 22).
+// Uses an isolated temporary browser profile; blocks HTTP(S), including LLM/mining.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
+
+(async () => {
+  const tmpRoot = process.env.TEST_TMPDIR || os.tmpdir();
+  const profile = fs.mkdtempSync(path.join(tmpRoot, 'dogfight-hangar-'));
+  const browser = spawn(process.env.CHROMIUM || '/usr/bin/chromium', [
+    '--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+    '--no-first-run', '--no-default-browser-check', '--enable-unsafe-swiftshader', 'about:blank'
+  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let socket;
+  const timeout = setTimeout(() => { console.error('Chromium test timeout'); browser.kill(); }, 60000);
+  try {
+    const url = await new Promise((resolve, reject) => {
+      let stderr = '';
+      browser.stderr.on('data', chunk => {
+        stderr += chunk;
+        const match = stderr.match(/DevTools listening on (ws:\/\/\S+)/);
+        if (match) resolve(match[1]);
+      });
+      browser.once('error', reject);
+      browser.once('exit', code => reject(new Error(`Chromium exited (${code}): ${stderr.slice(-1500)}`)));
+    });
+    socket = new WebSocket(url);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true });
+      socket.addEventListener('error', reject, { once: true });
+    });
+    let id = 0, session;
+    const pending = new Map(), exceptions = [];
+    socket.addEventListener('message', event => {
+      const msg = JSON.parse(event.data);
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        msg.error ? reject(new Error(JSON.stringify(msg.error))) : resolve(msg.result);
+      }
+      if (msg.method === 'Runtime.exceptionThrown') {
+        exceptions.push(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
+      }
+    });
+    socket.addEventListener('close', () => {
+      for (const task of pending.values()) task.reject(new Error('Browser connection closed'));
+      pending.clear();
+    });
+    const send = (method, params = {}) => new Promise((resolve, reject) => {
+      pending.set(++id, { resolve, reject });
+      socket.send(JSON.stringify({ id, method, params, ...(session ? { sessionId: session } : {}) }));
+    });
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+    session = (await send('Target.attachToTarget', { targetId, flatten: true })).sessionId;
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Network.enable');
+    await send('Network.setBlockedURLs', { urls: ['http://*', 'https://*'] });
+    const evaluate = async expression => {
+      const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+      if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || 'Evaluation failed');
+      return result.result.value;
+    };
+    const viewport = async (width, height) => {
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    };
+    await viewport(1440, 1080);
+    const loaded = new Promise(resolve => {
+      const handler = event => {
+        if (JSON.parse(event.data).method === 'Page.loadEventFired') {
+          socket.removeEventListener('message', handler); resolve();
+        }
+      };
+      socket.addEventListener('message', handler);
+    });
+    await send('Page.navigate', { url: pathToFileURL(path.resolve(__dirname, '../index.html')).href });
+    await loaded;
+    assert.deepEqual(exceptions, [], 'initial runtime errors');
+    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 16);
+    assert.equal(await evaluate(`new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size === document.querySelectorAll('[id]').length`), true, 'unique IDs');
+    for (const lang of ['de', 'en']) {
+      await evaluate(`applyLanguage('${lang}')`);
+      assert.equal(await evaluate(`document.querySelector('[data-hangar-text="eyebrow"]').textContent === L().hangar.eyebrow`), true);
+      await evaluate(`document.getElementById('ftab-axis').click(); document.querySelectorAll('.plane-card')[1].click()`);
+      assert.equal(await evaluate(`document.getElementById('launch-aircraft').textContent === AIRCRAFT_SPECS[selectedSpecId].name`), true);
+      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 8);
+      for (const mode of ['team', 'nations', 'duel', 'ffa', 'practice']) {
+        await evaluate(`document.getElementById('opt-mode').value='${mode}'; document.getElementById('opt-mode').dispatchEvent(new Event('change'))`);
+        assert.equal(await evaluate(`document.getElementById('mission-brief').textContent === L().hangar.briefs['${mode}']`), true);
+        assert.equal(await evaluate(`document.getElementById('llm-panel').hidden`), mode !== 'duel');
+        assert.equal(await evaluate(`document.getElementById('wrap-duel-rival').style.display !== 'none'`), mode === 'duel');
+        assert.equal(await evaluate(`document.getElementById('wrap-nations').style.display !== 'none'`), mode === 'nations');
+      }
+      await evaluate(`document.getElementById('ftab-all').click()`);
+    }
+    await evaluate(`applyLanguage('de'); document.getElementById('opt-mode').value='duel'; syncModeOptionVisibility();
+      document.getElementById('llm-panel').open=true; killMiner.available=true; updateKillMinerUI();
+      document.getElementById('mining-panel').open=true; document.getElementById('opt-runway-start').click()`);
+    assert.equal(await evaluate(`document.getElementById('launch-mission').textContent.includes(L().hangar.runwayStart)`), true);
+    assert.equal(await evaluate(`document.getElementById('mining-panel').hidden`), false);
+    await evaluate(`killMiner.available=false; updateKillMinerUI()`);
+    assert.equal(await evaluate(`document.getElementById('mining-panel').hidden`), true);
+    for (const [width, height] of [[1440, 1080], [1024, 768], [768, 1024], [390, 844], [320, 640], [844, 390]]) {
+      await viewport(width, height);
+      const layout = await evaluate(`(() => {
+        const root=document.getElementById('menu-overlay');
+        root.scrollTop=root.scrollHeight;
+        const button=document.getElementById('btn-launch').getBoundingClientRect();
+        return {overflow:root.scrollWidth-root.clientWidth, buttonVisible:button.left>=0 && button.right<=innerWidth && button.top>=0 && button.bottom<=innerHeight};
+      })()`);
+      assert.ok(layout.overflow <= 1, `horizontal overflow at ${width}: ${JSON.stringify(layout)}`);
+      assert.ok(layout.buttonVisible, `launch button clipped at ${width}`);
+      if (process.env.SCREENSHOT && width === 390) {
+        await evaluate(`document.getElementById('menu-overlay').scrollTop=0`);
+        const shot = await send('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(process.env.SCREENSHOT.replace(/\.png$/, '-mobile.png'), Buffer.from(shot.data, 'base64'));
+      }
+    }
+    await evaluate(`document.getElementById('opt-mode').value='team'; syncModeOptionVisibility(); document.getElementById('menu-overlay').scrollTop=0`);
+    await viewport(1440, 1080);
+    if (process.env.SCREENSHOT) {
+      const shot = await send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.SCREENSHOT, Buffer.from(shot.data, 'base64'));
+    }
+    await evaluate(`document.getElementById('btn-launch').click()`);
+    assert.equal(await evaluate('gameActive && playerPlane.alive'), true, 'launch still works');
+    await evaluate('openHangar()');
+    assert.equal(await evaluate(`document.getElementById('menu-overlay').style.display !== 'none'`), true);
+    assert.deepEqual(exceptions, [], 'runtime errors during interactions');
+    console.log('PASS: hangar DE/EN, filters, modes, integrations, six viewports, launch and return');
+  } finally {
+    socket?.close();
+    const exited = new Promise(resolve => browser.once('exit', resolve));
+    if (browser.exitCode === null) { browser.kill(); await exited; }
+    clearTimeout(timeout);
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

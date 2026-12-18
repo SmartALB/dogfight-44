@@ -33,6 +33,7 @@ function updateKillMinerUI() {
   const wrap = document.getElementById('wrap-killminer');
   const statusEl = document.getElementById('killminer-status');
   if (!wrap) return;
+  document.getElementById('mining-panel').hidden = !killMiner.available;
   wrap.style.display = killMiner.available ? 'flex' : 'none';
   if (!killMiner.available || !statusEl) return;
 
