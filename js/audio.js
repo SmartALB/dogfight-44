@@ -566,6 +566,31 @@ class SoundEngine {
     osc.stop(now + dur);
   }
 
+  buildPanelRing() {
+    // A struck panel vibrates at unrelated frequencies. The close pair near
+    // 3 kHz beats briefly; the higher modes die away before the body of the hit.
+    const rate = this.ctx.sampleRate;
+    const buffer = this.ctx.createBuffer(1, Math.ceil(rate * 0.32), rate);
+    const data = buffer.getChannelData(0);
+    // Frequency, amplitude, decay time constant (seconds).
+    for (const [hz, level, decay] of [
+      [1130, 0.065, 0.035], [1875, 0.083, 0.043],
+      [2930, 0.105, 0.052], [2973, 0.069, 0.038],
+      [4260, 0.084, 0.028], [6190, 0.055, 0.017]
+    ]) {
+      if (hz > rate * 0.36) continue;
+      const falloff = Math.exp(-1 / (rate * decay));
+      const step = 2 * Math.PI * hz / rate;
+      let phase = 0, amplitude = level;
+      for (let i = 0; i < data.length; i++) {
+        data[i] += amplitude * Math.sin(phase);
+        phase += step * (1 + 0.025 * Math.max(0, 1 - i / (rate * 0.012)));
+        amplitude *= falloff;
+      }
+    }
+    return buffer;
+  }
+
   playImpact(zone, heavy) {
     if (!this.started || !this.ctx || this.muted) return;
     const ctx = this.ctx;
@@ -580,7 +605,7 @@ class SoundEngine {
       out.connect(this.master);
     }
 
-    // Excite short bands of metal resonance with fresh noise, not pitched tones.
+    // Keep a noisy attack ahead of the ringing metal.
     const pitch = (0.91 + Math.random() * 0.18) * (heavy ? 0.88 : 1);
     const burst = (hz, q, level, duration, delay = 0) => {
       const start = now + delay;
@@ -601,10 +626,18 @@ class SoundEngine {
 
     // Bright puncture, panel vibration, then a slightly delayed splintering tick.
     const metal = pan ? 4400 : zone === 'engine' ? 2350 : 3500;
-    burst(8800, 1.15, heavy ? 0.62 : 0.53, 0.042);
-    burst(metal, 5.5, 0.52, heavy ? 0.15 : 0.095);
+    burst(8800, 1.15, heavy ? 0.56 : 0.48, 0.032);
+    burst(metal, 5.5, 0.42, heavy ? 0.10 : 0.065);
     burst(metal * 1.83, 6, 0.33, 0.055, 0.004 + Math.random() * 0.009);
     burst(480, 0.9, heavy ? 0.78 : 0.30, heavy ? 0.16 : 0.08);
+
+    // Reuse the waveform during bursts, varying pitch and decay with each hit.
+    if (!this.panelRing) this.panelRing = this.buildPanelRing();
+    const ring = ctx.createBufferSource();
+    ring.buffer = this.panelRing;
+    ring.playbackRate.value = pitch * (pan ? 1.13 : zone === 'engine' ? 0.79 : 1);
+    ring.connect(out);
+    ring.start(now + 0.0015);
   }
 
   playHit(onPlayer) {
