@@ -359,10 +359,38 @@ function updateRunwayGuide(p, agl) {
   if (el.className !== state) el.className = state;
 }
 
+let nextPilotDisplay = 0;
+function updatePilotDisplay(p) {
+  const box = document.getElementById('pilot-debug');
+  box.hidden = !showPilotDebug || gameMode === 'practice';
+  const now = performance.now();
+  if (box.hidden || now < nextPilotDisplay) return;
+  nextPilotDisplay = now + 150;
+  let ai = null;
+  for (const other of planes) {
+    if (!other.alive || other === p || !isHostile(p, other)) continue;
+    if (other.id === lockedTargetId) { ai = other; break; }
+    if (!ai || other.pos.distanceToSquared(p.pos) < ai.pos.distanceToSquared(p.pos)) ai = other;
+  }
+  if (!ai) { box.hidden = true; box.textContent = ''; return; }
+  const plan = ai.pilotPlan;
+  const lines = [`${ai.spec.name} · ${L().profiles[pilotPersonality]}`];
+  if (plan) {
+    lines.push(`${plan.name} ${plan.phase}/${plan.total} · ${plan.model ? 'LLM' : 'AI'}`);
+    lines.push(`${plan.status} · ← ${plan.previous}`);
+  } else lines.push('RECOVERY');
+  if (gameMode === 'duel' && llmPilot.enabled) {
+    const rate = now < llmPilot.maneuverUntil ? llmPilot.decisionsPerSecond : 0;
+    lines.push(llmPilot.model || 'local-model', `${llmPilot.latencyMs ?? '—'} ms · ${rate.toFixed(1)}/s`);
+  }
+  box.textContent = lines.join('\n');
+}
+
 function updateHUD(dt) {
   if (!playerPlane) return;
   const p = playerPlane;
   const kmh = Math.round(p.speed * 3.6);
+  updatePilotDisplay(p);
   const alt = Math.max(0, Math.round(p.pos.y));
   const aoaDeg = Math.round(p.aoa * 57.3);
 

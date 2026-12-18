@@ -1,0 +1,238 @@
+'use strict';
+
+// Each step is either a moving pursuit point, a banked turn, or a rotation
+// measured from the aircraft's actual angular velocity (not the input command).
+const FLIGHT_PLANS = {
+  LEAD_PURSUIT: ['lead', 'track'],
+  GET_ON_SIX: ['tail', 'lag', 'lead'],
+  LAG_PURSUIT: ['lag', 'lead'],
+  PURE_PURSUIT: ['direct', 'lead'],
+  HIGH_YOYO: ['up', 'cutIn', 'lead'],
+  LOW_YOYO: ['down', 'cutIn', 'lead'],
+  BOOM_ZOOM: ['dive', 'lead', 'extend', 'zoom'],
+  HIGH_SPEED_PASS: ['direct', 'track', 'extend'],
+  BARREL_ATTACK: ['barrel', 'lag', 'lead'],
+  ZOOM_CLIMB: ['zoom', 'level', 'tail'],
+  ENERGY_TRAP: ['climbTurn', 'reverse', 'dive', 'lead'],
+  VERTICAL_REVERSAL: ['up', 'wingover', 'direct'],
+  BREAK_LEFT: ['break', 'level'],
+  BREAK_RIGHT: ['break', 'level'],
+  SCISSORS: ['break', 'reverse', 'break', 'lag'],
+  ROLLING_SCISSORS: ['barrel', 'reverseBarrel', 'lag'],
+  DEFENSIVE_SPIRAL: ['spiral', 'spiral', 'level'],
+  JINK: ['jink', 'counter', 'jink', 'level'],
+  BREAK_REVERSAL: ['break', 'reverse', 'direct'],
+  OVERSHOOT_REVERSAL: ['brakeTurn', 'reverse', 'lead'],
+  BARREL_ROLL: ['barrel', 'level'],
+  SNAP_ROLL: ['snap', 'level'],
+  AILERON_ROLL: ['roll', 'level'],
+  SPLIT_S: ['invert', 'halfLoop', 'level'],
+  IMMELMANN: ['halfLoop', 'invert', 'level'],
+  LOOP: ['loop', 'level'],
+  HAMMERHEAD: ['vertical', 'pivot', 'recover'],
+  CHANDELLE: ['climbTurn', 'climbTurn', 'level'],
+  WINGOVER: ['up', 'wingover', 'recover'],
+  HALF_CUBAN_EIGHT: ['fiveEighths', 'invert', 'recover']
+};
+const PILOT_STYLES = {
+  spitfire: 'turn', hurricane: 'turn', zero: 'turn', yak3: 'turn',
+  p51: 'energy', p47: 'energy', ta152: 'energy', p38: 'energy',
+  me262: 'pass', he162: 'pass', me410: 'pass',
+  fw190: 'roll', corsair: 'roll', la7: 'roll',
+  bf109: 'vertical', ki84: 'vertical'
+};
+const PILOT_INTERVAL = { rookie: 1.5, veteran: 0.8, ace: 0.4, legend: 0.18 };
+const ROLL_STEPS = { roll: 2, snap: 2, barrel: 2, reverseBarrel: 2, invert: 1 };
+const PITCH_STEPS = { halfLoop: 1, loop: 2, fiveEighths: 1.25 };
+const ACROBATIC = new Set(['SPLIT_S','IMMELMANN','LOOP','HAMMERHEAD','HALF_CUBAN_EIGHT',
+  'BARREL_ATTACK','ROLLING_SCISSORS','BARREL_ROLL','SNAP_ROLL','AILERON_ROLL','DEFENSIVE_SPIRAL']);
+
+function pilotChoices(ai, target, distance, agl, threat) {
+  const personality = pilotPersonality;
+  const style = personality === 'energy' || personality === 'turn' ? personality : PILOT_STYLES[ai.spec.id];
+  const visual = _aiTmp1.copy(target.pos).sub(ai.pos).normalize();
+  const ahead = visual.dot(_aiEnemyFwd.set(0,0,-1).applyQuaternion(ai.quat));
+  const closing = visual.dot(_aiTmp2.copy(ai.vel).sub(target.vel));
+  const fast = ai.speed > ai.spec.cruiseSpeed * 0.88;
+  const advanced = aiDifficulty !== 'rookie' && ai.speed > ai.stallReference * 1.55 && agl > 380;
+  const acro = advanced && ai.wingGLimit > 5.8 && ai.parts.tail > 50 && agl > 570;
+  const vertical = acro && fast && !ai.spec.jet && ai.parts.engine > 45 &&
+    Math.abs(ai.rollAngle) < 0.6 && Math.abs(ai.pitchAngle) < 0.55;
+  const picks = [];
+  if (threat) {
+    const dodge = ai.aiBreakDir < 0 ? 'BREAK_LEFT' : 'BREAK_RIGHT';
+    if (advanced && closing > 35 && distance < 400) picks.push('OVERSHOOT_REVERSAL');
+    if (style === 'roll' && acro) picks.push('ROLLING_SCISSORS', 'BARREL_ROLL');
+    if (style === 'turn' && advanced) picks.push('SCISSORS');
+    if (acro && agl > Math.max(850, ai.speed * 6)) {
+      if (Math.abs(ai.rollAngle) < 0.55 && Math.abs(ai.pitchAngle) < 0.45) picks.push('SPLIT_S');
+      picks.push('DEFENSIVE_SPIRAL');
+    }
+    picks.push(dodge, 'JINK');
+    if (advanced) picks.push('BREAK_REVERSAL');
+    if (acro) picks.push('AILERON_ROLL','SNAP_ROLL','BARREL_ROLL');
+  } else {
+    if (ahead > 0.9 && distance < 850) picks.push('LEAD_PURSUIT');
+    if (advanced && ahead > 0 && distance < 420 && closing > 35) picks.push('HIGH_YOYO','LAG_PURSUIT');
+    if (advanced && style === 'pass' && fast && ahead > 0) picks.push('HIGH_SPEED_PASS','ZOOM_CLIMB');
+    if (advanced && style === 'energy' && ai.pos.y > target.pos.y + 120) picks.push('BOOM_ZOOM');
+    if (advanced && fast && distance < 1250 && (style === 'vertical' || style === 'energy')) picks.push('ENERGY_TRAP','ZOOM_CLIMB');
+    if (vertical && ahead < -0.25) picks.push('IMMELMANN','VERTICAL_REVERSAL','LOOP','HALF_CUBAN_EIGHT','HAMMERHEAD');
+    if (acro && style === 'roll' && ahead > 0) picks.push('BARREL_ATTACK');
+    if (advanced && distance < 1100 && ai.speed < target.speed) picks.push('LOW_YOYO');
+    if (advanced && ahead < 0) picks.push('WINGOVER','CHANDELLE');
+    if (advanced && distance > 850 && style === 'energy') picks.push('HIGH_YOYO');
+    picks.push('GET_ON_SIX','PURE_PURSUIT','LAG_PURSUIT','LEAD_PURSUIT');
+  }
+  const pool = [...new Set(picks)];
+  const prefer = { aggressive: 'LEAD_PURSUIT', technical: 'LAG_PURSUIT', veteran: 'GET_ON_SIX' }[personality];
+  if (prefer && pool.includes(prefer) && ahead < 0.9) pool.unshift(...pool.splice(pool.indexOf(prefer), 1));
+  const follow = { HIGH_SPEED_PASS: 'ZOOM_CLIMB', ZOOM_CLIMB: 'GET_ON_SIX',
+    SCISSORS: 'BREAK_REVERSAL', BREAK_REVERSAL: 'LEAD_PURSUIT', BOOM_ZOOM: 'HIGH_YOYO' }[ai.pilotPlan?.name];
+  if (!threat && ahead > 0.965 && distance < 700) {
+    pool.unshift(...pool.splice(pool.indexOf('LEAD_PURSUIT'), 1));
+  } else if (ai.pilotPlan?.finished && pool.includes(follow) && personality === 'adaptive') {
+    pool.unshift(...pool.splice(pool.indexOf(follow), 1));
+  } else if (personality === 'unpredictable' || (pool.length > 2 && pool[0] === ai.pilotPlan?.name)) {
+    const index = 1 + Math.floor(Math.random() * (pool.length - 1));
+    pool.unshift(...pool.splice(index, 1));
+  } else if (personality === 'ace' && !threat && ahead > 0.65 && distance < 700) {
+    pool.unshift(...pool.splice(pool.indexOf('LEAD_PURSUIT'), 1));
+  }
+  return pool.slice(0, 6);
+}
+
+function getPilotChoices(ai) {
+  return ai.pilotPlan ? ai.pilotChoices.slice() : [];
+}
+
+function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
+  let plan = ai.pilotPlan;
+  const now = ai.aiManeuverTimer;
+  const unsafe = plan && ACROBATIC.has(plan.name) &&
+    (agl < 290 || ai.wingGLimit < 5 || ai.parts.tail < 35 || ai.speed < ai.stallReference * 1.32);
+  if (unsafe || ai.stallAmount > 0.32 || ai.speed < ai.stallReference * 1.25) {
+    ai.pilotPlan = null;
+    return null;
+  }
+  const interrupt = !plan || plan.target !== target.id || (threat && !plan.defensive);
+  if (interrupt || plan.finished || ai.pilotThreat !== threat || now >= ai.nextPilotScan) {
+    ai.pilotThreat = threat;
+    ai.pilotChoices = pilotChoices(ai, target, distance, agl, threat);
+    ai.nextPilotScan = now + Math.min(0.25, PILOT_INTERVAL[aiDifficulty]);
+  }
+  const fresh = useModel && performance.now() < llmPilot.maneuverUntil &&
+    ai.pilotChoices.includes(llmPilot.currentManeuver);
+  const request = fresh ? llmPilot.currentManeuver : null;
+  const ready = plan && now >= plan.unlock && !plan.rotating && !ACROBATIC.has(plan.name);
+  const shot = !threat && distance < 700 &&
+    _aiTmp1.copy(target.pos).sub(ai.pos).normalize().dot(_aiEnemyFwd.set(0,0,-1).applyQuaternion(ai.quat)) > 0.965;
+  const switchToLead = ready && shot && !plan.firing && plan.name !== 'LEAD_PURSUIT';
+  if (interrupt || plan.finished || switchToLead ||
+      (ready && request && request !== plan.name && plan.phase > 1 && !plan.firing && !shot)) {
+    const name = switchToLead ? 'LEAD_PURSUIT' : request || ai.pilotChoices[0];
+    plan = ai.pilotPlan = {
+      name, target: target.id, previous: plan?.name || '—', phase: 1, total: FLIGHT_PLANS[name].length,
+      defensive: threat, personality: pilotPersonality,
+      dir: name === 'BREAK_LEFT' ? -1 : name === 'BREAK_RIGHT' ? 1 : ai.aiBreakDir || 1,
+      unlock: now + Math.max(0.5, PILOT_INTERVAL[aiDifficulty]), elapsed: 0, angle: 0
+    };
+  }
+  const step = FLIGHT_PLANS[plan.name][plan.phase - 1];
+  plan.elapsed += dt;
+  plan.step = step;
+  plan.status = step === 'level' || step === 'recover' ? 'recovery' :
+    plan.defensive ? 'defensive' : 'offensive';
+  plan.firing = step === 'lead' || step === 'track' || step === 'dive';
+  plan.rotating = !!(ROLL_STEPS[step] || PITCH_STEPS[step]);
+  plan.model = fresh && request === plan.name;
+  if (useModel) pollLlmTacticalPilot(ai, target);
+  return plan;
+}
+
+// Return the next steering primitive; direct attitudes bypass point tracking,
+// never ground avoidance, low-speed recovery or the physics integrator.
+function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof) {
+  const step = plan.step;
+  const dir = plan.dir;
+  const t = plan.elapsed;
+  const clamp = THREE.MathUtils.clamp;
+  let duration = 1.1, complete = false;
+  plan.manual = false;
+  const steer = (roll, pitch, yaw = 0) => {
+    plan.manual = true;
+    plan.roll = clamp(roll, -1, 1);
+    plan.pitch = clamp(pitch, -0.55, prof.maxPitch);
+    plan.yaw = clamp(yaw, -1, 1);
+  };
+  const bank = (angle, pitch, yaw = 0) =>
+    steer((ai.rollAngle + angle) * 1.9 - ai.angVelR * 0.24, pitch, yaw);
+  aim.copy(target.pos);
+  ai.throttle = 1;
+  ai.wep = ai.engineTemp < 102 && (distance > 650 || ai.speed < ai.spec.cruiseSpeed);
+  if (ROLL_STEPS[step]) {
+    const sign = step === 'reverseBarrel' ? -dir : dir;
+    plan.angle += ai.angVelR * sign * dt;
+    const barrel = step === 'barrel' || step === 'reverseBarrel';
+    const snap = step === 'snap';
+    const remaining = ROLL_STEPS[step] * Math.PI - plan.angle;
+    steer(sign * Math.min(snap ? 1 : 0.86, Math.max(0, remaining * 1.4)),
+      barrel ? 0.38 : snap ? 0.45 : 0.02, snap ? -sign * 0.55 : 0);
+    complete = remaining < 0.10 + Math.max(0, ai.angVelR * sign) * ai.spec.rollInertia;
+    duration = 7;
+  } else if (PITCH_STEPS[step]) {
+    plan.angle += ai.angVelP * dt;
+    const remaining = PITCH_STEPS[step] * Math.PI - plan.angle;
+    steer(0, clamp(remaining * 1.4, 0.2, 0.84));
+    complete = remaining < 0.12 + Math.max(0, ai.angVelP) * ai.spec.inertia;
+    duration = 11;
+  } else if (plan.firing) {
+    const cannon = !ai.spec.mgAmmo || (distance < prof.fireRangeCannon && ai.cannonAmmo > 0);
+    const speed = cannon ? ai.spec.cannonSpeed : ai.spec.mgSpeed;
+    const gravity = cannon ? ai.spec.cannonGravity : ai.spec.mgGravity;
+    const error = Math.sin(ai.aiManeuverTimer * 1.9 + ai.id) * prof.leadError;
+    computeIterativeLead(ai, target, speed, gravity ?? 1, 1 + error, aim);
+    duration = step === 'dive' ? 2 : 1.25;
+    complete = step === 'dive' && distance < 550;
+    if (distance < 280 && ai.speed > target.speed) { ai.throttle = 0.65; ai.wep = false; }
+  } else if (step === 'tail' || step === 'lag' || step === 'cutIn' || step === 'direct') {
+    const offset = step === 'tail' ? -0.42 : step === 'lag' ? -0.22 : step === 'cutIn' ? 0.16 : 0;
+    aim.addScaledVector(_aiEnemyFwd.set(0,0,-1).applyQuaternion(target.quat), Math.min(420, distance) * offset);
+    aim.y = Math.max(ai.pos.y - agl + 180, aim.y + (distance > 900 ? 135 : 0));
+    complete = distance < 380 && t > 0.32;
+    duration = 0.85;
+  } else if (step === 'level' || step === 'recover' || step === 'extend') {
+    bank(0, ((step === 'extend' ? 0.12 : 0) - ai.pitchAngle) * Math.cos(ai.rollAngle));
+    complete = step !== 'extend' && Math.abs(ai.rollAngle) < 0.15 && Math.abs(ai.pitchAngle) < 0.15;
+    duration = step === 'extend' ? 1.65 : 2;
+  } else if (step === 'up' || step === 'down' || step === 'zoom' || step === 'vertical') {
+    const angle = { up: 0.48, down: -0.31, zoom: 0.64, vertical: 1.28 }[step];
+    bank(0, (angle - ai.pitchAngle) * 1.55);
+    duration = step === 'vertical' ? 2.4 : 1.5;
+    complete = t > 0.5 && (Math.abs(ai.pitchAngle - angle) < 0.06 || (step === 'down' && agl < 350));
+  } else if (step === 'pivot' || step === 'wingover') {
+    bank(dir * (step === 'pivot' ? 0.35 : 1.28), step === 'pivot' ? 0 : 0.48, -dir);
+    duration = 1.65;
+  } else {
+    const opposite = step === 'reverse' || step === 'counter';
+    const jink = step === 'jink' || step === 'counter';
+    const climb = step === 'climbTurn';
+    const spiral = step === 'spiral' && agl > 420;
+    const angle = dir * (opposite ? -1 : 1) * (jink ? 0.72 : climb ? 0.95 : spiral ? 1.68 : 1.37);
+    bank(angle, jink ? 0.32 : climb ? 0.48 : 0.78);
+    duration = jink ? 0.52 : climb ? 1.85 : 1.35;
+    if (step === 'brakeTurn') { ai.throttle = 0.4; ai.wep = false; }
+  }
+  if (plan.model) {
+    ai.throttle = ({ CUT: 0.55, CRUISE: 0.8, FULL: 1, WEP: 1 })[llmPilot.throttleCmd] ?? ai.throttle;
+    ai.wep = llmPilot.throttleCmd === 'WEP' && ai.engineTemp < 106;
+  }
+  ai.flaps = prof.useFlaps && (plan.model ? llmPilot.flapsCmd : distance < 540 && !plan.rotating)
+    && ai.speed < ai.spec.cruiseSpeed * 0.96 && ai.speed > ai.stallReference * 1.35 && agl > 300;
+  if (complete || t >= duration) {
+    // Never start the second half of a vertical figure after a failed rotation.
+    if (plan.phase === plan.total || (plan.rotating && !complete)) plan.finished = true;
+    else plan.phase++;
+    plan.elapsed = plan.angle = 0;
+  }
+}

@@ -6,6 +6,12 @@
 let planes = [];
 let playerPlane = null;
 let selectedSpecId = 'spitfire';
+let pilotPersonality = 'adaptive';
+let showPilotDebug = false;
+try {
+  const saved = localStorage.getItem('dogfight44_personality');
+  if (Object.hasOwn(L().profiles, saved)) pilotPersonality = saved;
+} catch (_) {}
 let gameMode = 'team'; // 'team' | 'duel' | 'ffa' | 'practice'
 let teamNations = null;
 let scores = { allied: 0, axis: 0 };
@@ -124,6 +130,8 @@ function spawnPlaneInArena(plane) {
 }
 
 function startArena() {
+  llmPilot.benchmark?.abort();
+  showPilotDebug = document.getElementById('opt-pilot-debug').checked;
   sound.init();
   // Clean old planes & projectiles
   for (const p of planes) scene.remove(p.mesh);
@@ -599,10 +607,16 @@ function applyLanguage(lang) {
   if (botsSel.options[5]) botsSel.options[5].textContent = tr.bots20;
 
   const aiDiffSel = document.getElementById('opt-ai-diff');
+  document.getElementById('pilot-label').textContent = tr.pilotLabel;
+  document.getElementById('debug-label').textContent = tr.debugLabel;
+  const styles = document.getElementById('pilot-style');
+  styles.replaceChildren(...Object.entries(tr.profiles).map(([id,label]) => new Option(label,id)));
+  styles.value = pilotPersonality;
   if (aiDiffSel) {
     aiDiffSel.options[0].textContent = tr.aiRookie;
     aiDiffSel.options[1].textContent = tr.aiVeteran;
     aiDiffSel.options[2].textContent = tr.aiAce;
+    aiDiffSel.options[3].textContent = tr.aiLegend;
     aiDiffSel.value = aiDifficulty;
   }
 
@@ -683,7 +697,34 @@ function syncModeOptionVisibility() {
   document.getElementById('wrap-bots').style.display = ['team', 'nations', 'ffa'].includes(m) ? 'flex' : 'none';
   const aiWrap = document.getElementById('wrap-ai-diff');
   if (aiWrap) aiWrap.style.display = m === 'practice' ? 'none' : 'flex';
+  for (const id of ['wrap-personality','wrap-debug']) {
+    document.getElementById(id).style.display = m === 'practice' ? 'none' : 'flex';
+  }
 }
+document.getElementById('pilot-style').addEventListener('change', event => {
+  pilotPersonality = event.target.value;
+  try { localStorage.setItem('dogfight44_personality', pilotPersonality); } catch (_) {}
+});
+const pilotResults = new Map();
+document.getElementById('pilot-bench').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const result = document.getElementById('pilot-result');
+  if (!llmPilot.model || llmPilot.warming || llmPilot.inFlight || llmModelEl.value !== llmPilot.model) {
+    result.textContent = L().benchHint;
+    return;
+  }
+  if (!confirm(`${L().benchConfirm}\n${llmPilot.model}\n${llmPilot.endpoint}`)) return;
+  const controls = [button, llmModelEl, llmBtn, llmChk, llmUrlEl];
+  const disabled = controls.map(el => el.disabled);
+  controls.forEach(el => { el.disabled = true; });
+  try {
+    await benchmarkPilotModel(text => { result.textContent = text; });
+    pilotResults.set(llmPilot.model, result.textContent);
+    result.textContent = [...pilotResults.values()].join('\n\n');
+  } catch (e) {
+    result.textContent = e.message;
+  } finally { controls.forEach((el,i) => { el.disabled = disabled[i]; }); }
+});
 document.getElementById('opt-control').value = inputOpts.controlMode;
 const flakInitEl = document.getElementById('opt-flak');
 if (flakInitEl) {

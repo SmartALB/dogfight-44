@@ -700,6 +700,14 @@
     body.touch-mode .warn-badge { font-size: 10px; white-space: nowrap; }
   }
   body.touch-mode .part-badge { white-space: pre-line; }
+  #pilot-style { background: #101720; color: #f0ead6; border: 1px solid #445; border-radius: 4px; padding: 3px 6px; }
+  #pilot-result { white-space: pre-line; overflow-wrap: anywhere; font: 11px/1.5 monospace; color: #aff2eb; }
+  #pilot-debug {
+    position: absolute; top: 26%; left: 12px; max-width: min(270px, 30vw);
+    padding: 9px; font: 12px/1.5 monospace; color: #c4f4ff;
+    background: #07151fe6; border-left: 3px solid #ffca60; white-space: pre-line; overflow-wrap: anywhere;
+  }
+  body.touch-mode #pilot-debug { top: 36%; left: auto; right: 4px; font-size: 9px; padding: 3px; }
   @media (max-width: 960px), (max-height: 540px) {
     #deployment-lights span { font-size: 18px; }
   }

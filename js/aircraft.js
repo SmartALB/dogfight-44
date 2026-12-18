@@ -143,6 +143,9 @@ class Aircraft {
     this.aiEvadeFlipTimer = 0;
     this.aiHitTimer = 0;
     this.aiZoomTimer = 0;
+    this.pilotPlan = null;
+    this.pilotChoices = [];
+    this.nextPilotScan = 0;
     this.prevContrailPts = null;
     this.prevVortexPts = null;
     this.mesh.visible = true;
@@ -371,7 +374,7 @@ class Aircraft {
     // Scale AI turn authority with selected difficulty (Rookie 72%, Veteran 88%, Ace 98% full aircraft performance!)
     const aiTurnCap = this.isPlayer ? 1.0 : (
       typeof aiDifficulty !== 'undefined'
-        ? (aiDifficulty === 'ace' ? 0.98 : (aiDifficulty === 'veteran' ? 0.88 : 0.72))
+        ? (aiDifficulty === 'legend' ? 1 : aiDifficulty === 'ace' ? 0.98 : (aiDifficulty === 'veteran' ? 0.88 : 0.72))
         : 0.86
     );
     let tgtP = this.inPitch * s.pitchRate * 0.84 * aiTurnCap * qNorm * pitchAuthority * compress * flapBonus * gLimiter * (0.48 + 0.52 * tailRatio);
