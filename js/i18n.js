@@ -5,7 +5,9 @@
    ============================================================================ */
 const I18N = {
   de: {
-    menuSub: 'WWII Cockpit-Dogfight · Energiemanagement · Strömungsabriss · G-Kräfte',
+    menuSub: 'Hangar · Wähle dein Flugzeug',
+    missionTitle: 'Einsatz',
+    flightSummary: 'Flug- und Kampfoptionen',
     optInvert: 'Nick-Achse klassisch (W/↑ = Nase runter, S/↓ = hoch)',
     optMarkers: 'Zielmarker & Vorhaltepunkt',
     optInfAmmo: 'Unbegrenzte Munition',
@@ -167,7 +169,9 @@ const I18N = {
       `<b>Y</b> Ziel · <b>Select / R3</b> Ansicht · <b>Start</b> Pause (<span id="hud-ctrl-mode">Gamepad</span>)`
   },
   en: {
-    menuSub: 'WWII Cockpit Dogfight · Energy Management · Stalls · G-Forces',
+    menuSub: 'Hangar · Choose your aircraft',
+    missionTitle: 'Mission',
+    flightSummary: 'Flight and combat options',
     optInvert: 'Classic pitch axis (W/↑ = nose down, S/↓ = pull up)',
     optMarkers: 'Target markers & lead indicator',
     optInfAmmo: 'Unlimited ammo',

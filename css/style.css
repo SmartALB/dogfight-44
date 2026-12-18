@@ -231,78 +231,107 @@
   /* Menu / Hangar Overlay */
   #menu-overlay {
     position: fixed; inset: 0; z-index: 30;
-    background: radial-gradient(ellipse at center, rgba(16, 24, 34, 0.78) 0%, rgba(8, 12, 18, 0.94) 100%);
-    display: flex; align-items: center; justify-content: center; padding: 20px;
-    backdrop-filter: blur(6px);
+    background: radial-gradient(ellipse at 30% 20%, #203544, #080f17 75%);
+    display: flex; justify-content: center; overflow-y: auto; touch-action: pan-x pan-y;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
   .menu-card {
-    width: 100%; max-width: 1140px; max-height: 94vh; overflow-y: auto;
-    background: rgba(18, 24, 32, 0.94);
-    border: 1px solid rgba(215, 195, 145, 0.35);
-    border-radius: 10px; padding: 20px 24px;
-    box-shadow: 0 24px 60px rgba(0,0,0,0.65);
-    touch-action: pan-y; -webkit-overflow-scrolling: touch;
+    width: min(100%, 1240px); min-width: 0; margin: auto;
   }
-  .menu-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .menu-header { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 4px; }
   .menu-title {
-    font-size: 28px; font-weight: 800; letter-spacing: 3px; color: #f2dfa8;
+    font-size: clamp(24px, 3.4vw, 46px); font-weight: 950; letter-spacing: 1px; color: #fff6df; font-style: italic;
     text-transform: uppercase;
   }
-  .menu-sub { font-size: 12px; color: #8fa0b2; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 10px; }
-  .faction-tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+  .menu-title span { color: #ffca60; }
+  .menu-sub, #mission-title { font: bold 12px monospace; color: #b7cbd7; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 16px; }
+  .hangar-layout { display: grid; grid-template-columns: minmax(0, 1fr) 335px; gap: 18px; align-items: start; }
+  #aircraft-preview, .menu-options { border: 1px solid #405463; border-radius: 10px; background: #101d28; }
+  #aircraft-preview { display: grid; grid-template-columns: 3fr 2fr; overflow: hidden; }
+  .aircraft-view {
+    min-width: 0; padding: 18px; color: #f4f7fa;
+    background:
+      linear-gradient(#acdfff0d 1px, transparent 1px) center / 28px 28px,
+      linear-gradient(90deg, #acdfff0d 1px, transparent 1px) center / 28px 28px,
+      radial-gradient(circle at 50% 56%, #496a80, #192e3e 75%);
+  }
+  .aircraft-view h2 { font-size: clamp(21px, 2.2vw, 32px); }
+  .aircraft-view img { display: block; width: 100%; height: clamp(140px, 20vh, 220px); object-fit: contain; transform: scale(1.48); pointer-events: none; filter: drop-shadow(0 9px 7px #0008); }
+  .aircraft-stats { padding: 18px; display: grid; align-content: space-evenly; gap: 10px; }
+  .stat-row b { float: right; color: white; font-family: monospace; }
+  .faction-tabs { display: flex; gap: 6px; margin: 14px 0 10px; }
   .ftab-btn {
     background: rgba(255,255,255,0.06); color: #b8c2cc; border: 1px solid rgba(255,255,255,0.15);
-    border-radius: 5px; padding: 4px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+    border-radius: 5px; padding: 9px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
     letter-spacing: 0.5px;
   }
   .ftab-btn.active { background: rgba(242, 223, 168, 0.18); color: #f2dfa8; border-color: #f2dfa8; }
-  .plane-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 8px; margin-bottom: 12px; max-height: 44vh; overflow-y: auto; padding-right: 4px; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+  .plane-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
   .plane-card {
     background: rgba(255,255,255,0.04); border: 1.5px solid rgba(255,255,255,0.12);
-    border-radius: 8px; padding: 14px; cursor: pointer; transition: all 0.15s;
+    border-radius: 6px; padding: 6px 3px; cursor: pointer; transition: background 0.15s; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
   }
   .plane-card:hover { background: rgba(255,255,255,0.08); border-color: rgba(242, 223, 168, 0.5); }
   .plane-card.selected {
     background: rgba(242, 223, 168, 0.12); border-color: #f2dfa8;
     box-shadow: 0 0 18px rgba(242, 223, 168, 0.18);
   }
-  .plane-thumb {
-    width: 100%; height: 84px; margin-bottom: 8px; border-radius: 6px;
-    display: flex; align-items: center; justify-content: center; overflow: hidden;
-    background: radial-gradient(ellipse at 50% 45%, rgba(245, 209, 66, 0.22), rgba(24, 22, 12, 0.55));
-    border: 1px solid rgba(245, 209, 66, 0.16);
-  }
-  .plane-thumb.axis {
-    background: radial-gradient(ellipse at 50% 45%, rgba(200, 75, 255, 0.22), rgba(22, 12, 28, 0.55));
-    border-color: rgba(200, 75, 255, 0.18);
-  }
-  .plane-thumb img {
-    width: 100%; height: 100%; object-fit: contain; pointer-events: none;
+  .plane-card img {
+    width: 100%; height: 46px; object-fit: contain; pointer-events: none;
     filter: drop-shadow(0 5px 7px rgba(0, 0, 0, 0.55));
-    transition: transform 0.18s ease;
+    transform: scale(1.4); transition: transform 0.18s ease;
   }
-  .plane-card:hover .plane-thumb img, .plane-card.selected .plane-thumb img { transform: scale(1.06); }
-  .plane-name { font-size: 15px; font-weight: 700; color: #fff; margin-bottom: 2px; }
-  .plane-side { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .plane-card:hover img { transform: scale(1.5); }
+  .plane-name { display: grid; place-items: center; min-height: 2.4em; font-size: 12px; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
+  .plane-side { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; }
   .plane-side.allied { color: #f5d142; }
-  .plane-side.axis { color: #d05cff; }
-  .stat-row { font-size: 11px; color: #b8c2cc; margin-bottom: 5px; }
+  .plane-side.axis { color: #dfa2ff; }
+  .stat-row { font-size: 13px; color: #c3d2de; }
   .stat-bar { height: 5px; background: rgba(255,255,255,0.1); border-radius: 3px; margin-top: 2px; overflow: hidden; }
   .stat-fill { height: 100%; background: #e8c97a; }
   .plane-guns { font-size: 11px; color: #d8c89c; margin-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 6px; }
 
   .menu-options {
-    display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between;
-    background: rgba(0,0,0,0.25); padding: 12px 16px; border-radius: 6px; margin-bottom: 20px;
-    font-size: 13px;
+    display: grid; gap: 16px; padding: 20px; font-size: 13px;
   }
-  .opt-group { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  #mission-title { margin: 0; color: #ffce75; }
+  .flight-options summary { cursor: pointer; padding: 8px 0; }
+  .flight-options .opt-group { margin-top: 12px; }
+  .opt-group { display: grid; gap: 12px; min-width: 0; }
+  .menu-options :is(select, input, .opt-label, details) { min-width: 0; max-width: 100%; }
+  .mission-fields > label { flex-direction: column; align-items: stretch; flex-wrap: wrap; }
+  .mission-fields > label select { width: 100%; height: 36px; }
+  #btn-launch { width: 100%; background: #ffca60; padding: 16px; }
+  #btn-launch::after { content: '  »'; }
+  #menu-overlay :focus-visible { outline: 2px solid #ffe4a0; outline-offset: 2px; }
   .opt-label { display: flex; align-items: center; gap: 6px; cursor: pointer; color: #d6dce4; }
   .opt-label input { accent-color: #f2dfa8; cursor: pointer; }
 
-  .menu-footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-  .controls-summary { font-size: 12px; color: #96a4b4; line-height: 1.5; }
+  .controls-summary { margin-top: 18px; padding-top: 12px; border-top: 1px solid #354858; font-size: 12px; color: #afc1d0; line-height: 1.6; }
   .controls-summary b { color: #e8d7a8; }
+  @media (max-width: 1130px) {
+    .plane-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  @media (max-width: 900px) {
+    .hangar-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .plane-grid { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 108px; overflow-x: auto; padding: 4px; scroll-snap-type: x proximity; }
+    .plane-card { scroll-snap-align: start; }
+    .menu-options { padding: 14px; gap: 10px; }
+    .mission-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #wrap-llm-pilot { grid-column: 1 / -1; }
+  }
+  @media (max-width: 580px) {
+    #aircraft-preview { grid-template-columns: 1fr; }
+    .aircraft-view { padding: 12px; }
+    .aircraft-view img { height: 118px; transform: scale(1.35); }
+    .aircraft-stats { grid-template-columns: 1fr 1fr; padding: 12px; }
+    .stat-row { font-size: 11px; }
+    .stat-row:last-child { grid-column: 1 / -1; }
+    .ftab-btn { padding: 10px 4px; flex: 1; letter-spacing: 0; }
+    .menu-sub { font-size: 10px; margin: 10px 0; }
+    .mission-fields { grid-template-columns: minmax(0, 1fr); }
+  }
   .btn-launch {
     background: linear-gradient(180deg, #e5c46b 0%, #b88c32 100%);
     color: #14120c; font-weight: 800; font-size: 15px; letter-spacing: 1.5px;
@@ -574,16 +603,6 @@
       right: max(10px, env(safe-area-inset-right));
       width: 98px; font-size: 8px;
     }
-    #menu-overlay { padding: 8px; }
-    .menu-card { padding: 12px 14px; max-height: 96vh; }
-    .menu-title { font-size: 20px; letter-spacing: 2px; }
-    .menu-sub { font-size: 10px; margin-bottom: 8px; }
-    .plane-grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 6px; max-height: 36vh; }
-    .plane-card { padding: 9px; }
-    .plane-thumb { height: 64px; margin-bottom: 6px; }
-    .plane-name { font-size: 13px; }
-    .menu-options { padding: 8px 10px; gap: 10px; margin-bottom: 12px; font-size: 12px; }
-    .menu-footer { flex-direction: column; align-items: stretch; gap: 10px; }
     .controls-summary { font-size: 11px; }
     .btn-launch { width: 100%; padding: 12px 20px; }
     .pause-title, .death-title { font-size: 26px; }

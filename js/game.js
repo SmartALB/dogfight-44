@@ -427,30 +427,53 @@ function buildMenuCards() {
   for (const id of Object.keys(AIRCRAFT_SPECS)) {
     const s = AIRCRAFT_SPECS[id];
     if (factionFilter !== 'all' && s.side !== factionFilter) continue;
-    const card = document.createElement('div');
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.setAttribute('aria-pressed', id === selectedSpecId);
     card.className = 'plane-card' + (id === selectedSpecId ? ' selected' : '');
     const sideTxt = tr.sides[PLANE_SIDE_KEY[id]] || s.sideLabel;
-    const armorTxt = tr.armor[PLANE_ARMOR_KEY[id]] || s.armorLabel;
-    const gunsTxt = tr.guns[id] || s.gunsDesc;
     const thumbSrc = (typeof getAircraftThumbnail === 'function') ? getAircraftThumbnail(id) : '';
-    const thumbHtml = thumbSrc ? `<div class="plane-thumb ${s.side}"><img src="${thumbSrc}" alt="${s.name}" draggable="false"></div>` : '';
+    const thumbHtml = thumbSrc ? `<img src="${thumbSrc}" alt="" draggable="false">` : '';
     card.innerHTML = `
       ${thumbHtml}
-      <div class="plane-name">${s.name}</div>
-      <div class="plane-side ${s.side}">${sideTxt}</div>
-      <div class="stat-row">${tr.statSpeed}<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.speed}%"></div></div></div>
-      <div class="stat-row">${tr.statTurn}<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.turn}%"></div></div></div>
-      <div class="stat-row">${tr.statClimb}<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.climb}%"></div></div></div>
-      <div class="stat-row">${tr.statFire}<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.fire}%"></div></div></div>
-      <div class="stat-row">${tr.statArmor} (${armorTxt})<div class="stat-bar"><div class="stat-fill" style="width:${s.stats.armor}%"></div></div></div>
-      <div class="plane-guns">${gunsTxt}</div>
+      <span class="plane-name">${s.name}</span>
+      <span class="plane-side ${s.side}">${sideTxt}</span>
     `;
     card.addEventListener('click', () => {
       selectedSpecId = id;
-      buildMenuCards();
+      for (const item of grid.children) {
+        item.classList.toggle('selected', item === card);
+        item.setAttribute('aria-pressed', item === card);
+      }
+      updateAircraftPreview();
     });
     grid.appendChild(card);
   }
+  updateAircraftPreview();
+}
+
+function updateAircraftPreview() {
+  const id = selectedSpecId;
+  const s = AIRCRAFT_SPECS[id];
+  const tr = L();
+  const src = getAircraftThumbnail(id);
+  const stats = [
+    [tr.statSpeed, s.stats.speed], [tr.statTurn, s.stats.turn],
+    [tr.statClimb, s.stats.climb], [tr.statFire, s.stats.fire],
+    [`${tr.statArmor} (${tr.armor[PLANE_ARMOR_KEY[id]] || s.armorLabel})`, s.stats.armor]
+  ];
+  document.getElementById('aircraft-preview').innerHTML = `
+    <div class="aircraft-view">
+      <div class="plane-side ${s.side}">${tr.sides[PLANE_SIDE_KEY[id]] || s.sideLabel}</div>
+      <h2>${s.name}</h2>
+      ${src ? `<img src="${src}" alt="" draggable="false">` : ''}
+      <div class="plane-guns">${tr.guns[id] || s.gunsDesc}</div>
+    </div>
+    <div class="aircraft-stats">${stats.map(([label, value]) => `
+      <div class="stat-row">${label} <b>${value}</b>
+        <div class="stat-bar"><div class="stat-fill" style="width:${value}%"></div></div>
+      </div>`).join('')}
+    </div>`;
 }
 
 function applyLanguage(lang) {
@@ -463,6 +486,8 @@ function applyLanguage(lang) {
   document.getElementById('lang-en').classList.toggle('active', currentLang === 'en');
 
   document.getElementById('menu-sub').textContent = tr.menuSub;
+  document.getElementById('mission-title').textContent = tr.missionTitle;
+  document.getElementById('flight-summary').textContent = tr.flightSummary;
   document.getElementById('ftab-all').textContent = tr.ftabAll;
   document.getElementById('ftab-allied').textContent = tr.ftabAllied;
   document.getElementById('ftab-axis').textContent = tr.ftabAxis;
@@ -589,6 +614,9 @@ document.getElementById('lang-en').addEventListener('click', () => applyLanguage
 for (const f of ['all', 'allied', 'axis']) {
   document.getElementById('ftab-' + f).addEventListener('click', () => {
     factionFilter = f;
+    if (f !== 'all' && AIRCRAFT_SPECS[selectedSpecId].side !== f) {
+      selectedSpecId = Object.keys(AIRCRAFT_SPECS).find(id => AIRCRAFT_SPECS[id].side === f);
+    }
     for (const k of ['all', 'allied', 'axis']) {
       document.getElementById('ftab-' + k).classList.toggle('active', k === f);
     }

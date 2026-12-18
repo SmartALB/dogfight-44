@@ -1372,7 +1372,7 @@ function generateAircraftThumbnails() {
   if (_thumbsGenerated || typeof AIRCRAFT_SPECS === 'undefined') return _planeThumbCache;
   _thumbsGenerated = true;
   try {
-    const thumbW = 280, thumbH = 128;
+    const thumbW = 560, thumbH = 256;
     const tRenderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
     tRenderer.setPixelRatio(1);
     tRenderer.setSize(thumbW, thumbH, false);
