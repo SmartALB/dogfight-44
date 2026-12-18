@@ -152,26 +152,57 @@ function updateRadar() {
   ctx.closePath(); ctx.fill(); ctx.stroke();
 }
 
+const bearingArrow = document.getElementById('target-bearing');
+const bearingVector = new THREE.Vector3();
+let lastTrackedPlane = null;
+
+function updateBearing(target, w, h) {
+  if (!target || inputOpts.cameraMode !== 'cockpit' || !playerPlane.alive) {
+    bearingArrow.style.opacity = '0';
+    return;
+  }
+  // Camera space keeps left/right intact even behind the pilot, unlike projection.
+  const v = bearingVector.copy(target.pos).applyMatrix4(camera.matrixWorldInverse);
+  const lateral = Math.hypot(v.x, v.y);
+  const behind = v.z >= 0;
+  const angle = behind && lateral < v.z * 0.035 ? Math.PI / 2 : Math.atan2(-v.y, v.x);
+  const size = Math.min(w, h);
+  const pixels = behind ? Infinity : lateral * camera.projectionMatrix.elements[5] * h / (-2 * v.z);
+  const fade = THREE.MathUtils.smoothstep(pixels, size * 0.11, size * 0.28);
+  const radius = Math.min(size * 0.23, Math.max(0, pixels - 48));
+  bearingArrow.style.transform = `translate(-50%, -50%) rotate(${angle}rad) translateX(${radius}px)`;
+  bearingArrow.style.opacity = String(fade * (behind ? 0.56 : 0.42));
+}
+
 function updateMarkers() {
   const leadSvg = document.getElementById('lead-svg');
+  markersLayer.innerHTML = '';
   if (!playerPlane || !inputOpts.showMarkers) {
+    bearingArrow.style.opacity = '0';
+    lastTrackedPlane = null;
     if (leadSvg) leadSvg.innerHTML = '';
     return;
   }
-  markersLayer.innerHTML = '';
+  camera.updateMatrixWorld();
   if (leadSvg) leadSvg.innerHTML = '';
   const w = window.innerWidth, h = window.innerHeight;
 
   // 1. Collect all visible planes on screen
   const visible = [];
   let lockedEntry = null;
+  let nearest = null, nearestDist = Infinity, tracked = null;
 
   for (const other of planes) {
     if (!other.alive || other === playerPlane) continue;
     const dist = playerPlane.pos.distanceTo(other.pos);
-    if (dist > 2600) continue;
-
     const hostile = isHostile(playerPlane, other);
+    if (hostile) {
+      if (dist < nearestDist) { nearest = other; nearestDist = dist; }
+      if (other.id === lockedTargetId || (lockedTargetId === null && other === lastTrackedPlane)) {
+        tracked = other;
+      }
+    }
+    if (dist > 2600) continue;
     _v1.copy(other.pos).project(camera);
     if (_v1.z > 1) continue; // behind camera
     const sx = (_v1.x * 0.5 + 0.5) * w;
@@ -197,6 +228,10 @@ function updateMarkers() {
     }
     lockedTargetId = leadEntry ? leadEntry.other.id : null;
   }
+
+  // Remember a lost visual contact without extending the gun sight's lock range.
+  lastTrackedPlane = leadEntry?.other || tracked;
+  updateBearing(lastTrackedPlane || nearest, w, h);
 
   // 3. Render plane markers (highlight the currently tracked lead target!)
   for (const e of visible) {
