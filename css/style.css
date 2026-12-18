@@ -59,6 +59,16 @@
     box-shadow: 0 4px 18px rgba(0,0,0,0.5);
   }
   #radar-canvas { width: 100%; height: 100%; display: block; }
+  #deployment-lights {
+    position: absolute; right: calc(100% + 10px); top: 0;
+    display: grid; grid-template-rows: repeat(2, auto); gap: 5px;
+  }
+  #deployment-lights span {
+    width: 1.45em; line-height: 1.45; text-align: center;
+    font: bold 24px/1.45 monospace; color: #ff8277; background: #210f16ed;
+    border: 1px solid #ee7668; border-radius: 5px; text-shadow: 0 0 8px #f54b43aa;
+  }
+  #light-gear { grid-row: 2; }
   .radar-label {
     position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
     white-space: nowrap; padding: 4px 10px; background: #06151def; border-radius: 4px;
@@ -169,6 +179,36 @@
   .part-badge.crit {
     background: rgba(220, 45, 35, 0.30); color: #ff7a70;
     border-color: rgba(255, 85, 70, 0.75);
+  }
+  #airframe-status { margin-top: 5px; border-radius: 5px; }
+  #airframe-status .fp-row { align-items: baseline; font-weight: 800; letter-spacing: 1px; }
+  #fp-hp { font-size: 1.35em; line-height: 1; }
+  #airframe-status.critical { box-shadow: 0 0 0 2px #ff7465, 0 0 12px #ff46384d; }
+  .part-badge::after {
+    content: ''; display: block; height: 3px; margin-top: 2px;
+    background: linear-gradient(to right, currentColor var(--health,100%), #050c16aa 0);
+  }
+  @media (min-width: 961px) and (min-height: 541px) {
+    body:not(.touch-mode) #flight-panel {
+      display: grid; grid-template-columns: 260px 236px; align-items: center; gap: 14px;
+      left: 50%; transform: translateX(-50%); bottom: clamp(14px, 3vh, 36px);
+      width: max-content; line-height: 1.4; box-shadow: 0 6px 24px #0006;
+    }
+    body:not(.touch-mode) #airframe-status {
+      margin: 0; padding: 9px 10px; background: #05131ccc;
+    }
+    body:not(.touch-mode) #fp-hp { font-size: 23px; }
+    body:not(.touch-mode) #airframe-status .bar-bg { height: 9px; margin: 6px 0 10px; }
+    body:not(.touch-mode) .parts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    body:not(.touch-mode) .part-badge { font-size: 14px; padding: 6px; }
+    body:not(.touch-mode) .part-badge::after { height: 4px; margin-top: 4px; }
+    body:not(.touch-mode) #controls-hint { max-width: calc(50% - 298px); }
+  }
+  @media (max-width: 960px), (max-height: 540px) {
+    body:not(.touch-mode) #flight-panel { left: 8vw; }
+    body:not(.touch-mode) #controls-hint { max-width: 40%; }
+    #airframe-status { margin-top: 2px; }
+    .part-badge::after { height: 2px; margin-top: 1px; }
   }
 
   /* Target Markers Container */
@@ -643,7 +683,7 @@
     body.touch-mode .fp-primary { margin-bottom: 2px; }
     body.touch-mode #fp-assist { padding: 2px; margin: 0; font-size: 9px; }
     body.touch-mode #flight-panel .power-track { margin: 1px 0; }
-    body.touch-mode .fp-row:has(#fp-g, #fp-temp, #fp-hp) { display: none; }
+    body.touch-mode .fp-row:has(#fp-g, #fp-hp) { display: none; }
     body.touch-mode .parts-row { margin-top: 2px; }
     body.touch-mode .part-badge { font-size: 8px; }
     body.touch-mode .warn-badge { font-size: 10px; letter-spacing: 1px; }
@@ -660,3 +700,9 @@
     body.touch-mode .warn-badge { font-size: 10px; white-space: nowrap; }
   }
   body.touch-mode .part-badge { white-space: pre-line; }
+  @media (max-width: 960px), (max-height: 540px) {
+    #deployment-lights span { font-size: 18px; }
+  }
+  @media (max-width: 720px) and (orientation: portrait) {
+    #deployment-lights { top: calc(100% + 29px); right: 0; width: 100%; display: flex; justify-content: center; }
+  }

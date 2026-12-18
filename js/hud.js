@@ -379,33 +379,40 @@ function updateHUD(dt) {
   document.getElementById('fp-thr').className = 'fp-v' + (engineOut ? ' crit' : p.wep ? ' warn' : '');
   document.getElementById('fp-g').textContent = `${p.gForce.toFixed(1)} G · ${aoaDeg}°`;
   document.getElementById('fp-g').className = 'fp-v' + (Math.abs(p.gForce) > Math.min(5.5, p.wingGLimit) ? ' warn' : '');
-  document.getElementById('fp-temp').textContent = `${Math.round(p.engineTemp)}°C · ${p.flaps ? L().flapsOn : L().flapsOff}`;
+  document.getElementById('fp-temp').textContent = `${Math.round(p.engineTemp)}°C`;
   document.getElementById('fp-temp').className = 'fp-v' + (p.engineTemp > 105 ? ' crit' : '');
-  const gearEl = document.getElementById('fp-gear');
-  if (gearEl) {
-    gearEl.textContent = p.onGround ? L().gearGround : (p.gearDown ? L().gearDown : L().gearUp);
-    gearEl.className = 'fp-v' + (p.gearDown ? ' warn' : '');
-  }
+  document.getElementById('light-flaps').hidden = !p.flaps;
+  document.getElementById('light-gear').hidden = !p.gearDown;
   const infAmmo = inputOpts.infiniteAmmo || gameMode === 'practice';
   const mgTxt = p.spec.mgAmmo > 0 ? (infAmmo ? '∞' : p.mgAmmo) : '—';
   const cnTxt = p.spec.cannonAmmo > 0 ? (infAmmo ? '∞' : p.cannonAmmo) : '—';
   document.getElementById('fp-ammo').textContent = `${mgTxt} / ${cnTxt}`;
 
   const hpPct = Math.max(0, Math.round((p.hp / p.spec.hp) * 100));
-  document.getElementById('fp-hp').textContent = `${hpPct}%`;
-  const hpBar = document.getElementById('fp-hp-bar');
-  hpBar.style.width = hpPct + '%';
-  hpBar.style.background = hpPct > 60 ? '#5bd678' : (hpPct > 30 ? '#f0b840' : '#ff5544');
+  const hull = document.getElementById('fp-hp');
+  if (hull.textContent !== `${hpPct}%` || !hull.style.color) {
+    hull.textContent = `${hpPct}%`;
+    hull.style.color = hpPct > 60 ? '#83edab' : (hpPct > 30 ? '#ffcd64' : '#ff7465');
+    const hpBar = document.getElementById('fp-hp-bar');
+    hpBar.style.width = hull.textContent;
+    hpBar.style.background = hull.style.color;
+  }
 
   // Update component damage badges
+  let critical = hpPct <= 30;
   for (const key of ['engine', 'wingL', 'wingR', 'tail']) {
     const el = document.getElementById('pt-' + key);
     if (!el) continue;
-    const val = p.parts[key];
-    const label = `${L().parts[key]}\n${Math.round(val)}%`;
-    if (el.textContent !== label) el.textContent = label;
-    el.className = 'part-badge' + (val < 35 ? ' crit' : (val < 70 ? ' warn' : ''));
+    const val = Math.round(p.parts[key]);
+    if (val < 35) critical = true;
+    const label = `${L().parts[key]}\n${val}%`;
+    if (el.textContent !== label) {
+      el.textContent = label;
+      el.style.setProperty('--health', `${val}%`);
+      el.className = 'part-badge' + (val < 35 ? ' crit' : (val < 70 ? ' warn' : ''));
+    }
   }
+  document.getElementById('airframe-status').classList.toggle('critical', critical);
 
   // Warnings
   const groundH = Math.max(0, getTerrainHeight(p.pos.x, p.pos.z));

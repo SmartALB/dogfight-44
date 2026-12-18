@@ -625,8 +625,11 @@ function applyLanguage(lang) {
   document.getElementById('lbl-thr').textContent = tr.lblThr;
   document.getElementById('lbl-g').textContent = tr.lblG;
   document.getElementById('lbl-temp').textContent = tr.lblTemp;
-  const gearLbl = document.getElementById('lbl-gear');
-  if (gearLbl) gearLbl.textContent = tr.lblGear;
+  for (const key of ['flaps', 'gear']) {
+    const light = document.getElementById('light-' + key);
+    light.textContent = tr[key + 'Light'];
+    light.setAttribute('aria-label', tr[key + 'Label']);
+  }
   document.getElementById('lbl-ammo').textContent = tr.lblAmmo;
   document.getElementById('lbl-hp').textContent = tr.lblHp;
   document.getElementById('pt-engine').textContent = tr.parts.engine;

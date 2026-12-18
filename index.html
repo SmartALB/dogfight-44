@@ -31,6 +31,10 @@
   <div id="killfeed"></div>
 
   <div id="radar-wrap">
+    <div id="deployment-lights">
+      <span id="light-flaps" hidden>K</span>
+      <span id="light-gear" hidden>F</span>
+    </div>
     <canvas id="radar-canvas" width="400" height="400"></canvas>
     <div class="radar-label"><b id="radar-course"></b> · <span id="radar-range"></span></div>
   </div>
@@ -62,6 +66,7 @@
   <svg id="lead-svg"></svg>
 
   <div id="flight-panel">
+    <div class="flight-data">
     <div class="fp-primary">
       <div><span class="fp-k">SPD · km/h</span><strong id="fp-ias"></strong></div>
       <div><span class="fp-k">ALT · m</span><strong id="fp-alt"></strong></div>
@@ -71,16 +76,18 @@
     <div class="fp-row"><span class="fp-k" id="lbl-thr">SCHUB</span><span class="fp-v" id="fp-thr">80%</span></div>
     <div class="bar-bg power-track"><div class="bar-fill" id="fp-power"></div></div>
     <div class="fp-row"><span class="fp-k" id="lbl-g">G-LAST / AoA</span><span class="fp-v" id="fp-g">1.0 G · 2°</span></div>
-    <div class="fp-row"><span class="fp-k" id="lbl-temp">TEMP / KLAPPEN</span><span class="fp-v" id="fp-temp">72°C · EIN</span></div>
-    <div class="fp-row"><span class="fp-k" id="lbl-gear">FAHRWERK (L)</span><span class="fp-v" id="fp-gear">EINGEFAHREN</span></div>
+    <div class="fp-row"><span class="fp-k" id="lbl-temp">MOTORTEMP.</span><span class="fp-v" id="fp-temp">72°C</span></div>
     <div class="fp-row"><span class="fp-k" id="lbl-ammo">MG / KANONE</span><span class="fp-v" id="fp-ammo">1200 / 240</span></div>
-    <div class="fp-row" style="margin-top:4px;"><span class="fp-k" id="lbl-hp">STRUKTUR</span><span class="fp-v" id="fp-hp">100%</span></div>
-    <div class="bar-bg"><div class="bar-fill" id="fp-hp-bar" style="width:100%; background:#5bd678;"></div></div>
+    </div>
+    <div id="airframe-status">
+    <div class="fp-row"><span id="lbl-hp">STRUKTUR</span><span id="fp-hp">100%</span></div>
+    <div class="bar-bg"><div class="bar-fill" id="fp-hp-bar"></div></div>
     <div class="parts-row">
       <span class="part-badge" id="pt-engine">MOT</span>
       <span class="part-badge" id="pt-wingL">FL-L</span>
       <span class="part-badge" id="pt-wingR">FL-R</span>
       <span class="part-badge" id="pt-tail">HECK</span>
+    </div>
     </div>
   </div>
 
