@@ -457,7 +457,7 @@ class Aircraft {
     if (this.pos.y < groundH + 2.5) {
       const af = (typeof getAirfieldAt === 'function') ? getAirfieldAt(this.pos.x, this.pos.z) : null;
       const safeTouchdown = af
-        && this.vel.y > -12.5
+        && (this.gearDown ? this.vel.y >= -15 : this.vel.y > -7.5) // vertical speed in m/s
         && Math.abs(this.rollAngle) < 0.45
         && this.pitchAngle > -0.32 && this.pitchAngle < 0.48
         && this.speed < s.stallSpeed * 2.55;
@@ -470,7 +470,7 @@ class Aircraft {
         this.wep = false;
         this.stallAmount = 0;
         spawnParticle(this.pos, 'smoke', false);
-      } else if (safeTouchdown && !this.gearDown && this.speed < s.stallSpeed * 1.9 && this.vel.y > -7.5) {
+      } else if (safeTouchdown && !this.gearDown && this.speed < s.stallSpeed * 1.9) {
         // Emergency belly landing on airfield runway
         this.takeDamage(s.hp * 0.22, null, false, 'fuselage');
         if (!this.alive) return;

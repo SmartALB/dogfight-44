@@ -9,7 +9,7 @@ const isTouchDevice = ('ontouchstart' in window)
 
 const keys = {};
 const inputOpts = {
-  controlMode: isTouchDevice ? 'touch' : 'keyboard', // 'keyboard' | 'mousejoy' | 'mouseaim' | 'touch' | 'gyro'
+  controlMode: isTouchDevice ? 'touch' : 'mouseaim',
   invertPitch: true,
   showMarkers: true,
   infiniteAmmo: false,

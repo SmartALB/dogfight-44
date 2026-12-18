@@ -139,7 +139,7 @@ function startArena() {
   if (typeof clearFlakShells === 'function') clearFlakShells();
   if (typeof resetFlakBatteries === 'function') resetFlakBatteries();
 
-  inputOpts.controlMode = document.getElementById('opt-control').value || 'keyboard';
+  inputOpts.controlMode = document.getElementById('opt-control').value || inputOpts.controlMode;
   inputOpts.invertPitch = document.getElementById('opt-invert').checked;
   inputOpts.showMarkers = document.getElementById('opt-markers').checked;
   inputOpts.infiniteAmmo = document.getElementById('opt-inf-ammo').checked;
