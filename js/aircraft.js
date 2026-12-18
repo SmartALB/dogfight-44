@@ -66,7 +66,8 @@ class Aircraft {
 
     // Combat state & modular component health (0..100)
     this.hp = spec.hp;
-    this.parts = { engine: 100, wingL: 100, wingR: 100, tail: 100 };
+    this.parts = this.freshParts();
+    this.engineFire = 0; // seconds an engine fire keeps burning
     this.alive = true;
     this.dyingMode = null; // null | 'engine_fire' | 'wing_loss' | 'control_loss'
     this.dyingSpinDir = 1;
@@ -132,7 +133,8 @@ class Aircraft {
     this.angVelR = 0;
     this.angVelY = 0;
     this.hp = this.spec.hp;
-    this.parts = { engine: 100, wingL: 100, wingR: 100, tail: 100 };
+    this.parts = this.freshParts();
+    this.engineFire = 0;
     this.alive = true;
     this.dyingMode = null;
     this.dyingTimer = 0;
@@ -154,10 +156,53 @@ class Aircraft {
     this.syncMesh();
   }
 
+  get isTwin() {
+    return !!(this.spec.twinEngine || this.spec.id === 'me262');
+  }
+
+  // Twins track each engine; parts.engine stays their average for AI and effects.
+  get engineKeys() {
+    return this.isTwin ? ['engineL', 'engineR'] : ['engine'];
+  }
+
+  freshParts() {
+    const parts = { engine: 100, wingL: 100, wingR: 100, tail: 100 };
+    if (this.isTwin) parts.engineL = parts.engineR = 100;
+    return parts;
+  }
+
+  syncEngineParts() {
+    if (this.isTwin) this.parts.engine = (this.parts.engineL + this.parts.engineR) / 2;
+  }
+
+  // A destroyed engine gives no thrust; a twin keeps flying on the other one.
   get enginePower() {
-    const health = this.parts.engine / 100;
-    // The shared engine damage zone on twins represents one of two engines.
-    return (this.spec.twinEngine || this.spec.id === 'me262') ? (1 + health) / 2 : health;
+    if (!this.isTwin) return Math.max(0, this.parts.engine) / 100;
+    return (Math.max(0, this.parts.engineL) + Math.max(0, this.parts.engineR)) / 200;
+  }
+
+  damageEngine(key, amount) {
+    const before = this.parts[key];
+    this.parts[key] = Math.max(0, before - amount);
+    this.syncEngineParts();
+    // Destroyed engines often catch fire; air-cooled radials less often than inline engines and jets.
+    if (before > 0 && this.parts[key] === 0 && !this.engineFire) {
+      const chance = this.spec.jet ? 0.5 : (this.spec.radial ? 0.3 : 0.45);
+      if (Math.random() < chance) this.engineFire = 10 + Math.random() * 12;
+    }
+  }
+
+  // Burns structure until it goes out. A fast dive blows it out sooner.
+  updateEngineFire(dt) {
+    if (!this.engineFire) return;
+    const diving = this.speed > this.spec.maxSpeed * 0.9;
+    this.engineFire = Math.max(0, this.engineFire - dt * (diving ? 3 : 1));
+    this.hp -= this.spec.hp * 0.03 * dt;
+    if (this.hp <= 0) {
+      const attacker = this.lastAttacker;
+      const cause = L().causes.engineFire;
+      this.kill(attacker, attacker ? `${cause} (${attacker.callsign})` : cause, false, 'engine_fire');
+    }
   }
 
   get wingGLimit() {
@@ -190,8 +235,8 @@ class Aircraft {
   // Parallel work: a full overhaul takes longer than replacing a few rounds.
   get serviceDeficit() {
     const s = this.spec;
-    return Math.max(0, 1 - this.hp / s.hp, 1 - this.parts.engine / 100,
-      1 - this.parts.wingL / 100, 1 - this.parts.wingR / 100, 1 - this.parts.tail / 100,
+    return Math.max(0, 1 - this.hp / s.hp,
+      ...Object.values(this.parts).map(value => 1 - value / 100),
       s.mgAmmo ? 1 - this.mgAmmo / s.mgAmmo : 0,
       s.cannonAmmo ? 1 - this.cannonAmmo / s.cannonAmmo : 0,
       (this.engineTemp - 78) / 46, this.gearDown ? 0 : 0.1);
@@ -211,10 +256,12 @@ class Aircraft {
       this.mgCredit = this.cannonCredit = 0;
     }
     this.gearDown = true;
+    this.engineFire = 0;
     this.hp = Math.min(this.spec.hp, this.hp + this.spec.hp * dt / 25);
-    for (const part of ['engine', 'wingL', 'wingR', 'tail']) {
+    for (const part of Object.keys(this.parts)) {
       this.parts[part] = Math.min(100, this.parts[part] + 4 * dt);
     }
+    this.syncEngineParts();
     if (this.engineTemp > 68) this.engineTemp = Math.max(68, this.engineTemp - 4 * dt);
     this.mgCredit += this.spec.mgAmmo * dt / 12;
     this.cannonCredit += this.spec.cannonAmmo * dt / 12;
@@ -236,6 +283,8 @@ class Aircraft {
     if (this.repairDoneTimer > 0) this.repairDoneTimer = Math.max(0, this.repairDoneTimer - dt);
 
     const handling = s.handling;
+    this.updateEngineFire(dt);
+    if (!this.alive) return;
     const power = this.enginePower;
     if (!power) {
       this.wep = false;
@@ -386,8 +435,10 @@ class Aircraft {
         * THREE.MathUtils.smoothstep(1800 - this.runwayDistance, 0, 700)
         * THREE.MathUtils.smoothstep(2.4 - this.speed / s.stallSpeed, 0, 0.5)
       : 0;
-    const isTwin = !!(s.twinEngine || s.id === 'me262');
-    const asymYaw = (isTwin && engRatio < 0.65) ? (1 - engRatio) * 0.16 * this.effThrottle * (1 - approach * 0.8) : 0;
+    // Thrust from the healthy engine yaws the nose toward the dead one (+ = left).
+    const asymYaw = this.isTwin
+      ? (Math.max(0, this.parts.engineR) - Math.max(0, this.parts.engineL)) / 100 * 0.16 * this.effThrottle * (1 - approach * 0.8)
+      : 0;
     const excessG = Math.max(0, Math.abs(this.gForce) - this.wingGLimit);
     const gLimiter = Math.max(0.55, 1 - excessG * 0.20);
     // Scale AI turn authority with selected difficulty (Rookie 72%, Veteran 88%, Ace 98% full aircraft performance!)
@@ -618,10 +669,10 @@ class Aircraft {
 
     // Damage smoke trail (triggers on hull OR engine damage!)
     const badEngine = this.parts.engine < 65;
-    if (this.hp < this.spec.hp * 0.65 || badEngine) {
+    if (this.hp < this.spec.hp * 0.65 || badEngine || this.engineFire > 0) {
       this.smokeTimer -= dt;
       if (this.smokeTimer <= 0) {
-        const burning = this.hp < this.spec.hp * 0.3 || this.parts.engine < 28;
+        const burning = this.engineFire > 0 || this.hp < this.spec.hp * 0.3;
         this.smokeTimer = burning ? 0.035 : 0.075;
         spawnParticle(this.pos, burning ? 'fire' : 'smoke');
       }
@@ -784,12 +835,18 @@ class Aircraft {
     let effDmg = amount * (1 - armorFactor);
 
     // Realistic hit-zone multipliers & component damage
-    if (zone === 'engine') {
+    // Twins: a generic engine hit (flak) strikes either engine.
+    let engineKey = null;
+    if (zone === 'engine' || zone === 'engineL' || zone === 'engineR') {
+      engineKey = !this.isTwin ? 'engine'
+        : zone === 'engine' ? (Math.random() < 0.5 ? 'engineL' : 'engineR') : zone;
+      zone = 'engine';
+    }
+    if (engineKey) {
       // Liquid-cooled inline engines suffer heavy damage; air-cooled radials (Fw 190 / P-47) are far tougher!
       const engMult = this.spec.radial ? 1.05 : 1.48;
       effDmg *= engMult;
-      const partDrain = effDmg * (this.spec.radial ? 0.55 : 1.05);
-      this.parts.engine = Math.max(0, this.parts.engine - partDrain);
+      this.damageEngine(engineKey, effDmg * (this.spec.radial ? 0.55 : 1.05));
     } else if (zone === 'cockpit') {
       effDmg *= 1.65;
     } else if (zone === 'wingL' || zone === 'wingR') {
@@ -828,7 +885,7 @@ class Aircraft {
       if ((isCannon && (zone === 'engine' || zone === 'fuselage') && Math.random() < 0.55) || this.hp <= -32) {
         causeLabel = c.explosionAir;
         explodeNow = true;
-      } else if (zone === 'engine' || this.parts.engine <= 0) {
+      } else if (zone === 'engine' || this.engineFire > 0 || this.enginePower === 0) {
         causeLabel = c.engineFire;
         mode = 'engine_fire';
       } else if (zone === 'wingL' || zone === 'wingR' || this.parts.wingL <= 0 || this.parts.wingR <= 0) {

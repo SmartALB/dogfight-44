@@ -90,7 +90,7 @@ function probeKillMinerBridge() {
     });
 }
 
-function triggerKillMine(attacker, victim, reason) {
+function triggerKillMine(attacker, victim, reason, targetType = 'aircraft') {
   if (!killMiner.available || !killMiner.enabled) return;
 
   const randBytes = new Uint32Array(2);
@@ -108,8 +108,10 @@ function triggerKillMine(attacker, victim, reason) {
     burstSeconds: isTime ? presetVal : 0,
     burstHashes: isTime ? 0 : Math.round(presetVal),
     attackerPlane: attacker.spec.id,
-    victimPlane: victim.spec.id,
-    victimCallsign: victim.callsign,
+    targetType,
+    targetId: targetType === 'flak' ? victim.id : victim.id,
+    victimPlane: targetType === 'flak' ? 'flak' : victim.spec.id,
+    victimCallsign: targetType === 'flak' ? victim.airfieldName : victim.callsign,
     cause: reason,
     killNumber: attacker.kills,
     gameMode: gameMode,

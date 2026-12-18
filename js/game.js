@@ -8,7 +8,7 @@ let playerPlane = null;
 let selectedSpecId = 'spitfire';
 let pilotPersonality = 'adaptive';
 let showPilotDebug = false;
-let showAirTraffic = false;
+let showAirTraffic = true;
 try {
   const saved = localStorage.getItem('dogfight44_personality');
   if (Object.hasOwn(L().profiles, saved)) pilotPersonality = saved;
@@ -138,6 +138,7 @@ function startArena() {
   nextTrafficDisplay = 0;
   document.getElementById('air-traffic').hidden = !showAirTraffic;
   sound.init();
+  sound.updateFlight(0, 0, 0, false);
   // Clean old planes & projectiles
   for (const p of planes) scene.remove(p.mesh);
   planes = [];
@@ -200,6 +201,7 @@ function startArena() {
       : rivalPool[Math.floor(Math.random() * rivalPool.length)];
     const rivalName = (rivalSpec.side === 'axis' ? CALLSIGNS_AXIS : CALLSIGNS_ALLIED)[0];
     const ai = new Aircraft(nextId++, rivalSpec, false, rivalName);
+    setPilotProfile(ai, pilotPersonality);
     spawnPlaneInArena(ai);
     planes.push(ai);
     lockedTargetId = ai.id;
@@ -216,6 +218,7 @@ function startArena() {
     for (let i = 0; i < totalBots; i++) {
       const sp = allPool[i % allPool.length];
       const ai = new Aircraft(nextId++, sp, false, allNames[i % allNames.length]);
+      assignBattlePilot(ai);
       spawnPlaneInArena(ai);
       planes.push(ai);
     }
@@ -228,6 +231,7 @@ function startArena() {
       for (let i = 0; i < count; i++) {
         const ai = new Aircraft(nextId++, pool[i % pool.length], false, names[i % names.length]);
         ai.side = side;
+        assignBattlePilot(ai);
         spawnPlaneInArena(ai);
         planes.push(ai);
       }
@@ -525,6 +529,7 @@ function updateAircraftPreview() {
   ];
   document.getElementById('aircraft-preview').innerHTML = `
     <div class="aircraft-view">
+      <span class="style-badge">${tr.combatStyles[PILOT_STYLES[id]]}</span>
       <div class="plane-side ${s.side}">${tr.sides[PLANE_SIDE_KEY[id]] || s.sideLabel}</div>
       <h2>${s.name}</h2>
       ${src ? `<img src="${src}" alt="" draggable="false">` : ''}
@@ -591,6 +596,7 @@ function applyLanguage(lang) {
     rivalSel.appendChild(opt);
   }
   rivalSel.value = prevRival;
+  updateRivalPreview();
 
   const ctrlSel = document.getElementById('opt-control');
   ctrlSel.options[0].textContent = tr.ctrlKeyboard;
@@ -696,6 +702,15 @@ for (const f of ['all', 'allied', 'axis']) {
     buildMenuCards();
   });
 }
+function updateRivalPreview() {
+  const id = document.getElementById('opt-rival').value;
+  const preview = document.getElementById('rival-preview');
+  const src = AIRCRAFT_SPECS[id] ? getAircraftThumbnail(id) : '';
+  preview.hidden = !src;
+  if (src) preview.querySelector('img').src = src;
+}
+document.getElementById('opt-rival').addEventListener('change', updateRivalPreview);
+
 function syncModeOptionVisibility() {
   const m = document.getElementById('opt-mode').value;
   document.getElementById('wrap-duel-rival').style.display = m === 'duel' ? 'flex' : 'none';
@@ -705,7 +720,8 @@ function syncModeOptionVisibility() {
   document.getElementById('wrap-bots').style.display = ['team', 'nations', 'ffa'].includes(m) ? 'flex' : 'none';
   const aiWrap = document.getElementById('wrap-ai-diff');
   if (aiWrap) aiWrap.style.display = m === 'practice' ? 'none' : 'flex';
-  for (const id of ['wrap-personality','wrap-debug','wrap-traffic']) {
+  document.getElementById('wrap-personality').style.display = m === 'duel' ? 'flex' : 'none';
+  for (const id of ['wrap-debug','wrap-traffic']) {
     document.getElementById(id).style.display = m === 'practice' ? 'none' : 'flex';
   }
 }

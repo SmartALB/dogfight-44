@@ -102,7 +102,15 @@ function classifyHitZone(tgt, hitPos) {
   _hitLocal.copy(hitPos).sub(tgt.pos);
   _hitInvQ.copy(tgt.quat).invert();
   _hitLocal.applyQuaternion(_hitInvQ); // local: -Z nose/engine, +Z tail, +-X wings, +Y cockpit
-  if (Math.abs(_hitLocal.x) > 1.35) return _hitLocal.x < 0 ? 'wingL' : 'wingR';
+  const side = _hitLocal.x < 0 ? 'L' : 'R';
+  if (tgt.isTwin) {
+    // Twins carry their engines in wing nacelles (about 2.3-2.6 m out); the nose holds guns.
+    const span = Math.abs(_hitLocal.x);
+    if (span > 1.6 && span < 3.6 && _hitLocal.z < 1.2) return 'engine' + side;
+    if (span > 1.35) return 'wing' + side;
+    if (_hitLocal.z < -1.1) return 'fuselage';
+  }
+  if (Math.abs(_hitLocal.x) > 1.35) return 'wing' + side;
   if (_hitLocal.z < -1.1) return 'engine';
   if (_hitLocal.z > 1.7) return 'tail';
   if (_hitLocal.y > 0.35 && Math.abs(_hitLocal.z) < 1.1) return 'cockpit';
@@ -215,7 +223,7 @@ function updateProjectiles(dt) {
         if (distSqPointToSegment(tgt.pos, _prevProjPos, p.pos) < hitRadSq) {
           const zone = classifyHitZone(tgt, p.pos);
           tgt.takeDamage(p.dmg, p.owner, p.isCannon, zone, true);
-          spawnParticle(p.pos, zone === 'engine' || zone === 'cockpit' ? 'fire' : 'spark');
+          spawnParticle(p.pos, zone.startsWith('engine') || zone === 'cockpit' ? 'fire' : 'spark');
           hit = true;
           break;
         } else if (tgt.isPlayer && !p.whizzed && distSqPointToSegment(tgt.pos, _prevProjPos, p.pos) < 360) {
@@ -400,6 +408,10 @@ function damageFlakBattery(fb, dmg, attacker) {
     if (attacker) {
       const sideCls = gameMode === 'ffa' ? (attacker.isPlayer ? 'allied' : 'axis') : attacker.side;
       addKillFeed(`${attacker.callsign} 💥 ${fb.airfieldName} · ${L().flakDestroyed}`, sideCls);
+      if (attacker.isPlayer && canDamageFlak(attacker, fb) && typeof triggerKillMine === 'function') {
+        triggerKillMine(attacker, fb, 'flak-destroyed', 'flak');
+        attacker.shotsSinceLastKill = 0;
+      }
     }
   }
 }
