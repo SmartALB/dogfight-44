@@ -124,7 +124,7 @@ function pilotIntent(name) {
 }
 
 function pilotChoices(ai, target, distance, agl, threat) {
-  const personality = pilotPersonality;
+  const personality = ai.personality ?? pilotPersonality;
   const style = personality === 'energy' || personality === 'turn' ? personality : PILOT_STYLES[ai.spec.id];
   const d = ai.duelState;
   const { ahead, closing } = d;
@@ -232,7 +232,7 @@ function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
     const name = switchToLead || (d.active && d.counter && shot) ? 'LEAD_PURSUIT' : request || ai.pilotChoices[0];
     plan = ai.pilotPlan = {
       name, target: target.id, previous: plan?.name || '—', phase: 1, total: FLIGHT_PLANS[name].length,
-      defensive: threat, personality: pilotPersonality, entry: d.score, started: now,
+      defensive: threat, personality: ai.personality ?? pilotPersonality, entry: d.score, started: now,
       dir: name === 'BREAK_LEFT' ? -1 : name === 'BREAK_RIGHT' ? 1 : (d.active ? d.side : ai.aiBreakDir) || 1,
       unlock: now + Math.max(0.5, PILOT_INTERVAL[aiDifficulty]), elapsed: 0, angle: 0
     };
@@ -301,7 +301,7 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
   } else if (step === 'sustain') {
     // Let the bank develop before pulling. Maintain the turn through a lost
     // tail warning rather than reversing as soon as the pursuer drops off-axis.
-    const style = ['turn','energy'].includes(pilotPersonality) ? pilotPersonality : PILOT_STYLES[ai.spec.id];
+    const style = ['turn','energy'].includes(plan.personality) ? plan.personality : PILOT_STYLES[ai.spec.id];
     const climb = style === 'vertical' && ai.speed > ai.spec.cruiseSpeed && agl > 550;
     const inclination = clamp(1.48 + ai.pitchAngle * 1.4 - (climb ? 0.22 : 0), 0.95, 1.85);
     const pull = style === 'turn' ? 1 : style === 'pass' ? 0.8 : style === 'energy' ? 0.88 : 0.92;

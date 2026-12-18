@@ -11,6 +11,19 @@ let aiDifficulty = (() => {
   return 'veteran';
 })();
 
+// Fraction of combined MG and cannon rounds reserved for the flight home.
+const PILOT_RESERVES = {
+  aggressive: 0, turn: 0.08, ace: 0.10, adaptive: 0.15,
+  energy: 0.18, veteran: 0.20, technical: 0.25, unpredictable: null
+};
+
+function assignBattlePilot(ai) {
+  const profiles = Object.keys(PILOT_RESERVES);
+  ai.personality = profiles[Math.floor(Math.random() * profiles.length)];
+  // Roll once per pilot, never on each AI tick.
+  ai.ammoReserve = PILOT_RESERVES[ai.personality] ?? (0.05 + Math.random() * 0.25);
+}
+
 const AI_PROFILES = {
   rookie: {
     resp: 2.3,
@@ -165,7 +178,9 @@ function updateAI(ai, dt) {
   const groundH = Math.max(0, getTerrainHeight(ai.pos.x, ai.pos.z));
   const agl = ai.pos.y - groundH;
   const capacity = ai.spec.mgAmmo + ai.spec.cannonAmmo;
-  const lowAmmo = !inputOpts.infiniteAmmo && capacity > 0 && ai.mgAmmo + ai.cannonAmmo < capacity * 0.15;
+  const remaining = ai.mgAmmo + ai.cannonAmmo;
+  const lowAmmo = !inputOpts.infiniteAmmo && capacity > 0 &&
+    (remaining === 0 || remaining < capacity * (ai.ammoReserve ?? 0.15));
   const needsService = lowAmmo || ai.hp < ai.spec.hp * 0.50 || ai.parts.engine < 60 ||
     Math.min(ai.parts.wingL, ai.parts.wingR, ai.parts.tail) < 40;
   if (!ai.airfieldPlan && (ai.onGround || needsService)) beginReturn(ai);

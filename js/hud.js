@@ -457,7 +457,7 @@ function updatePilotDisplay(p) {
   }
   if (!ai) { box.hidden = true; box.textContent = ''; return; }
   const plan = ai.pilotPlan;
-  const lines = [`${ai.spec.name} · ${L().profiles[pilotPersonality]}`];
+  const lines = [`${ai.spec.name} · ${L().profiles[ai.personality ?? pilotPersonality]}`];
   if (plan) {
     lines.push(`${plan.name} ${plan.phase}/${plan.total} · ${plan.model ? 'LLM' : 'AI'}`);
     lines.push(`${plan.intent} · ← ${plan.previous}`);

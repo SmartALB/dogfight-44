@@ -216,6 +216,7 @@ function startArena() {
     for (let i = 0; i < totalBots; i++) {
       const sp = allPool[i % allPool.length];
       const ai = new Aircraft(nextId++, sp, false, allNames[i % allNames.length]);
+      assignBattlePilot(ai);
       spawnPlaneInArena(ai);
       planes.push(ai);
     }
@@ -228,6 +229,7 @@ function startArena() {
       for (let i = 0; i < count; i++) {
         const ai = new Aircraft(nextId++, pool[i % pool.length], false, names[i % names.length]);
         ai.side = side;
+        assignBattlePilot(ai);
         spawnPlaneInArena(ai);
         planes.push(ai);
       }
