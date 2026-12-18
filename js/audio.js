@@ -600,11 +600,11 @@ class SoundEngine {
     };
 
     // Bright puncture, panel vibration, then a slightly delayed splintering tick.
-    const metal = pan ? 3500 : zone === 'engine' ? 1850 : 2750;
-    burst(7200, 0.85, heavy ? 0.66 : 0.56, 0.042);
-    burst(metal, 4.5, 0.54, heavy ? 0.15 : 0.095);
-    burst(metal * 1.83, 6, 0.30, 0.055, 0.004 + Math.random() * 0.009);
-    burst(480, 0.9, heavy ? 0.85 : 0.38, heavy ? 0.16 : 0.08);
+    const metal = pan ? 4400 : zone === 'engine' ? 2350 : 3500;
+    burst(8800, 1.15, heavy ? 0.62 : 0.53, 0.042);
+    burst(metal, 5.5, 0.52, heavy ? 0.15 : 0.095);
+    burst(metal * 1.83, 6, 0.33, 0.055, 0.004 + Math.random() * 0.009);
+    burst(480, 0.9, heavy ? 0.78 : 0.30, heavy ? 0.16 : 0.08);
   }
 
   playHit(onPlayer) {
