@@ -30,6 +30,7 @@
 
   <div id="killfeed"></div>
   <div id="pilot-debug" hidden></div>
+  <div id="air-traffic" class="traffic-panel" hidden></div>
 
   <div id="radar-wrap">
     <div id="deployment-lights">
@@ -253,6 +254,9 @@
         <label class="opt-label" id="wrap-debug">
           <span><input type="checkbox" id="opt-pilot-debug"> <span id="debug-label">KI-Telemetrie</span></span>
         </label>
+        <label class="opt-label" id="wrap-traffic">
+          <span><input type="checkbox" id="opt-traffic"> <span id="traffic-label">Flugplatzverkehr</span></span>
+        </label>
         <label class="opt-label" id="wrap-bots"><span id="lbl-opt-bots">Piloten:</span>
           <select id="opt-bots" style="background:#101720; color:#f0ead6; border:1px solid #445; border-radius:4px; padding:3px 6px;">
             <option value="4">8 Piloten (4v4 / FFA)</option>
@@ -285,6 +289,7 @@
 <div id="death-overlay">
   <div class="death-title" id="death-title">ABGESCHOSSEN</div>
   <div class="death-sub" id="death-sub">Deine Maschine ist abgestürzt.</div>
+  <div id="traffic-summary" class="traffic-panel" hidden></div>
   <div class="death-btns">
     <button class="btn-launch" id="btn-respawn">Sofort neu starten (Enter)</button>
     <button class="btn-sec" id="btn-hangar">Hangar</button>

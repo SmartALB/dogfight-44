@@ -416,6 +416,17 @@
   .pause-title { font-size: 36px; font-weight: 800; letter-spacing: 5px; color: #f2dfa8; margin-bottom: 8px; text-transform: uppercase; }
   .death-title { font-size: 36px; font-weight: 800; letter-spacing: 4px; color: #ff6b5e; margin-bottom: 8px; text-transform: uppercase; }
   .death-sub { font-size: 14px; color: #e2dcd0; margin-bottom: 20px; }
+  .traffic-panel:not([hidden]) {
+    display: grid; gap: 3px 10px; text-align: right; color: #e4f4f1;
+    background: #07151fde; padding: 9px; font: 12px/1.3 monospace;
+    border-left: 2px solid #efc06f; margin-bottom: 12px;
+  }
+  .traffic-panel strong:first-child { grid-column: 1 / -1; color: #ffda92; text-align: left; }
+  #air-traffic { position: absolute; right: 12px; top: max(245px, 32vh); font-size: 11px; }
+  @media (max-height: 600px) {
+    #air-traffic { top: auto; bottom: 4px; right: 5px; font-size: 9px; padding: 4px; gap: 1px 5px; }
+    #traffic-summary { font-size: 10px; margin-bottom: 5px; padding: 4px; gap: 1px 6px; }
+  }
   .death-btns { display: flex; gap: 12px; }
   .btn-sec {
     background: rgba(255,255,255,0.12); color: #eee; border: 1px solid rgba(255,255,255,0.3);

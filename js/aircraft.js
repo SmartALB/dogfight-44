@@ -205,6 +205,7 @@ class Aircraft {
     const missing = this.serviceDeficit;
     if (!missing && !this.repairing) return;
     if (!this.repairing) {
+      airfieldEvent(this, 'service');
       this.serviceStart = missing;
       this.repairDoneTimer = 0;
       this.mgCredit = this.cannonCredit = 0;
@@ -309,6 +310,8 @@ class Aircraft {
       // Active pilot rotation liftoff (pull back on stick past Vr; only auto-lifts at extreme overspeed)
       if (!braking && this.gearDown && this.speed >= takeoffSpd && (this.inPitch > 0.12 || this.speed >= takeoffSpd * 1.65)) {
         this.onGround = false;
+        airfieldEvent(this, 'launches');
+        if (this.airfieldPlan) this.airfieldPlan.phase = 'climb';
         this.repairing = false;
         this.quat.setFromEuler(new THREE.Euler(0.11, yaw, 0, 'YXZ'));
         _fwd.set(0, 0, -1).applyQuaternion(this.quat);
@@ -594,6 +597,11 @@ class Aircraft {
       }
     }
 
+    if (this.onGround && this.airfieldPlan) {
+      this.airfieldPlan.phase = 'service';
+      airfieldEvent(this, 'landed');
+    }
+
     // Euler angles for instruments
     _euler.setFromQuaternion(this.quat, 'YXZ');
     this.pitchAngle = _euler.x;
@@ -848,6 +856,7 @@ class Aircraft {
 
   kill(attacker, reason, explodeNow = true, crashMode = 'engine_fire') {
     if (!this.alive) return;
+    if (['return','hold','final','goAround'].includes(this.airfieldPlan?.phase)) airfieldEvent(this, 'lost');
     this.alive = false;
     this.respawnTimer = gameMode === 'practice' ? 3.5 : 6.5;
 

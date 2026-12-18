@@ -4,6 +4,29 @@ const runwayClamp = THREE.MathUtils.clamp;
 const runwayAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 const runwayNose = new THREE.Vector3();
 
+let airfieldStats;
+function resetAirfieldStats() {
+  const counts = () => ({ returns: 0, landed: 0, launches: 0, lost: 0 });
+  airfieldStats = { allied: counts(), axis: counts() };
+}
+
+function airfieldEvent(ai, event) {
+  if (ai.isPlayer || !ai.airfieldPlan || gameMode === 'practice') return;
+  if (event !== 'service') airfieldStats[ai.side][event]++;
+  if (!showAirTraffic || !['landed','service','launches'].includes(event)) return;
+  const icon = {landed:'🛬', service:'🔧', launches:'🛫'}[event];
+  addKillFeed(`${icon} ${ai.callsign} · ${L().traffic[event]} · ${ai.airfieldPlan.af.name}`, ai.side);
+}
+
+function clearApproach(af, angle) {
+  // Avoid the ridge at the far end of a rotated runway.
+  for (let z = 320; z <= 1600; z += 40) {
+    const terrain = getTerrainHeight(af.x + z * Math.sin(angle), af.z + z * Math.cos(angle));
+    if (terrain + 10 > af.y + (z - 220) * 0.14) return false;
+  }
+  return true;
+}
+
 function runwayAvailable(af, self) {
   let grounded = 0;
   for (const p of planes) {
@@ -29,7 +52,24 @@ function beginReturn(ai) {
   }
   if (!af) return;
   ai.pilotPlan = ai.duelState = null;
-  ai.airfieldPlan = { af, phase: 'return', side: ai.id % 2 ? 1 : -1 };
+  const along = (ai.pos.x - af.x) * Math.sin(af.angle) + (ai.pos.z - af.z) * Math.cos(af.angle);
+  const angle = along < 0 && clearApproach(af, af.angle + Math.PI) ? af.angle + Math.PI : af.angle;
+  const first = !ai.airfieldPlan;
+  ai.airfieldPlan = { af, angle, phase: 'return', side: ai.id % 2 ? 1 : -1, nextScan: 0 };
+  if (first && !ai.onGround) airfieldEvent(ai, 'returns');
+}
+
+// Keep navigating toward the field while evading. Never disturb the final approach.
+function returnThreat(ai, r) {
+  if (ai.aiManeuverTimer >= (r.nextScan ?? 0)) {
+    r.nextScan = ai.aiManeuverTimer + 0.25;
+    r.pursued = ai.aiHitTimer > 1 || planes.some(p => {
+      if (!p.alive || p === ai || !isHostile(ai, p) || p.pos.distanceToSquared(ai.pos) > 800 ** 2) return false;
+      const line = _aiTmp1.copy(ai.pos).sub(p.pos).normalize();
+      return line.dot(runwayNose) > 0.25 && line.dot(_aiTmp2.set(0,0,-1).applyQuaternion(p.quat)) > 0.75;
+    });
+  }
+  return r.pursued;
 }
 
 function groundPilot(ai, r, x, z, heading) {
@@ -73,12 +113,13 @@ function groundPilot(ai, r, x, z, heading) {
 // Coordinates in the runway frame. Positive z is the approach end.
 function updateAirfieldPilot(ai) {
   const r = ai.airfieldPlan, af = r.af;
-  const c = Math.cos(af.angle), s = Math.sin(af.angle);
+  const angle = r.angle ?? af.angle;
+  const c = Math.cos(angle), s = Math.sin(angle);
   const dx = ai.pos.x - af.x, dz = ai.pos.z - af.z;
   const x = dx * c - dz * s, z = dx * s + dz * c;
   const h = ai.pos.y - af.y - 2.5;
   const nose = runwayNose.set(0,0,-1).applyQuaternion(ai.quat);
-  const heading = runwayAngle(Math.atan2(-nose.x, -nose.z) - af.angle);
+  const heading = runwayAngle(Math.atan2(-nose.x, -nose.z) - angle);
   if (ai.onGround) {
     groundPilot(ai, r, x, z, heading);
     return;
@@ -113,6 +154,12 @@ function updateAirfieldPilot(ai) {
     const aimX = r.side * holding;
     course = Math.atan2(x - aimX, z - aimZ);
     targetH += 35 * (ai.id % 4);
+    const far = Math.hypot(x - aimX, z - aimZ) > 1200 || h > 700;
+    if (far) targetSpeed = Math.max(targetSpeed, ai.spec.cruiseSpeed * 1.15);
+    if (returnThreat(ai, r) && h > 260 && far) {
+      course += 0.78 * Math.sin(ai.aiManeuverTimer * 1.35 + ai.id);
+      targetSpeed = ai.spec.cruiseSpeed * 1.3;
+    }
     if (z > entry && Math.abs(x - aimX) < 180 && h > 440) r.phase = 'hold';
   } else if (r.phase === 'final') {
     course = Math.atan2(x, runwayClamp(distance * 0.35, 90, 370));

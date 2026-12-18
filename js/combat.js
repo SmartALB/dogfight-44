@@ -209,9 +209,8 @@ function updateProjectiles(dt) {
       for (let j = 0; j < planes.length; j++) {
         const tgt = planes[j];
         if (!tgt.alive || tgt === p.owner) continue;
-        const canHit = (inputOpts.friendlyFire && gameMode !== 'practice')
-          ? true
-          : (p.owner.isFlak ? isFlakHostile(p.owner.side, tgt) : isHostile(p.owner, tgt));
+        const canHit = p.owner.isFlak ? canFlakHit(p.owner.side, tgt) :
+          (inputOpts.friendlyFire && gameMode !== 'practice') || isHostile(p.owner, tgt);
         if (!canHit) continue;
         if (distSqPointToSegment(tgt.pos, _prevProjPos, p.pos) < hitRadSq) {
           const zone = classifyHitZone(tgt, p.pos);
@@ -366,14 +365,17 @@ function clearFlakShells() {
 function isFlakHostile(fbSide, plane) {
   if (!plane || !plane.alive) return false;
   if (gameMode === 'practice') return false;
-  if (gameMode === 'ffa') return true;
   return plane.side !== fbSide;
+}
+
+function canFlakHit(side, plane) {
+  // FFA pilots fight each other, but retain their home airfields.
+  return isFlakHostile(side, plane) || (gameMode === 'team' && inputOpts.friendlyFire);
 }
 
 function canDamageFlak(owner, fb) {
   if (!owner || owner.isFlak) return false;
   if (gameMode === 'practice') return owner.isPlayer;
-  if (gameMode === 'ffa') return true;
   return owner.side !== fb.side;
 }
 
@@ -483,10 +485,7 @@ function updateFlak(dt) {
       for (let j = 0; j < planes.length; j++) {
         const tgt = planes[j];
         if (!tgt.alive) continue;
-        const canHitFlak = (inputOpts.friendlyFire && gameMode !== 'practice')
-          ? true
-          : isFlakHostile(sh.side, tgt);
-        if (!canHitFlak) continue;
+        if (!canFlakHit(sh.side, tgt)) continue;
         const d = bp.distanceTo(tgt.pos);
         if (d < 48) {
           const falloff = 1 - (d / 48);

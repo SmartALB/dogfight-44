@@ -164,8 +164,10 @@ function updateAI(ai, dt) {
   // Allows shallow low-altitude pursuit (~120m AGL) over flat airfields while still pulling up early from steep dives
   const groundH = Math.max(0, getTerrainHeight(ai.pos.x, ai.pos.z));
   const agl = ai.pos.y - groundH;
-  const empty = !inputOpts.infiniteAmmo && ai.mgAmmo <= 0 && ai.cannonAmmo <= 0;
-  const needsService = empty || ai.hp < ai.spec.hp * 0.28 || ai.parts.engine < 35;
+  const capacity = ai.spec.mgAmmo + ai.spec.cannonAmmo;
+  const lowAmmo = !inputOpts.infiniteAmmo && capacity > 0 && ai.mgAmmo + ai.cannonAmmo < capacity * 0.15;
+  const needsService = lowAmmo || ai.hp < ai.spec.hp * 0.50 || ai.parts.engine < 60 ||
+    Math.min(ai.parts.wingL, ai.parts.wingR, ai.parts.tail) < 40;
   if (!ai.airfieldPlan && (ai.onGround || needsService)) beginReturn(ai);
   if (ai.airfieldPlan) {
     updateAirfieldPilot(ai);
