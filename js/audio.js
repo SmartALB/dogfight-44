@@ -188,7 +188,18 @@ class SoundEngine {
     // Master gain
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.55;
-    this.master.connect(this.ctx.destination);
+    // Leave normal levels untouched; soften peaks when gunfire and hits coincide.
+    const headroom = this.ctx.createGain();
+    headroom.gain.value = 0.5;
+    const peakGuard = this.ctx.createWaveShaper();
+    peakGuard.curve = Float32Array.from({ length: 1025 }, (_, i) => {
+      const x = (i - 512) / 256;
+      const excess = Math.abs(x) - 0.85;
+      return excess <= 0 ? x : Math.sign(x) * (0.85 + 0.13 * Math.tanh(excess / 0.13));
+    });
+    this.master.connect(headroom);
+    headroom.connect(peakGuard);
+    peakGuard.connect(this.ctx.destination);
 
     // Soft-clipping overdrive for punchy WWII gun bark & cannon boom
     this.gunDrive = this.ctx.createWaveShaper();
@@ -199,7 +210,14 @@ class SoundEngine {
     }
     this.gunDrive.curve = curve;
     this.gunDrive.oversample = '2x';
-    this.gunDrive.connect(this.master);
+    // Raise gunfire after saturation to preserve the existing weapon timbre.
+    const gunLevel = this.ctx.createGain();
+    gunLevel.gain.value = 10 ** (2 / 20); // +2 dB
+    this.gunDrive.connect(gunLevel);
+    gunLevel.connect(this.master);
+    this.impactLevel = this.ctx.createGain();
+    this.impactLevel.gain.value = 10 ** (3 / 20); // +3 dB
+    this.impactLevel.connect(this.master);
 
     // Piston engine (3-layer: primary + harmonic + radial sub-rumble)
     this.engineFilter = this.ctx.createBiquadFilter();
@@ -574,10 +592,10 @@ class SoundEngine {
     if (now - this.lastImpactTime < 0.024) return;
     this.lastImpactTime = now;
     const pan = zone === 'wingL' ? -0.75 : zone === 'wingR' ? 0.75 : 0;
-    const out = ctx.createStereoPanner ? ctx.createStereoPanner() : this.master;
-    if (out !== this.master) {
+    const out = ctx.createStereoPanner ? ctx.createStereoPanner() : this.impactLevel;
+    if (out !== this.impactLevel) {
       out.pan.value = pan;
-      out.connect(this.master);
+      out.connect(this.impactLevel);
     }
 
     // Broad noise bands only: no sustained note or regular echo.
