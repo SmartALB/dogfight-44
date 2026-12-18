@@ -249,7 +249,7 @@ function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
   if (d.active) threat = !d.counter;
   // Leave time to bank away even when two fast jets meet.
   const breakRange = Math.max(210, d.closing * 1.15);
-  const frontal = useModel && !threat && !d.active && agl > 300 &&
+  const frontal = !threat && !d.active && agl > 300 &&
     d.ahead > 0.83 && d.aim > 0.78 && d.closing > 60 &&
     distance < 1600 && distance > breakRange + 100;
   const passing = plan?.name === 'HEAD_ON_PASS';
@@ -279,7 +279,12 @@ function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
     ? llmPilot.currentManeuver : null;
   const ready = plan && !passing && plan.name !== 'BOOM_ZOOM' &&
     now >= plan.unlock && !plan.rotating && !ACROBATIC.has(plan.name);
-  const takePass = request === 'HEAD_ON_PASS' && (ready || plan?.step === 'gain');
+  // Local pilots weigh the matchup; don't reroll the decision every frame.
+  const localPass = !useModel && frontal && (
+    (ai.personality ?? pilotPersonality) === 'aggressive' ||
+    (ai.spec.stats.fire >= target.spec.stats.fire && ai.spec.stats.armor > target.spec.stats.armor)
+  );
+  const takePass = (localPass || request === 'HEAD_ON_PASS') && (ready || plan?.step === 'gain');
   const shot = !threat && distance < 700 && d.ahead > 0.965;
   const switchToLead = ready && !takePass && shot && !plan.firing && plan.name !== 'LEAD_PURSUIT';
   const changeDefense = ready && d.active && threat && request && request !== plan.name &&
@@ -287,7 +292,8 @@ function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
   if (interrupt || plan.finished || takePass || switchToLead || changeDefense ||
       (ready && !d.active && request && request !== plan.name && plan.phase > 1 && !plan.firing && !shot)) {
     if (changeDefense) recordDefense(ai, plan, d);
-    const name = switchToLead || (d.active && d.counter && shot) ? 'LEAD_PURSUIT' : request || ai.pilotChoices[0];
+    const name = localPass ? 'HEAD_ON_PASS' :
+      switchToLead || (d.active && d.counter && shot) ? 'LEAD_PURSUIT' : request || ai.pilotChoices[0];
     plan = ai.pilotPlan = {
       name, target: target.id, previous: plan?.name || '—', phase: 1, total: FLIGHT_PLANS[name].length,
       defensive: threat, personality: ai.personality ?? pilotPersonality, entry: d.score, started: now,
