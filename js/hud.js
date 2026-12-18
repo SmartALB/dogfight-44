@@ -531,9 +531,13 @@ function updateHUD(dt) {
   for (const key of ['engine', 'wingL', 'wingR', 'tail']) {
     const el = document.getElementById('pt-' + key);
     if (!el) continue;
-    const val = Math.round(p.parts[key]);
+    // Twins show both engines; the badge colour follows the weaker one.
+    const twin = key === 'engine' && p.isTwin;
+    const val = twin ? Math.round(Math.min(p.parts.engineL, p.parts.engineR)) : Math.round(p.parts[key]);
     if (val < 35) critical = true;
-    const label = `${L().parts[key]}\n${val}%`;
+    const label = twin
+      ? `${L().parts.engine} L·R\n${Math.round(p.parts.engineL)}·${Math.round(p.parts.engineR)}%`
+      : `${L().parts[key]}\n${val}%`;
     if (el.textContent !== label) {
       el.textContent = label;
       el.style.setProperty('--health', `${val}%`);
@@ -548,9 +552,14 @@ function updateHUD(dt) {
   document.getElementById('warn-stall').style.display = (!p.onGround && p.stallAmount > 0.42) ? 'block' : 'none';
   document.getElementById('warn-overspeed').style.display = p.speed > p.spec.maxSpeed * 1.12 ? 'block' : 'none';
   const engineWarning = document.getElementById('warn-temp');
-  const message = engineOut ? L().warnEngineOut : L().warnTemp;
+  const deadEngine = p.isTwin && !engineOut
+    ? (p.parts.engineL <= 0 ? L().warnEngineOutL : p.parts.engineR <= 0 ? L().warnEngineOutR : null)
+    : null;
+  const message = p.engineFire > 0 ? L().warnEngineFire
+    : engineOut ? L().warnEngineOut : deadEngine || L().warnTemp;
   if (engineWarning.textContent !== message) engineWarning.textContent = message;
-  engineWarning.style.display = engineOut || p.engineTemp > 106 ? 'block' : 'none';
+  engineWarning.classList.toggle('amber', !(p.engineFire > 0 || engineOut));
+  engineWarning.style.display = p.engineFire > 0 || engineOut || deadEngine || p.engineTemp > 106 ? 'block' : 'none';
   document.getElementById('warn-low').style.display = (!p.onGround && !p.gearDown && p.pos.y - groundH < 95 && p.vel.y < -8) ? 'block' : 'none';
 
   // Home airfield service: actual work completed, not elapsed time.
