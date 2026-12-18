@@ -4,6 +4,7 @@
 // measured from the aircraft's actual angular velocity (not the input command).
 const FLIGHT_PLANS = {
   LEAD_PURSUIT: ['lead', 'track'],
+  HEAD_ON_PASS: ['lead', 'break'],
   GET_ON_SIX: ['tail', 'lag', 'lead'],
   LAG_PURSUIT: ['lag', 'lead'],
   PURE_PURSUIT: ['direct', 'lead'],
@@ -208,12 +209,29 @@ function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
   }
   const d = observeDuel(ai, target, distance, agl, threat, dt);
   if (d.active) threat = !d.counter;
+  // Leave time to bank away even when two fast jets meet.
+  const breakRange = Math.max(210, d.closing * 1.15);
+  const frontal = useModel && !threat && !d.active && agl > 300 &&
+    d.ahead > 0.83 && d.aim > 0.78 && d.closing > 60 &&
+    distance < 1600 && distance > breakRange + 100;
+  const passing = plan?.name === 'HEAD_ON_PASS';
+  if (passing && plan.phase === 1 &&
+      (distance <= breakRange || d.ahead < 0.65 || d.aim < 0.5 || d.closing <= 0)) {
+    plan.phase = 2;
+    plan.elapsed = 0;
+  }
   const interrupt = !plan || plan.target !== target.id || (threat && !plan.defensive) ||
     (plan.defensive && !threat && !plan.rotating && aiDifficulty !== 'rookie');
   if (interrupt || plan.finished) recordDefense(ai, plan, d);
-  if (interrupt || plan.finished || ai.pilotThreat !== threat || now >= ai.nextPilotScan) {
+  if (interrupt || plan.finished || ai.pilotThreat !== threat || now >= ai.nextPilotScan ||
+      frontal !== ai.pilotChoices.includes('HEAD_ON_PASS')) {
     ai.pilotThreat = threat;
     ai.pilotChoices = pilotChoices(ai, target, distance, agl, threat);
+    // Keep the normal fallback first when no model reply is available.
+    if (frontal) {
+      ai.pilotChoices.splice(1, 0, 'HEAD_ON_PASS');
+      ai.pilotChoices = ai.pilotChoices.slice(0, 6);
+    }
     ai.nextPilotScan = now + Math.min(0.25, PILOT_INTERVAL[aiDifficulty]);
   }
   const fresh = useModel && performance.now() < llmPilot.maneuverUntil &&
@@ -221,12 +239,13 @@ function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
   const repeated = d.history[0]?.result === 'failed' && d.history[0].name === llmPilot.currentManeuver;
   const request = fresh && !(threat && repeated && ai.pilotChoices.length > 1 && distance > 90)
     ? llmPilot.currentManeuver : null;
-  const ready = plan && now >= plan.unlock && !plan.rotating && !ACROBATIC.has(plan.name);
+  const ready = plan && !passing && now >= plan.unlock && !plan.rotating && !ACROBATIC.has(plan.name);
+  const takePass = ready && request === 'HEAD_ON_PASS';
   const shot = !threat && distance < 700 && d.ahead > 0.965;
-  const switchToLead = ready && shot && !plan.firing && plan.name !== 'LEAD_PURSUIT';
+  const switchToLead = ready && !takePass && shot && !plan.firing && plan.name !== 'LEAD_PURSUIT';
   const changeDefense = ready && d.active && threat && request && request !== plan.name &&
     now - plan.started > 1.8 && d.score < plan.entry + 0.06 && plan.step !== 'sustain';
-  if (interrupt || plan.finished || switchToLead || changeDefense ||
+  if (interrupt || plan.finished || takePass || switchToLead || changeDefense ||
       (ready && !d.active && request && request !== plan.name && plan.phase > 1 && !plan.firing && !shot)) {
     if (changeDefense) recordDefense(ai, plan, d);
     const name = switchToLead || (d.active && d.counter && shot) ? 'LEAD_PURSUIT' : request || ai.pilotChoices[0];
@@ -315,7 +334,7 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
     const gravity = cannon ? ai.spec.cannonGravity : ai.spec.mgGravity;
     const error = Math.sin(ai.aiManeuverTimer * 1.9 + ai.id) * prof.leadError;
     computeIterativeLead(ai, target, speed, gravity ?? 1, 1 + error, aim);
-    duration = step === 'dive' ? 2 : 1.25;
+    duration = plan.name === 'HEAD_ON_PASS' ? 8 : step === 'dive' ? 2 : 1.25;
     complete = step === 'dive' && distance < 550;
     if (distance < 280 && ai.speed > target.speed) { ai.throttle = 0.65; ai.wep = false; }
   } else if (step === 'tail' || step === 'lag' || step === 'cutIn' || step === 'direct') {
