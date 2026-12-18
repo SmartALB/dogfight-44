@@ -595,6 +595,7 @@ function applyLanguage(lang) {
     rivalSel.appendChild(opt);
   }
   rivalSel.value = prevRival;
+  updateRivalPreview();
 
   const ctrlSel = document.getElementById('opt-control');
   ctrlSel.options[0].textContent = tr.ctrlKeyboard;
@@ -700,6 +701,15 @@ for (const f of ['all', 'allied', 'axis']) {
     buildMenuCards();
   });
 }
+function updateRivalPreview() {
+  const id = document.getElementById('opt-rival').value;
+  const preview = document.getElementById('rival-preview');
+  const src = AIRCRAFT_SPECS[id] ? getAircraftThumbnail(id) : '';
+  preview.hidden = !src;
+  if (src) preview.querySelector('img').src = src;
+}
+document.getElementById('opt-rival').addEventListener('change', updateRivalPreview);
+
 function syncModeOptionVisibility() {
   const m = document.getElementById('opt-mode').value;
   document.getElementById('wrap-duel-rival').style.display = m === 'duel' ? 'flex' : 'none';
