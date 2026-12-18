@@ -163,15 +163,23 @@ function updateBearing(target, w, h) {
   }
   // Camera space keeps left/right intact even behind the pilot, unlike projection.
   const v = bearingVector.copy(target.pos).applyMatrix4(camera.matrixWorldInverse);
-  const lateral = Math.hypot(v.x, v.y);
   const behind = v.z >= 0;
-  const angle = behind && lateral < v.z * 0.035 ? Math.PI / 2 : Math.atan2(-v.y, v.x);
-  const size = Math.min(w, h);
-  const pixels = behind ? Infinity : lateral * camera.projectionMatrix.elements[5] * h / (-2 * v.z);
-  const fade = THREE.MathUtils.smoothstep(pixels, size * 0.11, size * 0.28);
-  const radius = Math.min(size * 0.23, Math.max(0, pixels - 48));
+  const projection = camera.projectionMatrix.elements;
+  const x = v.x * projection[0], y = -v.y * projection[5];
+  if (!behind && Math.abs(x) <= -v.z && Math.abs(y) <= -v.z) {
+    bearingArrow.style.opacity = '0';
+    return;
+  }
+  // Intersect the bearing ray with the inset screen rectangle, not a circle.
+  const aft = behind && Math.hypot(v.x, v.y) <= v.z * 0.035;
+  const angle = aft ? Math.PI / 2 : Math.atan2(y * h, x * w);
+  const inset = 24;
+  const radius = Math.min(
+    (w / 2 - inset) / Math.abs(Math.cos(angle)),
+    (h / 2 - inset) / Math.abs(Math.sin(angle))
+  );
   bearingArrow.style.transform = `translate(-50%, -50%) rotate(${angle}rad) translateX(${radius}px)`;
-  bearingArrow.style.opacity = String(fade * (behind ? 0.56 : 0.42));
+  bearingArrow.style.opacity = '0.42';
 }
 
 function updateMarkers() {
@@ -412,9 +420,19 @@ function updatePilotDisplay(p) {
   const lines = [`${ai.spec.name} · ${L().profiles[pilotPersonality]}`];
   if (plan) {
     lines.push(`${plan.name} ${plan.phase}/${plan.total} · ${plan.model ? 'LLM' : 'AI'}`);
-    lines.push(`${plan.status} · ← ${plan.previous}`);
+    lines.push(`${plan.intent} · ← ${plan.previous}`);
+    const duel = ai.duelState;
+    if (duel?.active || plan.defensive) {
+      const change = Math.round((duel.score - plan.entry) * 100);
+      lines.push(`${currentLang === 'de' ? 'Lage' : 'Position'} ${Math.round(duel.score * 100)}/100 · Δ ${change > 0 ? '+' : ''}${change}`);
+    }
+    for (const move of duel?.history.slice(0,3) || []) {
+      const symbol = {reversed:'✓', improved:'↗', failed:'×', pending:'…', inconclusive:'–'}[move.result];
+      lines.push(`${symbol} ${move.name}`);
+    }
   } else lines.push('RECOVERY');
   if (gameMode === 'duel' && llmPilot.enabled) {
+    if (now < llmPilot.maneuverUntil) lines.push(`LLM → ${llmPilot.currentManeuver}`);
     const rate = now < llmPilot.maneuverUntil ? llmPilot.decisionsPerSecond : 0;
     lines.push(llmPilot.model || 'local-model', `${llmPilot.latencyMs ?? '—'} ms · ${rate.toFixed(1)}/s`);
   }

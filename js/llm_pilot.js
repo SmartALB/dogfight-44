@@ -290,7 +290,7 @@ function buildLlmTacticalState(ai, player) {
     onEnemySix,
     playerAimingAtMe,
     justHit: ai.aiHitTimer > 1.2,
-    lastMoves: llmPilot.history.slice(-2)
+    lastMoves: ai.duelState?.history.slice(0,3).map(r => `${r.name}:${r.result}`) || []
   };
 }
 
@@ -311,17 +311,18 @@ function parseLlmDecision(text, choices) {
   }
 }
 
-function pilotRequest(model, state, choices, schema) {
+function pilotRequest(model, state, choices, schema, labels = choices) {
   return {
     model,
     messages: [
-      { role: 'system', content: 'Choose a flight plan in a 1v1 arcade game. Protect speed, avoid repeating failed moves. Reply only JSON {"m":0,"t":2,"f":false}. m=option index, t=0 slow/1 cruise/2 full/3 boost, f=combat flaps. No explanation.' },
-      { role: 'user', content: JSON.stringify({ ...state, options: choices.map((name,i) => `${i}:${name}`) }) }
+      { role: 'system', content: 'Choose an intent and flight plan in a 1v1 arcade game. Continue improving moves, change failed ones. Reply only JSON {"m":0,"t":2,"f":false}. m=option index, t=0 slow/1 cruise/2 full/3 boost, f=combat flaps. No explanation.' },
+      { role: 'user', content: JSON.stringify({ ...state, options: labels.map((name,i) => `${i}:${name}`) }) }
     ],
     temperature: 0.1,
     max_tokens: 24,
-    reasoning_effort: 'none',
-    chat_template_kwargs: { enable_thinking: false },
+    ...(/qwen3-4b-2507/i.test(model) ? {} : {
+      reasoning_effort: 'none', chat_template_kwargs: { enable_thinking: false }
+    }),
     stream: false,
     ...(schema ? {response_format: pilotFormat(choices)} : {})
   };
@@ -340,8 +341,18 @@ function pollLlmTacticalPilot(ai, player) {
   const usedSchema = llmPilot.useJsonSchema;
   const state = buildLlmTacticalState(ai, player);
   state.profile = pilotPersonality;
-  state.current = ai.pilotPlan?.name;
-  const body = pilotRequest(targetModel, state, choices, usedSchema);
+  const plan = ai.pilotPlan;
+  const duel = ai.duelState;
+  state.current = plan.name;
+  state.intent = plan.intent;
+  state.phase = `${plan.phase}/${plan.total}`;
+  state.positionChange = Math.round((duel.score - plan.entry) * 100);
+  const labels = choices.map(name => {
+    if (name === plan.name && !plan.finished) return `CONTINUE:${name}`;
+    const intent = duel.active && duel.counter ? 'COUNTER_ATTACK' : pilotIntent(name);
+    return `${state.positionChange <= 0 ? 'CHANGE_TACTIC:' : ''}${intent}:${name}`;
+  });
+  const body = pilotRequest(targetModel, state, choices, usedSchema, labels);
   const ctrl = new AbortController();
   llmPilot.controller = ctrl;
   llmPilot.inFlight = true;
@@ -383,7 +394,8 @@ function pollLlmTacticalPilot(ai, player) {
           received - now > (close ? 1100 : 1800)) return;
       const content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
       const dec = parseLlmDecision(content, choices);
-      if (!dec || !getPilotChoices(ai).includes(dec.maneuver)) return;
+      if (!dec || ai.duelState !== duel || !getPilotChoices(ai).includes(dec.maneuver) ||
+          (ai.pilotPlan !== plan && dec.maneuver === plan.name)) return;
 
       if (llmPilot.lastAccepted) llmPilot.decisionsPerSecond = 1000 / Math.max(1, received - llmPilot.lastAccepted);
       llmPilot.lastAccepted = received;

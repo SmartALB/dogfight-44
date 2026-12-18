@@ -170,6 +170,7 @@ function updateAI(ai, dt) {
 
   if (terrainDanger) {
     ai.pilotPlan = null;
+    ai.duelState = null;
     const wingsUpright = Math.cos(ai.rollAngle) > 0.35;
     const emergRoll = Math.abs(ai.rollAngle) > 1.7
       ? (Math.sign(ai.rollAngle) || 1)
@@ -305,16 +306,23 @@ function updateAI(ai, dt) {
   }
 
   const useModel = gameMode === 'duel' && llmPilot.enabled;
-  const avoidFlak = dangerEnemyAF && (!target || bestDist > 520);
   const outside = ai.pos.length() > 5400;
   const defensive = !!(sixThreat || (ai.aiHitTimer > 2.6 && ai.lastAttacker?.alive));
   if (defensive) {
     target = sixThreat || ai.lastAttacker;
     bestDist = ai.pos.distanceTo(target.pos);
+  } else if (ai.duelState?.active && ai.duelState.target.alive &&
+             ai.aiManeuverTimer < ai.duelState.until) {
+    target = ai.duelState.target;
+    bestDist = ai.pos.distanceTo(target.pos);
   }
+  const avoidFlak = dangerEnemyAF && (!target || bestDist > 520);
   const plan = target && !outside && !needsRTB && !avoidFlak
     ? advancePilot(ai, target, bestDist, agl, defensive, dt, useModel) : null;
-  if (!plan) ai.pilotPlan = null;
+  if (!plan) {
+    ai.pilotPlan = null;
+    if (ai.duelState) ai.duelState.active = false;
+  }
   if (outside) {
     // Return to arena center
     aimPoint.set(0, 1200, 0);
@@ -322,9 +330,9 @@ function updateAI(ai, dt) {
     ai.wep = false;
     ai.aiEvadeTimer = 0;
   } else if (plan) {
-    flyPilotPhase(ai, target, plan, aimPoint, bestDist, agl, dt, prof);
+    flyPilotPhase(ai, target, plan, aimPoint, bestDist, agl, dt, prof, invQ);
     pursuingTarget = plan.firing;
-    evading = plan.status === 'defensive' && !plan.firing;
+    evading = plan.defensive && !plan.firing;
     ai.aiZoomTimer = ai.aiExtendTimer = 0;
   } else if (ai.aiEvadeTimer > 0 && (sixThreat || (ai.lastAttacker && ai.lastAttacker.alive))) {
     // Active defensive Break-Turn / Overshoot-Forcing Scissors across attacker's gun line!
