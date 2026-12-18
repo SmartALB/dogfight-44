@@ -18,7 +18,10 @@ const PILOT_RESERVES = {
 };
 
 function assignBattlePilot(ai) {
-  const profiles = Object.keys(PILOT_RESERVES);
+  // Only specialists override the aircraft's native maneuver style.
+  const style = PILOT_STYLES[ai.spec.id];
+  const profiles = Object.keys(PILOT_RESERVES).filter(profile =>
+    profile === style || (profile !== 'turn' && profile !== 'energy'));
   ai.personality = profiles[Math.floor(Math.random() * profiles.length)];
   // Roll once per pilot, never on each AI tick.
   ai.ammoReserve = PILOT_RESERVES[ai.personality] ?? (0.05 + Math.random() * 0.25);
