@@ -136,6 +136,68 @@ function computeIterativeLead(ai, target, projSpeed, gravMult, leadMult, out) {
   return out;
 }
 
+// Deliberate suppression passes, separate from aircraft maneuver planning.
+function planFlakAttack(ai, dt, agl, blocked) {
+  const armed = (ai.spec.mgAmmo > 0 && (inputOpts.infiniteAmmo || ai.mgAmmo > 0)) ||
+    (ai.spec.cannonAmmo > 0 && (inputOpts.infiniteAmmo || ai.cannonAmmo > 0));
+  if (blocked || !inputOpts.flakEnabled || gameMode === 'practice' || !armed ||
+      ai.onGround || ai.airfieldPlan || ai.hp < ai.spec.hp * 0.65 ||
+      ai.speed < ai.stallReference * 1.5) {
+    if (ai.flakAttack) ai.flakAttackCooldown = 8;
+    ai.flakAttack = null;
+    return null;
+  }
+  let attack = ai.flakAttack;
+  if (!attack) {
+    if (ai.flakAttackCooldown > 0 || agl < 260 || agl > 1300) return null;
+    let battery = null, distance = 3200;
+    for (const fb of flakBatteries) {
+      if (!fb.alive || !canDamageFlak(ai, fb)) continue;
+      const d = ai.pos.distanceTo(fb.pos);
+      if (d < distance) { battery = fb; distance = d; }
+    }
+    if (!battery) return null;
+    const direction = battery.pos.clone().sub(ai.pos);
+    direction.y = 0;
+    if (direction.lengthSq() < 1) return null;
+    direction.normalize();
+    const entry = battery.pos.clone().addScaledVector(direction, -1500);
+    entry.y = Math.max(battery.pos.y + 360, getTerrainHeight(entry.x, entry.z) + 360);
+    attack = ai.flakAttack = { battery, direction, entry, phase: 'approach', elapsed: 0 };
+  }
+  attack.elapsed += dt;
+  const fb = attack.battery;
+  const horizontal = Math.hypot(ai.pos.x - fb.pos.x, ai.pos.z - fb.pos.z);
+  const ahead = (fb.pos.x - ai.pos.x) * attack.direction.x + (fb.pos.z - ai.pos.z) * attack.direction.z;
+  if (attack.phase !== 'egress' && (!fb.alive || agl < 210 ||
+      (attack.phase === 'strafe' && (horizontal < 450 || ahead < 0 || attack.elapsed > 14)) ||
+      (attack.phase === 'approach' && attack.elapsed > 40))) {
+    attack.phase = 'egress';
+    attack.elapsed = 0;
+  }
+  if (attack.phase === 'approach' && ai.pos.distanceTo(attack.entry) < 240) {
+    attack.phase = 'strafe';
+    attack.elapsed = 0;
+  }
+  const aim = attack.entry.clone();
+  let firing = false;
+  if (attack.phase === 'strafe') {
+    const cannon = ai.spec.cannonAmmo > 0 && (inputOpts.infiniteAmmo || ai.cannonAmmo > 0);
+    computeIterativeLead(ai, { pos: fb.pos, vel: new THREE.Vector3() },
+      cannon ? ai.spec.cannonSpeed : ai.spec.mgSpeed,
+      cannon ? (ai.spec.cannonGravity ?? 1.15) : (ai.spec.mgGravity ?? 1), 1, aim);
+    firing = horizontal > 450;
+  } else if (attack.phase === 'egress') {
+    aim.copy(ai.pos).addScaledVector(attack.direction, 1000);
+    aim.y = Math.max(ai.pos.y + 250, getTerrainHeight(aim.x, aim.z) + 400);
+    if (attack.elapsed > 6) {
+      ai.flakAttack = null;
+      ai.flakAttackCooldown = 15;
+    }
+  }
+  return { battery: fb, aim, firing };
+}
+
 function updateAI(ai, dt) {
   if (!ai.alive) {
     // Only respawn target drones continuously in Practice Mode; combat modes play to a real victory!
@@ -148,6 +210,7 @@ function updateAI(ai, dt) {
 
   ai.fireMG = false;
   ai.fireCannon = false;
+  ai.flakAttackCooldown = Math.max(0, (ai.flakAttackCooldown || 0) - dt);
   ai.flaps = false;
   ai.aiManeuverTimer += dt;
   if (ai.aiHitTimer > 0) ai.aiHitTimer = Math.max(0, ai.aiHitTimer - dt);
@@ -207,6 +270,7 @@ function updateAI(ai, dt) {
   const agl = ai.pos.y - groundH;
   if (!ai.airfieldPlan && (ai.onGround || needsAirfieldService(ai))) beginReturn(ai);
   if (ai.airfieldPlan) {
+    ai.flakAttack = null;
     updateAirfieldPilot(ai);
     return;
   }
@@ -215,6 +279,8 @@ function updateAI(ai, dt) {
   const terrainDanger = agl < 115 || (ai.vel.y < -8 && futureAgl < 110) || (steepDive && futureAgl < 185);
 
   if (terrainDanger) {
+    ai.flakAttack = null;
+    ai.flakAttackCooldown = 10;
     ai.pilotPlan = null;
     ai.duelState = null;
     const wingsUpright = Math.cos(ai.rollAngle) > 0.35;
@@ -358,8 +424,10 @@ function updateAI(ai, dt) {
     target = ai.duelState.target;
     bestDist = ai.pos.distanceTo(target.pos);
   }
+  const closeAirThreat = planes.some(p => p.alive && isHostile(ai, p) && ai.pos.distanceTo(p.pos) < 1400);
+  const groundAttack = planFlakAttack(ai, dt, agl, outside || defensive || closeAirThreat || ai.aiEvadeTimer > 0);
   const avoidFlak = dangerEnemyAF && (!target || bestDist > 520);
-  const plan = target && !outside && !avoidFlak
+  const plan = target && !groundAttack && !outside && !avoidFlak
     ? advancePilot(ai, target, bestDist, agl, defensive, dt, useModel) : null;
   if (!plan) {
     ai.pilotPlan = null;
@@ -371,6 +439,14 @@ function updateAI(ai, dt) {
     ai.throttle = 0.88;
     ai.wep = false;
     ai.aiEvadeTimer = 0;
+  } else if (groundAttack) {
+    target = groundAttack.battery;
+    bestDist = ai.pos.distanceTo(target.pos);
+    aimPoint.copy(groundAttack.aim);
+    pursuingTarget = groundAttack.firing;
+    ai.throttle = groundAttack.firing ? 0.78 : 0.92;
+    ai.wep = false;
+    ai.aiZoomTimer = ai.aiExtendTimer = 0;
   } else if (plan) {
     flyPilotPhase(ai, target, plan, aimPoint, bestDist, agl, dt, prof, invQ);
     pursuingTarget = plan.firing;
@@ -493,7 +569,7 @@ function updateAI(ai, dt) {
   toAim.applyQuaternion(invQ);
 
   // Head-on collision avoidance when closing fast nose-to-nose
-  if (target && !evading && bestDist < 175 && toAim.z < -0.82) {
+  if (target && !groundAttack && !evading && bestDist < 175 && toAim.z < -0.82) {
     _aiEnemyFwd.set(0, 0, -1).applyQuaternion(target.quat);
     _aiTmp2.copy(ai.pos).sub(target.pos).normalize();
     if (_aiEnemyFwd.dot(_aiTmp2) > 0.75) {
@@ -508,7 +584,7 @@ function updateAI(ai, dt) {
   } else if (ai.aiExtendTimer > 0) {
     ai.aiExtendTimer -= dt;
     ai.flaps = false;
-  } else if (!plan && target && !evading && bestDist < 200 && toAim.z > 0.38 && agl > 280) {
+  } else if (!plan && !groundAttack && target && !evading && bestDist < 200 && toAim.z > 0.38 && agl > 280) {
     if (prof.useBnZ && isBnZ && ai.speed > ai.spec.cruiseSpeed * 0.95) {
       // Boom-and-Zoom: trade excess speed back into altitude
       ai.aiZoomTimer = 1.9 + Math.random() * 0.8;
@@ -525,7 +601,7 @@ function updateAI(ai, dt) {
 
   const nearAim = !evading && pursuingTarget && target && toAim.z < -0.84 && bestDist < 950;
   // Keep the wings upright for a controlled diving pass and subsequent pull-out.
-  const rollInverted = plan?.name !== 'BOOM_ZOOM' && agl > 430 && toAim.y < -0.15;
+  const rollInverted = !groundAttack && plan?.name !== 'BOOM_ZOOM' && agl > 430 && toAim.y < -0.15;
   if (ai.stallAmount > 0.32 || ai.speed < ai.stallReference * 1.25) {
     // Stall recovery
     cmdPitch = -0.5;

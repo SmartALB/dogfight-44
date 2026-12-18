@@ -138,6 +138,7 @@ function startArena() {
   nextTrafficDisplay = 0;
   document.getElementById('air-traffic').hidden = !showAirTraffic;
   sound.init();
+  sound.updateFlight(0, 0, 0, false);
   // Clean old planes & projectiles
   for (const p of planes) scene.remove(p.mesh);
   planes = [];

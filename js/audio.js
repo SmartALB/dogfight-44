@@ -159,6 +159,7 @@ class SoundEngine {
     this.flybys = [];
     this.lastDistantGunTime = 0;
     this.lastWhizTime = 0;
+    this.airfieldSirens = new Map();
   }
 
   setAircraft(specId) {
@@ -355,6 +356,10 @@ class SoundEngine {
       this.windGain.gain.setTargetAtTime(0, now, 0.1);
       this.stallGain.gain.setTargetAtTime(0, now, 0.05);
       for (const fb of this.flybys) fb.gain.gain.setTargetAtTime(0, now, 0.08);
+      for (const siren of this.airfieldSirens.values()) {
+        siren.hold = 0;
+        siren.gain.gain.setTargetAtTime(0, now, 0.08);
+      }
       return;
     }
     const pr = this.profile;
@@ -440,6 +445,49 @@ class SoundEngine {
       fb.jetNoiseGain.gain.setTargetAtTime(pr.jet ? 1.2 : 0.12, now, 0.05);
       fb.filter.frequency.setTargetAtTime((pr.jet ? 950 : 280) * doppler * (0.4 + 0.6 * att), now, 0.05);
       fb.gain.gain.setTargetAtTime(vol, now, 0.04);
+    }
+  }
+
+  updateAirfieldSirens(player, allPlanes, airfields, dt) {
+    if (!this.started || !this.ctx || !player || !player.alive) return;
+    const now = this.ctx.currentTime;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(player.quat);
+    for (const af of airfields) {
+      const threatened = allPlanes.some(p => isFlakHostile(af.side, p) && !p.onGround &&
+        p.pos.y > af.y && p.pos.y < af.y + 1800 &&
+        Math.hypot(p.pos.x - af.x, p.pos.z - af.z) < 1200);
+      let siren = this.airfieldSirens.get(af.id);
+      if (!siren && !threatened) continue;
+      if (!siren) {
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 1400;
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0;
+        const panner = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+        osc.connect(filter);
+        filter.connect(gain);
+        if (panner) { gain.connect(panner); panner.connect(this.master); }
+        else gain.connect(this.master);
+        osc.start();
+        siren = { osc, gain, panner, hold: 0, phase: 0 };
+        this.airfieldSirens.set(af.id, siren);
+      }
+      // Eight seconds of all-clear delay avoids chattering at the perimeter.
+      siren.hold = threatened ? 8 : Math.max(0, siren.hold - dt);
+      siren.phase = (siren.phase + dt) % 6;
+      const dx = af.x - player.pos.x, dy = af.y - player.pos.y, dz = af.z - player.pos.z;
+      const distance = Math.hypot(dx, dy, dz);
+      const attenuation = Math.max(0, 1 - distance / 2600);
+      const volume = siren.hold > 0 ? 0.16 * attenuation * attenuation : 0;
+      siren.osc.frequency.setTargetAtTime(480 - 220 * Math.cos(siren.phase * Math.PI / 3), now, 0.08);
+      siren.gain.gain.setTargetAtTime(volume, now, 0.3);
+      if (siren.panner) {
+        const pan = distance > 0 ? (dx * right.x + dy * right.y + dz * right.z) / distance : 0;
+        siren.panner.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), now, 0.08);
+      }
     }
   }
 

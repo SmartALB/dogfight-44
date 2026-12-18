@@ -77,6 +77,7 @@ function animate(now) {
     skyDome.position.copy(camera.position);
     sound.updateFlight(playerPlane.throttle, playerPlane.speed / playerPlane.spec.maxSpeed, playerPlane.stallAmount, true);
     sound.updateNearbyPlanes(playerPlane, planes);
+    sound.updateAirfieldSirens(playerPlane, planes, AIRFIELDS, dt);
     updateHUD(dt);
   } else {
     // Cinematic flyover camera in Hangar / Death screen

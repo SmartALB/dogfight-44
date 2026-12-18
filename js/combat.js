@@ -400,6 +400,10 @@ function damageFlakBattery(fb, dmg, attacker) {
     if (attacker) {
       const sideCls = gameMode === 'ffa' ? (attacker.isPlayer ? 'allied' : 'axis') : attacker.side;
       addKillFeed(`${attacker.callsign} 💥 ${fb.airfieldName} · ${L().flakDestroyed}`, sideCls);
+      if (attacker.isPlayer && canDamageFlak(attacker, fb) && typeof triggerKillMine === 'function') {
+        triggerKillMine(attacker, fb, 'flak-destroyed', 'flak');
+        attacker.shotsSinceLastKill = 0;
+      }
     }
   }
 }
