@@ -296,10 +296,11 @@ function updateHUD(dt) {
   document.getElementById('fp-ias').textContent = `${kmh} km/h`;
   document.getElementById('fp-ias').className = 'fp-v' + (p.stallAmount > 0.4 ? ' crit' : '');
   document.getElementById('fp-alt').textContent = `${alt} m`;
-  document.getElementById('fp-thr').textContent = p.wep ? 'WEP 110%' : `${Math.round(p.throttle * 100)}%`;
-  document.getElementById('fp-thr').className = 'fp-v' + (p.wep ? ' warn' : '');
+  const engineOut = p.enginePower === 0;
+  document.getElementById('fp-thr').textContent = engineOut ? '0%' : p.wep ? 'WEP 110%' : `${Math.round(p.throttle * 100)}%`;
+  document.getElementById('fp-thr').className = 'fp-v' + (engineOut ? ' crit' : p.wep ? ' warn' : '');
   document.getElementById('fp-g').textContent = `${p.gForce.toFixed(1)} G · ${aoaDeg}°`;
-  document.getElementById('fp-g').className = 'fp-v' + (Math.abs(p.gForce) > 5.5 ? ' warn' : '');
+  document.getElementById('fp-g').className = 'fp-v' + (Math.abs(p.gForce) > Math.min(5.5, p.wingGLimit) ? ' warn' : '');
   document.getElementById('fp-temp').textContent = `${Math.round(p.engineTemp)}°C · ${p.flaps ? L().flapsOn : L().flapsOff}`;
   document.getElementById('fp-temp').className = 'fp-v' + (p.engineTemp > 105 ? ' crit' : '');
   const gearEl = document.getElementById('fp-gear');
@@ -330,7 +331,10 @@ function updateHUD(dt) {
   const groundH = Math.max(0, getTerrainHeight(p.pos.x, p.pos.z));
   document.getElementById('warn-stall').style.display = (!p.onGround && p.stallAmount > 0.42) ? 'block' : 'none';
   document.getElementById('warn-overspeed').style.display = p.speed > p.spec.maxSpeed * 1.12 ? 'block' : 'none';
-  document.getElementById('warn-temp').style.display = p.engineTemp > 106 ? 'block' : 'none';
+  const engineWarning = document.getElementById('warn-temp');
+  const message = engineOut ? L().warnEngineOut : L().warnTemp;
+  if (engineWarning.textContent !== message) engineWarning.textContent = message;
+  engineWarning.style.display = engineOut || p.engineTemp > 106 ? 'block' : 'none';
   document.getElementById('warn-low').style.display = (!p.onGround && !p.gearDown && p.pos.y - groundH < 95 && p.vel.y < -8) ? 'block' : 'none';
 
   // Home Airfield 30s Repair & Rearm Banner

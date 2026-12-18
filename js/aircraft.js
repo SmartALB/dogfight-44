@@ -149,6 +149,17 @@ class Aircraft {
     this.syncMesh();
   }
 
+  get enginePower() {
+    const health = this.parts.engine / 100;
+    // The shared engine damage zone on twins represents one of two engines.
+    return (this.spec.twinEngine || this.spec.id === 'me262') ? (1 + health) / 2 : health;
+  }
+
+  get wingGLimit() {
+    // Soft control limit, not an instantaneous structural failure.
+    return 3 + 4.5 * Math.min(this.parts.wingL, this.parts.wingR) / 100;
+  }
+
   stepPhysics(dt) {
     if (!this.alive) return;
 
@@ -157,7 +168,12 @@ class Aircraft {
     if (this.repairDoneTimer > 0) this.repairDoneTimer = Math.max(0, this.repairDoneTimer - dt);
 
     // Early WWII Jet Turbine Spool-Up lag (~2.2s for Me 262 / He 162) vs snappy piston response
-    const targetThr = this.wep ? s.wepMult : this.throttle;
+    const power = this.enginePower;
+    if (!power) {
+      this.wep = false;
+      this.effThrottle = 0;
+    }
+    const targetThr = !power ? 0 : (this.wep ? s.wepMult : this.throttle);
     const spoolRate = s.jet ? 0.50 : 6.5;
     this.effThrottle += (targetThr - this.effThrottle) * Math.min(1, dt * spoolRate);
 
@@ -176,10 +192,8 @@ class Aircraft {
       }
 
       // Realistic runway takeoff acceleration (~5-8s roll down the 540m runway) & wheel brakes at 0% throttle
-      const isTwinG = !!(s.twinEngine || s.id === 'me262');
-      const engHealth = (isTwinG ? 0.50 : 0.25) + (isTwinG ? 0.50 : 0.75) * (this.parts.engine / 100);
-      const effThr = this.effThrottle;
-      const thrustAcc = s.thrust * 0.24 * effThr * engHealth;
+      const effThr = this.effThrottle * power;
+      const thrustAcc = s.thrust * 0.24 * effThr;
       const aeroDrag = (s.dragCoeff + (this.flaps ? 0.00055 : 0)) * this.speed * this.speed * 0.65;
       const rollingDrag = this.gearDown ? 0.85 : 7.5;
       const brakeDecel = (!this.wep && this.throttle <= 0.04) ? 4.5 : 0;
@@ -304,8 +318,13 @@ class Aircraft {
     const flapBonus = this.flaps ? 1.20 : 1.0;
 
     // Stall evaluation (low speed OR excessive AoA)
+    // Reduced lift capacity raises each wing's stall speed independently.
+    const leftLift = 1 - 0.35 * (1 - this.parts.wingL / 100);
+    const rightLift = 1 - 0.35 * (1 - this.parts.wingR / 100);
     const effectiveStallSpd = s.stallSpeed * (this.flaps ? 0.84 : 1.0);
-    const speedStall = Math.max(0, (effectiveStallSpd - vFwd) / 14);
+    const leftStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(leftLift) - vFwd) / 14));
+    const rightStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(rightLift) - vFwd) / 14));
+    const speedStall = (leftStall + rightStall) / 2;
     const aoaStall = Math.max(0, (Math.abs(this.aoa) - s.critAoA) / 0.14);
     const rawStall = Math.min(1, Math.max(speedStall, aoaStall));
     this.stallAmount += (rawStall - this.stallAmount) * Math.min(1, dt * 6);
@@ -318,8 +337,9 @@ class Aircraft {
 
     // Target rotational rates: crisp & responsive for player while keeping realistic aerodynamic G-limits
     const isTwin = !!(s.twinEngine || s.id === 'me262');
-    const asymYaw = (isTwin && engRatio < 0.65) ? (1 - engRatio) * 0.16 : 0; // single-engine yaw pull on damaged twins
-    const gLimiter = Math.abs(this.gForce) > 7.5 ? Math.max(0.55, 1 - (Math.abs(this.gForce) - 7.5) * 0.20) : 1.0;
+    const asymYaw = (isTwin && engRatio < 0.65) ? (1 - engRatio) * 0.16 * this.effThrottle : 0;
+    const excessG = Math.max(0, Math.abs(this.gForce) - this.wingGLimit);
+    const gLimiter = Math.max(0.55, 1 - excessG * 0.20);
     // Scale AI turn authority with selected difficulty (Rookie 72%, Veteran 88%, Ace 98% full aircraft performance!)
     const aiTurnCap = this.isPlayer ? 1.0 : (
       typeof aiDifficulty !== 'undefined'
@@ -327,7 +347,8 @@ class Aircraft {
         : 0.86
     );
     let tgtP = this.inPitch * s.pitchRate * 0.84 * aiTurnCap * qNorm * compress * flapBonus * gLimiter * (0.48 + 0.52 * tailRatio);
-    let tgtR = this.inRoll  * s.rollRate  * 0.96 * qNorm * rollCompress * (0.55 + 0.45 * avgWing) - wingImbal * 0.55;
+    const rollBias = wingImbal * 0.55 + (leftStall - rightStall) * 0.45;
+    let tgtR = this.inRoll * s.rollRate * 0.96 * qNorm * rollCompress * (0.55 + 0.45 * avgWing) - rollBias;
     let tgtY = this.inYaw   * s.yawRate   * 0.94 * qNorm * (0.45 + 0.55 * tailRatio) + asymYaw;
 
     // Stall behavior: nose drops naturally into the airflow; pushing nose down ALWAYS retains recovery authority!
@@ -361,7 +382,7 @@ class Aircraft {
 
     // Engine temperature & WEP (damaged engine runs significantly hotter!)
     const engHeatPenalty = (1 - engRatio) * 44;
-    const targetTemp = (this.wep ? 124 : (50 + this.throttle * 44)) + engHeatPenalty;
+    const targetTemp = power ? (this.wep ? 124 : (50 + this.throttle * 44)) + engHeatPenalty : 50;
     const coolRate = this.wep ? 0.14 : 0.22;
     this.engineTemp += (targetTemp - this.engineTemp) * dt * coolRate;
     if (this.engineTemp > 116) this.wep = false; // auto-cut WEP on overheat
@@ -383,13 +404,12 @@ class Aircraft {
       altPowerFactor = Math.max(isLowAltSpec ? 0.14 : 0.22, 1.0 - (overFrac ** dropExp) * (isLowAltSpec ? 0.86 : 0.76));
     }
 
-    // Thrust force (twin-engine fighters retain 50% thrust on single surviving engine so they can limp home to repair!)
-    const engThrustFloor = isTwin ? 0.50 : 0.35;
-    const thrustAccel = this.effThrottle * s.thrust * altPowerFactor * (engThrustFloor + (1 - engThrustFloor) * engRatio);
+    const thrustAccel = this.effThrottle * s.thrust * altPowerFactor * power;
 
     // Lift & Induced Drag (thinner air reduces lift smoothly while keeping high-altitude control flyable)
     const liftDensity = 0.36 + 0.64 * altDensity;
-    const liftEff = (1 - this.stallAmount * 0.72) * s.liftFactor * (this.flaps ? 1.22 : 1.0) * liftDensity;
+    const liftEff = (1 - this.stallAmount * 0.72) * s.liftFactor * (this.flaps ? 1.22 : 1.0)
+                  * liftDensity * (leftLift + rightLift) / 2;
     const cl = Math.max(-1.2, Math.min(1.6, this.aoa * 4.8 + (this.flaps ? 0.28 : 0.12)));
     const liftAccel = 0.0068 * this.speed * this.speed * cl * liftEff;
 
@@ -397,7 +417,8 @@ class Aircraft {
     const flapDrag = this.flaps ? 0.00055 : 0;
     const gearDrag = this.gearDown ? 0.00065 : 0;
     const gTurnLoad = Math.abs(pRate) * (this.speed / s.cruiseSpeed);
-    const dragAccel = (s.dragCoeff + flapDrag + gearDrag) * this.speed * this.speed * altDensity
+    const damageDrag = (1 - avgWing) * 0.00055;
+    const dragAccel = (s.dragCoeff + flapDrag + gearDrag + damageDrag) * this.speed * this.speed * altDensity
                     + s.inducedDrag * (cl * cl + gTurnLoad * gTurnLoad * 0.65) * 9.5;
 
     // Side-slip restoring force (vertical stabilizer weathercocking)
