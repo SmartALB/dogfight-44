@@ -109,7 +109,7 @@ function triggerKillMine(attacker, victim, reason, targetType = 'aircraft') {
     burstHashes: isTime ? 0 : Math.round(presetVal),
     attackerPlane: attacker.spec.id,
     targetType,
-    targetId: targetType === 'flak' ? victim.id : victim.id,
+    targetId: victim.id,
     victimPlane: targetType === 'flak' ? 'flak' : victim.spec.id,
     victimCallsign: targetType === 'flak' ? victim.airfieldName : victim.callsign,
     cause: reason,

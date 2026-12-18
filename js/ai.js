@@ -137,6 +137,10 @@ function computeIterativeLead(ai, target, projSpeed, gravMult, leadMult, out) {
 }
 
 // Deliberate suppression passes, separate from aircraft maneuver planning.
+// Stationary ground targets allow longer bursts than moving aircraft,
+// including rookie cannon-only fighters; pull-out stays above 210m AGL.
+const FLAK_FIRE_RANGE_MG = 850;
+const FLAK_FIRE_RANGE_CANNON = 700;
 function planFlakAttack(ai, dt, agl, blocked) {
   const armed = (ai.spec.mgAmmo > 0 && (inputOpts.infiniteAmmo || ai.mgAmmo > 0)) ||
     (ai.spec.cannonAmmo > 0 && (inputOpts.infiniteAmmo || ai.cannonAmmo > 0));
@@ -182,7 +186,8 @@ function planFlakAttack(ai, dt, agl, blocked) {
   const aim = attack.entry.clone();
   let firing = false;
   if (attack.phase === 'strafe') {
-    const cannon = ai.spec.cannonAmmo > 0 && (inputOpts.infiniteAmmo || ai.cannonAmmo > 0);
+    const cannon = ai.spec.cannonAmmo > 0 && (inputOpts.infiniteAmmo || ai.cannonAmmo > 0) &&
+      (ai.spec.mgAmmo === 0 || ai.mgAmmo <= 0 || ai.pos.distanceTo(fb.pos) < FLAK_FIRE_RANGE_CANNON);
     computeIterativeLead(ai, { pos: fb.pos, vel: new THREE.Vector3() },
       cannon ? ai.spec.cannonSpeed : ai.spec.mgSpeed,
       cannon ? (ai.spec.cannonGravity ?? 1.15) : (ai.spec.mgGravity ?? 1), 1, aim);
@@ -274,7 +279,10 @@ function updateAI(ai, dt) {
     updateAirfieldPilot(ai);
     return;
   }
-  const futureAgl = agl + ai.vel.y * 3.2;
+  // A planned shallow strafing pass has its own early pull-out at 210m AGL.
+  // Keep predictive protection, but do not abort it before gun range is reached.
+  const strafing = ai.flakAttack?.phase === 'strafe';
+  const futureAgl = agl + ai.vel.y * (strafing ? 1.5 : 3.2);
   const steepDive = ai.vel.y < -14;
   const terrainDanger = agl < 115 || (ai.vel.y < -8 && futureAgl < 110) || (steepDive && futureAgl < 185);
 
@@ -693,7 +701,7 @@ function updateAI(ai, dt) {
     targetInFront = _aiTmp1.z < -0.65;
   }
   const canFire = target && pursuingTarget && targetInFront && !evading &&
-    bestDist < prof.fireRangeMG && toAim.z < prof.fireCos &&
+    bestDist < (groundAttack ? FLAK_FIRE_RANGE_MG : prof.fireRangeMG) && toAim.z < prof.fireCos &&
     ai.aiExtendTimer <= 0 && ai.aiZoomTimer <= 0;
   // Strict Friendly Fire line-of-fire discipline up to full gun range (checks predicted crossing corridor!)
   let friendlyInLine = false;
@@ -724,7 +732,8 @@ function updateAI(ai, dt) {
     }
     if (ai.aiBurstTimer > 0 || headOnShot) {
       ai.fireMG = true;
-      if (bestDist < prof.fireRangeCannon && (ai.cannonAmmo > 0 || ai.spec.mgAmmo === 0)) {
+      if (bestDist < (groundAttack ? FLAK_FIRE_RANGE_CANNON : prof.fireRangeCannon) &&
+          (ai.cannonAmmo > 0 || ai.spec.mgAmmo === 0)) {
         ai.fireCannon = true;
       }
     }

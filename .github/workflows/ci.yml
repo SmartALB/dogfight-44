@@ -25,6 +25,9 @@ jobs:
             node --check "$f"
           done
 
+      - name: Check flak mining, sirens and NPC suppression logic
+        run: node tests/flak-sirens.cjs
+
       - name: Check index.html local script & CSS references
         run: |
           python3 -c '

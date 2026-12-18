@@ -69,6 +69,18 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
 - **Optional Local Bitcoin Kill-Mining (`ckpool` / Stratum v1):** When self-hosted via the included Python Stratum bridge (`bridge/server.py`), each player kill seeds `extranonce2` and starting `nonce` from the kill's telemetry & fired shot count to compute real Bitcoin mainnet double-SHA256 block-header hashes and submit valid shares directly to your local pool (stays completely hidden on GitHub Pages).
 - **Procedural 3D Audio:** Per-aircraft engine & gun signatures (V12, radial, jet turbine), stereo Doppler flybys of nearby aircraft, distant gunfire, and incoming bullet whizzes.
 
+## Airfield attacks and alarms
+
+- Destroying a flak battery as the player triggers the same optional mining burst as an aircraft kill, when the local bridge and mining are enabled. Training flak also qualifies in Practice. NPC kills and friendly batteries in combat do not mine. Flak destruction does not increase aircraft kills or team victory scores.
+- NPC pilots can select hostile flak for deliberate approach, strafing and climbing exit passes when nearby air threats, aircraft condition and ammunition permit. Aircraft within 1,400 m and defensive emergencies take priority; damaged or depleted pilots retain their return-to-base behavior.
+- Airfields sound spatialized, rising/falling air-raid sirens for live hostile airborne aircraft within 1,200 m horizontally and 1,800 m above field elevation. The alarm clears eight seconds after the last threat leaves. It remains independent of surviving guns, respects mute/pause/menu, and is inaudible beyond 2,600 m. Friendly home fields remain friendly in Free-for-All; Practice has no alarms.
+
+Run the dependency-free logic regression checks (mocked audio and mining, no real hashes):
+
+```bash
+node tests/flak-sirens.cjs
+```
+
 ## Pilot profiles and telemetry
 
 Difficulty controls how quickly pilots respond. The profile changes which maneuvers they prefer: **Adaptive**, **Aggressive**, **Technician**, **Energy specialist**, **Turn fighter**, **Unpredictable**, **Veteran** or **Flying ace**. Try **Legend + Adaptive** to see how different aircraft handle a pursuit.

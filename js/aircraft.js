@@ -124,6 +124,8 @@ class Aircraft {
     this.repairing = false;
     this.serviceProgress = 0;
     this.airfieldPlan = null;
+    this.flakAttack = null;
+    this.flakAttackCooldown = 0;
     this.repairDoneTimer = 0;
     this.engineTemp = 72;
     this.aoa = 0;
