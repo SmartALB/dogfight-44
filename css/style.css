@@ -52,29 +52,41 @@
   /* Radar */
   #radar-wrap {
     position: absolute; top: 14px; right: 16px;
-    width: 156px; height: 156px;
-    background: rgba(10, 18, 16, 0.78);
-    border: 2px solid rgba(180, 210, 170, 0.42);
-    border-radius: 50%; overflow: hidden;
+    width: clamp(184px, 24vh, 222px); aspect-ratio: 1;
+    background: radial-gradient(circle, #153743ed, #061519f5);
+    border: 2px solid #79969d;
+    border-radius: 50%;
     box-shadow: 0 4px 18px rgba(0,0,0,0.5);
   }
   #radar-canvas { width: 100%; height: 100%; display: block; }
   .radar-label {
-    position: absolute; top: 174px; right: 16px; width: 156px;
-    text-align: center; font-size: 10px; color: rgba(210, 225, 200, 0.7);
+    position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+    white-space: nowrap; padding: 4px 10px; background: #06151def; border-radius: 4px;
+    text-align: center; font: 12px monospace; color: #b6dce5;
     letter-spacing: 1px; text-transform: uppercase;
   }
 
   /* Bottom-Left Flight Data */
   #flight-panel {
     position: absolute; bottom: 16px; left: 16px;
-    background: rgba(12, 17, 24, 0.74); border: 1px solid rgba(215, 195, 145, 0.25);
-    border-radius: 6px; padding: 10px 14px; min-width: 220px;
+    background: linear-gradient(120deg,#0e2733ed,#07111de8); border: 1px solid #658592;
+    border-radius: 8px; padding: 12px; width: 290px;
     font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 12px;
     line-height: 1.55; backdrop-filter: blur(4px);
   }
-  .fp-row { display: flex; justify-content: space-between; gap: 14px; }
-  .fp-k { color: #9fa8b4; }
+  .fp-primary { display: grid; grid-template-columns: repeat(3,1fr); margin-bottom: 6px; }
+  .fp-primary > div { text-align: center; font-size: 11px; }
+  .fp-primary > div + div { border-left: 1px solid #405463; }
+  .fp-primary strong { display: block; font-size: 22px; line-height: 1.25; color: #fff; }
+  #radar-course, #fp-thr:not(.crit,.warn) { color: #83e3f5; }
+  #fp-power { background: #74d9f0; }
+  #flight-panel .power-track { height: 3px; margin: 2px 0 6px; }
+  #fp-assist { color: #a0e8ff; font-weight: bold; font-size: 11px; background: #0005; padding: 5px 2px; margin-bottom: 5px; text-align: center; }
+  #fp-assist.ok { color: #87f3ad; }
+  #fp-assist.caution { color: #ffd479; }
+  #fp-assist.danger { color: #ff8878; }
+  .fp-row { display: flex; justify-content: space-between; gap: 4px; }
+  .fp-k { color: #b9cdd5; }
   .fp-v { color: #f0ead6; font-weight: 600; }
   .fp-v.warn { color: #ffb347; }
   .fp-v.crit { color: #ff5544; animation: blink 0.4s infinite alternate; }
@@ -296,6 +308,7 @@
   .stat-bar { height: 5px; background: rgba(255,255,255,0.1); border-radius: 3px; margin-top: 2px; overflow: hidden; }
   .stat-fill { height: 100%; background: #e8c97a; }
   .plane-guns { font-size: 11px; color: #d8c89c; margin-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 6px; }
+  .handling-tip { margin-top: 6px; min-height: 2.8em; font-size: 13px; line-height: 1.4; color: #e2edf5; }
 
   .menu-options {
     display: grid; gap: 16px; padding: 20px; font-size: 13px;
@@ -584,7 +597,7 @@
     bottom: auto;
     top: max(48px, calc(env(safe-area-inset-top) + 42px));
     left: max(10px, env(safe-area-inset-left));
-    min-width: 158px; padding: 6px 9px; font-size: 10px; line-height: 1.4;
+    width: 210px; padding: 6px; font-size: 10px; line-height: 1.35;
   }
   body.touch-mode #killfeed {
     top: max(48px, calc(env(safe-area-inset-top) + 42px));
@@ -601,14 +614,19 @@
     #radar-wrap {
       top: max(8px, env(safe-area-inset-top));
       right: max(10px, env(safe-area-inset-right));
-      width: 98px; height: 98px;
+      width: 116px;
     }
     .radar-label {
-      top: calc(max(8px, env(safe-area-inset-top)) + 101px);
-      right: max(10px, env(safe-area-inset-right));
-      width: 98px; font-size: 8px;
+      font-size: 9px; padding: 3px 6px;
     }
     .controls-summary { font-size: 11px; }
+    #flight-panel { width: 216px; font-size: 10px; line-height: 1.25; padding: 6px; }
+    .fp-primary > div, #fp-assist { font-size: 9px; }
+    .fp-primary strong { font-size: 16px; }
+    .part-badge { font-size: 9px; padding: 1px; }
+    .touch-mini-btn { font-size: 10px; padding: 7px 5px; }
+    body.touch-mode .hud-top { top: 44px; }
+    body.touch-mode #killfeed { top: 74px; }
     .btn-launch { width: 100%; padding: 12px 20px; }
     .pause-title, .death-title { font-size: 26px; }
     .death-btns { flex-wrap: wrap; justify-content: center; }
@@ -620,3 +638,25 @@
     .touch-fire-btn.mg { width: 76px; height: 76px; font-size: 15px; }
     .touch-fire-btn.cannon { width: 62px; height: 62px; font-size: 12px; margin-bottom: 18px; }
   }
+  @media (max-height: 480px) and (orientation: landscape) {
+    body.touch-mode #flight-panel { width: 204px; padding: 4px; line-height: 1.15; }
+    body.touch-mode .fp-primary { margin-bottom: 2px; }
+    body.touch-mode #fp-assist { padding: 2px; margin: 0; font-size: 9px; }
+    body.touch-mode #flight-panel .power-track { margin: 1px 0; }
+    body.touch-mode .fp-row:has(#fp-g, #fp-temp, #fp-hp) { display: none; }
+    body.touch-mode .parts-row { margin-top: 2px; }
+    body.touch-mode .part-badge { font-size: 8px; }
+    body.touch-mode .warn-badge { font-size: 10px; letter-spacing: 1px; }
+    body.touch-mode #radar-wrap { width: 122px; }
+  }
+  @media (max-width: 720px) and (orientation: portrait) {
+    body.touch-mode #flight-panel, body.touch-mode #radar-wrap { top: calc(max(10px, env(safe-area-inset-top)) + 68px); }
+    body.touch-mode #flight-panel { width: min(57vw, 212px); padding: 4px; font-size: 9px; }
+    body.touch-mode #radar-wrap { width: min(35vw, 134px); }
+    body.touch-mode #rotate-hint { display: none; }
+    body.touch-mode #warnings { top: 35%; }
+    body.touch-mode #killfeed { top: 73%; }
+    body.touch-mode .hud-top { top: calc(max(10px, env(safe-area-inset-top)) + 34px); font-size: 9px; gap: 4px; }
+    body.touch-mode .warn-badge { font-size: 10px; white-space: nowrap; }
+  }
+  body.touch-mode .part-badge { white-space: pre-line; }

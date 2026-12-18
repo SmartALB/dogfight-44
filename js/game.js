@@ -518,6 +518,7 @@ function updateAircraftPreview() {
       <h2>${s.name}</h2>
       ${src ? `<img src="${src}" alt="" draggable="false">` : ''}
       <div class="plane-guns">${tr.guns[id] || s.gunsDesc}</div>
+      <p class="handling-tip">${tr.handlingTips[id]}</p>
     </div>
     <div class="aircraft-stats">${stats.map(([label, value]) => `
       <div class="stat-row">${label} <b>${value}</b>
@@ -647,6 +648,7 @@ function applyLanguage(lang) {
   setTxt('btn-fire-cn', tr.touchCannon);
   setTxt('btn-touch-lock', tr.touchLock);
   setTxt('btn-touch-flaps', tr.touchFlaps);
+  setTxt('btn-touch-gear', tr.touchGear);
   setTxt('btn-touch-cam', tr.touchCam);
   setTxt('btn-touch-mute', tr.touchMute);
   setTxt('btn-touch-pause', tr.touchPause);

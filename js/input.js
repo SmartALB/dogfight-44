@@ -616,6 +616,9 @@ function initTouchControls() {
 
   bindTap('btn-touch-lock', () => { if (!paused) lockClosestTargetToCrosshair(); });
   bindTap('btn-touch-flaps', () => { if (!paused && playerPlane) playerPlane.flaps = !playerPlane.flaps; });
+  bindTap('btn-touch-gear', () => {
+    if (!paused && playerPlane && !playerPlane.onGround) playerPlane.gearDown = !playerPlane.gearDown;
+  });
   bindTap('btn-touch-cam', () => {
     if (paused) return;
     inputOpts.cameraMode = inputOpts.cameraMode === 'cockpit' ? 'chase' : 'cockpit';

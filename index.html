@@ -31,9 +31,9 @@
   <div id="killfeed"></div>
 
   <div id="radar-wrap">
-    <canvas id="radar-canvas" width="156" height="156"></canvas>
+    <canvas id="radar-canvas" width="400" height="400"></canvas>
+    <div class="radar-label"><b id="radar-course"></b> · <span id="radar-range"></span></div>
   </div>
-  <div class="radar-label">RADAR · 3.0 KM</div>
 
   <div id="warnings">
     <div id="warn-stall" class="warn-badge">STRÖMUNGSABRISS / STALL</div>
@@ -62,9 +62,14 @@
   <svg id="lead-svg"></svg>
 
   <div id="flight-panel">
-    <div class="fp-row"><span class="fp-k">IAS</span><span class="fp-v" id="fp-ias">320 km/h</span></div>
-    <div class="fp-row"><span class="fp-k">ALT</span><span class="fp-v" id="fp-alt">850 m</span></div>
+    <div class="fp-primary">
+      <div><span class="fp-k">SPD · km/h</span><strong id="fp-ias"></strong></div>
+      <div><span class="fp-k">ALT · m</span><strong id="fp-alt"></strong></div>
+      <div><span class="fp-k">V/S · m/s</span><strong id="fp-vs"></strong></div>
+    </div>
+    <div id="fp-assist" hidden></div>
     <div class="fp-row"><span class="fp-k" id="lbl-thr">SCHUB</span><span class="fp-v" id="fp-thr">80%</span></div>
+    <div class="bar-bg power-track"><div class="bar-fill" id="fp-power"></div></div>
     <div class="fp-row"><span class="fp-k" id="lbl-g">G-LAST / AoA</span><span class="fp-v" id="fp-g">1.0 G · 2°</span></div>
     <div class="fp-row"><span class="fp-k" id="lbl-temp">TEMP / KLAPPEN</span><span class="fp-v" id="fp-temp">72°C · EIN</span></div>
     <div class="fp-row"><span class="fp-k" id="lbl-gear">FAHRWERK (L)</span><span class="fp-v" id="fp-gear">EINGEFAHREN</span></div>
@@ -89,6 +94,7 @@
       <button type="button" class="touch-mini-btn" id="btn-touch-pause">PAUSE</button>
       <button type="button" class="touch-mini-btn" id="btn-touch-cam">KAM</button>
       <button type="button" class="touch-mini-btn" id="btn-touch-flaps">KLAPP</button>
+      <button type="button" class="touch-mini-btn" id="btn-touch-gear">FW</button>
       <button type="button" class="touch-mini-btn" id="btn-touch-lock">ZIEL</button>
       <button type="button" class="touch-mini-btn" id="btn-touch-mute">TON</button>
       <button type="button" class="touch-mini-btn gyro-only" id="btn-gyro-cal">KALIBR.</button>

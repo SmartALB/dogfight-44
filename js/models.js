@@ -1930,9 +1930,6 @@ function drawAnalogGauge(ctx, cx, cy, r, label, valueText, angleRad, warn, arcs 
   ctx.font = 'bold 13px monospace';
   ctx.textAlign = 'center';
   ctx.fillText(label, cx, cy - r * 0.34);
-  ctx.fillStyle = warn ? '#ff7766' : dialTextCol;
-  ctx.font = 'bold 15px monospace';
-  ctx.fillText(valueText, cx, cy + r * 0.56);
 
   // Needle + center cap
   ctx.strokeStyle = warn ? '#ff4433' : needleCol;
@@ -1943,6 +1940,13 @@ function drawAnalogGauge(ctx, cx, cy, r, label, valueText, angleRad, warn, arcs 
   ctx.stroke();
   ctx.fillStyle = '#363c42';
   ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+  // Keep the digital window readable even when the needle crosses it.
+  ctx.font = 'bold 18px monospace';
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = '#091116';
+  ctx.strokeText(valueText, cx, cy + r * 0.56);
+  ctx.fillStyle = warn ? '#ff7766' : dialTextCol;
+  ctx.fillText(valueText, cx, cy + r * 0.56);
   ctx.restore();
 }
 
@@ -2002,11 +2006,15 @@ function updateCockpitInstruments(cockpit, plane) {
 
   // --- TOP ROW (4 Primary Flight Instruments) ---
   const kmh = Math.round(plane.speed * 3.6);
-  const spdAng = -Math.PI * 0.75 + Math.min(1, kmh / 850) * Math.PI * 1.5;
-  drawAnalogGauge(ctx, 108, 106, 72, lbl.ias, kmh + '', spdAng, plane.stallAmount > 0.4 || kmh > plane.spec.maxSpeed * 3.6 * 1.15, [
-    { start: -Math.PI * 0.48, end: Math.PI * 0.42, color: 'rgba(70,185,95,0.55)' },
-    { start: Math.PI * 0.42, end: Math.PI * 0.65, color: 'rgba(235,190,45,0.65)' },
-    { start: Math.PI * 0.65, end: Math.PI * 0.76, color: 'rgba(230,55,45,0.80)' }
+  const speedAngle = speed => Math.PI * (-1.25 + 1.5 * Math.min(1, speed / (plane.spec.maxSpeed * 1.26)));
+  const stall = speedAngle(plane.stallReference);
+  const cruiseEnd = speedAngle(plane.spec.maxSpeed);
+  const overspeed = speedAngle(plane.spec.maxSpeed * 1.12);
+  drawAnalogGauge(ctx, 108, 106, 72, lbl.ias, kmh + '', speedAngle(plane.speed), plane.stallAmount > 0.4 || plane.speed > plane.spec.maxSpeed * 1.12, [
+    { start: speedAngle(0), end: stall, color: '#f28556' },
+    { start: stall, end: cruiseEnd, color: '#56c992' },
+    { start: cruiseEnd, end: overspeed, color: '#ffc758' },
+    { start: overspeed, end: Math.PI * 0.25, color: '#ff5544' }
   ], bz.ias, pal.dialText, pal.needle);
 
   // 2. Artificial Horizon (Center-Left) with pitch ladder ticks
@@ -2047,12 +2055,12 @@ function updateCockpitInstruments(cockpit, plane) {
   // 3. Altimeter
   const alt = Math.max(0, Math.round(plane.pos.y));
   const altAng = -Math.PI / 2 + ((alt % 1000) / 1000) * Math.PI * 2;
-  drawAnalogGauge(ctx, 480, 106, 72, lbl.alt, alt + 'm', altAng, alt < 120, null, bz.alt, pal.dialText, pal.needle);
+  drawAnalogGauge(ctx, 480, 106, 72, lbl.alt, alt + 'm', altAng, !plane.gearDown && !plane.onGround && alt < 120, null, bz.alt, pal.dialText, pal.needle);
 
   // 4. Vertical Speed Indicator (VSI)
   const vsi = plane.vel ? plane.vel.y : 0;
   const vsiAng = Math.PI + Math.max(-1, Math.min(1, vsi / 35)) * (Math.PI * 0.72);
-  drawAnalogGauge(ctx, 658, 106, 66, lbl.vsi, (vsi >= 0 ? '+' : '') + Math.round(vsi), vsiAng, vsi < -28, null, bz.vsi, pal.dialText, pal.needle);
+  drawAnalogGauge(ctx, 658, 106, 66, lbl.vsi, (vsi >= 0 ? '+' : '') + vsi.toFixed(1), vsiAng, vsi < (plane.gearDown ? -10 : -28), null, bz.vsi, pal.dialText, pal.needle);
 
   // --- BOTTOM ROW (Compass, RPM, G-Meter, Temp + 3 Warning Lamps) ---
   _fwd.set(0, 0, -1).applyQuaternion(plane.quat);
@@ -2060,14 +2068,15 @@ function updateCockpitInstruments(cockpit, plane) {
   const hdgAng = -Math.PI / 2 + (hdgDeg * Math.PI) / 180;
   drawAnalogGauge(ctx, 108, 294, 62, lbl.hdg, String(hdgDeg).padStart(3, '0') + '°', hdgAng, false, null, bz.hdg, pal.dialText, pal.needle);
 
-  const thrAng = -Math.PI * 0.75 + Math.min(1.12, plane.throttle) * Math.PI * 1.35;
-  drawAnalogGauge(ctx, 258, 294, 60, lbl.rpm, Math.round(plane.throttle * 100) + '%', thrAng, plane.wep, [
-    { start: Math.PI * 0.45, end: Math.PI * 0.72, color: 'rgba(240,70,50,0.75)' }
+  const output = plane.effThrottle * plane.enginePower;
+  const thrAng = Math.PI * (-1.25 + 1.5 * output / plane.spec.wepMult);
+  drawAnalogGauge(ctx, 258, 294, 60, 'PWR', Math.round(output * 100) + '%', thrAng, !plane.enginePower || plane.wep, [
+    { start: Math.PI * (-1.25 + 1.5 / plane.spec.wepMult), end: Math.PI * 0.25, color: 'rgba(240,70,50,0.75)' }
   ], bz.rpm, pal.dialText, pal.needle);
 
   const gAng = -Math.PI / 2 + Math.max(-1, Math.min(1, (plane.gForce - 1) / 7)) * Math.PI * 0.8;
-  drawAnalogGauge(ctx, 408, 294, 60, lbl.g, plane.gForce.toFixed(1), gAng, Math.abs(plane.gForce) > 5.2, [
-    { start: -Math.PI * 0.12, end: Math.PI * 0.25, color: 'rgba(240,70,50,0.75)' }
+  drawAnalogGauge(ctx, 408, 294, 60, lbl.g, plane.gForce.toFixed(1), gAng, Math.abs(plane.gForce) > Math.min(5.5, plane.wingGLimit), [
+    { start: Math.PI * (-0.5 + (plane.wingGLimit - 1) / 7 * 0.8), end: Math.PI * 0.3, color: 'rgba(240,70,50,0.75)' }
   ], bz.g, pal.dialText, pal.needle);
 
   const tAng = -Math.PI * 0.75 + Math.max(0, Math.min(1, (plane.engineTemp - 40) / 85)) * Math.PI * 1.5;
