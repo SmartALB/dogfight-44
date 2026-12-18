@@ -6,7 +6,8 @@
 let planes = [];
 let playerPlane = null;
 let selectedSpecId = 'spitfire';
-let gameMode = 'team'; // 'team' | 'ffa' | 'practice'
+let gameMode = 'team'; // 'team' | 'duel' | 'ffa' | 'practice'
+let teamNations = null;
 let scores = { allied: 0, axis: 0 };
 let practiceStats = { shots: 0, hits: 0 };
 let blackoutLevel = 0;
@@ -149,7 +150,8 @@ function startArena() {
   const flakEl = document.getElementById('opt-flak');
   inputOpts.flakEnabled = flakEl ? flakEl.checked : true;
   try { localStorage.setItem('dogfight44_flak', inputOpts.flakEnabled ? '1' : '0'); } catch (_) {}
-  gameMode = document.getElementById('opt-mode').value || 'team';
+  const mode = document.getElementById('opt-mode').value;
+  gameMode = mode === 'nations' ? 'team' : mode;
   const aiDiffEl = document.getElementById('opt-ai-diff');
   if (aiDiffEl) {
     aiDifficulty = aiDiffEl.value || 'veteran';
@@ -164,6 +166,12 @@ function startArena() {
   document.getElementById('killfeed').innerHTML = '';
 
   const pSpec = AIRCRAFT_SPECS[selectedSpecId];
+  // Keep the existing arena slots for bases, radar, AI and friendly fire.
+  const opposite = pSpec.side === 'allied' ? 'axis' : 'allied';
+  teamNations = mode === 'nations' ? {
+    [pSpec.side]: getAircraftNation(selectedSpecId),
+    [opposite]: document.getElementById('opt-nation').value
+  } : null;
   sound.setAircraft(pSpec.id);
   playerPlane = new Aircraft(0, pSpec, true, L().you + ' (' + pSpec.name.split(' ')[0] + ')');
   spawnPlaneInArena(playerPlane);
@@ -203,19 +211,17 @@ function startArena() {
       planes.push(ai);
     }
   } else {
-    const alliedBots = pSpec.side === 'allied' ? perSide - 1 : perSide;
-    const axisBots   = pSpec.side === 'axis'   ? perSide - 1 : perSide;
-    for (let i = 0; i < alliedBots; i++) {
-      const sp = alliedPool[i % alliedPool.length];
-      const ai = new Aircraft(nextId++, sp, false, CALLSIGNS_ALLIED[i % CALLSIGNS_ALLIED.length]);
-      spawnPlaneInArena(ai);
-      planes.push(ai);
-    }
-    for (let i = 0; i < axisBots; i++) {
-      const sp = axisPool[i % axisPool.length];
-      const ai = new Aircraft(nextId++, sp, false, CALLSIGNS_AXIS[i % CALLSIGNS_AXIS.length]);
-      spawnPlaneInArena(ai);
-      planes.push(ai);
+    for (const side of ['allied', 'axis']) {
+      const pool = teamNations ? nationalFleets[teamNations[side]]
+        : (side === 'allied' ? alliedPool : axisPool);
+      const names = side === 'allied' ? CALLSIGNS_ALLIED : CALLSIGNS_AXIS;
+      const count = perSide - (pSpec.side === side ? 1 : 0);
+      for (let i = 0; i < count; i++) {
+        const ai = new Aircraft(nextId++, pool[i % pool.length], false, names[i % names.length]);
+        ai.side = side;
+        spawnPlaneInArena(ai);
+        planes.push(ai);
+      }
     }
   }
   updateScoreUI();
@@ -376,8 +382,10 @@ function updateScoreUI() {
       if (p.side === 'allied') { aTotal++; if (p.alive) aAlive++; }
       else { xTotal++; if (p.alive) xAlive++; }
     }
-    left.innerHTML = `${tr.hudAllies} <span id="sc-allied">${aAlive}/${aTotal}</span>`;
-    right.innerHTML = `${tr.hudAxis} <span id="sc-axis">${xAlive}/${xTotal}</span>`;
+    const leftName = teamNations ? tr.nations[teamNations.allied] : tr.hudAllies;
+    const rightName = teamNations ? tr.nations[teamNations.axis] : tr.hudAxis;
+    left.innerHTML = `${leftName} <span id="sc-allied">${aAlive}/${aTotal}</span>`;
+    right.innerHTML = `${rightName} <span id="sc-axis">${xAlive}/${xTotal}</span>`;
   }
 }
 
@@ -419,19 +427,60 @@ const PLANE_ARMOR_KEY = {
   bf109: 'medium', fw190: 'heavy', ta152: 'heavy', me262: 'medium', he162: 'light', zero: 'veryLight', ki84: 'medium', me410: 'veryHeavy'
 };
 let factionFilter = 'all';
+let nationFilter = null;
+const nationalFleets = { raf: [], usaaf: [], vvs: [], lw: [], jp: [] };
+for (const spec of Object.values(AIRCRAFT_SPECS)) {
+  nationalFleets[getAircraftNation(spec.id)].push(spec);
+}
+
+function syncNationOpponent() {
+  const tr = L();
+  const own = getAircraftNation(selectedSpecId);
+  const select = document.getElementById('opt-nation');
+  const previous = select.value;
+  document.getElementById('lbl-nations').textContent = `${tr.nations[own]} ${tr.against}`;
+  select.replaceChildren();
+  for (const key of Object.keys(nationalFleets)) {
+    if (key !== own) select.add(new Option(tr.nations[key], key));
+  }
+  if (previous && previous !== own) select.value = previous;
+}
+
+function buildNationFilters() {
+  const filters = document.getElementById('nation-filters');
+  filters.replaceChildren();
+  for (const [key, fleet] of Object.entries(nationalFleets)) {
+    const side = fleet[0].side;
+    if (factionFilter !== 'all' && side !== factionFilter) continue;
+    const button = document.createElement('button');
+    button.className = side;
+    button.value = key;
+    button.textContent = `${L().nations[key]} (${fleet.length})`;
+    button.setAttribute('aria-pressed', nationFilter === key);
+    button.addEventListener('click', () => {
+      nationFilter = nationFilter === key ? null : key;
+      if (nationFilter && getAircraftNation(selectedSpecId) !== key) selectedSpecId = fleet[0].id;
+      buildMenuCards();
+      filters.querySelector(`button[value="${key}"]`).focus({ preventScroll: true });
+    });
+    filters.appendChild(button);
+  }
+}
 
 function buildMenuCards() {
   const grid = document.getElementById('plane-grid');
   const tr = L();
   grid.innerHTML = '';
-  for (const id of Object.keys(AIRCRAFT_SPECS)) {
-    const s = AIRCRAFT_SPECS[id];
+  buildNationFilters();
+  for (const s of Object.values(nationalFleets).flat()) {
+    const id = s.id;
     if (factionFilter !== 'all' && s.side !== factionFilter) continue;
+    if (nationFilter && getAircraftNation(id) !== nationFilter) continue;
     const card = document.createElement('button');
     card.type = 'button';
     card.setAttribute('aria-pressed', id === selectedSpecId);
     card.className = 'plane-card' + (id === selectedSpecId ? ' selected' : '');
-    const sideTxt = tr.sides[PLANE_SIDE_KEY[id]] || s.sideLabel;
+    const sideTxt = tr.nations[getAircraftNation(id)];
     const thumbSrc = (typeof getAircraftThumbnail === 'function') ? getAircraftThumbnail(id) : '';
     const thumbHtml = thumbSrc ? `<img src="${thumbSrc}" alt="" draggable="false">` : '';
     card.innerHTML = `
@@ -453,6 +502,7 @@ function buildMenuCards() {
 }
 
 function updateAircraftPreview() {
+  syncNationOpponent();
   const id = selectedSpecId;
   const s = AIRCRAFT_SPECS[id];
   const tr = L();
@@ -539,10 +589,9 @@ function applyLanguage(lang) {
   if (ctrlSel.options[5]) ctrlSel.options[5].textContent = tr.ctrlGamepad;
 
   const modeSel = document.getElementById('opt-mode');
-  modeSel.options[0].textContent = tr.modeTeam;
-  modeSel.options[1].textContent = tr.modeDuel;
-  modeSel.options[2].textContent = tr.modeFfa;
-  modeSel.options[3].textContent = tr.modePractice;
+  for (const option of modeSel.options) {
+    option.textContent = tr['mode' + option.value[0].toUpperCase() + option.value.slice(1)];
+  }
 
   const botsSel = document.getElementById('opt-bots');
   botsSel.options[0].textContent = tr.bots4;
@@ -614,6 +663,7 @@ document.getElementById('lang-en').addEventListener('click', () => applyLanguage
 for (const f of ['all', 'allied', 'axis']) {
   document.getElementById('ftab-' + f).addEventListener('click', () => {
     factionFilter = f;
+    nationFilter = null;
     if (f !== 'all' && AIRCRAFT_SPECS[selectedSpecId].side !== f) {
       selectedSpecId = Object.keys(AIRCRAFT_SPECS).find(id => AIRCRAFT_SPECS[id].side === f);
     }
@@ -628,7 +678,8 @@ function syncModeOptionVisibility() {
   document.getElementById('wrap-duel-rival').style.display = m === 'duel' ? 'flex' : 'none';
   const llmWrap = document.getElementById('wrap-llm-pilot');
   if (llmWrap) llmWrap.style.display = m === 'duel' ? 'flex' : 'none';
-  document.getElementById('wrap-bots').style.display = (m === 'team' || m === 'ffa') ? 'flex' : 'none';
+  document.getElementById('wrap-nations').style.display = m === 'nations' ? 'flex' : 'none';
+  document.getElementById('wrap-bots').style.display = ['team', 'nations', 'ffa'].includes(m) ? 'flex' : 'none';
   const aiWrap = document.getElementById('wrap-ai-diff');
   if (aiWrap) aiWrap.style.display = m === 'practice' ? 'none' : 'flex';
 }

@@ -266,6 +266,11 @@
     letter-spacing: 0.5px;
   }
   .ftab-btn.active { background: rgba(242, 223, 168, 0.18); color: #f2dfa8; border-color: #f2dfa8; }
+  #nation-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  #nation-filters button { color: #dce5ef; background: #10202e; border: 1px solid #405463; border-left: 3px solid #f5d142; padding: 8px; border-radius: 4px; cursor: pointer; }
+  #nation-filters .axis { border-left-color: #dfa2ff; }
+  #nation-filters button[aria-pressed=true] { background: #30475a; outline: 1px solid #c8ddeb; }
+  .mission-fields #opt-nation { background: #101720; color: #f0ead6; border: 1px solid #445; border-radius: 4px; padding: 3px 6px; }
   .plane-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
   .plane-card {
     background: rgba(255,255,255,0.04); border: 1.5px solid rgba(255,255,255,0.12);
