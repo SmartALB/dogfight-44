@@ -818,7 +818,6 @@ class Aircraft {
     // Impact terrain or timeout -> final crash explosion!
     const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
     if (this.pos.y <= groundH + 3.0 || this.dyingTimer > 18.0) {
-      if (this.pos.y <= groundH + 3.0) this.playCrashScream();
       this.dyingMode = null;
       this.mesh.visible = false;
       for (let i = 0; i < 20; i++) spawnParticle(this.pos, i < 11 ? 'fire' : 'smoke', true);
@@ -912,12 +911,13 @@ class Aircraft {
         ? (attacker.isFlak ? `${c.flak} (${attacker.callsign})` : `${causeLabel} (${attacker.callsign})`)
         : causeLabel;
       this.kill(attacker, reason, explodeNow, mode);
+      if (explodeNow) this.playCrashScream();
     }
   }
 
   playCrashScream() {
     if (!this.isPlayer || this.crashScreamPlayed) return;
-    // A fatal collision may also trigger an explosion and a later ground impact.
+    // A fatal collision may also trigger an explosive damage event.
     if (!this.alive) this.crashScreamPlayed = true;
     sound.playWilhelm();
   }
@@ -929,7 +929,6 @@ class Aircraft {
     this.respawnTimer = gameMode === 'practice' ? 3.5 : 6.5;
 
     if (explodeNow) {
-      this.playCrashScream();
       this.dyingMode = null;
       this.mesh.visible = false;
       for (let i = 0; i < 20; i++) spawnParticle(this.pos, i < 11 ? 'fire' : 'smoke', true);

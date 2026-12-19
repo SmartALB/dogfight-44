@@ -71,7 +71,7 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
 
 ## Airfield attacks and alarms
 
-The player-only crash and collision sound uses the [Wilhelm Scream](https://commons.wikimedia.org/wiki/File:Wilhelm_Scream.ogg) from the USC Sunset Editorial collection (CC0 1.0, converted to MP3).
+Player aircraft collisions and explosive shootdowns use the [Wilhelm Scream](https://commons.wikimedia.org/wiki/File:Wilhelm_Scream.ogg) from the USC Sunset Editorial collection (CC0 1.0, converted to MP3). Ground impacts do not trigger it.
 
 - Destroying a flak battery as the player triggers the same optional mining burst as an aircraft kill, when the local bridge and mining are enabled. Training flak also qualifies in Practice. NPC kills and friendly batteries in combat do not mine. Flak destruction does not increase aircraft kills or team victory scores.
 - NPC pilots can select hostile flak for deliberate approach, strafing and climbing exit passes when nearby air threats, aircraft condition and ammunition permit. Aircraft within 1,400 m and defensive emergencies take priority; damaged or depleted pilots retain their return-to-base behavior.
