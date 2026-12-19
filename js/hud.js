@@ -242,6 +242,7 @@ function updateMarkers() {
   updateBearing(lastTrackedPlane || nearest, w, h);
 
   // 3. Render plane markers (highlight the currently tracked lead target!)
+  const compact = isTouchControlMode() && !document.body.classList.contains('touch-details');
   for (const e of visible) {
     const isTracked = leadEntry && e.other === leadEntry.other;
     const div = document.createElement('div');
@@ -252,7 +253,12 @@ function updateMarkers() {
     const hpHtml = (e.hostile && hpPct < 100)
       ? `<div class="tgt-hp-bg"><div class="tgt-hp-fill" style="width:${hpPct}%"></div></div>`
       : '';
-    if (e.hostile) {
+    if (compact) {
+      div.innerHTML = e.hostile ? '<div class="tgt-icon-enemy"></div>' : '<div class="tgt-icon-friendly"></div>';
+      if (isTracked) {
+        div.innerHTML += `<div class="tgt-range">${Math.round(e.dist)} m${hpHtml}</div>`;
+      }
+    } else if (e.hostile) {
       const prefix = isTracked ? L().markerTarget : L().markerEnemy;
       div.innerHTML = `<div class="tgt-icon-enemy"></div><div class="tgt-pill">${prefix} · ${e.other.spec.name.split(' ')[0]} · ${Math.round(e.dist)}m</div>${hpHtml}`;
     } else {
@@ -282,7 +288,10 @@ function updateMarkers() {
       div.className = 'tgt-marker flak ' + (hostileFlak ? 'enemy ' : 'friendly ') + fb.side;
       div.style.left = sx + 'px';
       div.style.top = sy + 'px';
-      div.innerHTML =
+      if (compact) {
+        div.classList.add('flak-symbol');
+        if (damaged) div.innerHTML = `<div class="tgt-hp-bg"><div class="tgt-hp-fill" style="width:${hpPct}%"></div></div>`;
+      } else div.innerHTML =
         `<div class="tgt-pill">${L().flakLabel} · ${Math.round(dist)}m</div>` +
         `<div class="tgt-hp-bg"><div class="tgt-hp-fill" style="width:${hpPct}%"></div></div>`;
       markersLayer.appendChild(div);

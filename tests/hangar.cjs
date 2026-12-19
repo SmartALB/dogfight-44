@@ -238,6 +238,14 @@ const { pathToFileURL } = require('node:url');
       assert.equal(await evaluate('!touchFireMG && !touchFireCannon && touchStickPtrId === null && touchStickX === 0'), true);
       assert.equal(await evaluate(`clearTouchView() && !document.getElementById('touch-sight').hidden
         && !document.getElementById('btn-touch-gear').offsetWidth`), true);
+      await evaluate(`(() => {
+        const enemy = planes.find(p => p !== playerPlane && isHostile(playerPlane, p));
+        enemy.pos.set(115, 36, -450).applyQuaternion(camera.quaternion).add(camera.position);
+        lockedTargetId = enemy.id;
+        updateMarkers();
+      })()`);
+      assert.equal(await evaluate(`document.querySelectorAll('.tgt-range').length === 1 &&
+        !document.querySelector('.tgt-pill') && document.getElementById('flight-panel').offsetWidth <= 126`), true);
       if (process.env.TOUCH_SCREENSHOT && comfort) {
         const shot = await send('Page.captureScreenshot', { format: 'png' });
         fs.writeFileSync(process.env.TOUCH_SCREENSHOT, Buffer.from(shot.data, 'base64'));
@@ -252,6 +260,7 @@ const { pathToFileURL } = require('node:url');
       };
       await tap('btn-touch-more');
       assert.ok(await evaluate(`document.getElementById('btn-touch-gear').offsetWidth`));
+      assert.ok(await evaluate(`updateMarkers(); !!document.querySelector('.locked .tgt-pill')`));
       await tap('btn-touch-more');
       for (const view of ['cockpit', 'chase', 'clear']) {
         await tap('btn-touch-cam');
