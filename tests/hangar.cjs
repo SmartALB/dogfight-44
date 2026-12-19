@@ -223,6 +223,11 @@ const { pathToFileURL } = require('node:url');
           if (option.checked !== ${comfort}) option.click();
         }
         startArena();
+        const bounds = id => byId(id).getBoundingClientRect();
+        const throttle = bounds('touch-throttle');
+        const button = bounds(${comfort} ? 'btn-fire-all' : 'btn-fire-mg');
+        if (bounds('touch-stick-base').width < 155 || throttle.left <= button.right ||
+            throttle.right > innerWidth || throttle.bottom > innerHeight) throw Error('Touch layout');
         return ['touch-stick-zone', '${comfort ? 'btn-fire-all' : 'btn-fire-mg'}'].map((name, id) => {
           const r = byId(name).getBoundingClientRect();
           if (!r.width || r.right > innerWidth || r.bottom > innerHeight) throw Error(name);

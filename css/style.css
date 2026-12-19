@@ -599,14 +599,15 @@
     pointer-events: none;
   }
   #touch-stick-zone {
-    width: 146px; height: 146px;
+    --stick-size: min(46vw, clamp(142px, 47vh, 204px));
+    width: var(--stick-size); height: var(--stick-size);
     display: flex; align-items: center; justify-content: center;
     pointer-events: auto; touch-action: none;
   }
   body.gyro-mode #touch-stick-zone { display: none; }
   #touch-stick-base {
     pointer-events: none;
-    position: relative; width: 132px; height: 132px; border-radius: 50%;
+    position: relative; width: 92%; height: 92%; border-radius: 50%;
     background: radial-gradient(circle, rgba(242, 223, 168, 0.08) 0%, rgba(12, 18, 26, 0.62) 100%);
     border: 2px solid rgba(215, 195, 145, 0.42);
     box-shadow: 0 6px 20px rgba(0,0,0,0.45);
@@ -718,11 +719,16 @@
     .death-btns { flex-wrap: wrap; justify-content: center; }
 
     #touch-throttle { width: 38px; height: 132px; }
-    #touch-stick-zone { width: 132px; height: 132px; }
-    #touch-stick-base { width: 120px; height: 120px; }
-    #touch-stick-knob { width: 46px; height: 46px; }
+    #touch-stick-knob { width: 34%; height: 34%; }
     .touch-fire-btn.mg { width: 76px; height: 76px; font-size: 15px; }
     .touch-fire-btn.cannon { width: 62px; height: 62px; font-size: 12px; margin-bottom: 18px; }
+  }
+  @media (max-width: 500px) {
+    .touch-right-cluster { display: grid; gap: 8px; right: max(10px, env(safe-area-inset-right)); }
+    .touch-throttle-wrap { grid-column: 2; grid-row: 1 / 3; }
+    .touch-fire-btn { grid-column: 1; justify-self: center; }
+    .touch-fire-btn.cannon { margin-bottom: 0; }
+    #btn-fire-all { grid-row: 1 / 3; width: min(24vw, 96px); height: min(24vw, 96px); }
   }
   @media (max-height: 480px) and (orientation: landscape) {
     body.touch-mode #flight-panel { width: 204px; padding: 4px; line-height: 1.15; }
