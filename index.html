@@ -153,7 +153,6 @@
       <div class="hangar-brand">
         <p class="hangar-eyebrow" data-hangar-text="eyebrow">FLUGBETRIEB / 1944</p>
         <h1 class="menu-title">Dogfight <span>'44</span></h1>
-        <p class="hangar-subtitle" data-hangar-text="subtitle">Deine Maschine. Dein Einsatz. Dein Himmel.</p>
       </div>
       <div class="lang-switch">
         <a class="donate-btn" id="btn-donate" href="https://njump.me/npub1lg7fsn24xm47yx7yr7xl2wgwjw2wcn06daxtverq068dtgwkd98sf6ge63" target="_blank" rel="noopener noreferrer">⚡ Spenden</a>
@@ -165,9 +164,18 @@
     <section class="fleet" aria-labelledby="menu-sub">
     <div class="hangar-section-head">
       <h2 class="panel-title" id="menu-sub">Hangar · Wähle dein Flugzeug</h2>
-      <span class="fleet-count" id="fleet-count"></span>
+      <div class="fleet-stepper">
+        <button type="button" class="ftab-btn" id="plane-prev">‹</button>
+        <span class="fleet-count" id="fleet-count"></span>
+        <button type="button" class="ftab-btn" id="plane-next">›</button>
+      </div>
     </div>
     <div id="aircraft-preview" aria-live="polite"></div>
+    <div class="comparison-bar">
+      <label for="compare-plane" data-hangar-text="compare">Vergleichen mit</label>
+      <select id="compare-plane"></select>
+      <span id="comparison-note"></span>
+    </div>
     <div class="fleet-filters">
     <div class="faction-tabs">
       <button class="ftab-btn active" id="ftab-all" aria-pressed="true">Alle (16)</button>

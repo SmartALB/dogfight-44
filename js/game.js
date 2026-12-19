@@ -514,7 +514,23 @@ function buildMenuCards() {
     grid.appendChild(card);
   }
   updateAircraftPreview();
-  document.getElementById('fleet-count').textContent = tr.hangar.fleetCount(grid.children.length);
+}
+
+const comparison = document.getElementById('compare-plane');
+comparison.addEventListener('change', updateAircraftPreview);
+for (const [id, step] of [['plane-prev', -1], ['plane-next', 1]]) {
+  document.getElementById(id).addEventListener('click', () => {
+    const grid = document.getElementById('plane-grid');
+    const cards = [...grid.children];
+    const index = cards.findIndex(card => card.classList.contains('selected'));
+    if (index < 0) return;
+    const card = cards[(index + step + cards.length) % cards.length];
+    card.click();
+    if (grid.scrollWidth > grid.clientWidth) {
+      grid.scrollLeft += card.getBoundingClientRect().left - grid.getBoundingClientRect().left
+        - (grid.clientWidth - card.offsetWidth) / 2;
+    }
+  });
 }
 
 function updateHangarBrief() {
@@ -532,10 +548,15 @@ function updateAircraftPreview() {
   const s = AIRCRAFT_SPECS[id];
   const tr = L();
   const src = getAircraftThumbnail(id);
+  const cards = [...document.getElementById('plane-grid').children];
+  const index = cards.findIndex(card => card.classList.contains('selected'));
+  document.getElementById('fleet-count').textContent = `${index + 1} / ${cards.length}`;
+  const reference = AIRCRAFT_SPECS[comparison.value];
+  document.getElementById('comparison-note').textContent = reference ? tr.hangar.points : '';
   const stats = [
-    [tr.statSpeed, s.stats.speed], [tr.statTurn, s.stats.turn],
-    [tr.statClimb, s.stats.climb], [tr.statFire, s.stats.fire],
-    [`${tr.statArmor} (${tr.armor[PLANE_ARMOR_KEY[id]] || s.armorLabel})`, s.stats.armor]
+    [tr.statSpeed, 'speed'], [tr.statTurn, 'turn'],
+    [tr.statClimb, 'climb'], [tr.statFire, 'fire'],
+    [`${tr.statArmor} (${tr.armor[PLANE_ARMOR_KEY[id]] || s.armorLabel})`, 'armor']
   ];
   document.getElementById('aircraft-preview').innerHTML = `
     <div class="aircraft-view">
@@ -546,10 +567,19 @@ function updateAircraftPreview() {
       <div class="plane-guns">${tr.guns[id] || s.gunsDesc}</div>
       <p class="handling-tip">${tr.handlingTips[id]}</p>
     </div>
-    <div class="aircraft-stats">${stats.map(([label, value]) => `
-      <div class="stat-row">${label} <b>${value}</b>
-        <div class="stat-bar"><div class="stat-fill" style="width:${value}%"></div></div>
-      </div>`).join('')}
+    <div class="aircraft-stats">
+      <div class="flight-specs">
+        <span>${tr.hangar.topSpeed}<strong>${Math.round(s.maxSpeed * 3.6)} km/h</strong></span>
+        <span>${tr.hangar.ceiling}<strong>${s.serviceCeiling.toLocaleString(currentLang)} m</strong></span>
+      </div>
+      ${stats.map(([label, key]) => {
+        const value = s.stats[key];
+        const diff = reference ? value - reference.stats[key] : 0;
+        const delta = reference ? `<span class="stat-delta ${diff > 0 ? 'gain' : diff < 0 ? 'loss' : ''}">${diff > 0 ? '+' : ''}${diff}</span>` : '';
+        return `<div class="stat-row"><div class="stat-line"><span>${label}</span><b>${value}${delta}</b></div>
+          <div class="stat-bar"><div class="stat-fill" style="width:${value}%"></div></div>
+        </div>`;
+      }).join('')}
     </div>`;
   updateHangarBrief();
 }
@@ -563,6 +593,12 @@ function applyLanguage(lang) {
     element.textContent = tr.hangar[element.dataset.hangarText];
   }
   document.getElementById('opt-llm-model').setAttribute('aria-label', tr.hangar.model);
+  document.getElementById('plane-prev').setAttribute('aria-label', tr.hangar.previous);
+  document.getElementById('plane-next').setAttribute('aria-label', tr.hangar.next);
+  const previousComparison = comparison.value;
+  comparison.replaceChildren(new Option(tr.hangar.noCompare, ''),
+    ...Object.values(nationalFleets).flat().map(s => new Option(s.name, s.id)));
+  comparison.value = previousComparison;
 
   document.getElementById('lang-de').classList.toggle('active', currentLang === 'de');
   document.getElementById('lang-en').classList.toggle('active', currentLang === 'en');

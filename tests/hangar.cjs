@@ -80,6 +80,20 @@ const { pathToFileURL } = require('node:url');
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
     assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 16);
+    await evaluate(`document.getElementById('compare-plane').value=selectedSpecId;
+      document.getElementById('compare-plane').dispatchEvent(new Event('change'));
+      document.getElementById('plane-next').click()`);
+    assert.equal(await evaluate(`selectedSpecId !== comparison.value && [...document.querySelectorAll('.stat-delta')].every((el,i) => {
+      const key = ['speed','turn','climb','fire','armor'][i];
+      return Number(el.textContent) === AIRCRAFT_SPECS[selectedSpecId].stats[key] - AIRCRAFT_SPECS[comparison.value].stats[key];
+    })`), true);
+    assert.equal(await evaluate(`document.querySelectorAll('.stat-delta').length`), 5);
+    await evaluate(`document.getElementById('plane-prev').click()`);
+    assert.equal(await evaluate(`selectedSpecId === comparison.value`), true);
+    for (let i = 0; i < 16; i++) {
+      await evaluate(`document.getElementById('plane-next').click()`);
+      assert.equal(await evaluate(`!document.querySelector('.flight-specs').textContent.match(/NaN|undefined/)`), true);
+    }
     assert.equal(await evaluate(`new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size === document.querySelectorAll('[id]').length`), true, 'unique IDs');
     for (const lang of ['de', 'en']) {
       await evaluate(`applyLanguage('${lang}')`);

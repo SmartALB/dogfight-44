@@ -7,13 +7,14 @@ const I18N = {
   de: {
     hangar: {
       eyebrow: 'FLUGBETRIEB / 1944',
-      subtitle: 'Deine Maschine. Dein Einsatz. Dein Himmel.',
+      compare: 'Vergleichen mit', noCompare: 'Kein Vergleich', points: 'Differenz in Punkten',
+      previous: 'Vorherige Maschine', next: 'Nächste Maschine', ceiling: 'Dienstgipfelhöhe',
+      topSpeed: 'Höchstgeschwindigkeit',
       optional: 'Optional', llmTitle: 'Lokaler KI-Pilot', miningTitle: 'Bitcoin Kill-Mining',
       endpoint: 'Server-Adresse', model: 'KI-Modell',
       networkHint: 'Auf einem anderen Rechner? Dessen Netzwerk-IP statt localhost verwenden. CORS muss aktiviert sein.',
       hashBudget: 'Hash-Budget pro Zerstörung', controlsTitle: 'Steuerung & Tastenbelegung',
       readyTitle: 'DEIN EINSATZ', airStart: 'Start in der Luft', runwayStart: 'Startbahn',
-      fleetCount: count => `${count} Maschinen`,
       briefs: {
         team: 'Fliege mit deiner Staffel. Schütze deine Verbündeten und besiege das gegnerische Team.',
         nations: 'Wähle deine Maschine und eine gegnerische Nation. Die Staffeln fliegen mit ihrer nationalen Flotte.',
@@ -220,13 +221,14 @@ const I18N = {
   en: {
     hangar: {
       eyebrow: 'FLIGHT OPERATIONS / 1944',
-      subtitle: 'Your aircraft. Your mission. Your skies.',
+      compare: 'Compare with', noCompare: 'No comparison', points: 'Difference in points',
+      previous: 'Previous aircraft', next: 'Next aircraft', ceiling: 'Service ceiling',
+      topSpeed: 'Top speed',
       optional: 'Optional', llmTitle: 'Local AI pilot', miningTitle: 'Bitcoin kill-mining',
       endpoint: 'Server address', model: 'AI model',
       networkHint: 'Running on another computer? Use its network IP instead of localhost. CORS must be enabled.',
       hashBudget: 'Hash budget per destruction', controlsTitle: 'Controls & key bindings',
       readyTitle: 'YOUR SORTIE', airStart: 'Airborne start', runwayStart: 'Runway start',
-      fleetCount: count => `${count} aircraft`,
       briefs: {
         team: 'Fly with your squadron. Protect your allies and defeat the opposing team.',
         nations: 'Choose your aircraft and an opposing nation. Each squadron flies its national fleet.',

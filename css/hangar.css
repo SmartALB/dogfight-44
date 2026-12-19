@@ -12,12 +12,27 @@
     max(16px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
 }
 .menu-card { width: min(100%, 1380px); }
-.menu-header { gap: 24px; margin-bottom: 24px; }
+.menu-header { gap: 14px; margin-bottom: 14px; }
 .menu-header::after { display: none; }
 .hangar-eyebrow { color: var(--hangar-accent); font: 10px/1.5 monospace; letter-spacing: 2px; }
 .menu-title { font-size: clamp(32px, 4vw, 52px); line-height: 1.15; letter-spacing: -1px; }
 .menu-title span { color: var(--hangar-accent); }
-.hangar-subtitle { margin-top: 6px; color: var(--hangar-muted); font-size: 13px; }
+.fleet-stepper, .comparison-bar, .stat-line { display: flex; align-items: center; gap: 10px; }
+.fleet-stepper { flex: none; }
+.fleet-stepper .ftab-btn { min-width: 38px; padding: 0; font: 22px/1 monospace; }
+.fleet-count { text-align: center; min-width: 7ch; }
+.comparison-bar { flex-wrap: wrap; padding: 10px 12px; background: #101917; border-top: 1px solid var(--hangar-line); }
+.comparison-bar label { color: var(--hangar-ink); font-size: 12px; }
+#compare-plane { flex: 1; min-width: 0; max-width: 260px; color: var(--hangar-ink); background: #1b2926; border: 1px solid #46554c; border-radius: 5px; padding: 8px; }
+#comparison-note { color: var(--hangar-muted); font-size: 11px; }
+#comparison-note:empty { display: none; }
+.flight-specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; grid-column: 1 / -1; color: #b6c4bc; font-size: 11px; overflow-wrap: anywhere; }
+.flight-specs strong { display: block; font: bold 18px/1.6 monospace; color: var(--hangar-accent); }
+.stat-line { justify-content: space-between; }
+.stat-line b { flex: none; }
+.stat-delta { display: inline-block; min-width: 4ch; text-align: right; color: #b6c4bc; }
+.stat-delta.gain { color: #ade4aa; }
+.stat-delta.loss { color: #ffad95; }
 .menu-header :is(.lang-btn, .donate-btn) { min-height: 36px; display: inline-flex; align-items: center; justify-content: center; padding: 8px 12px; }
 .hangar-layout { grid-template-columns: minmax(0, 1fr) 390px; gap: 20px; }
 .fleet, .menu-options {
@@ -39,7 +54,7 @@
 }
 .aircraft-view h2 { font-size: clamp(22px, 2.4vw, 34px); letter-spacing: -.5px; }
 .style-badge { float: none; display: block; margin-bottom: 10px; color: #d7d4b8; font-size: 10px; letter-spacing: 1px; }
-.aircraft-view img { height: clamp(140px, 18vh, 190px); }
+.aircraft-view img { height: clamp(125px, 16vh, 175px); }
 .aircraft-stats { padding: 20px; gap: 14px; }
 .stat-row { font-size: 12px; color: var(--hangar-muted); }
 .stat-row b { color: var(--hangar-ink); }
@@ -53,14 +68,14 @@
 .ftab-btn.active { color: var(--hangar-accent); border-color: #bba06a; background: #c9ac6b16; }
 #nation-filters button { min-height: 34px; background: #101a18; border-color: var(--hangar-line); font-size: 11px; }
 #nation-filters button[aria-pressed=true] { background: #32443a; outline-color: #a7b69a; }
-.plane-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.plane-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
 .plane-card { position: relative; padding: 8px 6px; gap: 4px; background: #ffffff03; border: 1px solid var(--hangar-line); border-radius: 7px; }
 .plane-card img { height: 54px; transform: scale(1.25); }
 .plane-card:hover img { transform: scale(1.35); }
 .plane-card:hover { background: #ffffff08; border-color: #8c9c88; }
 .plane-card.selected { background: #bda36314; border-color: var(--hangar-accent); box-shadow: inset 0 -3px var(--hangar-accent); }
 .plane-card.selected::after { content: '✓'; position: absolute; right: 7px; top: 5px; color: var(--hangar-accent); font-size: 12px; }
-.plane-name { min-height: 1.3em; font-size: 11px; color: #e4e9e2; }
+.plane-name { min-height: 2.4em; font-size: 11px; color: #e4e9e2; }
 .plane-side { font-size: 9px; }
 .plane-side.allied { color: #c6d6a5; }
 .plane-side.axis { color: #d3b6a2; }
@@ -106,6 +121,9 @@
 #btn-launch { width: auto; min-width: 220px; flex: none; padding: 16px 30px; background: var(--hangar-accent); box-shadow: 0 3px 14px #0004; font-size: 13px; letter-spacing: 1px; }
 #menu-overlay :is(button, summary, select, input, a):focus-visible { outline: 2px solid #f5d894; outline-offset: 3px; }
 #menu-overlay :is(button, summary, select, input, a) { scroll-margin-block: 20px 150px; }
+@media (max-width: 1279px) {
+  .plane-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 @media (max-width: 1100px) {
   .hangar-layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; }
   .fleet, .menu-options { padding: 16px; }
@@ -127,14 +145,17 @@
   .menu-header { gap: 14px; margin-bottom: 18px; }
   .menu-header .lang-switch { margin-left: auto; }
   .menu-title { font-size: 36px; }
-  .hangar-subtitle { font-size: 12px; }
+  .hangar-section-head { flex-wrap: wrap; gap: 8px; }
+  .fleet-stepper { margin-left: auto; }
+  .comparison-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  #compare-plane { width: 100%; max-width: none; }
   .fleet, .menu-options { padding: 14px; }
   .panel-title { font-size: 10px; letter-spacing: .8px; }
   .fleet-count { font-size: 10px; }
   #aircraft-preview { grid-template-columns: 1fr; }
   .aircraft-view { padding: 16px; }
   .aircraft-view img { height: 145px; }
-  .aircraft-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .aircraft-stats { grid-template-columns: 1fr; gap: 10px; }
   .launch-strip { gap: 12px; padding: 12px; }
   #launch-aircraft { font-size: 13px; }
   #launch-mission { font-size: 10px; }
