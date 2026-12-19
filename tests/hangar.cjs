@@ -207,6 +207,36 @@ const { pathToFileURL } = require('node:url');
     })()`);
     assert.ok(Object.values(contact).every(Boolean), JSON.stringify(contact));
     console.log('PASS: flak contacts', contact);
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    const touch = (type, ...touchPoints) => send('Input.dispatchTouchEvent', { type, touchPoints });
+    for (const [width, height, comfort] of [[844, 390, true], [667, 375, false]]) {
+      await viewport(width, height);
+      const [stick, fire] = await evaluate(`(() => {
+        openHangar();
+        const byId = id => document.getElementById(id);
+        byId('opt-control').value = 'touch';
+        byId('opt-control').dispatchEvent(new Event('change'));
+        for (const name of ['floating', 'combined']) {
+          const option = byId('opt-' + name);
+          if (!option.offsetWidth) throw Error('Hidden touch option');
+          if (option.checked !== ${comfort}) option.click();
+        }
+        startArena();
+        return ['touch-stick-zone', '${comfort ? 'btn-fire-all' : 'btn-fire-mg'}'].map((name, id) => {
+          const r = byId(name).getBoundingClientRect();
+          if (!r.width || r.right > innerWidth || r.bottom > innerHeight) throw Error(name);
+          return {id, x: Math.round(r.left + r.width / 2) + (id ? 0 : 24), y: Math.round(r.top + r.height / 2)};
+        });
+      })()`);
+      await touch('touchStart', stick);
+      assert.equal(await evaluate('touchStickPtrId !== null && touchStickX === 0'), comfort);
+      await touch('touchStart', stick, fire);
+      await touch('touchMove', { ...stick, x: stick.x + 32 }, fire);
+      assert.deepEqual(await evaluate('[touchStickX > 0, touchFireMG, touchFireCannon]'), [true, true, comfort]);
+      await touch(comfort ? 'touchCancel' : 'touchEnd');
+      assert.equal(await evaluate('!touchFireMG && !touchFireCannon && touchStickPtrId === null && touchStickX === 0'), true);
+    }
+    console.log('PASS: floating and fixed stick, simultaneous fire, cancellation and release');
     await evaluate('openHangar()');
     assert.equal(await evaluate(`document.getElementById('menu-overlay').style.display !== 'none'`), true);
     assert.deepEqual(exceptions, [], 'runtime errors during interactions');

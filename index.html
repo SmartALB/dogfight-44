@@ -142,6 +142,7 @@
     <div class="touch-right-cluster">
       <button type="button" class="touch-fire-btn cannon" id="btn-fire-cn">KAN</button>
       <button type="button" class="touch-fire-btn mg" id="btn-fire-mg">MG</button>
+      <button type="button" class="touch-fire-btn mg" id="btn-fire-all">Feuer</button>
     </div>
   </div>
 </div>
@@ -211,6 +212,14 @@
             <option value="gamepad">Gamepad / Controller</option>
           </select>
           <span id="gamepad-badge" class="gp-badge" style="display:none;"></span>
+        </label>
+        <label class="opt-label field-wide" style="display:none">
+          <input type="checkbox" id="opt-floating" checked autocomplete="off">
+          <span id="lbl-opt-floating">Joystick unter dem Daumen zentrieren</span>
+        </label>
+        <label class="opt-label field-wide" style="display:none">
+          <input type="checkbox" id="opt-combined" checked autocomplete="off">
+          <span id="lbl-opt-combined">MG und Kanone mit einer Taste abfeuern</span>
         </label>
         <label class="opt-label" id="wrap-nations" style="display:none;">
           <span id="lbl-nations"></span>

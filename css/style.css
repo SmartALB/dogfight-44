@@ -605,6 +605,7 @@
   }
   body.gyro-mode #touch-stick-zone { display: none; }
   #touch-stick-base {
+    pointer-events: none;
     position: relative; width: 132px; height: 132px; border-radius: 50%;
     background: radial-gradient(circle, rgba(242, 223, 168, 0.08) 0%, rgba(12, 18, 26, 0.62) 100%);
     border: 2px solid rgba(215, 195, 145, 0.42);
@@ -665,6 +666,10 @@
     background: radial-gradient(circle at 35% 35%, rgba(230, 165, 45, 0.76), rgba(148, 86, 16, 0.74));
     color: #fff6e0; border: 2px solid rgba(255, 220, 130, 0.72);
   }
+  #touch-controls:not(.combined) #btn-fire-all,
+  #touch-controls.combined #btn-fire-mg,
+  #touch-controls.combined #btn-fire-cn { display: none; }
+  #btn-fire-all { width: 96px; height: 96px; font-size: 16px; }
   .touch-fire-btn.pressed {
     transform: scale(0.92); filter: brightness(1.25);
     box-shadow: 0 0 22px rgba(255, 140, 60, 0.8);

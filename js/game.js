@@ -150,6 +150,8 @@ function startArena() {
   if (typeof resetFlakBatteries === 'function') resetFlakBatteries();
 
   inputOpts.controlMode = document.getElementById('opt-control').value || inputOpts.controlMode;
+  inputOpts.floating = document.getElementById('opt-floating').checked;
+  inputOpts.combined = document.getElementById('opt-combined').checked;
   inputOpts.invertPitch = document.getElementById('opt-invert').checked;
   inputOpts.showMarkers = document.getElementById('opt-markers').checked;
   inputOpts.infiniteAmmo = document.getElementById('opt-inf-ammo').checked;
@@ -354,6 +356,7 @@ function updateMouseJoyVisibility() {
       : tr.controlsHint(tr.ctrlShort[mode] || mode);
   }
   document.body.classList.toggle('touch-mode', gameActive && isTouch);
+  if (touchEl) touchEl.classList.toggle('combined', inputOpts.combined);
   document.body.classList.toggle('gyro-mode', gameActive && mode === 'gyro');
 
   if (mode === 'mouseaim') {
@@ -724,6 +727,9 @@ function applyLanguage(lang) {
   const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
   setTxt('btn-fire-mg', tr.touchMg);
   setTxt('btn-fire-cn', tr.touchCannon);
+  setTxt('btn-fire-all', tr.touchFire);
+  setTxt('lbl-opt-floating', tr.floatingStick);
+  setTxt('lbl-opt-combined', tr.combinedFire);
   setTxt('btn-touch-lock', tr.touchLock);
   setTxt('btn-touch-flaps', tr.touchFlaps);
   setTxt('btn-touch-gear', tr.touchGear);
@@ -804,6 +810,23 @@ document.getElementById('pilot-bench').addEventListener('click', async event => 
   } finally { controls.forEach((el,i) => { el.disabled = disabled[i]; }); }
 });
 document.getElementById('opt-control').value = inputOpts.controlMode;
+{
+  const control = document.getElementById('opt-control');
+  for (const name of ['floating', 'combined']) {
+    const option = document.getElementById(`opt-${name}`);
+    const key = `dogfight44_${name}`;
+    try { option.checked = localStorage.getItem(key) !== '0'; } catch (_) {}
+    option.addEventListener('change', () => {
+      try { localStorage.setItem(key, option.checked ? '1' : '0'); } catch (_) {}
+    });
+    const sync = () => {
+      const visible = name === 'floating' ? control.value === 'touch' : isTouchControlMode(control.value);
+      option.parentElement.style.display = visible ? 'flex' : 'none';
+    };
+    control.addEventListener('change', sync);
+    sync();
+  }
+}
 const flakInitEl = document.getElementById('opt-flak');
 if (flakInitEl) {
   flakInitEl.checked = inputOpts.flakEnabled;
