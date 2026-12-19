@@ -179,6 +179,10 @@ class SoundEngine {
     if (!AC) return;
     this.ctx = new AC();
     this.started = true;
+    // Native audio also works when index.html is opened directly via file://.
+    this.wilhelm = new Audio('./wilhelm.mp3');
+    this.wilhelm.volume = 0.48;
+    this.wilhelm.muted = this.muted;
 
     // White noise buffer (2s)
     const sr = this.ctx.sampleRate;
@@ -344,7 +348,14 @@ class SoundEngine {
 
   setMuted(m) {
     this.muted = m;
+    if (this.wilhelm) this.wilhelm.muted = m;
     if (this.master) this.master.gain.value = m ? 0 : 0.55;
+  }
+
+  playWilhelm() {
+    if (this.muted || !this.wilhelm || !this.wilhelm.paused) return;
+    this.wilhelm.currentTime = 0;
+    this.wilhelm.play().catch(() => {});
   }
 
   updateFlight(rpmNorm, speedNorm, stallLevel, active) {

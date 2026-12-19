@@ -101,6 +101,7 @@ class Aircraft {
   }
 
   spawn(pos, headingRad, onRunway = false) {
+    this.crashScreamPlayed = false;
     this.pos.copy(pos);
     this.quat.setFromEuler(new THREE.Euler(0, headingRad, 0, 'YXZ'));
     _fwd.set(0, 0, -1).applyQuaternion(this.quat);
@@ -817,6 +818,7 @@ class Aircraft {
     // Impact terrain or timeout -> final crash explosion!
     const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
     if (this.pos.y <= groundH + 3.0 || this.dyingTimer > 18.0) {
+      if (this.pos.y <= groundH + 3.0) this.playCrashScream();
       this.dyingMode = null;
       this.mesh.visible = false;
       for (let i = 0; i < 20; i++) spawnParticle(this.pos, i < 11 ? 'fire' : 'smoke', true);
@@ -913,6 +915,13 @@ class Aircraft {
     }
   }
 
+  playCrashScream() {
+    if (!this.isPlayer || this.crashScreamPlayed) return;
+    // A fatal collision may also trigger an explosion and a later ground impact.
+    if (!this.alive) this.crashScreamPlayed = true;
+    sound.playWilhelm();
+  }
+
   kill(attacker, reason, explodeNow = true, crashMode = 'engine_fire') {
     if (!this.alive) return;
     if (['return','hold','final','goAround'].includes(this.airfieldPlan?.phase)) airfieldEvent(this, 'lost');
@@ -920,6 +929,7 @@ class Aircraft {
     this.respawnTimer = gameMode === 'practice' ? 3.5 : 6.5;
 
     if (explodeNow) {
+      this.playCrashScream();
       this.dyingMode = null;
       this.mesh.visible = false;
       for (let i = 0; i < 20; i++) spawnParticle(this.pos, i < 11 ? 'fire' : 'smoke', true);

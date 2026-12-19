@@ -71,6 +71,8 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
 
 ## Airfield attacks and alarms
 
+The player-only crash and collision sound uses the [Wilhelm Scream](https://commons.wikimedia.org/wiki/File:Wilhelm_Scream.ogg) from the USC Sunset Editorial collection (CC0 1.0, converted to MP3).
+
 - Destroying a flak battery as the player triggers the same optional mining burst as an aircraft kill, when the local bridge and mining are enabled. Training flak also qualifies in Practice. NPC kills and friendly batteries in combat do not mine. Flak destruction does not increase aircraft kills or team victory scores.
 - NPC pilots can select hostile flak for deliberate approach, strafing and climbing exit passes when nearby air threats, aircraft condition and ammunition permit. Aircraft within 1,400 m and defensive emergencies take priority; damaged or depleted pilots retain their return-to-base behavior.
 - Airfields sound spatialized, rising/falling air-raid sirens for live hostile airborne aircraft within 1,200 m horizontally and 1,800 m above field elevation. The alarm clears eight seconds after the last threat leaves. It remains independent of surviving guns, respects mute/pause/menu, and is inaudible beyond 2,600 m. Friendly home fields remain friendly in Free-for-All; Practice has no alarms.

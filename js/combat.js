@@ -158,6 +158,8 @@ function checkAircraftCollisions() {
           b.takeDamage(dmgB, isHostile(a, b) ? a : null, true, zoneB);
           if (playerPlane) sound.playExplosion(mid.distanceTo(playerPlane.pos));
         }
+        if (a.isPlayer) a.playCrashScream();
+        if (b.isPlayer) b.playCrashScream();
       }
     }
   }

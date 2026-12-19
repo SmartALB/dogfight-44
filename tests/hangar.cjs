@@ -141,6 +141,26 @@ const { pathToFileURL } = require('node:url');
     }
     await evaluate(`document.getElementById('btn-launch').click()`);
     assert.equal(await evaluate('gameActive && playerPlane.alive'), true, 'launch still works');
+    assert.equal(await evaluate(`(async () => {
+      const clip = sound.wilhelm;
+      if (!clip.readyState) await new Promise((resolve, reject) => {
+        clip.onloadedmetadata = resolve;
+        clip.onerror = () => reject(Error('Wilhelm sample failed to load'));
+      });
+      return clip.duration > 1 && clip.duration < 2;
+    })()`), true, 'local Wilhelm audio loads');
+    assert.equal(await evaluate(`(() => {
+      let plays = 0;
+      sound.wilhelm.play = () => { plays++; return Promise.resolve(); };
+      planes[1].playCrashScream();
+      sound.setMuted(true);
+      playerPlane.playCrashScream();
+      sound.setMuted(false);
+      if (plays) return false;
+      playerPlane.kill(null, L().causes.ground, true);
+      playerPlane.playCrashScream();
+      return plays === 1;
+    })()`), true, 'player-only scream, mute and fatal collision deduplication');
     await evaluate('openHangar()');
     assert.equal(await evaluate(`document.getElementById('menu-overlay').style.display !== 'none'`), true);
     assert.deepEqual(exceptions, [], 'runtime errors during interactions');
