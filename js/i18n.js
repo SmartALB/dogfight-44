@@ -205,6 +205,7 @@ const I18N = {
       structural: 'Strukturversagen',
       ground: 'Bodenkollision',
       midair: 'Luftkollision mit',
+      flakCollision: 'Kollision mit Flak',
       flak: 'Flak-Beschuss'
     },
     practiceLabels: ['Ziel-1 (Leicht)', 'Ziel-2 (Acht)', 'Ziel-3 (Kurve)', 'Ziel-4 (Leicht)', 'Ziel-5 (Acht)', 'Ziel-6 (Kurve)'],
@@ -419,6 +420,7 @@ const I18N = {
       structural: 'Structural Failure',
       ground: 'Terrain Collision',
       midair: 'Mid-air Collision with',
+      flakCollision: 'Collision with flak gun',
       flak: 'AA Flak Fire'
     },
     practiceLabels: ['Target-1 (Easy)', 'Target-2 (Fig-8)', 'Target-3 (Turn)', 'Target-4 (Easy)', 'Target-5 (Fig-8)', 'Target-6 (Turn)'],

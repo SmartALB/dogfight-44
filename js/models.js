@@ -1361,7 +1361,7 @@ function buildAircraftMesh(spec) {
   gearGroup.visible = false; // retracted in flight by default
   root.add(gearGroup);
 
-  return { root, propGroup, wings, canopy, gearGroup };
+  return { root, propGroup, wings, canopy, gearGroup, halfSpan, wingY, wingZ };
 }
 
 /* Offscreen 3D Hangar Thumbnails (cached once per aircraft, zero external assets) */

@@ -21,6 +21,9 @@ class Aircraft {
     this.side = spec.side;
 
     const built = buildAircraftMesh(spec);
+    this.halfSpan = built.halfSpan;
+    this.wingY = built.wingY;
+    this.wingZ = built.wingZ;
     this.mesh = built.root;
     this.propGroup = built.propGroup;
     this.canopyMesh = built.canopy;
@@ -102,6 +105,7 @@ class Aircraft {
 
   spawn(pos, headingRad, onRunway = false) {
     this.crashScreamPlayed = false;
+    this.flakContact = null;
     this.pos.copy(pos);
     this.quat.setFromEuler(new THREE.Euler(0, headingRad, 0, 'YXZ'));
     _fwd.set(0, 0, -1).applyQuaternion(this.quat);
@@ -343,6 +347,7 @@ class Aircraft {
       this.vel.copy(_fwd).multiplyScalar(this.speed);
       this.vel.y = 0;
       this.pos.addScaledVector(this.vel, dt);
+      if (checkFlakContact(this, dt)) return;
 
       const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
       this.pos.y = groundH + (this.gearDown ? 2.2 : 1.4);
@@ -588,6 +593,7 @@ class Aircraft {
 
     // Integrate position
     this.pos.addScaledVector(this.vel, dt);
+    if (checkFlakContact(this, dt)) return;
 
     // Expanded arena soft boundary (turn back gently if > 6800m from center)
     const distCenter = Math.hypot(this.pos.x, this.pos.z);

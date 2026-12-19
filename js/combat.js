@@ -389,10 +389,69 @@ function canDamageFlak(owner, fb) {
   return owner.side !== fb.side;
 }
 
-function damageFlakBattery(fb, dmg, attacker) {
+// Sweep the gun through the aircraft's local frame over the last physics step.
+// The pedestal and shield are a thick column; the barrel follows its live pose.
+function checkFlakContact(plane, dt) {
+  if (!plane.alive || !inputOpts.flakEnabled || typeof flakBatteries === 'undefined') {
+    plane.flakContact = null;
+    return false;
+  }
+  const travel = plane.vel.length() * dt;
+  for (const fb of flakBatteries) {
+    if (!fb.alive || plane.pos.distanceToSquared(fb.pos) > (20 + travel) ** 2) continue;
+    const inv = plane.quat.clone().invert();
+    const delta = plane.vel.clone().applyQuaternion(inv).multiplyScalar(dt);
+    const ray = new THREE.Ray(new THREE.Vector3(), delta.clone().normalize());
+    const box = new THREE.Box3(), hit = new THREE.Vector3();
+    const crosses = (x, y, z, width, height, depth) => {
+      box.min.set(x - width, y - height, z - depth);
+      box.max.set(x + width, y + height, z + depth);
+      return box.containsPoint(ray.origin) || (travel > 0 && ray.intersectBox(box, hit) &&
+        ray.origin.distanceToSquared(hit) <= travel * travel);
+    };
+    let zone = null;
+    const point = new THREE.Vector3();
+    const test = radius => {
+      ray.origin.copy(point).sub(plane.pos).applyQuaternion(inv);
+      if (crosses(0, 0, 0, 0.9 + radius, 0.95 + radius, 3.8 + radius)) {
+        zone = 'fuselage';
+        return;
+      }
+      if (zone || !crosses(0, plane.wingY, plane.wingZ, plane.halfSpan + radius,
+          0.4 + radius, 1.15 + radius)) return;
+      zone = (box.containsPoint(ray.origin) ? ray.origin.x : hit.x) < 0 ? 'wingL' : 'wingR';
+    };
+    for (let y = 1; y <= 4 && zone !== 'fuselage'; y++) {
+      point.copy(fb.basePos);
+      point.y += y;
+      test(y === 4 ? 1.25 : 1.65);
+    }
+    fb.barrelGroup.updateWorldMatrix(true, false);
+    for (let i = 0; i <= 17 && zone !== 'fuselage'; i++) {
+      point.set(0, 0, -i * 0.5).applyMatrix4(fb.barrelGroup.matrixWorld);
+      test(0.32);
+    }
+    if (!zone) continue;
+    if (zone !== 'fuselage' && plane.flakContact === fb) return false;
+    plane.flakContact = fb;
+    const direct = zone === 'fuselage';
+    damageFlakBattery(fb, direct ? fb.hp : 75, plane, true);
+    if (direct) {
+      plane.kill(null, `${L().causes.flakCollision} · ${fb.airfieldName}`, true);
+    } else {
+      plane.takeDamage(70, null, true, zone);
+    }
+    if (!plane.alive) plane.playCrashScream();
+    return !plane.alive;
+  }
+  plane.flakContact = null;
+  return false;
+}
+
+function damageFlakBattery(fb, dmg, attacker, collision = false) {
   if (!fb.alive) return;
   fb.hp -= dmg;
-  if (attacker && attacker.isPlayer) {
+  if (attacker && attacker.isPlayer && !collision) {
     practiceStats.hits++;
     if (gameMode === 'practice') updateScoreUI();
     sound.playHit(false);
@@ -410,7 +469,8 @@ function damageFlakBattery(fb, dmg, attacker) {
     if (attacker) {
       const sideCls = gameMode === 'ffa' ? (attacker.isPlayer ? 'allied' : 'axis') : attacker.side;
       addKillFeed(`${attacker.callsign} 💥 ${fb.airfieldName} · ${L().flakDestroyed}`, sideCls);
-      if (attacker.isPlayer && canDamageFlak(attacker, fb) && typeof triggerKillMine === 'function') {
+      if (attacker.isPlayer && (collision ? attacker.side !== fb.side : canDamageFlak(attacker, fb)) &&
+          typeof triggerKillMine === 'function') {
         triggerKillMine(attacker, fb, 'flak-destroyed', 'flak');
         attacker.shotsSinceLastKill = 0;
       }

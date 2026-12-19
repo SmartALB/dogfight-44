@@ -71,6 +71,11 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
 
 ## Airfield attacks and alarms
 
+With flak enabled, a fuselage collision destroys both the aircraft and the gun.
+Wing clips damage the wing and gun once per contact. Friendly guns are solid
+but never trigger collision mining. Destroyed guns no longer obstruct aircraft.
+Only fatal player contacts with a gun trigger the Wilhelm scream.
+
 Player aircraft collisions and explosive shootdowns use the [Wilhelm Scream](https://commons.wikimedia.org/wiki/File:Wilhelm_Scream.ogg) from the USC Sunset Editorial collection (CC0 1.0, converted to MP3). Ground impacts do not trigger it.
 
 - Destroying a flak battery as the player triggers the same optional mining burst as an aircraft kill, when the local bridge and mining are enabled. Training flak also qualifies in Practice. NPC kills and friendly batteries in combat do not mine. Flak destruction does not increase aircraft kills or team victory scores.
