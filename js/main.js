@@ -6,6 +6,24 @@
 let lastTime = performance.now();
 let menuOrbitAngle = 0;
 
+function clearTouchView() {
+  return gameActive && playerPlane?.alive && isTouchControlMode()
+    && inputOpts.cameraMode === 'cockpit' && inputOpts.clearView;
+}
+
+const touchSight = document.getElementById('touch-sight');
+function renderView() {
+  const clear = clearTouchView();
+  if (touchSight.hidden === !!clear) touchSight.hidden = !clear;
+  if (!clear) return renderer.render(scene, camera);
+  // Hide only for this render, not for physics, crash scenes or the chase camera.
+  const mesh = playerPlane.mesh;
+  const visible = mesh.visible;
+  mesh.visible = false;
+  try { renderer.render(scene, camera); }
+  finally { mesh.visible = visible; }
+}
+
 function animate(now) {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -15,7 +33,7 @@ function animate(now) {
 
   if (gameActive && paused) {
     sound.updateFlight(0, 0, 0, false);
-    renderer.render(scene, camera);
+    renderView();
     return;
   }
 
@@ -24,7 +42,7 @@ function animate(now) {
     playerPlane.stepPhysics(dt);
 
     // Animate 3D cockpit stick, throttle quadrant, flaps lever & instruments
-    if (playerPlane.cockpit) {
+    if (playerPlane.cockpit && !clearTouchView()) {
       playerPlane.cockpit.stickPivot.rotation.x = -playerPlane.inPitch * 0.32;
       playerPlane.cockpit.stickPivot.rotation.z = -playerPlane.inRoll * 0.32;
       if (playerPlane.cockpit.throttlePivot) {
@@ -103,7 +121,7 @@ function animate(now) {
     sound.updateFlight(0, 0, 0, false);
   }
 
-  renderer.render(scene, camera);
+  renderView();
 }
 
 window.addEventListener('resize', () => {

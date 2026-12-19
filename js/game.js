@@ -356,6 +356,8 @@ function updateMouseJoyVisibility() {
       : tr.controlsHint(tr.ctrlShort[mode] || mode);
   }
   document.body.classList.toggle('touch-mode', gameActive && isTouch);
+  document.body.classList.remove('touch-details');
+  document.getElementById('btn-touch-more').setAttribute('aria-expanded', 'false');
   if (touchEl) touchEl.classList.toggle('combined', inputOpts.combined);
   document.body.classList.toggle('gyro-mode', gameActive && mode === 'gyro');
 

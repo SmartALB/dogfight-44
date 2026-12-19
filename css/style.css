@@ -746,6 +746,38 @@
     body.touch-mode .warn-badge { font-size: 10px; white-space: nowrap; }
   }
   body.touch-mode .part-badge { white-space: pre-line; }
+  #touch-sight {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 30px; height: 30px; border: 1.5px solid #ffdc72; border-radius: 50%;
+    background: radial-gradient(circle, #ffdc72 1.5px, transparent 2px);
+    filter: drop-shadow(0 1px 1px #171709);
+  }
+  .touch-extras { display: none; }
+  .touch-details .touch-extras { display: flex; gap: 5px; }
+  .touch-top-actions { max-width: calc(100vw - 28px); gap: 4px; }
+  .touch-mini-btn { min-width: 38px; min-height: 34px; background: #10192380; backdrop-filter: none; }
+  #btn-touch-more { font-size: 17px; padding: 2px 6px; }
+  #btn-touch-more[aria-expanded="true"] { border-color: #ffdc72; }
+  body.touch-mode #radar-wrap { width: clamp(84px, 23vmin, 115px); opacity: .8; }
+  body.touch-mode #touch-stick-base { opacity: .42; }
+  body.touch-mode #touch-stick-zone:active #touch-stick-base { opacity: .75; }
+  .touch-fire-btn:not(.pressed), .touch-yaw-btn:not(.pressed), #touch-throttle { opacity: .65; }
+  body.touch-mode:not(.touch-details) :is(.hud-top, #killfeed, #air-traffic, .radar-label,
+      .power-track, .parts-row, .fp-primary > div:last-child, .fp-row:has(#fp-thr, #fp-g, #fp-temp)) {
+    display: none;
+  }
+  body.touch-mode:not(.touch-details) #flight-panel {
+    top: calc(max(10px, env(safe-area-inset-top)) + 39px);
+    width: 148px; padding: 4px 6px; background: #07111d66; border: none;
+    text-shadow: 0 1px 2px #000; backdrop-filter: none;
+  }
+  body.touch-mode:not(.touch-details) .fp-primary { grid-template-columns: 1fr 1fr; margin-bottom: 2px; }
+  body.touch-mode:not(.touch-details) #airframe-status .bar-bg { height: 3px; margin: 2px 0; }
+  @media (max-width: 500px) {
+    body.touch-mode.touch-details #flight-panel { top: 112px; }
+    body.touch-mode.touch-details .hud-top { top: 87px; }
+    body.touch-mode.touch-details #radar-wrap { top: 112px; }
+  }
   #pilot-style { background: #101720; color: #f0ead6; border: 1px solid #445; border-radius: 4px; padding: 3px 6px; }
   #pilot-result { white-space: pre-line; overflow-wrap: anywhere; font: 11px/1.5 monospace; color: #aff2eb; }
   #pilot-debug {

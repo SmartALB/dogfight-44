@@ -12,6 +12,7 @@ const inputOpts = {
   controlMode: isTouchDevice ? 'touch' : 'mouseaim',
   floating: true,
   combined: true,
+  clearView: true,
   invertPitch: true,
   showMarkers: true,
   infiniteAmmo: false,
@@ -638,8 +639,20 @@ function initTouchControls() {
   });
   bindTap('btn-touch-cam', () => {
     if (paused) return;
-    inputOpts.cameraMode = inputOpts.cameraMode === 'cockpit' ? 'chase' : 'cockpit';
+    if (inputOpts.cameraMode === 'chase') {
+      inputOpts.cameraMode = 'cockpit';
+      inputOpts.clearView = true;
+    } else if (inputOpts.clearView) {
+      inputOpts.clearView = false;
+    } else {
+      inputOpts.cameraMode = 'chase';
+    }
     updateCameraVisibility();
+  });
+  bindTap('btn-touch-more', () => {
+    if (paused) return;
+    const expanded = document.body.classList.toggle('touch-details');
+    document.getElementById('btn-touch-more').setAttribute('aria-expanded', String(expanded));
   });
   bindTap('btn-touch-mute', () => { sound.setMuted(!sound.muted); });
   bindTap('btn-touch-pause', () => { togglePause(); });

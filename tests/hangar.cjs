@@ -215,6 +215,7 @@ const { pathToFileURL } = require('node:url');
         openHangar();
         const byId = id => document.getElementById(id);
         byId('opt-control').value = 'touch';
+        byId('opt-runway-start').checked = ${!comfort};
         byId('opt-control').dispatchEvent(new Event('change'));
         for (const name of ['floating', 'combined']) {
           const option = byId('opt-' + name);
@@ -235,6 +236,27 @@ const { pathToFileURL } = require('node:url');
       assert.deepEqual(await evaluate('[touchStickX > 0, touchFireMG, touchFireCannon]'), [true, true, comfort]);
       await touch(comfort ? 'touchCancel' : 'touchEnd');
       assert.equal(await evaluate('!touchFireMG && !touchFireCannon && touchStickPtrId === null && touchStickX === 0'), true);
+      assert.equal(await evaluate(`clearTouchView() && !document.getElementById('touch-sight').hidden
+        && !document.getElementById('btn-touch-gear').offsetWidth`), true);
+      if (process.env.TOUCH_SCREENSHOT && comfort) {
+        const shot = await send('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(process.env.TOUCH_SCREENSHOT, Buffer.from(shot.data, 'base64'));
+      }
+      const tap = async id => {
+        const point = await evaluate(`(() => {
+          const r = document.getElementById('${id}').getBoundingClientRect();
+          return {x:r.left+r.width/2, y:r.top+r.height/2};
+        })()`);
+        await touch('touchStart', point);
+        await touch('touchEnd');
+      };
+      await tap('btn-touch-more');
+      assert.ok(await evaluate(`document.getElementById('btn-touch-gear').offsetWidth`));
+      await tap('btn-touch-more');
+      for (const view of ['cockpit', 'chase', 'clear']) {
+        await tap('btn-touch-cam');
+        assert.equal(await evaluate(`clearTouchView() ? 'clear' : inputOpts.cameraMode`), view);
+      }
     }
     console.log('PASS: floating and fixed stick, simultaneous fire, cancellation and release');
     await evaluate('openHangar()');

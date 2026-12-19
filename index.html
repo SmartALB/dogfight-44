@@ -102,16 +102,20 @@
 
   <!-- Touch & Gyroscope Controls Overlay -->
   <div id="touch-controls">
+    <div id="touch-sight" hidden aria-hidden="true"></div>
     <div id="rotate-hint">↻ Querformat empfohlen für bessere Steuerung</div>
 
     <div class="touch-top-actions">
       <button type="button" class="touch-mini-btn" id="btn-touch-pause">PAUSE</button>
       <button type="button" class="touch-mini-btn" id="btn-touch-cam">KAM</button>
+      <button type="button" class="touch-mini-btn" id="btn-touch-lock">ZIEL</button>
+      <button type="button" class="touch-mini-btn" id="btn-touch-more" aria-expanded="false" aria-label="HUD">⋯</button>
+      <div class="touch-extras">
       <button type="button" class="touch-mini-btn" id="btn-touch-flaps">KLAPP</button>
       <button type="button" class="touch-mini-btn" id="btn-touch-gear">FW</button>
-      <button type="button" class="touch-mini-btn" id="btn-touch-lock">ZIEL</button>
       <button type="button" class="touch-mini-btn" id="btn-touch-mute">TON</button>
       <button type="button" class="touch-mini-btn gyro-only" id="btn-gyro-cal">KALIBR.</button>
+      </div>
     </div>
 
     <div class="touch-left-cluster">
