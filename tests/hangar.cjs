@@ -191,6 +191,11 @@ const { pathToFileURL } = require('node:url');
         return [p, gun];
       };
       let [p, gun] = setup();
+      if (gun.hp !== 320 || gun.maxHp !== gun.hp) throw Error('Flak durability at spawn');
+      damageFlakBattery(gun, 160, p);
+      if (!gun.alive || gun.hp !== 160) throw Error('Flak must survive 160 damage');
+      resetFlakBatteries();
+      if (gun.hp !== gun.maxHp) throw Error('Flak repair on reset');
       p.pos.x += 4.5;
       checkFlakContact(p, 0);
       const left = p.parts.wingL < 100 && p.parts.wingR === 100 && gun.hp < gun.maxHp;
@@ -221,6 +226,28 @@ const { pathToFileURL } = require('node:url');
     })()`);
     assert.ok(Object.values(contact).every(Boolean), JSON.stringify(contact));
     console.log('PASS: flak contacts', contact);
+    assert.equal(await evaluate(`(() => {
+      const previous = planes;
+      planes = [];
+      try {
+        resetFlakBatteries();
+        const [a, b, c] = flakBatteries;
+        damageFlakBattery(a, a.hp, null);
+        damageFlakBattery(c, 50, null);
+        updateFlak(60);
+        damageFlakBattery(b, b.hp, null);
+        updateFlak(179.5);
+        if (a.alive || !a.craterMesh.visible || a.turretGroup.visible) return false;
+        updateFlak(0.5);
+        if (!a.alive || a.hp !== 320 || a.craterMesh.visible || !a.turretGroup.visible ||
+            b.alive || b.respawnTimer !== 60 || c.hp !== 270) return false;
+        updateFlak(60);
+        return b.alive && b.hp === 320 && c.hp === 270;
+      } finally {
+        planes = previous;
+        resetFlakBatteries();
+      }
+    })()`), true, 'independent 240-second flak respawns');
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     const touch = (type, ...touchPoints) => send('Input.dispatchTouchEvent', { type, touchPoints });
     for (const [width, height, comfort, aircraft] of [
@@ -545,7 +572,7 @@ const { pathToFileURL } = require('node:url');
         }
         // The terrain guard can pull a fast aircraft out before its rounds arrive.
         for (let frame=0; frame<150 && projectiles.length; frame++) updateProjectiles(1/60);
-        results.push({id:spec.id, fired, alive:ai.alive, hp:gun.hp});
+        results.push({id:spec.id, fired, alive:ai.alive, hp:gun.hp, maxHp:gun.maxHp});
         scene.remove(ai.mesh);
         for (const b of projectiles) scene.remove(b.mesh);
         projectiles.length = 0;
@@ -557,7 +584,7 @@ const { pathToFileURL } = require('node:url');
     })()`);
     console.log('Strike passes', runs);
     assert.equal(runs.length, 18);
-    assert.ok(runs.every(r => r.fired && r.alive && r.hp < 160));
+    assert.ok(runs.every(r => r.fired && r.alive && r.hp < r.maxHp));
     assert.equal(await evaluate(`document.getElementById('menu-overlay').style.display !== 'none'`), true);
     assert.deepEqual(exceptions, [], 'runtime errors during interactions');
     console.log('PASS: hangar DE/EN, filters, modes, integrations, six viewports, launch and return');

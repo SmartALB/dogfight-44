@@ -85,6 +85,7 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
 
 ## Airfield attacks and alarms
 
+Each flak gun has 320 HP and respawns independently at full health four minutes of gameplay after destruction. Pausing stops the timer.
 With flak enabled, a fuselage collision destroys both the aircraft and the gun.
 Wing clips damage the wing and gun once per contact. Friendly guns are solid
 but never trigger collision mining. Destroyed guns no longer obstruct aircraft.

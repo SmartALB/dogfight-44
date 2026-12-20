@@ -546,6 +546,8 @@ function checkFlakContact(plane, dt) {
   return false;
 }
 
+const FLAK_RESPAWN_SECONDS = 4 * 60;
+
 function damageFlakBattery(fb, dmg, attacker, collision = false) {
   if (!fb.alive) return;
   fb.hp -= dmg;
@@ -557,6 +559,7 @@ function damageFlakBattery(fb, dmg, attacker, collision = false) {
   }
   if (fb.hp <= 0) {
     fb.alive = false;
+    fb.respawnTimer = FLAK_RESPAWN_SECONDS;
     fb.hp = 0;
     fb.turretGroup.visible = false;
     fb.craterMesh.visible = true;
@@ -675,6 +678,11 @@ function updateFlak(dt) {
   for (let i = 0; i < flakBatteries.length; i++) {
     const fb = flakBatteries[i];
     if (!fb.alive) {
+      fb.respawnTimer -= dt;
+      if (fb.respawnTimer <= 0) {
+        resetFlakBattery(fb);
+        continue;
+      }
       if (fb.burnTime > 0) {
         fb.burnTime -= dt;
         fb.smokeTimer -= dt;
