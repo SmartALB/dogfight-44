@@ -58,7 +58,7 @@ function lockClosestTargetToCrosshair() {
 
 function isHostile(a, b) {
   if (!a || !b || a === b) return false;
-  if (gameMode === 'flight') return true;
+  if (gameMode === 'flight') return flight.isHostile(a, b);
   if (gameMode === 'practice') return a.isPlayer && !b.isPlayer;
   if (gameMode === 'duel') return a !== b;
   return gameMode === 'ffa' ? true : (a.side !== b.side);
@@ -148,8 +148,8 @@ function teamRoster(pool, count) {
 
 function startArena() {
   const mode = document.getElementById('opt-mode').value;
-  const invite = mode === 'nostr' ? nostrDuel.take() : null;
-  if (mode === 'nostr' && !invite) return;
+  const invite = mode === 'nostr' ? nostrDuel.take() : mode === 'arena' ? nostrArena.take() : null;
+  if ((mode === 'nostr' || mode === 'arena') && !invite) return;
   if (gameMode === 'flight') flight.stop();
   llmPilot.benchmark?.abort();
   showPilotDebug = document.getElementById('opt-pilot-debug').checked;
@@ -836,6 +836,7 @@ document.getElementById('opt-rival').addEventListener('change', updateRivalPrevi
 function syncModeOptionVisibility() {
   const m = document.getElementById('opt-mode').value;
   nostrDuel.sync(m === 'nostr');
+  if (typeof nostrArena !== 'undefined') nostrArena.sync(m === 'arena');
   document.getElementById('wrap-flight-log').style.display = m === 'flight' && !sshFlightTest ? 'flex' : 'none';
   document.getElementById('wrap-duel-rival').style.display = m === 'duel' ? 'flex' : 'none';
   const llmWrap = document.getElementById('wrap-llm-pilot');
@@ -844,10 +845,10 @@ function syncModeOptionVisibility() {
   document.getElementById('wrap-nations').style.display = m === 'nations' ? 'flex' : 'none';
   document.getElementById('wrap-bots').style.display = ['team', 'nations', 'ffa'].includes(m) ? 'flex' : 'none';
   const aiWrap = document.getElementById('wrap-ai-diff');
-  const noAI = m === 'practice' || m === 'flight' || m === 'nostr';
+  const noAI = m === 'practice' || m === 'flight' || m === 'nostr' || m === 'arena';
   if (aiWrap) aiWrap.style.display = noAI ? 'none' : 'flex';
   for (const id of ['opt-runway-start', 'opt-flak', 'opt-friendly-fire', 'opt-inf-ammo']) {
-    document.getElementById(id).disabled = m === 'flight' || m === 'nostr';
+    document.getElementById(id).disabled = m === 'flight' || m === 'nostr' || m === 'arena';
   }
   document.getElementById('wrap-personality').style.display = m === 'duel' ? 'flex' : 'none';
   for (const id of ['wrap-debug','wrap-traffic']) {

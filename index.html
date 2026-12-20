@@ -221,6 +221,45 @@
             <span data-hangar-text="nostrStun"></span></label>
           <p data-hangar-text="nostrPrivacy"></p>
         </div>
+        <div id="arena-panel" class="field-wide" hidden>
+          <div class="arena-grid">
+            <label><span data-hangar-text="arenaName"></span>
+              <input id="arena-name" type="text" maxlength="24" value="Arena '44" autocomplete="off">
+            </label>
+            <label><span data-hangar-text="arenaMode"></span>
+              <select id="arena-mode">
+                <option value="ffa">FFA</option>
+                <option value="team">Team</option>
+              </select>
+            </label>
+            <label><span data-hangar-text="arenaMax"></span>
+              <select id="arena-max">
+                <option value="2">2</option>
+                <option value="4">4</option>
+                <option value="6" selected>6</option>
+              </select>
+            </label>
+          </div>
+          <label class="opt-label"><input id="arena-public" type="checkbox" autocomplete="off">
+            <span data-hangar-text="arenaPublic"></span></label>
+          <div class="nostr-actions">
+            <button type="button" id="arena-create" data-hangar-text="arenaCreate"></button>
+            <button type="button" id="arena-copy" data-hangar-text="copyInvite" disabled></button>
+          </div>
+          <input id="arena-link" readonly autocomplete="off" hidden>
+          <p id="arena-message" role="status"></p>
+          <label class="opt-label"><input id="arena-login" type="checkbox" autocomplete="off">
+            <span data-hangar-text="nostrLogin"></span></label>
+          <label class="opt-label"><input id="arena-stun" type="checkbox" checked>
+            <span data-hangar-text="nostrStun"></span></label>
+          <div class="arena-lobby">
+            <div class="arena-lobby-head">
+              <strong data-hangar-text="arenaLobbyTitle"></strong>
+              <button type="button" id="arena-refresh" data-hangar-text="arenaRefresh"></button>
+            </div>
+            <div id="arena-lobby-list"></div>
+          </div>
+        </div>
         <label id="wrap-flight-log" class="opt-label field-wide" style="display:none">
           <input type="checkbox" id="opt-flight-log" autocomplete="off">
           <span id="flight-log-label"></span>
@@ -360,6 +399,7 @@
   <div class="death-title" id="death-title">ABGESCHOSSEN</div>
   <div class="death-sub" id="death-sub">Deine Maschine ist abgestürzt.</div>
   <div id="traffic-summary" class="traffic-panel" hidden></div>
+  <div id="arena-scoreboard" class="traffic-panel" hidden></div>
   <div id="respawn-plane-wrap" class="respawn-plane-wrap" hidden>
     <label for="respawn-plane" id="respawn-plane-label"></label>
     <select id="respawn-plane" autocomplete="off"></select>
@@ -386,6 +426,7 @@
 <script src="./js/flight-log.js"></script>
 <script src="./js/nostr-vendor.js"></script>
 <script src="./js/nostr.js"></script>
+<script src="./js/arena.js"></script>
 <script src="./js/flight.js"></script>
 <script src="./js/game.js"></script>
 <script src="./js/hud.js"></script>

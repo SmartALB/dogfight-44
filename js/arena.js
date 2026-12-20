@@ -1,0 +1,653 @@
+'use strict';
+
+// Host-Star multi-pilot WebRTC arena (2-6 pilots, FFA or Team) over Nostr.
+const arenaFlight = (() => {
+  const step = 1 / 60;
+  let session = null;
+  let status = 'waiting';
+
+  function spawnAtSlot(plane, slot, mode, team) {
+    if (mode === 'team') {
+      const isAxis = team === 'axis';
+      const lane = Math.floor(slot / 2) - 0.5;
+      plane.spawn(new THREE.Vector3(lane * 160, 700, isAxis ? -850 : 850), isAxis ? Math.PI : 0);
+    } else {
+      const angle = (slot % 6) * (Math.PI / 3);
+      const r = 850;
+      const x = Math.sin(angle) * r;
+      const z = Math.cos(angle) * r;
+      plane.spawn(new THREE.Vector3(x, 700, z), angle);
+    }
+  }
+
+  function clearRounds() {
+    for (const p of projectiles) scene.remove(p.mesh);
+    projectiles.length = 0;
+  }
+
+  function activeCount(s) {
+    let n = 1;
+    for (const p of s.peers.values()) if (p.plane) n++;
+    return n;
+  }
+
+  function renderScoreboard(s) {
+    const el = document.getElementById('arena-scoreboard');
+    if (!el) return;
+    if (!s) { el.hidden = true; el.innerHTML = ''; return; }
+    const rows = [{ name: playerPlane.callsign, plane: playerPlane.spec.name, kills: playerPlane.kills, team: s.team, me: true }];
+    for (const p of s.peers.values()) {
+      if (!p.plane) continue;
+      rows.push({ name: p.plane.callsign, plane: p.plane.spec.name, kills: p.plane.kills, team: p.team, me: false });
+    }
+    rows.sort((a, b) => b.kills - a.kills);
+    el.hidden = false;
+    el.innerHTML = '';
+    const title = document.createElement('strong');
+    title.textContent = `${s.name} · ${s.mode.toUpperCase()} (${rows.length}/${s.max})`;
+    el.appendChild(title);
+    for (const r of rows) {
+      const line = document.createElement('div');
+      line.className = 'arena-score-row' + (r.me ? ' me' : '');
+      const tag = s.mode === 'team' ? (r.team === 'axis' ? '[AXIS] ' : '[ALLY] ') : '';
+      line.textContent = `${tag}${r.name} · ${r.plane} — ${r.kills}`;
+      el.appendChild(line);
+    }
+  }
+
+  function display() {
+    const s = session;
+    const left = document.getElementById('hud-score-left');
+    const right = document.getElementById('hud-score-right');
+    if (!s) {
+      renderScoreboard(null);
+      left.textContent = 'Arena';
+      right.textContent = L().networkStatus?.[status] || L().flightStatus?.[status] || status;
+      return;
+    }
+    const count = activeCount(s);
+    if (!s.ready) {
+      left.textContent = 'Arena';
+      right.textContent = L().networkStatus?.[status] || L().flightStatus?.[status] || status;
+      return;
+    }
+    if (s.mode === 'team') {
+      let allied = s.team === 'allied' ? playerPlane.kills : 0;
+      let axis = s.team === 'axis' ? playerPlane.kills : 0;
+      for (const p of s.peers.values()) {
+        if (!p.plane) continue;
+        if (p.team === 'axis') axis += p.plane.kills;
+        else allied += p.plane.kills;
+      }
+      left.textContent = `ALLY ${allied} : ${axis} AXIS`;
+    } else {
+      left.textContent = `${L().you} ${playerPlane.kills}`;
+    }
+    right.textContent = `${s.name} · ${count}/${s.max}`;
+    renderScoreboard(s);
+  }
+
+  function sendChannel(ch, packet) {
+    if (!ch || ch.readyState !== 'open' || ch.bufferedAmount > 65536) return;
+    ch.send(JSON.stringify(packet));
+  }
+
+  function broadcastCombat(s, packet, exceptId = -1) {
+    for (const p of s.peers.values()) {
+      if (p.id !== exceptId && p.combat?.readyState === 'open') sendChannel(p.combat, packet);
+    }
+  }
+
+  function sendCombat(s, packet) {
+    if (s.isHost) broadcastCombat(s, packet);
+    else sendChannel(s.hostCombat, packet);
+  }
+
+  function findPeerByPlane(s, plane) {
+    if (!plane || plane === playerPlane) return s.myId;
+    for (const p of s.peers.values()) if (p.plane === plane) return p.id;
+    return -1;
+  }
+
+  function addRemotePlane(s, id, specId, callsign, team, kills, life) {
+    if (!Object.hasOwn(AIRCRAFT_SPECS, specId)) return null;
+    let peer = s.peers.get(id);
+    if (!peer) {
+      peer = {
+        id, team, life, received: -1, time: performance.now(), renderTime: performance.now(),
+        pos: new THREE.Vector3(), vel: new THREE.Vector3(), target: new THREE.Vector3(), quat: new THREE.Quaternion()
+      };
+      s.peers.set(id, peer);
+    }
+    if (peer.plane) {
+      scene.remove(peer.plane.mesh);
+      const idx = planes.indexOf(peer.plane);
+      if (idx >= 0) planes.splice(idx, 1);
+    }
+    const plane = new Aircraft(id + 10, AIRCRAFT_SPECS[specId], false, callsign || `Pilot ${id + 1}`);
+    plane.side = s.mode === 'team' ? team : (team === 'axis' ? 'axis' : 'allied');
+    plane.kills = kills || 0;
+    spawnAtSlot(plane, id, s.mode, team);
+    peer.plane = plane;
+    peer.team = team;
+    peer.life = life || 0;
+    peer.pos.copy(plane.pos);
+    peer.vel.copy(plane.vel);
+    peer.quat.copy(plane.quat);
+    peer.time = peer.renderTime = performance.now();
+    planes.push(plane);
+    display();
+    return peer;
+  }
+
+  function removePeer(s, id) {
+    const peer = s.peers.get(id);
+    if (!peer) return;
+    s.peers.delete(id);
+    if (peer.pub) s.byPub.delete(peer.pub);
+    try { peer.pc?.close(); } catch { /* ignore */ }
+    if (peer.plane) {
+      scene.remove(peer.plane.mesh);
+      const idx = planes.indexOf(peer.plane);
+      if (idx >= 0) planes.splice(idx, 1);
+      if (lockedTargetId === peer.plane.id) lockedTargetId = null;
+    }
+    if (s.isHost) {
+      broadcastCombat(s, ['leave', id]);
+      s.signaling?.setPlayers(activeCount(s));
+    }
+    display();
+  }
+
+  function applyDown(s, victimId, victimLife, attackerId, cause) {
+    const victimPeer = s.peers.get(victimId);
+    const victim = victimPeer?.plane;
+    if (!victim || !victim.alive || victimLife !== victimPeer.life) return;
+    const attacker = attackerId === s.myId ? playerPlane : (s.peers.get(attackerId)?.plane || null);
+    const midair = cause === 'midair';
+    const text = midair
+      ? `${L().causes.midair} ${attacker ? attacker.callsign : ''}`.trim()
+      : attacker ? L().causes.structural : L().causes.ground;
+    victim.kill(attacker, text);
+    if (lockedTargetId === victim.id) lockedTargetId = null;
+    if (midair && attacker === playerPlane && playerPlane.alive && playerPlane.pos.distanceTo(victim.pos) < 120) {
+      const mid = playerPlane.pos.clone().add(victim.pos).multiplyScalar(0.5);
+      for (let k = 0; k < 10; k++) spawnParticle(mid, k < 5 ? 'fire' : 'spark', true);
+      playerPlane.kill(victim, `${L().causes.midair} ${victim.callsign}`, true, 'wing_loss');
+      playerPlane.playCrashScream();
+    }
+    display();
+  }
+
+  function applySpawn(s, peerId, life, specId) {
+    const peer = s.peers.get(peerId);
+    if (!peer || !peer.plane || peer.plane.alive || life !== peer.life + 1) return;
+    peer.life = life;
+    if (typeof specId === 'string' && Object.hasOwn(AIRCRAFT_SPECS, specId) && specId !== peer.plane.spec.id) {
+      addRemotePlane(s, peerId, specId, peer.plane.callsign, peer.team, peer.plane.kills, life);
+      return;
+    }
+    spawnAtSlot(peer.plane, peerId, s.mode, peer.team);
+    peer.pos.copy(peer.plane.pos);
+    peer.vel.copy(peer.plane.vel);
+    peer.quat.copy(peer.plane.quat);
+    peer.time = peer.renderTime = performance.now();
+  }
+
+  function applyShot(s, fromId, cannon, coords) {
+    const peer = s.peers.get(fromId);
+    const r = peer?.plane;
+    if (!r || !r.alive || !playerPlane.alive || typeof cannon !== 'boolean' ||
+        coords.length !== 6 || !coords.every(Number.isFinite) || projectiles.length >= 1000) return;
+    const spec = r.spec;
+    if (!(cannon ? spec.cannonAmmo : spec.mgAmmo)) return;
+    const pos = new THREE.Vector3().fromArray(coords);
+    const vel = new THREE.Vector3().fromArray(coords, 3);
+    if (pos.distanceTo(r.pos) > 300 || vel.length() > 2000) return;
+    const gravity = cannon ? (spec.cannonGravity ?? 1.15) : (spec.mgGravity ?? 1);
+    launchRound(r, pos, vel, cannon, gravity, cannon ? spec.cannonDmg : spec.mgDmg);
+  }
+
+  function handleCombat(s, fromId, raw) {
+    if (typeof raw !== 'string' || raw.length > 1024) return;
+    let pkt;
+    try { pkt = JSON.parse(raw); } catch { return; }
+    if (!Array.isArray(pkt) || !pkt.length) return;
+    const type = pkt[0];
+
+    if (s.isHost) {
+      const sender = s.peers.get(fromId);
+      if (!sender) return;
+      if (type === 'hello' && !sender.plane && typeof pkt[1] === 'string' && Object.hasOwn(AIRCRAFT_SPECS, pkt[1])) {
+        addRemotePlane(s, fromId, pkt[1], sender.callsign, sender.team, 0, 0);
+        broadcastCombat(s, ['join', fromId, pkt[1], sender.callsign, sender.team, 0, 0], fromId);
+        s.signaling?.setPlayers(activeCount(s));
+        return;
+      }
+      if (!sender.plane) return;
+      if (type === 'shot') {
+        const [, cannon, ...coords] = pkt;
+        applyShot(s, fromId, cannon, coords);
+        broadcastCombat(s, ['shot', fromId, cannon, ...coords], fromId);
+      } else if (type === 'hit') {
+        const [, attackerId, zone] = pkt;
+        if (!['fuselage','wingL','wingR','tail','engine','engineL','engineR','cockpit'].includes(zone)) return;
+        if (attackerId === 0) {
+          sound.playHit(false);
+          showHitMarker(zone.startsWith('engine') ? 'engine' : zone);
+        } else {
+          const targetPeer = s.peers.get(attackerId);
+          if (targetPeer) sendChannel(targetPeer.combat, ['hit', zone]);
+        }
+      } else if (type === 'down') {
+        const [, victimLife, attackerId, cause] = pkt;
+        applyDown(s, fromId, victimLife, attackerId, cause);
+        broadcastCombat(s, ['down', fromId, victimLife, attackerId, cause], fromId);
+      } else if (type === 'spawn') {
+        const [, life, specId] = pkt;
+        applySpawn(s, fromId, life, specId);
+        broadcastCombat(s, ['spawn', fromId, life, specId], fromId);
+      }
+      return;
+    }
+
+    // Guest receives host combat messages
+    if (type === 'welcome' && !s.ready) {
+      const [, myId, mode, team, max, name] = pkt;
+      s.myId = myId;
+      s.mode = mode === 'team' ? 'team' : 'ffa';
+      s.team = team;
+      s.max = max;
+      s.name = name || s.name;
+      playerPlane.side = s.mode === 'team' ? team : playerPlane.spec.side;
+      spawnAtSlot(playerPlane, myId, s.mode, team);
+      s.signaling?.close();
+      clearTimeout(s.timeout);
+      s.ready = true;
+      status = 'live';
+      display();
+    } else if (type === 'join') {
+      const [, peerId, specId, callsign, team, kills, life] = pkt;
+      if (peerId !== s.myId) addRemotePlane(s, peerId, specId, callsign, team, kills, life);
+    } else if (type === 'leave') {
+      removePeer(s, pkt[1]);
+    } else if (type === 'shot') {
+      const [, shooterId, cannon, ...coords] = pkt;
+      if (shooterId !== s.myId) applyShot(s, shooterId, cannon, coords);
+    } else if (type === 'hit') {
+      const zone = pkt[1];
+      if (['fuselage','wingL','wingR','tail','engine','engineL','engineR','cockpit'].includes(zone)) {
+        sound.playHit(false);
+        showHitMarker(zone.startsWith('engine') ? 'engine' : zone);
+      }
+    } else if (type === 'down') {
+      const [, victimId, victimLife, attackerId, cause] = pkt;
+      if (victimId !== s.myId) applyDown(s, victimId, victimLife, attackerId, cause);
+    } else if (type === 'spawn') {
+      const [, peerId, life, specId] = pkt;
+      if (peerId !== s.myId) applySpawn(s, peerId, life, specId);
+    }
+  }
+
+  function applyMotionRow(s, row) {
+    if (!Array.isArray(row) || row.length !== 13) return;
+    const [peerId, life, hp, ...values] = row;
+    const peer = s.peers.get(peerId);
+    if (!peer || !peer.plane || life !== peer.life || !Number.isFinite(hp)) return;
+    if (!values.every(v => Number.isFinite(v) && Math.abs(v) < 1e6) ||
+        Math.abs(Math.hypot(...values.slice(6)) - 1) > 0.01) return;
+    peer.time = performance.now();
+    peer.pos.fromArray(values);
+    peer.vel.fromArray(values, 3);
+    peer.quat.fromArray(values, 6).normalize();
+    peer.plane.hp = Math.max(0, Math.min(hp, peer.plane.spec.hp));
+  }
+
+  function handleMotion(s, fromId, raw) {
+    if (typeof raw !== 'string' || raw.length > 4096) return;
+    let pkt;
+    try { pkt = JSON.parse(raw); } catch { return; }
+    if (!Array.isArray(pkt) || pkt.length < 2) return;
+    const seq = pkt[0];
+    if (!Number.isSafeInteger(seq)) return;
+    if (s.isHost) {
+      const peer = s.peers.get(fromId);
+      if (!peer || seq <= peer.received) return;
+      peer.received = seq;
+      applyMotionRow(s, [fromId, ...pkt.slice(1)]);
+    } else {
+      if (seq <= s.received || !Array.isArray(pkt[1])) return;
+      s.received = seq;
+      for (const row of pkt[1]) applyMotionRow(s, row);
+    }
+  }
+
+  function pickTeam(s) {
+    if (s.mode !== 'team') return 'ffa';
+    let allied = s.team === 'allied' ? 1 : 0;
+    let axis = s.team === 'axis' ? 1 : 0;
+    for (const p of s.peers.values()) {
+      if (p.team === 'axis') axis++;
+      else allied++;
+    }
+    return allied <= axis ? 'allied' : 'axis';
+  }
+
+  function nextFreeId(s) {
+    for (let id = 1; id < s.max; id++) if (!s.peers.has(id)) return id;
+    return -1;
+  }
+
+  function startHost(s, room) {
+    s.myId = 0;
+    s.team = room.mode === 'team' ? 'allied' : 'ffa';
+    playerPlane.side = s.mode === 'team' ? 'allied' : playerPlane.spec.side;
+    spawnAtSlot(playerPlane, 0, s.mode, s.team);
+    s.ready = true;
+    status = 'live';
+    display();
+
+    const iceServers = room.stun ? [{ urls: 'stun:stun.cloudflare.com:3478' }] : [];
+    const fail = (reason = 'error') => { if (session === s) stop(reason); };
+
+    s.signaling = nostrArena.host(room, {
+      hasPeer: pub => s.byPub.has(pub),
+      onFail: fail,
+      onTimeout: pub => {
+        const peer = s.byPub.get(pub);
+        if (peer && !peer.plane) removePeer(s, peer.id);
+      },
+      onHello: async (guestPub, identity) => {
+        if (session !== s || s.byPub.has(guestPub)) return;
+        const id = nextFreeId(s);
+        if (id < 0) return;
+        const pc = new RTCPeerConnection({ iceServers });
+        const flightCh = pc.createDataChannel('flight', { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
+        const combatCh = pc.createDataChannel('combat', { negotiated: true, id: 1 });
+        const team = pickTeam(s);
+        const callsign = identity ? `Nostr ${identity.slice(0, 10)}` : `Pilot ${id + 1}`;
+        const peer = {
+          id, pub: guestPub, pc, flight: flightCh, combat: combatCh, team, callsign,
+          plane: null, life: 0, received: -1, time: performance.now(), renderTime: performance.now(),
+          pos: new THREE.Vector3(), vel: new THREE.Vector3(), target: new THREE.Vector3(), quat: new THREE.Quaternion()
+        };
+        s.peers.set(id, peer);
+        s.byPub.set(guestPub, peer);
+
+        const cleanup = () => { if (session === s && s.peers.get(id) === peer) removePeer(s, id); };
+        flightCh.onclose = combatCh.onclose = flightCh.onerror = combatCh.onerror = cleanup;
+        combatCh.onopen = () => {
+          if (session !== s) return;
+          s.signaling.clearPending(guestPub);
+          sendChannel(combatCh, ['welcome', id, s.mode, team, s.max, s.name]);
+          sendChannel(combatCh, ['join', 0, playerPlane.spec.id, playerPlane.callsign, s.team, playerPlane.kills, s.life]);
+          for (const other of s.peers.values()) {
+            if (other.id !== id && other.plane) {
+              sendChannel(combatCh, ['join', other.id, other.plane.spec.id, other.plane.callsign, other.team, other.plane.kills, other.life]);
+            }
+          }
+        };
+        combatCh.onmessage = e => { if (session === s) handleCombat(s, id, e.data); };
+        flightCh.onmessage = e => { if (session === s) handleMotion(s, id, e.data); };
+        pc.onicecandidate = e => {
+          if (!e.candidate && session === s && pc.localDescription) {
+            s.signaling.sendOffer(guestPub, pc.localDescription.sdp);
+          }
+        };
+        try { await pc.setLocalDescription(); } catch { cleanup(); }
+      },
+      onAnswer: async (guestPub, desc) => {
+        const peer = s.byPub.get(guestPub);
+        if (!peer || session !== s) return;
+        try { await peer.pc.setRemoteDescription(desc); } catch { removePeer(s, peer.id); }
+      }
+    });
+  }
+
+  function startGuest(s, room) {
+    const iceServers = room.stun ? [{ urls: 'stun:stun.cloudflare.com:3478' }] : [];
+    const pc = new RTCPeerConnection({ iceServers });
+    const flightCh = pc.createDataChannel('flight', { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
+    const combatCh = pc.createDataChannel('combat', { negotiated: true, id: 1 });
+    s.hostPc = pc;
+    s.hostFlight = flightCh;
+    s.hostCombat = combatCh;
+
+    const fail = (reason = 'error') => { if (session === s) stop(reason); };
+    const closing = () => { if (session === s && !s.closeTimer) s.closeTimer = setTimeout(() => fail('left'), 1200); };
+    flightCh.onclose = combatCh.onclose = flightCh.onerror = combatCh.onerror = closing;
+    combatCh.onopen = () => { if (session === s) sendChannel(combatCh, ['hello', playerPlane.spec.id]); };
+    combatCh.onmessage = e => { if (session === s) handleCombat(s, 0, e.data); };
+    flightCh.onmessage = e => { if (session === s) handleMotion(s, 0, e.data); };
+
+    pc.onicecandidate = e => {
+      if (!e.candidate && session === s && pc.localDescription) {
+        s.signaling.publish(pc.localDescription.type, pc.localDescription.sdp);
+      }
+    };
+    s.signaling = nostrArena.join(room, async desc => {
+      if (session !== s) return;
+      clearTimeout(s.timeout);
+      s.timeout = setTimeout(() => fail('ice'), 30000);
+      try {
+        await pc.setRemoteDescription(desc);
+        await pc.setLocalDescription();
+      } catch { fail('ice'); }
+    }, fail);
+  }
+
+  function start(room) {
+    stop();
+    status = 'waiting';
+    const s = session = {
+      isHost: room.slot === 0,
+      mode: room.mode,
+      max: room.max,
+      name: room.name,
+      myId: 0,
+      team: 'ffa',
+      life: 0,
+      credit: 0,
+      collideCooldown: 0,
+      seq: 0,
+      received: -1,
+      next: 0,
+      ready: false,
+      peers: new Map(),
+      byPub: new Map()
+    };
+    display();
+    if (s.isHost) startHost(s, room);
+    else startGuest(s, room);
+  }
+
+  function stop(reason) {
+    if (!session) return;
+    const old = session;
+    session = null;
+    clearTimeout(old.timeout);
+    clearTimeout(old.closeTimer);
+    old.signaling?.close();
+    try { old.hostPc?.close(); } catch { /* ignore */ }
+    for (const p of old.peers.values()) {
+      try { p.pc?.close(); } catch { /* ignore */ }
+      if (p.plane) {
+        scene.remove(p.plane.mesh);
+        const idx = planes.indexOf(p.plane);
+        if (idx >= 0) planes.splice(idx, 1);
+      }
+    }
+    clearRounds();
+    if (reason) status = reason;
+    display();
+  }
+
+  function checkCollisions(s, dt) {
+    if (s.collideCooldown > 0) {
+      s.collideCooldown = Math.max(0, s.collideCooldown - dt);
+      return;
+    }
+    const a = playerPlane;
+    if (!a.alive) return;
+    for (const peer of s.peers.values()) {
+      const b = peer.plane;
+      if (!b?.alive) continue;
+      const distSq = a.pos.distanceToSquared(b.pos);
+      if (distSq >= 76) continue;
+      s.collideCooldown = 0.5;
+      const mid = a.pos.clone().add(b.pos).multiplyScalar(0.5);
+      const relSpd = a.vel.distanceTo(b.vel);
+      const sep = a.pos.clone().sub(b.pos);
+      if (sep.lengthSq() < 0.01) sep.set(1, 0.2, 0);
+      sep.normalize();
+      a.pos.addScaledVector(sep, 5.5);
+      a.syncMesh();
+      for (let k = 0; k < 10; k++) spawnParticle(mid, k < 5 ? 'fire' : 'spark', true);
+      if (relSpd > 58 || distSq < 28) {
+        const explode = relSpd > 110 || Math.random() < 0.5;
+        a.kill(b, `${L().causes.midair} ${b.callsign}`, explode, 'wing_loss');
+      } else {
+        const dmg = 140 + relSpd * 2.2;
+        a.vel.addScaledVector(sep, 18);
+        a.angVelR += (Math.random() < 0.5 ? -1 : 1) * 2.8;
+        const zone = classifyHitZone(a, mid);
+        hit(zone, b);
+        a.takeDamage(dmg, b, true, zone);
+        sound.playExplosion(mid.distanceTo(a.pos));
+      }
+      a.playCrashScream();
+      return;
+    }
+  }
+
+  function tick(now, elapsed) {
+    const s = session;
+    if (!s || !s.ready) return;
+    if (paused || !gameActive) {
+      s.credit = 0;
+    } else {
+      s.credit += Math.min(elapsed, 0.25);
+      while (s.credit + 1e-9 >= step && gameActive && playerPlane.alive) {
+        s.credit -= step;
+        readPlayerControls(playerPlane, step);
+        playerPlane.stepPhysics(step);
+        updateProjectiles(step);
+        checkCollisions(s, step);
+      }
+    }
+    if (session !== s) return;
+
+    if (now >= s.next) {
+      s.next = now - s.next >= 50 ? now + 50 : s.next + 50;
+      const p = playerPlane;
+      const vel = paused ? [0, 0, 0] : p.vel.toArray();
+      if (s.isHost) {
+        const all = [[0, s.life, p.hp, ...p.pos.toArray(), ...vel, ...p.quat.toArray()]];
+        for (const peer of s.peers.values()) {
+          if (!peer.plane) continue;
+          const rp = peer.plane;
+          all.push([peer.id, peer.life, rp.hp, ...peer.pos.toArray(), ...peer.vel.toArray(), ...peer.quat.toArray()]);
+        }
+        const seq = s.seq++;
+        for (const peer of s.peers.values()) {
+          if (peer.flight?.readyState !== 'open' || peer.flight.bufferedAmount >= 8192) continue;
+          const rows = all.filter(r => r[0] !== peer.id);
+          peer.flight.send(JSON.stringify([seq, rows]));
+        }
+      } else if (s.hostFlight?.readyState === 'open' && s.hostFlight.bufferedAmount < 4096) {
+        s.hostFlight.send(JSON.stringify([s.seq++, s.life, p.hp, ...p.pos.toArray(), ...vel, ...p.quat.toArray()]));
+      }
+    }
+
+    for (const peer of s.peers.values()) {
+      const r = peer.plane;
+      if (!r || !r.alive) continue;
+      const age = Math.max(0, (now - peer.time) / 1000);
+      if (age > 12 && s.isHost) { removePeer(s, peer.id); continue; }
+      const dt = Math.max(0, (now - peer.renderTime) / 1000);
+      peer.renderTime = now;
+      const coast = Math.max(0, dt - Math.max(0, age - 0.15));
+      r.pos.addScaledVector(r.vel, coast);
+      peer.target.copy(peer.pos).addScaledVector(peer.vel, Math.min(0.15, age));
+      const snap = r.pos.distanceToSquared(peer.target) > 100 * 100;
+      const blend = snap ? 1 : 1 - Math.exp(-25 * dt);
+      r.pos.lerp(peer.target, blend);
+      r.quat.slerp(peer.quat, blend);
+      r.vel.copy(peer.vel);
+      r.speed = r.vel.length();
+      const twins = r.propGroup.userData.twinProps;
+      if (twins) {
+        twins[0].rotation.z += dt * 30;
+        twins[1].rotation.z += dt * (r.spec.twinBoom ? -30 : 30);
+      } else r.propGroup.rotation.z += dt * 30;
+      r.syncMesh();
+    }
+  }
+
+  function shot(pos, vel, cannon) {
+    const s = session;
+    if (!s || !s.ready) return;
+    if (s.isHost) broadcastCombat(s, ['shot', 0, cannon, ...pos.toArray(), ...vel.toArray()]);
+    else sendChannel(s.hostCombat, ['shot', cannon, ...pos.toArray(), ...vel.toArray()]);
+  }
+
+  function hit(zone, attacker) {
+    const s = session;
+    if (!s || !s.ready) return;
+    const attackerId = findPeerByPlane(s, attacker);
+    if (attackerId < 0) return;
+    if (s.isHost) {
+      const peer = s.peers.get(attackerId);
+      if (peer) sendChannel(peer.combat, ['hit', zone]);
+    } else {
+      sendChannel(s.hostCombat, ['hit', attackerId, zone]);
+    }
+  }
+
+  function down(attacker, reason) {
+    const s = session;
+    if (!s || !s.ready) return;
+    const attackerId = findPeerByPlane(s, attacker);
+    const cause = typeof reason === 'string' && reason.startsWith(L().causes.midair) ? 'midair' : '';
+    if (s.isHost) broadcastCombat(s, ['down', 0, s.life, attackerId, cause]);
+    else sendChannel(s.hostCombat, ['down', s.life, attackerId, cause]);
+    display();
+  }
+
+  function respawn(specId) {
+    const s = session;
+    if (!s || !s.ready || playerPlane.alive) return false;
+    clearRounds();
+    s.credit = 0;
+    s.collideCooldown = 0;
+    if (typeof specId === 'string' && Object.hasOwn(AIRCRAFT_SPECS, specId) && specId !== playerPlane.spec.id) {
+      const { kills, callsign } = playerPlane;
+      scene.remove(playerPlane.mesh);
+      playerPlane = planes[0] = new Aircraft(0, AIRCRAFT_SPECS[specId], true, callsign);
+      playerPlane.side = s.mode === 'team' ? s.team : playerPlane.spec.side;
+      playerPlane.kills = kills;
+    }
+    spawnAtSlot(playerPlane, s.myId, s.mode, s.team);
+    s.life++;
+    if (s.isHost) broadcastCombat(s, ['spawn', 0, s.life, playerPlane.spec.id]);
+    else sendChannel(s.hostCombat, ['spawn', s.life, playerPlane.spec.id]);
+    display();
+    return true;
+  }
+
+  function isHostile(a, b) {
+    const s = session;
+    if (!s || a === b) return false;
+    if (s.mode === 'team') return a.side !== b.side;
+    return true;
+  }
+
+  window.addEventListener('pagehide', () => stop('left'));
+  return {
+    start, stop, tick, display, shot, hit, down, respawn, isHostile,
+    damage() {},
+    get active() { return !!session; },
+    get ready() { return !!session?.ready; },
+    setLocked(flag) { session?.signaling?.setLocked(flag); }
+  };
+})();

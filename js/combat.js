@@ -324,7 +324,7 @@ function updateProjectiles(dt) {
         if (distSqPointToSegment(tgt.pos, _prevProjPos, p.pos) < hitRadSq) {
           const zone = classifyHitZone(tgt, p.pos);
           if (gameMode !== 'flight' || tgt.isPlayer) {
-            if (gameMode === 'flight') flight.hit(zone);
+            if (gameMode === 'flight') flight.hit(zone, p.owner);
             const hpBefore = tgt.hp;
             tgt.takeDamage(p.dmg, p.owner, p.isCannon, zone, true);
             if (gameMode === 'flight') flight.damage(zone, hpBefore - Math.max(0, tgt.hp));

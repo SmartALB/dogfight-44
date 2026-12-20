@@ -351,16 +351,53 @@ const flight = (() => {
 
   window.addEventListener('pagehide', () => stop('left'));
   return {
-    start, stop, tick, display, shot, respawn,
-    hit(zone) { if (session) send(['hit', session.life, zone]); },
-    damage(zone, amount) { session?.log?.damage(zone, amount); },
+    start(invite) {
+      if (invite?.arena) return arenaFlight.start(invite);
+      return start(invite);
+    },
+    stop(reason) {
+      if (arenaFlight.active) return arenaFlight.stop(reason);
+      return stop(reason);
+    },
+    tick(now, elapsed) {
+      if (arenaFlight.active) return arenaFlight.tick(now, elapsed);
+      return tick(now, elapsed);
+    },
+    display() {
+      if (arenaFlight.active) return arenaFlight.display();
+      return display();
+    },
+    shot(pos, vel, cannon) {
+      if (arenaFlight.active) return arenaFlight.shot(pos, vel, cannon);
+      return shot(pos, vel, cannon);
+    },
+    respawn(specId) {
+      if (arenaFlight.active) return arenaFlight.respawn(specId);
+      return respawn(specId);
+    },
+    hit(zone, attacker) {
+      if (arenaFlight.active) return arenaFlight.hit(zone, attacker);
+      if (session) send(['hit', session.life, zone]);
+    },
+    damage(zone, amount) {
+      if (arenaFlight.active) return arenaFlight.damage(zone, amount);
+      session?.log?.damage(zone, amount);
+    },
     down(attacker, reason) {
+      if (arenaFlight.active) return arenaFlight.down(attacker, reason);
       session?.log?.death(reason);
       if (!session) return;
       const midair = typeof reason === 'string' && reason.startsWith(L().causes.midair);
       send(midair ? ['down', session.life, attacker === session.remote, 'midair']
         : ['down', session.life, attacker === session.remote]);
     },
-    get ready() { return !!session?.remote && session.combat.readyState === 'open'; }
+    isHostile(a, b) {
+      if (arenaFlight.active) return arenaFlight.isHostile(a, b);
+      return a !== b;
+    },
+    get ready() {
+      if (arenaFlight.active) return arenaFlight.ready;
+      return !!session?.remote && session.combat.readyState === 'open';
+    }
   };
 })();
