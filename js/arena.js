@@ -648,6 +648,7 @@ const arenaFlight = (() => {
     damage() {},
     get active() { return !!session; },
     get ready() { return !!session?.ready; },
+    get isHostWithGuests() { return !!(session?.isHost && activeCount(session) > 1); },
     setLocked(flag) { session?.signaling?.setLocked(flag); }
   };
 })();

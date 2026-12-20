@@ -291,6 +291,8 @@ function togglePause() {
   paused = !paused;
   mouseDownL = false; mouseDownR = false;
   resetTouchInputs();
+  const hostGuard = gameMode === 'flight' && flight.isHostWithGuests;
+  document.getElementById('btn-pause-hangar').textContent = hostGuard ? L().btnCloseArena : L().btnToHangar;
   document.getElementById('pause-overlay').style.display = paused ? 'flex' : 'none';
   if (paused) sound.updateFlight(0, 0, 0, false);
 }
@@ -356,6 +358,8 @@ function showDeathScreen(reason) {
   titleEl.style.color = '#ff6b5e';
   document.getElementById('death-sub').textContent = `${L().deathCause}: ${reason}`;
   document.getElementById('btn-respawn').textContent = matchEnded ? L().btnNewBattle : L().btnRespawn;
+  const hostGuard = gameMode === 'flight' && flight.isHostWithGuests;
+  document.getElementById('btn-hangar').textContent = hostGuard ? L().btnCloseArena : L().btnHangar;
   syncRespawnPlanePicker(gameMode === 'flight' && flight.ready);
   document.getElementById('death-overlay').style.display = 'flex';
   updateMouseJoyVisibility();
@@ -980,6 +984,10 @@ document.getElementById('btn-respawn').addEventListener('click', () => {
   if (matchEnded) startArena();
   else respawnPlayer();
 });
-document.getElementById('btn-hangar').addEventListener('click', openHangar);
+function requestLeaveToHangar() {
+  if (gameMode === 'flight' && flight.isHostWithGuests && !confirm(L().confirmCloseArena)) return;
+  openHangar();
+}
+document.getElementById('btn-hangar').addEventListener('click', requestLeaveToHangar);
 document.getElementById('btn-resume').addEventListener('click', togglePause);
-document.getElementById('btn-pause-hangar').addEventListener('click', openHangar);
+document.getElementById('btn-pause-hangar').addEventListener('click', requestLeaveToHangar);

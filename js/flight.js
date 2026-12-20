@@ -391,6 +391,9 @@ const flight = (() => {
     get ready() {
       if (arenaFlight.active) return arenaFlight.ready;
       return !!session?.remote && session.combat.readyState === 'open';
+    },
+    get isHostWithGuests() {
+      return arenaFlight.active && arenaFlight.isHostWithGuests;
     }
   };
 })();
