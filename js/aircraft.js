@@ -28,6 +28,8 @@ class Aircraft {
     this.propGroup = built.propGroup;
     this.canopyMesh = built.canopy;
     this.gearGroup = built.gearGroup;
+    this.rearMounts = built.rearMounts;
+    this.resetRearGunner();
     scene.add(this.mesh);
 
     this.cockpit = null;
@@ -148,6 +150,7 @@ class Aircraft {
     this.dyingTimer = 0;
     this.mgAmmo = this.spec.mgAmmo;
     this.cannonAmmo = this.spec.cannonAmmo;
+    this.resetRearGunner();
     this.lastAttacker = null;
     this.aiExtendTimer = 0;
     this.aiEvadeTimer = 0;
@@ -162,6 +165,14 @@ class Aircraft {
     this.prevVortexPts = null;
     this.mesh.visible = true;
     this.syncMesh();
+  }
+
+  resetRearGunner() {
+    if (!this.spec.rearGun) return;
+    this.rearAmmo = this.spec.rearGun.ammo;
+    this.rearTarget = null;
+    this.rearDelay = this.rearBurst = this.rearScan = this.rearFlash = 0;
+    for (const mount of this.rearMounts) mount.quaternion.identity();
   }
 
   get isTwin() {
@@ -252,6 +263,7 @@ class Aircraft {
       ...Object.values(this.parts).map(value => 1 - value / 100),
       s.mgAmmo ? 1 - this.mgAmmo / s.mgAmmo : 0,
       s.cannonAmmo ? 1 - this.cannonAmmo / s.cannonAmmo : 0,
+      s.rearGun ? 1 - this.rearAmmo / s.rearGun.ammo : 0,
       (this.engineTemp - 78) / 46, this.gearDown ? 0 : 0.1);
   }
 
@@ -266,7 +278,7 @@ class Aircraft {
       airfieldEvent(this, 'service');
       this.serviceStart = missing;
       this.repairDoneTimer = 0;
-      this.mgCredit = this.cannonCredit = 0;
+      this.mgCredit = this.cannonCredit = this.rearCredit = 0;
     }
     this.gearDown = true;
     this.engineFire = 0;
@@ -282,6 +294,12 @@ class Aircraft {
     this.cannonAmmo = Math.min(this.spec.cannonAmmo, this.cannonAmmo + Math.floor(this.cannonCredit));
     this.mgCredit %= 1;
     this.cannonCredit %= 1;
+    if (this.spec.rearGun) {
+      const capacity = this.spec.rearGun.ammo;
+      this.rearCredit += capacity * dt / 12;
+      this.rearAmmo = Math.min(capacity, this.rearAmmo + Math.floor(this.rearCredit));
+      this.rearCredit %= 1;
+    }
     const remaining = this.serviceDeficit;
     this.serviceProgress = Math.max(0, 1 - remaining / this.serviceStart);
     this.repairing = remaining > 0;

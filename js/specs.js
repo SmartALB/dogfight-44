@@ -967,6 +967,29 @@ Object.assign(AIRCRAFT_SPECS, {
   }
 });
 
+// Fit defensive guns after airframe inheritance: neither the Hs 129 nor the
+// Mosquito inherits the Me 410's remote mounts. Angles and ranges are gameplay limits.
+AIRCRAFT_SPECS.me410.rearGun = {
+  label: '2× 13 mm MG 131', ammo: 1000, speed: 750, damage: 6.8, interval: 0.075,
+  range: 570, yaw: 54, minPitch: -35, maxPitch: 42, sound: 'bf109',
+  mounts: [[-0.65, 0.03, 1.65], [0.65, 0.03, 1.65]]
+};
+AIRCRAFT_SPECS.il2.rearGun = {
+  label: '12,7 mm UBT', ammo: 300, speed: 810, damage: 7.2, interval: 0.079,
+  range: 500, yaw: 38, minPitch: -5, maxPitch: 48, sound: 'yak3',
+  mounts: [[0, 0.98, 1.68]]
+};
+AIRCRAFT_SPECS.beaufighter.rearGun = {
+  label: '7,7 mm Vickers K', ammo: 480, speed: 745, damage: 3, interval: 0.065,
+  range: 450, yaw: 56, minPitch: -6, maxPitch: 55, sound: 'spitfire',
+  mounts: [[0, 0.85, 1.92]]
+};
+AIRCRAFT_SPECS.ki51.rearGun = {
+  label: '7,7 mm Te-4', ammo: 414, speed: 735, damage: 3, interval: 0.085,
+  range: 420, yaw: 48, minPitch: -5, maxPitch: 52, sound: 'spitfire',
+  mounts: [[0, 0.98, 1.68]]
+};
+
 const CALLSIGNS_ALLIED = [
   'Red-1', 'Blue-2', 'Eagle-4', 'Spit-7', 'Hawk-3', 'Viper-5', 'Ace-9', 'Falcon-6',
   'Green-1', 'Gold-2', 'Mustang-8', 'Bolt-3', 'Corsair-5', 'Yak-11', 'Sokol-2', 'Tiger-4',

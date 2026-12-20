@@ -524,6 +524,12 @@ function updateHUD(dt) {
   const mgTxt = p.spec.mgAmmo > 0 ? (infAmmo ? '∞' : p.mgAmmo) : '—';
   const cnTxt = p.spec.cannonAmmo > 0 ? (infAmmo ? '∞' : p.cannonAmmo) : '—';
   document.getElementById('fp-ammo').textContent = `${mgTxt} / ${cnTxt}`;
+  document.getElementById('rear-status').hidden = !p.spec.rearGun || gameMode === 'practice';
+  if (p.spec.rearGun) {
+    const rear = document.getElementById('fp-rear');
+    rear.textContent = `${p.rearFlash > 0 ? L().rearFire : 'AUTO'} · ${infAmmo ? '∞' : p.rearAmmo}`;
+    rear.className = 'fp-v' + (p.rearFlash > 0 || (!p.rearAmmo && !infAmmo) ? ' warn' : '');
+  }
 
   const hpPct = Math.max(0, Math.round((p.hp / p.spec.hp) * 100));
   const hull = document.getElementById('fp-hp');

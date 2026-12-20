@@ -350,6 +350,84 @@ const { pathToFileURL } = require('node:url');
       ['tempest',0,4,4], ['typhoon',0,4,4], ['mosquito',4,4,8],
       ['beaufighter',0,4,4], ['a36',6,0,6], ['il2',2,2,4], ['hs129',2,2,4], ['ki51',2,0,2]]);
     console.log('PASS: flight, ammunition, gun stations and twin-engine damage');
+    const defensive = await evaluate(`(() => {
+      const equipped = Object.values(AIRCRAFT_SPECS).filter(s => s.rearGun);
+      const results = [];
+      for (const spec of equipped) {
+        selectedSpecId = spec.id;
+        startArena();
+        const p = playerPlane, enemy = planes[1];
+        const heading = spec.id === 'ki51' ? Math.PI / 2 : 0;
+        p.spawn(new THREE.Vector3(0, 900, 0), heading);
+        const relative = (x, z) => new THREE.Vector3(x,0,z).applyQuaternion(p.quat).add(p.pos);
+        enemy.spawn(relative(0, -160), heading);
+        enemy.vel.copy(p.vel);
+        const wait = frames => {
+          for (let i=0; i<frames; i++) updateRearGunner(p, 1/60);
+        };
+        wait(60);
+        if (projectiles.length) throw Error('forward target');
+        const twin = spec.id === 'me410';
+        enemy.pos.copy(relative(0, 160));
+        if (!twin) {
+          wait(60);
+          if (projectiles.length) throw Error('tail obstruction');
+          enemy.pos.copy(relative(45, 160));
+        }
+        wait(12);
+        if (projectiles.length) throw Error('no acquisition delay');
+        for (let i=0; i<60 && !projectiles.length; i++) wait(1);
+        const fired = projectiles.length;
+        if (!fired || projectiles.some(b => b.owner !== p || b.vel.dot(p.vel) >= 0)) throw Error('rear direction');
+        updateHUD(0);
+        if (document.getElementById('rear-status').hidden ||
+            !document.getElementById('fp-rear').textContent.includes(L().rearFire)) throw Error('rear HUD');
+        results.push([spec.id, fired, spec.rearGun.ammo - p.rearAmmo]);
+        if (p.mgAmmo !== spec.mgAmmo || p.cannonAmmo !== spec.cannonAmmo) throw Error('shared ammo');
+        p.rearAmmo = 0;
+        wait(60);
+        if (projectiles.length !== fired) throw Error('empty magazine');
+        p.onGround = true; p.speed = 0;
+        p.serviceOnGround({side:p.side}, 12);
+        wait(60);
+        if (p.rearAmmo !== spec.rearGun.ammo || projectiles.length !== fired) throw Error('ground service');
+        p.onGround = false;
+        gameMode = 'practice';
+        wait(60);
+        if (projectiles.length !== fired) throw Error('practice fire');
+        gameMode = 'duel';
+        const hp = enemy.hp;
+        for (let i=0; i<30; i++) {
+          enemy.pos.addScaledVector(enemy.vel, 1/60);
+          updateProjectiles(1/60);
+        }
+        if (enemy.hp >= hp || enemy.lastAttacker !== p) throw Error('rear gun hit attribution: ' + spec.id);
+        if (twin) {
+          gameMode = 'team';
+          enemy.pos.set(0,900,200);
+          enemy.side = p.side === 'axis' ? 'allied' : 'axis';
+          const ally = new Aircraft(2, spec, false, 'Friendly');
+          ally.spawn(new THREE.Vector3(0,900,100),0);
+          ally.vel.copy(p.vel);
+          planes.push(ally);
+          wait(60);
+          if (projectiles.length) throw Error('unsafe lane');
+          ally.pos.x = 300;
+          enemy.pos.x = 85;
+          inputOpts.infiniteAmmo = true;
+          for (let i=0; i<60 && !projectiles.length; i++) wait(1);
+          if (projectiles.length !== 1 || p.rearAmmo !== spec.rearGun.ammo) throw Error('side mount');
+          ally.pos.set(0,900,0);
+          enemy.pos.set(0,900,250);
+          p.pos.x = 300;
+          for (let i=0; i<60; i++) updateRearGunner(ally, 1/60);
+          if (!projectiles.some(b => b.owner === ally)) throw Error('NPC rear gunner');
+        }
+      }
+      return results;
+    })()`);
+    assert.deepEqual(defensive, [['me410',2,2], ['beaufighter',1,1], ['il2',1,1], ['ki51',1,1]]);
+    console.log('PASS: automatic rear guns, arcs, friendly clearance, ammo, rearming, HUD and NPCs');
     const runs = await evaluate(`(() => {
       openHangar();
       gameMode = 'team';

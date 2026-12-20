@@ -67,6 +67,9 @@ function animate(now) {
     }
 
     checkAircraftCollisions();
+    for (const p of planes) {
+      if (p.spec.rearGun && p.alive) updateRearGunner(p, dt);
+    }
     updateProjectiles(dt);
     updateParticles(dt);
 

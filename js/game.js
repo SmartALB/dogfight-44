@@ -587,7 +587,8 @@ function updateAircraftPreview() {
       <div class="plane-side ${s.side}">${tr.sides[PLANE_SIDE_KEY[id]] || s.sideLabel}</div>
       <h2>${s.name}</h2>
       ${src ? `<img src="${src}" alt="" draggable="false">` : ''}
-      <div class="plane-guns">${tr.guns[id] || s.gunsDesc}</div>
+      <div class="plane-guns">${tr.guns[id] || s.gunsDesc}${s.rearGun
+        ? `<br>${tr.rearLabel}: ${s.rearGun.label.replace(',', currentLang === 'en' ? '.' : ',')} · AUTO` : ''}</div>
       <p class="handling-tip">${tr.handlingTips[id]}</p>
     </div>
     <div class="aircraft-stats">
@@ -733,6 +734,7 @@ function applyLanguage(lang) {
     light.setAttribute('aria-label', tr[key + 'Label']);
   }
   document.getElementById('lbl-ammo').textContent = tr.lblAmmo;
+  document.getElementById('lbl-rear').textContent = tr.rearLabel;
   document.getElementById('lbl-hp').textContent = tr.lblHp;
   document.getElementById('pt-engine').textContent = tr.parts.engine;
   document.getElementById('pt-wingL').textContent = tr.parts.wingL;

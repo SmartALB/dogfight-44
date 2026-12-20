@@ -53,7 +53,6 @@ function fireProjectile(owner, isCannon, rounds) {
   const gravMult = isCannon ? (s.cannonGravity ?? 1.15) : (s.mgGravity ?? 1.0);
 
   for (const off of stations && rounds < stations.length ? stations.slice(0, rounds) : offsets) {
-    const mesh = createTracerMesh(owner.side, isCannon);
     const pos = owner.pos.clone().addScaledVector(_fwd, 3.6).addScaledVector(_right, off);
     // Aircraft-specific ballistic dispersion + wing gun convergence
     const dir = _fwd.clone();
@@ -64,22 +63,120 @@ function fireProjectile(owner, isCannon, rounds) {
     dir.normalize();
 
     const vel = dir.multiplyScalar(isCannon ? s.cannonSpeed : s.mgSpeed).add(owner.vel);
-    mesh.position.copy(pos);
-    mesh.lookAt(pos.x + vel.x, pos.y + vel.y, pos.z + vel.z);
-    scene.add(mesh);
+    launchRound(owner, pos, vel, isCannon, gravMult, isCannon ? s.cannonDmg : s.mgDmg);
+  }
+}
 
-    // Muzzle flash
-    spawnParticle(pos, 'muzzle');
+function launchRound(owner, pos, vel, isCannon, gravMult, dmg) {
+  const mesh = createTracerMesh(owner.side, isCannon);
+  mesh.position.copy(pos);
+  mesh.lookAt(pos.x + vel.x, pos.y + vel.y, pos.z + vel.z);
+  scene.add(mesh);
+  spawnParticle(pos, 'muzzle');
+  projectiles.push({ mesh, pos, vel, owner, side: owner.side, isCannon, gravMult, dmg,
+    life: 2.4, smokeCd: isCannon ? 0.035 : 0.09 });
+}
 
-    projectiles.push({
-      mesh, pos, vel, owner,
-      side: owner.side,
-      isCannon,
-      gravMult,
-      dmg: isCannon ? s.cannonDmg : s.mgDmg,
-      life: 2.4,
-      smokeCd: isCannon ? 0.035 : 0.09
-    });
+const rearInv = new THREE.Quaternion(), rearRotation = new THREE.Quaternion();
+const rearAxis = new THREE.Vector3(0, 0, 1), rearAim = new THREE.Vector3();
+const rearLine = new THREE.Vector3(), rearAlly = new THREE.Vector3();
+
+function inRearArc(gun, dir) {
+  if (dir.z <= 0) return false;
+  const yaw = Math.abs(Math.atan2(dir.x, dir.z)) * 180 / Math.PI;
+  const pitch = Math.atan2(dir.y, Math.hypot(dir.x, dir.z)) * 180 / Math.PI;
+  // The dorsal guns cannot fire through the vertical stabilizer.
+  return yaw <= gun.yaw && pitch >= gun.minPitch && pitch <= gun.maxPitch &&
+    (gun.mounts.length === 2 || yaw > 5 || pitch > 14);
+}
+
+function updateRearGunner(p, dt) {
+  const gun = p.spec.rearGun;
+  p.rearFlash = Math.max(0, p.rearFlash - dt);
+  if (p.onGround || gameMode === 'practice' || (!inputOpts.infiniteAmmo && !p.rearAmmo)) {
+    p.rearTarget = null;
+    p.rearScan = 0;
+    return;
+  }
+  rearInv.copy(p.quat).invert();
+  p.rearScan -= dt;
+  p.rearDelay = Math.max(0, p.rearDelay - dt);
+  if (p.rearScan <= 0) {
+    p.rearScan = 0.15;
+    let best = null, nearest = gun.range ** 2;
+    for (const other of planes) {
+      if (!other.alive || other.onGround || !isHostile(p, other)) continue;
+      const d2 = p.pos.distanceToSquared(other.pos);
+      if (d2 >= nearest || d2 < 25 ** 2) continue;
+      rearAim.copy(other.pos).sub(p.pos).applyQuaternion(rearInv);
+      if (!inRearArc(gun, rearAim)) continue;
+      nearest = d2;
+      best = other;
+    }
+    if (best !== p.rearTarget) {
+      p.rearTarget = best;
+      p.rearDelay = Math.max(p.rearDelay, 0.42);
+      p.rearBurst = 0;
+    }
+  }
+  const target = p.rearTarget;
+  if (!target?.alive || target.onGround || !isHostile(p, target)) return;
+  const distance = target.pos.distanceTo(p.pos);
+  if (distance > gun.range || distance < 25) return;
+  rearAim.copy(target.pos).sub(p.pos).applyQuaternion(rearInv);
+  if (!inRearArc(gun, rearAim)) return;
+  computeIterativeLead(p, target, gun.speed, 1, 1, rearAim);
+  rearLine.copy(rearAim).sub(p.pos).normalize();
+  rearAim.copy(rearLine).applyQuaternion(rearInv);
+  if (!inRearArc(gun, rearAim)) return;
+  rearRotation.setFromUnitVectors(rearAxis, rearAim);
+  let ready = false;
+  for (const mount of p.rearMounts) {
+    // Both remote mounts overlap astern, only the outboard gun bears off-axis.
+    if (mount.position.x * rearAim.x < -0.07) continue;
+    mount.quaternion.rotateTowards(rearRotation, dt * 2.1);
+    if (mount.quaternion.angleTo(rearRotation) < 0.02) ready = true;
+  }
+  if (!ready || p.rearDelay > 0) return;
+  if (gameMode === 'team') {
+    for (const ally of planes) {
+      if (ally === p || !ally.alive || ally.side !== p.side) continue;
+      rearAlly.copy(ally.pos).sub(p.pos);
+      const along = rearAlly.dot(rearLine);
+      if (along <= 0 || along > distance + 25) continue;
+      const t = along / gun.speed;
+      rearAlly.addScaledVector(ally.vel, t).addScaledVector(p.vel, -t);
+      if (rearAlly.addScaledVector(rearLine, -rearAlly.dot(rearLine)).lengthSq() < 22 ** 2) return;
+    }
+  }
+  let shots = 0;
+  for (const mount of p.rearMounts) {
+    if (mount.position.x * rearAim.x < -0.07 || mount.quaternion.angleTo(rearRotation) >= 0.02) continue;
+    if (!inputOpts.infiniteAmmo && !p.rearAmmo) break;
+    const pos = mount.position.clone().applyQuaternion(p.quat).add(p.pos).addScaledVector(rearLine, 1.12);
+    const dir = rearLine.clone();
+    dir.x += (Math.random() - 0.5) * 0.045;
+    dir.y += (Math.random() - 0.5) * 0.045;
+    dir.z += (Math.random() - 0.5) * 0.045;
+    launchRound(p, pos, dir.normalize().multiplyScalar(gun.speed).add(p.vel), false, 1, gun.damage);
+    if (!inputOpts.infiniteAmmo) p.rearAmmo--;
+    shots++;
+  }
+  p.rearFlash = 0.16;
+  if (++p.rearBurst >= 8) {
+    p.rearBurst = 0;
+    p.rearDelay = 0.8;
+  } else p.rearDelay = gun.interval;
+  if (p.isPlayer) {
+    p.shotsMG += shots;
+    p.shotsSinceLastKill += shots;
+    sound.playGun(false, gun.sound);
+  } else if (playerPlane?.alive) {
+    const dist = p.pos.distanceTo(playerPlane.pos);
+    if (dist < 950) {
+      rearAlly.copy(p.pos).sub(playerPlane.pos).normalize().applyQuaternion(rearInv.copy(playerPlane.quat).invert());
+      sound.playDistantGun(false, gun.sound, dist, rearAlly.x);
+    }
   }
 }
 

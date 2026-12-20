@@ -1232,7 +1232,9 @@ function buildAircraftMesh(spec) {
     if (id === 'beaufighter') {
       const blister = new THREE.Mesh(new THREE.SphereGeometry(0.44, 12, 8), glassMat);
       blister.position.set(0, 0.65, 1.6);
-      root.add(blister);
+      const observer = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), darkMat);
+      observer.position.set(0, 0.81, 1.6);
+      root.add(blister, observer);
     }
   } else if (mosquito) {
     for (const [offsets, y, z] of [[spec.mgOffsets, 0.08, -4.83], [spec.cannonOffsets, -0.38, -4.06]]) {
@@ -1482,6 +1484,19 @@ function buildAircraftMesh(spec) {
   }
   root.add(canopy);
 
+  // Mounts point along local +Z, opposite the pilot's guns.
+  const rearMounts = (spec.rearGun?.mounts || []).map(([x, y, z]) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, y, z);
+    const housing = new THREE.Mesh(new THREE.SphereGeometry(x ? 0.25 : 0.11, 10, 8), x ? bodyMat : darkMat);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.053, 1.12, 8), darkMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.z = 0.56;
+    pivot.add(housing, barrel);
+    root.add(pivot);
+    return pivot;
+  });
+
   // -------------------------------------------------------------------------
   // 7. RETRACTABLE 3D LANDING GEAR (toggled via L key; visible when extended)
   // -------------------------------------------------------------------------
@@ -1515,7 +1530,7 @@ function buildAircraftMesh(spec) {
   gearGroup.visible = !!spec.fixedGear;
   root.add(gearGroup);
 
-  return { root, propGroup, wings, canopy, gearGroup, halfSpan, wingY, wingZ };
+  return { root, propGroup, wings, canopy, gearGroup, halfSpan, wingY, wingZ, rearMounts };
 }
 
 /* Offscreen 3D Hangar Thumbnails (cached once per aircraft, zero external assets) */
