@@ -108,12 +108,19 @@ const flight = (() => {
     } else if (life === s.remoteLife && r.alive) {
       if (type === 'down' && typeof value === 'boolean') {
         const midair = coords[0] === 'midair';
-        if (midair) s.remoteMidairAt = performance.now();
         const cause = midair
           ? `${L().causes.midair} ${playerPlane.callsign}`
           : value ? L().causes.structural : L().causes.ground;
         r.kill(value ? playerPlane : null, cause);
         lockedTargetId = null;
+        // Mirror a fatal mid-air collision even when latency/interpolation puts
+        // the two aircraft slightly further apart on the receiving peer.
+        if (midair && value && playerPlane.alive && playerPlane.pos.distanceTo(r.pos) < 120) {
+          const mid = playerPlane.pos.clone().add(r.pos).multiplyScalar(0.5);
+          for (let k = 0; k < 10; k++) spawnParticle(mid, k < 5 ? 'fire' : 'spark', true);
+          playerPlane.kill(r, `${L().causes.midair} ${r.callsign}`, true, 'wing_loss');
+          playerPlane.playCrashScream();
+        }
       } else if (type === 'hit' && ['fuselage','wingL','wingR','tail','engine','engineL','engineR','cockpit'].includes(value)) {
         if (s.log) s.log.stats.hits++;
         sound.playHit(false);
@@ -174,7 +181,7 @@ const flight = (() => {
     const combat = peer.createDataChannel('combat', { negotiated: true, id: 1 });
     const s = session = {
       combat, logging, online: !!invite, life: 0, remoteLife: 0, credit: 0, collideCooldown: 0,
-      remoteMidairAt: 0, peer, events, channel, received: -1, seq: 0, next: 0,
+      peer, events, channel, received: -1, seq: 0, next: 0,
       pos: new THREE.Vector3(), vel: new THREE.Vector3(),
       target: new THREE.Vector3(), quat: new THREE.Quaternion()
     };
@@ -242,13 +249,10 @@ const flight = (() => {
       return;
     }
     const a = playerPlane, b = s.remote;
-    if (!a.alive || !b) return;
-    const recentMidair = !b.alive && performance.now() - s.remoteMidairAt < 400;
-    if (!b.alive && !recentMidair) return;
+    if (!a.alive || !b?.alive) return;
     const distSq = a.pos.distanceToSquared(b.pos);
     if (distSq >= 76) return;
     s.collideCooldown = 0.5;
-    if (recentMidair) s.remoteMidairAt = 0;
     const mid = a.pos.clone().add(b.pos).multiplyScalar(0.5);
     const relSpd = a.vel.distanceTo(b.vel);
     const sep = a.pos.clone().sub(b.pos);
