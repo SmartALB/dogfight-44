@@ -69,6 +69,28 @@ Flight controls, aircraft and rounds use 60 Hz simulation steps in multiplayer;
 catch-up is limited to 250 ms per frame. Motion is predicted for up to 150 ms
 after each update. This smooths motion but does not compensate shot latency.
 
+### Temporary Raspberry Pi sandbox
+
+From a trusted checkout, use a dedicated, known SSH alias without other
+forwards. Requires key authentication, an unprivileged Linux user with
+systemd user services and CPU quotas, Bubblewrap, GNU tar, `/usr/bin/node`
+(tested on Debian 12 ARM64, Node 22), and the Pi thermal sensor.
+
+```sh
+python3 server/ssh-sandbox.py YOUR_SSH_ALIAS
+# Or run the optional Playwright GPU suite and stop automatically:
+python3 server/ssh-sandbox.py YOUR_SSH_ALIAS --test
+```
+
+Open `http://127.0.0.1:18045/` on the **SSH client**. Use only on a trusted
+client machine: loopback is not per-user authentication. The Pi serves the
+game and signaling via a private Unix socket, not a TCP listener. Flight data
+goes directly between browsers. No remote telemetry files or mining bridge.
+Ctrl+C stops the session; systemd limits its lifetime to five minutes.
+Limits include 25% of one CPU core and 256 MiB **virtual address space per
+process**, not a service-wide RAM limit. Monitoring stops the test at 75 °C,
+2 GiB or less available RAM, or 200 MiB summed process RSS high-water marks.
+
 ## Screenshots
 
 ![Cockpit pursuit of a smoking Spitfire with live pilot telemetry and a lead indicator](screenshots/duel-telemetry.webp)

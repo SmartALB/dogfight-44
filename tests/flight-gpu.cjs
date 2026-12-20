@@ -4,10 +4,11 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { summarize } = require('../server/report.cjs');
-const origin = 'http://127.0.0.1:8045';
+const tunnelTest = process.argv.includes('--ssh-test');
+const origin = tunnelTest ? 'http://127.0.0.1:18045' : 'http://127.0.0.1:8045';
 const browsers = [], pages = [], errors = [], reports = [];
 const both = fn => Promise.all(pages.map(fn));
-const delays = [0, 30, 50, 100, 200];
+const delays = tunnelTest ? [0, 50, 100, 200] : [0, 30, 50, 100, 200];
 const pairs = [['spitfire','hurricane'], ['bf109','p51'], ['fw190','p47'], ['yak3','zero'], ['la7','me262']];
 
 // Delay message delivery in the receiving browser, never signaling, system
@@ -77,7 +78,9 @@ async function pilot(divisor) {
   assert.ok(device && !/swiftshader|llvmpipe|softpipe|software|lavapipe/i.test(device), 'Hardware WebGL required');
   await page.selectOption('#opt-mode', 'flight');
   await page.selectOption('#opt-control', 'keyboard');
-  await page.check('#opt-flight-log');
+  // The read-only tunnel hides disk logging; reports stay in Playwright memory.
+  if (tunnelTest) await page.evaluate(() => { document.getElementById('opt-flight-log').checked = true; });
+  else await page.check('#opt-flight-log');
 }
 
 async function duel(pair, delay) {
@@ -145,7 +148,7 @@ async function duel(pair, delay) {
   await pilot(process.argv.includes('--mixed') ? 4 : 1);
   const results = [];
   for (const delay of delays) {
-    for (const pair of process.argv.includes('--full') ? pairs : pairs.slice(0, 1)) {
+    for (const pair of tunnelTest || process.argv.includes('--full') ? pairs : pairs.slice(0, 1)) {
       results.push(await duel(pair, delay));
     }
   }

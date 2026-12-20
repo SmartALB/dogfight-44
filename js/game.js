@@ -809,7 +809,7 @@ document.getElementById('opt-rival').addEventListener('change', updateRivalPrevi
 
 function syncModeOptionVisibility() {
   const m = document.getElementById('opt-mode').value;
-  document.getElementById('wrap-flight-log').style.display = m === 'flight' ? 'flex' : 'none';
+  document.getElementById('wrap-flight-log').style.display = m === 'flight' && !sshFlightTest ? 'flex' : 'none';
   document.getElementById('wrap-duel-rival').style.display = m === 'duel' ? 'flex' : 'none';
   const llmWrap = document.getElementById('wrap-llm-pilot');
   if (llmWrap) llmWrap.style.display = m === 'duel' ? 'flex' : 'none';

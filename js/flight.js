@@ -1,7 +1,8 @@
 'use strict';
 
 // Only the local test server provides signaling. No requests in single player.
-if (location.origin === 'http://127.0.0.1:8045' && window.RTCPeerConnection) {
+const sshFlightTest = location.origin === 'http://127.0.0.1:18045';
+if ((location.origin === 'http://127.0.0.1:8045' || sshFlightTest) && window.RTCPeerConnection) {
   document.getElementById('opt-mode').add(new Option(L().modeFlight, 'flight'));
 }
 
