@@ -793,6 +793,71 @@ const AIRCRAFT_SPECS = {
   }
 };
 
+// Share engine-family defaults, but specify gun stations in metres and
+// ammunition as total rounds across all stations.
+Object.assign(AIRCRAFT_SPECS, {
+  yak9t: {
+    ...AIRCRAFT_SPECS.yak3,
+    id: 'yak9t', name: 'Yak-9T', wingSpan: 9.74,
+    handling: { slowPitch: 1.02, slowRoll: 1.04, torque: 0.045, spool: 6.4, rollFloor: 0.56 },
+    serviceCeiling: 10000, optAlt: 4000, maxSpeed: 166, cruiseSpeed: 116,
+    stallSpeed: 42, critAoA: 0.31, stallSnap: 1.02, thrust: 41, dragCoeff: 0.00112,
+    pitchRate: 1.59, rollRate: 2.45, yawRate: 0.72, inertia: 0.19, rollInertia: 0.17,
+    liftFactor: 1.4, hp: 255, armor: 0.19, armorLabel: 'Mittel',
+    mgOffsets: [0], cannonOffsets: [0], mgAmmo: 220, cannonAmmo: 30,
+    cannonRate: 0.25, cannonSpeed: 880, cannonGravity: 0.96, cannonDmg: 112,
+    cannonSpread: 0.003, cannonRecoil: 2.8,
+    gunsDesc: '1× 12,7mm UBS + 1× 37mm NS-37',
+    stats: { speed: 69, turn: 80, climb: 73, fire: 97, armor: 52 }
+  },
+  yak9u: {
+    ...AIRCRAFT_SPECS.yak3,
+    id: 'yak9u', name: 'Yak-9U', wingSpan: 9.74,
+    handling: { slowPitch: 1.04, slowRoll: 1.05, torque: 0.052, spool: 6.9, rollFloor: 0.62 },
+    serviceCeiling: 10600, optAlt: 5000, maxSpeed: 187, cruiseSpeed: 134,
+    stallSpeed: 42, critAoA: 0.31, stallSnap: 1, thrust: 49, dragCoeff: 0.00094,
+    pitchRate: 1.68, rollRate: 2.7, inertia: 0.16, rollInertia: 0.15,
+    diveFactor: 1.18, compressSpeed: 178, liftFactor: 1.43, fullPowerHeat: 26,
+    hp: 255, armor: 0.19, armorLabel: 'Mittel',
+    mgOffsets: [-0.3, 0.3], cannonOffsets: [0], mgAmmo: 340,
+    stats: { speed: 87, turn: 85, climb: 94, fire: 76, armor: 52 }
+  },
+  ki61: {
+    ...AIRCRAFT_SPECS.ki84,
+    id: 'ki61', name: 'Ki-61 Hien', wingSpan: 12, radial: false,
+    handling: { slowPitch: 1, slowRoll: 0.97, torque: -0.035, spool: 6.1, rollFloor: 0.64 },
+    serviceCeiling: 10000, optAlt: 5000, maxSpeed: 164, cruiseSpeed: 119,
+    stallSpeed: 44, thrust: 41, dragCoeff: 0.00108, pitchRate: 1.5, rollRate: 2.48,
+    inertia: 0.21, rollInertia: 0.19, diveFactor: 1.38, compressSpeed: 202, diveLimit: 235,
+    mgOffsets: [-2.15, 2.15], cannonOffsets: [-0.32, 0.32], mgAmmo: 500, cannonAmmo: 240,
+    cannonSpread: 0.005, mgSpread: 0.011, convergence: 380,
+    stats: { speed: 68, turn: 76, climb: 71, fire: 84, armor: 64 }
+  },
+  n1k1: {
+    ...AIRCRAFT_SPECS.ki84,
+    id: 'n1k1', name: 'N1K1-J Shiden', wingSpan: 12, sideLabel: 'Achse · Japan (IJN)',
+    color: 0x29402e, serviceCeiling: 12500, optAlt: 5900, maxSpeed: 162, cruiseSpeed: 115,
+    stallSpeed: 45, thrust: 45, dragCoeff: 0.00118, pitchRate: 1.56, rollRate: 2.52,
+    inertia: 0.22, rollInertia: 0.21, autoCombatFlaps: true,
+    hp: 305, armor: 0.25, mgAmmo: 0, cannonAmmo: 400,
+    cannonOffsets: [-2.85, -2.15, 2.15, 2.85], cannonSpeed: 750, cannonRate: 0.125,
+    cannonDmg: 21, cannonGravity: 1.08, convergence: 320,
+    gunsDesc: '4× 20mm Typ 99 Mk. 2',
+    stats: { speed: 67, turn: 91, climb: 79, fire: 96, armor: 66 }
+  },
+  ki44: {
+    ...AIRCRAFT_SPECS.ki84,
+    id: 'ki44', name: 'Ki-44 Shōki', wingSpan: 9.45,
+    handling: { slowPitch: 0.86, slowRoll: 0.88, torque: -0.062, spool: 7.2, rollFloor: 0.48 },
+    serviceCeiling: 11200, optAlt: 5200, maxSpeed: 168, cruiseSpeed: 125,
+    stallSpeed: 49, critAoA: 0.265, stallSnap: 1.32, thrust: 51, dragCoeff: 0.00109,
+    inducedDrag: 0.124, pitchRate: 1.32, rollRate: 2.95, yawRate: 0.67, liftFactor: 1.24,
+    hp: 265, armor: 0.19, mgOffsets: [-2.15, -0.32, 0.32, 2.15],
+    mgAmmo: 1000, cannonAmmo: 0, mgSpread: 0.009, gunsDesc: '4× 12,7mm Ho-103',
+    stats: { speed: 71, turn: 55, climb: 98, fire: 61, armor: 52 }
+  }
+});
+
 const CALLSIGNS_ALLIED = [
   'Red-1', 'Blue-2', 'Eagle-4', 'Spit-7', 'Hawk-3', 'Viper-5', 'Ace-9', 'Falcon-6',
   'Green-1', 'Gold-2', 'Mustang-8', 'Bolt-3', 'Corsair-5', 'Yak-11', 'Sokol-2', 'Tiger-4',

@@ -27,12 +27,13 @@ function createTracerMesh(side, isCannon) {
   return g;
 }
 
-function fireProjectile(owner, isCannon) {
+function fireProjectile(owner, isCannon, rounds) {
   const s = owner.spec;
   _fwd.set(0, 0, -1).applyQuaternion(owner.quat);
   _right.set(1, 0, 0).applyQuaternion(owner.quat);
 
-  const offsets = isCannon
+  const stations = isCannon ? s.cannonOffsets : s.mgOffsets;
+  const offsets = stations || (isCannon
     ? (s.id === 'bf109' || s.id === 'yak3' || s.id === 'p38' ? [0]
       : (s.id === 'me262' ? [-0.36, -0.14, 0.14, 0.36]
       : (s.id === 'la7' ? [-0.28, 0, 0.28]
@@ -45,13 +46,13 @@ function fireProjectile(owner, isCannon) {
       : (s.id === 'spitfire' ? [-3.1, -2.1, 2.1, 3.1]
       : (s.id === 'p38' ? [-0.36, -0.14, 0.14, 0.36]
       : (s.id === 'bf109' || s.id === 'fw190' || s.id === 'yak3' || s.id === 'zero' || s.id === 'ki84' || s.id === 'me410' ? [-0.35, 0.35]
-      : [-2.6, 2.6])))));
+      : [-2.6, 2.6]))))));
 
   const conv = s.convergence || 360;
   const spread = isCannon ? (s.cannonSpread ?? 0.008) : (s.mgSpread ?? 0.014);
   const gravMult = isCannon ? (s.cannonGravity ?? 1.15) : (s.mgGravity ?? 1.0);
 
-  for (const off of offsets) {
+  for (const off of stations && rounds < stations.length ? stations.slice(0, rounds) : offsets) {
     const mesh = createTracerMesh(owner.side, isCannon);
     const pos = owner.pos.clone().addScaledVector(_fwd, 3.6).addScaledVector(_right, off);
     // Aircraft-specific ballistic dispersion + wing gun convergence

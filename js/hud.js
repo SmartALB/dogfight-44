@@ -509,7 +509,7 @@ function updateHUD(dt) {
   document.getElementById('fp-g').className = 'fp-v' + (Math.abs(p.gForce) > Math.min(5.5, p.wingGLimit) ? ' warn' : '');
   document.getElementById('fp-temp').textContent = `${Math.round(p.engineTemp)}°C`;
   document.getElementById('fp-temp').className = 'fp-v' + (p.engineTemp > 105 ? ' crit' : '');
-  document.getElementById('light-flaps').hidden = !p.flaps;
+  document.getElementById('light-flaps').hidden = !p.flaps && !p.combatFlaps;
   document.getElementById('light-gear').hidden = !p.gearDown;
   const infAmmo = inputOpts.infiniteAmmo || gameMode === 'practice';
   const mgTxt = p.spec.mgAmmo > 0 ? (infAmmo ? '∞' : p.mgAmmo) : '—';

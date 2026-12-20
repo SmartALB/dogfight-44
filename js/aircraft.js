@@ -218,6 +218,11 @@ class Aircraft {
   }
 
   // Use the weaker wing as the reference for rotation and approach speeds.
+  get combatFlaps() {
+    return !!this.spec.autoCombatFlaps && !this.onGround && !this.gearDown &&
+      this.inPitch > 0.45 && this.speed < this.spec.cruiseSpeed;
+  }
+
   get stallReference() {
     const lift = 0.65 + 0.0035 * Math.min(this.parts.wingL, this.parts.wingR);
     return this.spec.stallSpeed * (this.flaps ? 0.84 : 1) / Math.sqrt(lift);
@@ -297,6 +302,7 @@ class Aircraft {
       this.wep = false;
       this.effThrottle = 0;
     }
+    if (s.fullPowerHeat && this.engineTemp > 116) this.wep = false;
     const targetThr = !power ? 0 : (this.wep ? s.wepMult : this.throttle);
     this.effThrottle += (targetThr - this.effThrottle) * (1 - Math.exp(-dt * handling.spool));
 
@@ -414,13 +420,15 @@ class Aircraft {
     const stiffness = handling.rollStiffness;
     const rollCompress = Math.max(handling.rollFloor, stiffness
       ? 1 - Math.max(0, this.speed - stiffness[0]) / stiffness[1] : compress);
-    const flapBonus = this.flaps ? 1.20 : 1.0;
+    // Partial automatic extension, independent of the manual landing flaps.
+    const flap = this.flaps ? 1 : this.combatFlaps ? 0.6 : 0;
+    const flapBonus = 1 + 0.2 * flap;
 
     // Stall evaluation (low speed OR excessive AoA)
     // Reduced lift capacity raises each wing's stall speed independently.
     const leftLift = 1 - 0.35 * (1 - this.parts.wingL / 100);
     const rightLift = 1 - 0.35 * (1 - this.parts.wingR / 100);
-    const effectiveStallSpd = s.stallSpeed * (this.flaps ? 0.84 : 1.0);
+    const effectiveStallSpd = s.stallSpeed * (1 - 0.16 * flap);
     const leftStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(leftLift) - vFwd) / 14));
     const rightStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(rightLift) - vFwd) / 14));
     const speedStall = (leftStall + rightStall) / 2;
@@ -506,7 +514,8 @@ class Aircraft {
 
     // Engine temperature & WEP (damaged engine runs significantly hotter!)
     const engHeatPenalty = (1 - engRatio) * 44;
-    const targetTemp = power ? (this.wep ? 124 : (50 + this.throttle * 44)) + engHeatPenalty : 50;
+    const extraHeat = (s.fullPowerHeat || 0) * THREE.MathUtils.smoothstep(this.throttle, 0.9, 1);
+    const targetTemp = power ? (this.wep ? 124 : (50 + this.throttle * 44 + extraHeat)) + engHeatPenalty : 50;
     const coolRate = this.wep ? 0.14 : 0.22;
     this.engineTemp += (targetTemp - this.engineTemp) * dt * coolRate;
     if (this.engineTemp > 116) this.wep = false; // auto-cut WEP on overheat
@@ -536,13 +545,13 @@ class Aircraft {
 
     // Lift & Induced Drag (thinner air reduces lift smoothly while keeping high-altitude control flyable)
     const liftDensity = 0.36 + 0.64 * altDensity;
-    const liftEff = (1 - this.stallAmount * 0.72) * s.liftFactor * (this.flaps ? 1.22 : 1.0)
+    const liftEff = (1 - this.stallAmount * 0.72) * s.liftFactor * (1 + 0.22 * flap)
                   * liftDensity * (leftLift + rightLift) / 2;
-    const cl = Math.max(-1.2, Math.min(1.6, this.aoa * 4.8 + (this.flaps ? 0.28 : 0.12)));
+    const cl = Math.max(-1.2, Math.min(1.6, this.aoa * 4.8 + (0.12 + 0.16 * flap)));
     const liftAccel = 0.0068 * this.speed * this.speed * cl * liftEff;
 
     // Parasitic + Induced Drag (tight turns bleed energy!)
-    const flapDrag = this.flaps ? 0.00055 : 0;
+    const flapDrag = 0.00055 * flap;
     const gearDrag = this.gearDown ? 0.00065 : 0;
     const gTurnLoad = Math.abs(pRate) * (this.speed / s.cruiseSpeed);
     const damageDrag = (1 - avgWing) * 0.00055;
@@ -573,7 +582,7 @@ class Aircraft {
     }
 
     // Clamp max dive speed slightly (terminal drag wall)
-    const vne = s.maxSpeed * 1.26;
+    const vne = s.diveLimit ?? s.maxSpeed * 1.26;
     if (this.vel.length() > vne) {
       this.vel.setLength(vne);
     }
@@ -740,13 +749,14 @@ class Aircraft {
     const wantsCannon = this.fireCannon || (s.mgAmmo === 0 && this.fireMG);
     if (this.fireMG && s.mgAmmo > 0 && (this.mgAmmo > 0 || infAmmo) && this.mgCooldown <= 0) {
       this.mgCooldown = s.mgRate;
-      if (!infAmmo) this.mgAmmo = Math.max(0, this.mgAmmo - 2);
+      const mgShots = Math.min(s.mgOffsets?.length ?? 2, infAmmo ? Infinity : this.mgAmmo);
+      if (!infAmmo) this.mgAmmo -= mgShots;
       if (this.isPlayer) {
-        practiceStats.shots += 2;
-        this.shotsMG += 2;
-        this.shotsSinceLastKill += 2;
+        practiceStats.shots += mgShots;
+        this.shotsMG += mgShots;
+        this.shotsSinceLastKill += mgShots;
       }
-      fireProjectile(this, false);
+      fireProjectile(this, false, mgShots);
       if (this.isPlayer) sound.playGun(false, s.id);
       else if (playerPlane && playerPlane.alive) {
         const d = this.pos.distanceTo(playerPlane.pos);
@@ -759,14 +769,16 @@ class Aircraft {
     }
     if (wantsCannon && s.cannonAmmo > 0 && (this.cannonAmmo > 0 || infAmmo) && this.cannonCooldown <= 0) {
       this.cannonCooldown = s.cannonRate;
-      if (!infAmmo) this.cannonAmmo = Math.max(0, this.cannonAmmo - (s.id === 'me262' ? 2 : 1));
+      const cShots = Math.min(s.cannonOffsets?.length ?? (s.id === 'me262' ? 2 : 1),
+        infAmmo ? Infinity : this.cannonAmmo);
+      if (!infAmmo) this.cannonAmmo -= cShots;
       if (this.isPlayer) {
-        const cShots = s.id === 'me262' ? 2 : 1;
         practiceStats.shots += cShots;
         this.shotsCannon += cShots;
         this.shotsSinceLastKill += cShots;
       }
-      fireProjectile(this, true);
+      fireProjectile(this, true, cShots);
+      if (s.cannonRecoil) this.vel.addScaledVector(_fwd, -s.cannonRecoil);
       if (this.isPlayer) sound.playGun(true, s.id);
       else if (playerPlane && playerPlane.alive) {
         const d = this.pos.distanceTo(playerPlane.pos);
