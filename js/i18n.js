@@ -117,8 +117,7 @@ const I18N = {
     modeFfa: 'Jeder gegen Jeden (FFA)',
     modePractice: 'Übungsmodus (Zieltraining)',
     modeFlight: 'Multiplayer · Duell (lokal)',
-    modeNostr: 'Nostr · Privates Duell',
-    modeArena: 'Nostr · Arena (2–6 Piloten)',
+    modeArena: 'Nostr · Multiplayer (2–6 Piloten)',
     arena: {
       hostPrivate: 'Privaten Arena-Link vor dem Abheben kopieren.',
       hostPublic: 'Öffentliche Arena bereit. Beim Abheben erscheint sie in der Lobby.',
@@ -394,8 +393,7 @@ const I18N = {
     modeFfa: 'Free-for-All (FFA)',
     modePractice: 'Practice Mode (Target Range)',
     modeFlight: 'Multiplayer · Duel (local)',
-    modeNostr: 'Nostr · Private duel',
-    modeArena: 'Nostr · Arena (2–6 pilots)',
+    modeArena: 'Nostr · Multiplayer (2–6 pilots)',
     arena: {
       hostPrivate: 'Copy the private arena link before launching.',
       hostPublic: 'Public arena ready. Launching lists it in the lobby.',

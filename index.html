@@ -208,19 +208,6 @@
           </select>
         </label>
         <p id="mission-brief" class="mission-brief field-wide"></p>
-        <div id="nostr-panel" class="field-wide" hidden>
-          <div class="nostr-actions">
-            <button type="button" id="nostr-create" data-hangar-text="newInvite"></button>
-            <button type="button" id="nostr-copy" data-hangar-text="copyInvite" disabled></button>
-          </div>
-          <input id="nostr-link" readonly autocomplete="off" hidden>
-          <p id="nostr-message" role="status"></p>
-          <label class="opt-label"><input id="nostr-login" type="checkbox" autocomplete="off">
-            <span data-hangar-text="nostrLogin"></span></label>
-          <label class="opt-label"><input id="nostr-stun" type="checkbox" checked>
-            <span data-hangar-text="nostrStun"></span></label>
-          <p data-hangar-text="nostrPrivacy"></p>
-        </div>
         <div id="arena-panel" class="field-wide" hidden>
           <div class="arena-grid">
             <label><span data-hangar-text="arenaName"></span>
@@ -252,6 +239,7 @@
             <span data-hangar-text="nostrLogin"></span></label>
           <label class="opt-label"><input id="arena-stun" type="checkbox" checked>
             <span data-hangar-text="nostrStun"></span></label>
+          <p data-hangar-text="nostrPrivacy"></p>
           <div class="arena-lobby">
             <div class="arena-lobby-head">
               <strong data-hangar-text="arenaLobbyTitle"></strong>

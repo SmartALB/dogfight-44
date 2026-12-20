@@ -225,19 +225,12 @@ const flight = (() => {
     peer.onicecandidate = async e => {
       if (e.candidate || session !== s) return;
       try {
-        if (invite) return s.events.publish(peer.localDescription.type, peer.localDescription.sdp);
         const res = await fetch('/api/flight', {
           method: 'POST', headers: { 'X-Seat': s.token }, body: JSON.stringify(peer.localDescription)
         });
         if (!res.ok) fail();
       } catch { fail(); }
     };
-    if (invite) {
-      s.slot = invite.slot;
-      spawnAtSeat(playerPlane, s.slot);
-      s.events = nostrDuel.connect(invite, negotiate, fail);
-      return;
-    }
     events.onmessage = async e => {
       if (session !== s) return;
       try {

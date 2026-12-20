@@ -156,8 +156,27 @@ async function pilot() {
   assert.equal(finalLobby.open, false);
   assert.equal(finalLobby.players, 0);
 
+  // Private 1v1 link test (#arena=df2... with max=2, not listed in public lobby)
+  await host.selectOption('#opt-mode', 'arena');
+  await host.uncheck('#arena-public');
+  await host.selectOption('#arena-max', '2');
+  await host.click('#arena-create');
+  const privateUrl = await host.inputValue('#arena-link');
+  assert.match(privateUrl, /#arena=df2\.[a-f0-9]{64}\.[a-f0-9]{32}\.\d{10}\.ffa\.2$/);
+  await host.click('#btn-launch');
+  await host.waitForFunction(() => flight.ready);
+  await g1.goto(privateUrl);
+  await g1.waitForFunction(() => !location.hash && document.getElementById('arena-message').textContent === L().arena.guestReady);
+  await g1.uncheck('#arena-stun');
+  await g1.click('#btn-launch');
+  await g1.waitForFunction(() => flight.ready && planes.length === 2);
+  await host.waitForFunction(() => planes.length === 2);
+  await host.evaluate(() => openHangar());
+  await g1.waitForFunction(() => !flight.ready);
+  await g1.evaluate(() => openHangar());
+
   assert.deepEqual(errors, []);
-  console.log('PASS: 3-browser Nostr Arena (public lobby, 2 guests join, 3-way sync, mid-air collision, respawn aircraft switch, leave & lobby close)');
+  console.log('PASS: Nostr Arena (public 3-browser lobby, mid-air collision, respawn aircraft switch, leave & close, private 1v1 link)');
 })()
   .catch(err => { console.error(err); process.exitCode = 1; })
   .finally(async () => {
