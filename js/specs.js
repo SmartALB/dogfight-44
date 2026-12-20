@@ -796,6 +796,48 @@ const AIRCRAFT_SPECS = {
 // Share engine-family defaults, but specify gun stations in metres and
 // ammunition as total rounds across all stations.
 Object.assign(AIRCRAFT_SPECS, {
+  tempest: {
+    ...AIRCRAFT_SPECS.hurricane,
+    id: 'tempest', name: 'Tempest Mk.V', wingSpan: 12.49, invasionStripes: true,
+    handling: { slowPitch: 0.96, slowRoll: 0.98, torque: -0.06, spool: 6.5, rollFloor: 0.72, cleanDrag: 0.94 },
+    serviceCeiling: 11125, optAlt: 5600, maxSpeed: 194.5, cruiseSpeed: 138,
+    stallSpeed: 46, critAoA: 0.29, stallSnap: 1.06, thrust: 49, wepMult: 1.26,
+    dragCoeff: 0.00087, inducedDrag: 0.104, pitchRate: 1.49, rollRate: 2.64,
+    yawRate: 0.72, inertia: 0.22, rollInertia: 0.2, diveFactor: 1.36,
+    compressSpeed: 202, liftFactor: 1.32, hp: 325, armor: 0.29, armorLabel: 'Schwer',
+    cannonOffsets: [-2.85, -2.15, 2.15, 2.85], cannonAmmo: 800, cannonRate: 0.085,
+    cannonSpeed: 840, cannonGravity: 0.98, cannonSpread: 0.009, convergence: 380,
+    stats: { speed: 96, turn: 76, climb: 86, fire: 94, armor: 75 }
+  },
+  typhoon: {
+    ...AIRCRAFT_SPECS.hurricane,
+    id: 'typhoon', name: 'Typhoon Mk.IB', wingSpan: 12.67, invasionStripes: true,
+    handling: { slowPitch: 0.93, slowRoll: 0.91, torque: -0.065, spool: 6, rollFloor: 0.49, lowBoost: 0.12 },
+    serviceCeiling: 10730, optAlt: 4200, maxSpeed: 183.3, cruiseSpeed: 125,
+    stallSpeed: 48, critAoA: 0.28, stallSnap: 1.12, thrust: 47, wepMult: 1.25,
+    dragCoeff: 0.00103, inducedDrag: 0.117, pitchRate: 1.36, rollRate: 2.12,
+    yawRate: 0.66, inertia: 0.27, rollInertia: 0.25, diveFactor: 1.29,
+    compressSpeed: 169, liftFactor: 1.27, hp: 370, armor: 0.36, armorLabel: 'Schwer',
+    cannonOffsets: [-2.85, -2.15, 2.15, 2.85], cannonAmmo: 560, cannonRate: 0.1,
+    cannonSpeed: 880, cannonGravity: 0.95, cannonSpread: 0.01, convergence: 425,
+    stats: { speed: 84, turn: 65, climb: 72, fire: 94, armor: 88 }
+  },
+  mosquito: {
+    ...AIRCRAFT_SPECS.me410,
+    id: 'mosquito', name: 'Mosquito FB Mk.VI', wingSpan: 16.51, invasionStripes: true,
+    side: 'allied', sideLabel: 'Alliierte · RAF', accent: 0xb6cab0, roundel: '#2a64c8',
+    handling: { slowPitch: 0.84, slowRoll: 0.8, torque: -0.025, spool: 5.3, rollFloor: 0.59 },
+    serviceCeiling: 11280, optAlt: 4000, maxSpeed: 169.5, cruiseSpeed: 122,
+    stallSpeed: 51, thrust: 43.5, dragCoeff: 0.00104, inducedDrag: 0.134,
+    pitchRate: 1.08, rollRate: 1.91, inertia: 0.36, rollInertia: 0.31,
+    hp: 380, armor: 0.24, armorLabel: 'Mittel',
+    mgOffsets: [-0.24, -0.08, 0.08, 0.24], mgAmmo: 2000, mgDmg: 2.6,
+    mgRate: 0.055, mgSpeed: 760, mgGravity: 1.05,
+    cannonOffsets: [-0.36, -0.12, 0.12, 0.36], cannonAmmo: 600, cannonDmg: 20,
+    cannonRate: 0.1, cannonSpeed: 880, cannonGravity: 0.95,
+    gunsDesc: '4× 7,7mm Browning + 4× 20mm Hispano',
+    stats: { speed: 78, turn: 48, climb: 68, fire: 100, armor: 68 }
+  },
   la5fn: {
     ...AIRCRAFT_SPECS.la7,
     id: 'la5fn', name: 'La-5FN', wingSpan: 9.8,

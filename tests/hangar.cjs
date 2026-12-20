@@ -79,7 +79,9 @@ const { pathToFileURL } = require('node:url');
     await send('Page.navigate', { url: pathToFileURL(path.resolve(__dirname, '../index.html')).href });
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
-    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 22);
+    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 25);
+    assert.deepEqual(await evaluate('nationalFleets.raf.map(s => s.id).sort()'),
+      ['hurricane','mosquito','spitfire','tempest','typhoon']);
     assert.equal(await evaluate('nationalFleets.vvs.length === 5 && nationalFleets.jp.length === 5'), true);
     await evaluate(`document.getElementById('compare-plane').value=selectedSpecId;
       document.getElementById('compare-plane').dispatchEvent(new Event('change'));
@@ -91,7 +93,7 @@ const { pathToFileURL } = require('node:url');
     assert.equal(await evaluate(`document.querySelectorAll('.stat-delta').length`), 5);
     await evaluate(`document.getElementById('plane-prev').click()`);
     assert.equal(await evaluate(`selectedSpecId === comparison.value`), true);
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 25; i++) {
       await evaluate(`document.getElementById('plane-next').click()`);
       assert.equal(await evaluate(`!document.querySelector('.flight-specs').textContent.match(/NaN|undefined/)`), true);
     }
@@ -99,6 +101,8 @@ const { pathToFileURL } = require('node:url');
     for (const lang of ['de', 'en']) {
       await evaluate(`applyLanguage('${lang}')`);
       assert.equal(await evaluate(`document.querySelector('[data-hangar-text="eyebrow"]').textContent === L().hangar.eyebrow`), true);
+      await evaluate(`document.getElementById('ftab-allied').click()`);
+      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 14);
       await evaluate(`document.getElementById('ftab-axis').click(); document.querySelectorAll('.plane-card')[1].click()`);
       assert.equal(await evaluate(`document.getElementById('launch-aircraft').textContent === AIRCRAFT_SPECS[selectedSpecId].name`), true);
       assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 11);
@@ -137,6 +141,10 @@ const { pathToFileURL } = require('node:url');
     await evaluate(`document.getElementById('opt-mode').value='team'; syncModeOptionVisibility(); document.getElementById('menu-overlay').scrollTop=0`);
     await viewport(1440, 1080);
     if (process.env.SCREENSHOT) {
+      if (process.env.PREVIEW_PLANE) {
+        await evaluate(`[...document.querySelectorAll('.plane-card')].find(card =>
+          card.querySelector('.plane-name').textContent === AIRCRAFT_SPECS[${JSON.stringify(process.env.PREVIEW_PLANE)}].name).click()`);
+      }
       const shot = await send('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(process.env.SCREENSHOT, Buffer.from(shot.data, 'base64'));
     }
@@ -210,13 +218,15 @@ const { pathToFileURL } = require('node:url');
     console.log('PASS: flak contacts', contact);
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     const touch = (type, ...touchPoints) => send('Input.dispatchTouchEvent', { type, touchPoints });
-    for (const [width, height, comfort] of [[844, 390, true], [667, 375, false]]) {
+    for (const [width, height, comfort, aircraft] of [
+      [844, 390, true, 'la5fn'], [844, 390, true, 'mosquito'], [667, 375, false, 'fw190']
+    ]) {
       await viewport(width, height);
       const [stick, fire] = await evaluate(`(() => {
         openHangar();
         const byId = id => document.getElementById(id);
         byId('opt-control').value = 'touch';
-        selectedSpecId = '${comfort ? 'la5fn' : 'fw190'}';
+        selectedSpecId = '${aircraft}';
         byId('opt-inf-ammo').checked = false;
         byId('opt-runway-start').checked = ${!comfort};
         byId('opt-control').dispatchEvent(new Event('change'));
@@ -246,12 +256,16 @@ const { pathToFileURL } = require('node:url');
         assert.equal(await evaluate(`new Promise(resolve => {
           const check = () => {
             const p = playerPlane;
-            if (p.cannonAmmo < 340) return resolve(p.spec.id === 'la5fn' && p.cannonAmmo % 2 === 0 && p.shotsCannon >= 2);
+            if (p.cannonAmmo < p.spec.cannonAmmo) {
+              const guns = p.spec.cannonOffsets.length;
+              return resolve(p.spec.id === '${aircraft}' && p.cannonAmmo % guns === 0 &&
+                p.shotsCannon >= guns && (!p.spec.mgAmmo || p.shotsMG >= 4));
+            }
             requestAnimationFrame(check);
           };
           check();
           setTimeout(() => resolve(false), 2000);
-        })`), true, 'La-5FN combined touch fire');
+        })`), true, aircraft + ' combined touch fire');
       }
       await touch(comfort ? 'touchCancel' : 'touchEnd');
       assert.equal(await evaluate('!touchFireMG && !touchFireCannon && touchStickPtrId === null && touchStickX === 0'), true);
@@ -291,7 +305,7 @@ const { pathToFileURL } = require('node:url');
     const salvos = await evaluate(`(() => {
       document.getElementById('opt-inf-ammo').checked = false;
       document.getElementById('opt-mode').value = 'duel';
-      return ['yak9t','yak9u','ki61','n1k1','ki44','la5fn'].map(id => {
+      return ['yak9t','yak9u','ki61','n1k1','ki44','la5fn','tempest','typhoon','mosquito'].map(id => {
         selectedSpecId = id;
         startArena();
         const p = playerPlane;
@@ -301,6 +315,10 @@ const { pathToFileURL } = require('node:url');
         const salvo = [id, p.spec.mgAmmo - p.mgAmmo, p.spec.cannonAmmo - p.cannonAmmo,
           projectiles.filter(b => b.owner === p).length];
         p.fireMG = p.fireCannon = false;
+        if (id === 'mosquito') {
+          p.damageEngine('engineL', 100);
+          if (p.enginePower !== 0.5 || p.parts.engineR !== 100) throw Error('independent Merlin engines');
+        }
         if (id === 'yak9t' && p.vel.length() > p.spec.cruiseSpeed - 2) throw Error('missing recoil');
         if (id === 'yak9u') {
           p.throttle = 1; p.engineTemp = 116;
@@ -322,8 +340,9 @@ const { pathToFileURL } = require('node:url');
       });
     })()`);
     assert.deepEqual(salvos, [['yak9t',1,1,2], ['yak9u',2,1,3], ['ki61',2,2,4],
-      ['n1k1',0,4,4], ['ki44',4,0,4], ['la5fn',0,2,2]]);
-    console.log('PASS: six fighters, flight, ammunition and gun stations');
+      ['n1k1',0,4,4], ['ki44',4,0,4], ['la5fn',0,2,2],
+      ['tempest',0,4,4], ['typhoon',0,4,4], ['mosquito',4,4,8]]);
+    console.log('PASS: nine aircraft, flight, ammunition, gun stations and twin-engine damage');
     await evaluate('openHangar()');
     assert.equal(await evaluate(`document.getElementById('menu-overlay').style.display !== 'none'`), true);
     assert.deepEqual(exceptions, [], 'runtime errors during interactions');

@@ -34,10 +34,13 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
 
 ## Features
 
-- **22 Historical WWII Fighters (11 Allies vs. 11 Axis)** with distinct flight models, rotational inertia, historical service ceilings (10–14.8 km), armor, dispersion, and weapon ballistics:
-  - **Allies (11):**
+- **25 Historical WWII Aircraft (14 Allies vs. 11 Axis)** with distinct flight models, rotational inertia, historical service ceilings (10–14.8 km), armor, dispersion, and weapon ballistics:
+  - **Allies (14):**
     - **Spitfire Mk.IX** (RAF) – nimble turn-fighter, light armor, 4× .303 MG (wide spread) + 2× 20mm Hispano
     - **Hurricane Mk.IIc** (RAF) – forgiving low-speed turner, medium armor, 4× 20mm Hispano wing cannons
+    - **Tempest Mk.V** (RAF) – high-speed energy fighter with four short-barrel 20mm Hispano Mk.V cannons
+    - **Typhoon Mk.IB** (RAF) – heavily protected low-level attacker with four 20mm Hispano Mk.II cannons
+    - **Mosquito FB Mk.VI** (RAF) – twin Merlin fighter-bomber with 4× .303 Browning and 4× 20mm Hispano in the forward fuselage
     - **P-51D Mustang** (USAAF) – top piston speed & energy retention, medium armor, flat-shooting 6× .50 cal Browning M2
     - **P-47D Thunderbolt** (USAAF) – heavy 6.5-ton dive monster, very heavy armor, 8× .50 cal wide-spread barrage
     - **F4U-1D Corsair** (US Navy) – fast radial-engine naval fighter, heavy armor, 6× .50 cal Browning M2
