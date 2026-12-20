@@ -527,6 +527,74 @@ function invasionPaint(base, axis, start, width) {
   return paint;
 }
 
+// Me 410: longitudinal sections through the sloping windscreen and the
+// two crew stations. Use the same ribs inside and outside the aircraft.
+const hornisseOffset = new THREE.Vector3(0, 0.18, -1.72);
+let hornisseFrameGeometry, hornisseGlassGeometry;
+function hornisseCanopy(parent, metal, glass) {
+  if (!hornisseFrameGeometry) buildHornisseGeometry();
+  if (glass) {
+    const glazing = glass.clone();
+    glazing.color.setHex(0x69848b);
+    glazing.opacity = .42;
+    glazing.side = THREE.DoubleSide;
+    parent.add(new THREE.Mesh(hornisseGlassGeometry, glazing));
+  }
+  const bars = new THREE.Mesh(hornisseFrameGeometry, metal);
+  bars.name = 'Me410-Kanzel';
+  parent.add(bars);
+  return bars;
+}
+
+function buildHornisseGeometry() {
+  const sections = [
+    // z, half width, sill, crown
+    [-3.48, .30, .32, .51], [-3.04, .48, .42, .88],
+    [-2.26, .59, .54, 1.41], [-1.76, .61, .57, 1.49],
+    [-1.13, .62, .60, 1.48], [-.40, .62, .63, 1.41],
+    [.22, .58, .65, 1.27], [.95, .48, .59, .84]
+  ];
+  const ribs = sections.map(([z,w,b,h]) => Array.from({length: 13}, (_,i) => {
+    const a = i * Math.PI / 12;
+    return new THREE.Vector3(-w * Math.cos(a), b + (h-b) * Math.sin(a), z);
+  }));
+  {
+    const panes = new THREE.BufferGeometry().setFromPoints(ribs.flat());
+    const indices = [];
+    for (let j=1; j<ribs.length; j++) for (let i=0; i<12; i++) {
+      const k = (j-1)*13+i;
+      indices.push(k,k+1,k+13,k+1,k+14,k+13);
+    }
+    panes.setIndex(indices);
+    panes.computeVertexNormals();
+    hornisseGlassGeometry = panes;
+  }
+  const vertices = [], faces = [];
+  function rail(points, radius) {
+    const path = new THREE.CatmullRomCurve3(points);
+    const tube = new THREE.TubeGeometry(path, points.length*2, radius, 6);
+    const base = vertices.length/3;
+    vertices.push(...tube.attributes.position.array);
+    for (const i of tube.index.array) faces.push(base+i);
+    return path;
+  }
+  for (const i of [0,2,4,5,6,7]) rail(ribs[i], i === 2 ? .024 : .019);
+  for (const i of [0,12]) rail(ribs.map(row => row[i]), .016);
+  for (const s of [-1,1]) {
+    const i = s < 0 ? 4 : 8;
+    const spine = rail([ribs[0][i], ribs[1][i+s], ...ribs.slice(2).map(row => row[i])], .016);
+    // Rounded inset quarter lights on either side of the windscreen.
+    rail([ribs[1][s < 0 ? 0 : 12], new THREE.Vector3(s*.54,.56,-2.62),
+      new THREE.Vector3(s*.53,.81,-2.46), new THREE.Vector3(s*.46,1.01,-2.42),
+      spine.getPoint(1.7/7)], .014);
+  }
+  const frame = new THREE.BufferGeometry();
+  frame.setAttribute('position', new THREE.Float32BufferAttribute(vertices,3));
+  frame.setIndex(faces);
+  frame.computeVertexNormals();
+  hornisseFrameGeometry = frame;
+}
+
 function buildAircraftMesh(spec) {
   const root = new THREE.Group();
   const id = spec.id;
@@ -880,12 +948,6 @@ function buildAircraftMesh(spec) {
     rTip.rotation.x = -Math.PI / 2;
     rTip.position.set(0, 0, -3.65);
     root.add(rTip);
-  } else if (id === 'me410') {
-    // Glazed Zerstörer nose tip
-    const gNose = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.75, 10), glassMat);
-    gNose.rotation.x = -Math.PI / 2;
-    gNose.position.set(0, 0, -4.35);
-    root.add(gNose);
   }
 
   const sootMat = getSootStreakMaterial();
@@ -1422,7 +1484,7 @@ function buildAircraftMesh(spec) {
   const isMe410 = (id === 'me410');
   const tandem = id === 'il2' || id === 'ki51';
   const isGreenhouse = (spec.groundAttack || mosquito || id === 'me410' || id === 'zero' || id === 'hurricane' || id === 'bf109' || id === 'ki61');
-  const canopyZ = mosquito ? -1.84 : sabre ? 0.58 : isMe410 ? -0.20
+  const canopyZ = mosquito ? -1.84 : sabre ? 0.58 : isMe410 ? -1.19
                 : id === 'beaufighter' ? -2.5 : id === 'hs129' ? -2.2 : tandem ? 0.55
                 : id === 'yak9t' ? 0.55
                 : id === 'corsair' ? 0.95  // Corsair cockpit sits way aft!
@@ -1430,32 +1492,33 @@ function buildAircraftMesh(spec) {
                 : id === 'he162' ? -1.45   // He 162 cockpit sits far forward ahead of dorsal jet!
                 : id === 'fw190' || id === 'ta152' ? 0.55
                 : 0.15;
-  const canopyLen = tandem ? 1.45 : isMe410 ? 1.65 : (id === 'zero' ? 1.25 : 1.02);
+  const canopyLen = tandem ? 1.45 : (id === 'zero' ? 1.25 : 1.02);
   const canopyW = mosquito ? 0.65 : spec.twinEngine ? 0.48 : (id === 'bf109' ? 0.36 : 0.44);
   const canopyH = id === 'p47' || id === 'p51' ? 0.52 : 0.44;
-  const canopyY = id === 'p47' ? 0.88 : (spec.groundAttack || id === 'hurricane' || mosquito || sabre ? 0.72 : 0.58);
+  const canopyY = isMe410 || id === 'p47' ? 0.88 : (spec.groundAttack || id === 'hurricane' || mosquito || sabre ? 0.72 : 0.58);
 
-  const glassDome = new THREE.Mesh(
-    new THREE.SphereGeometry(1, isGreenhouse ? 10 : 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.54),
-    glassMat
-  );
-  glassDome.scale.set(canopyW, canopyH, canopyLen);
-  glassDome.position.set(0, canopyY, canopyZ);
-  canopy.add(glassDome);
+  if (isMe410) hornisseCanopy(canopy, darkMat, glassMat);
+  else {
+    const glassDome = new THREE.Mesh(
+      new THREE.SphereGeometry(1, isGreenhouse ? 10 : 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.54),
+      glassMat
+    );
+    glassDome.scale.set(canopyW, canopyH, canopyLen);
+    glassDome.position.set(0, canopyY, canopyZ);
+    canopy.add(glassDome);
 
-  const sill = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 16), darkMat);
-  sill.rotation.x = Math.PI / 2;
-  sill.scale.set(canopyW * 1.02, canopyLen * 0.96, 1.0);
-  sill.position.set(0, canopyY + 0.02, canopyZ);
-  canopy.add(sill);
+    const sill = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 16), darkMat);
+    sill.rotation.x = Math.PI / 2;
+    sill.scale.set(canopyW * 1.02, canopyLen * 0.96, 1.0);
+    sill.position.set(0, canopyY + 0.02, canopyZ);
+    canopy.add(sill);
 
-  const hoopZs = isMe410 ? [-0.85, -0.25, 0.35, 0.90]
-               : isGreenhouse ? [-0.45, -0.05, 0.38]
-               : [-0.36, 0.16];
-  for (const hz of hoopZs) {
-    const hoop = new THREE.Mesh(new THREE.TorusGeometry(canopyW * 0.96, 0.028, 6, 12, Math.PI), darkMat);
-    hoop.position.set(0, canopyY + 0.01, canopyZ + hz);
-    canopy.add(hoop);
+    const hoopZs = isGreenhouse ? [-0.45, -0.05, 0.38] : [-0.36, 0.16];
+    for (const hz of hoopZs) {
+      const hoop = new THREE.Mesh(new THREE.TorusGeometry(canopyW * 0.96, 0.028, 6, 12, Math.PI), darkMat);
+      hoop.position.set(0, canopyY + 0.01, canopyZ + hz);
+      canopy.add(hoop);
+    }
   }
 
   // Pilot silhouette & armored headrest
@@ -1720,7 +1783,7 @@ function buildCockpit(spec) {
   const redHandle = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), redKnobMat);
   redHandle.position.set(0.42, 0.60, -0.34);
   g.add(redHandle);
-  if (pal.fuelTube) {
+  if (pal.fuelTube && id !== 'me410') {
     const fuelLine = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.52, 8), yellowKnobMat);
     fuelLine.rotation.x = Math.PI / 2;
     fuelLine.position.set(0.44, 0.77, -0.38);
@@ -1757,7 +1820,17 @@ function buildCockpit(spec) {
   g.add(flapsPivot);
 
   // 5. DISTINCTIVE NATION-SPECIFIC WINDSCREEN & CANOPY ARCHITECTURE
-  if (pal.frameStyle === 'rafArch') {
+  if (id === 'me410') {
+    g.position.copy(hornisseOffset);
+    hornisseCanopy(g, frameMat).position.sub(g.position);
+    frameMat.emissive.setHex(0x24292a);
+    dash.position.z = -.72;
+    dashFrame.position.z = -.73;
+    coaming.scale.set(.93,.55,.72);
+    coaming.position.z = -.83;
+    crashPad.position.set(0,.801,-.708);
+    crashPad.scale.set(.58,.94,.58);
+  } else if (pal.frameStyle === 'rafArch') {
     // Classic RAF Spitfire / Hurricane curved arch-top armored windscreen!
     const arch = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.024, 8, 22, Math.PI), frameMat);
     arch.position.set(0, 0.90, -0.66);
@@ -1776,7 +1849,7 @@ function buildCockpit(spec) {
     bow.rotation.x = 0.34;
     g.add(bow);
   } else if (pal.frameStyle === 'lwArmored') {
-    // Heavy angular Luftwaffe armored windscreen (Bf 109 / Fw 190 / Ta 152 / Me 410)
+    // Heavy angular Luftwaffe armored windscreen (Bf 109 / Fw 190 / Ta 152)
     const strutGeo = new THREE.BoxGeometry(0.048, 0.62, 0.048);
     for (const s of [-1, 1]) {
       const frontStrut = new THREE.Mesh(strutGeo, frameMat);
@@ -1861,7 +1934,7 @@ function buildCockpit(spec) {
   );
   windGlass.position.set(0, 1.01, -0.74);
   windGlass.rotation.x = 0.48;
-  g.add(windGlass);
+  if (id !== 'me410') g.add(windGlass);
 
   // Rear-View Mirror (RAF oval vs USAAF rectangular)
   if (pal.hasMirror) {
@@ -2000,7 +2073,7 @@ function buildCockpit(spec) {
   stickRedMat.depthWrite = false;
 
   const stickPivot = new THREE.Group();
-  stickPivot.position.set(0, 0.28, -0.35);
+  stickPivot.position.set(0, 0.28, id === 'me410' ? -0.36 : -0.35);
   const stickBoot = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.08, 10), crashPadMat);
   stickBoot.position.y = 0.04;
   stickBoot.renderOrder = 13;
@@ -2139,8 +2212,57 @@ function drawWarningLamp(ctx, x, y, label, active, onColor, offColor) {
   ctx.restore();
 }
 
+function drawHornissePanel(ctx, plane) {
+  // Stepped flight-instrument cluster and paired engine dials. Engine
+  // indications use simulated output, not a separate prop governor model.
+  ctx.fillStyle = '#171d20';
+  ctx.fillRect(0,0,768,384);
+  for (const [x,y,w,h] of [[8,38,195,330],[557,38,203,330],[206,9,348,258],[320,270,128,112]]) {
+    ctx.fillStyle = '#373e41';
+    ctx.fillRect(x,y,w,h);
+    ctx.strokeStyle = '#596163';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x,y,w,h);
+    ctx.fillStyle = '#101314';
+    for (const dx of [9,w-9]) for (const dy of [9,h-9]) ctx.fillRect(x+dx,y+dy,5,5);
+  }
+  const sweep = f => Math.PI * (-1.25 + 1.5 * THREE.MathUtils.clamp(f,0,1));
+  const dial = (x,y,r,label,value,angle,warn=false) =>
+    drawAnalogGauge(ctx,x,y,r,label,String(value),angle,warn,null,'#171a1c','#ede8d5','#eee9db');
+  const speed = Math.round(plane.speed*3.6), alt = Math.round(plane.pos.y);
+  dial(268,78,48,'km/h',speed,sweep(speed/900),plane.stallAmount>.4);
+  dial(381,78,48,'m',alt,Math.PI*(2*(alt%1000)/1000-.5));
+  dial(494,78,48,'m/s',Math.round(plane.vel.y),sweep(.5+plane.vel.y/80));
+  _fwd.set(0,0,-1).applyQuaternion(plane.quat);
+  const course = Math.atan2(_fwd.x,-_fwd.z);
+  dial(268,195,47,'Kurs',(360+Math.round(course*180/Math.PI))%360,course-Math.PI/2);
+  dial(494,195,47,'°C',Math.round(plane.engineTemp),sweep(plane.engineTemp/130),plane.engineTemp>105);
+  ctx.save();
+  ctx.translate(381,195);
+  ctx.beginPath(); ctx.arc(0,0,49,0,2*Math.PI);
+  ctx.fillStyle = '#0e1215'; ctx.fill(); ctx.clip();
+  ctx.rotate(-plane.rollAngle);
+  ctx.fillStyle = '#656764';
+  ctx.fillRect(-50,plane.pitchAngle*60,100,100);
+  ctx.restore();
+  ctx.fillStyle = '#eee9db';
+  ctx.fillRect(349,194,64,3);
+  ctx.fillRect(379,189,4,12);
+  for (const [x,key,side] of [[106,'engineL','L'],[658,'engineR','R']]) {
+    const power = plane.effThrottle * Math.max(0,plane.parts[key])/100;
+    dial(x,115,53,'U/min '+side,Math.round(2600*power),sweep(power/1.2),!plane.parts[key]);
+    dial(x,239,48,'Leist.',Math.round(100*power)+'%',sweep(power/1.2),plane.wep);
+  }
+  dial(384,324,43,'g',plane.gForce.toFixed(1),sweep((plane.gForce+4)/12));
+}
+
 function updateCockpitInstruments(cockpit, plane) {
   const ctx = cockpit.dashCtx;
+  if (plane.spec.id === 'me410') {
+    drawHornissePanel(ctx, plane);
+    cockpit.dashTex.needsUpdate = true;
+    return;
+  }
   const pal = cockpit.pal || COCKPIT_PALETTES.lw;
   const lbl = pal.labels;
   const bz = pal.bezels || {};

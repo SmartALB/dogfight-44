@@ -428,6 +428,30 @@ const { pathToFileURL } = require('node:url');
     })()`);
     assert.deepEqual(defensive, [['me410',2,2], ['beaufighter',1,1], ['il2',1,1], ['ki51',1,1]]);
     console.log('PASS: automatic rear guns, arcs, friendly clearance, ammo, rearming, HUD and NPCs');
+    await viewport(844, 390);
+    const cockpit410 = await evaluate(`(async () => {
+      openHangar();
+      selectedSpecId = 'me410';
+      document.getElementById('opt-control').value = 'touch';
+      startArena();
+      inputOpts.cameraMode = 'cockpit';
+      inputOpts.clearView = false;
+      updateCameraVisibility();
+      const p = playerPlane;
+      p.spawn(new THREE.Vector3(0, 900, 0), 0);
+      await new Promise(requestAnimationFrame);
+      paused = true;
+      const frame = p.cockpit.group.getObjectByName('Me410-Kanzel');
+      const outside = p.canopyMesh.getObjectByName('Me410-Kanzel');
+      return !!frame && !!outside && !p.canopyMesh.visible && p.cockpit.group.visible &&
+        frame.getWorldPosition(new THREE.Vector3()).distanceTo(outside.getWorldPosition(new THREE.Vector3())) < .001 &&
+        camera.position.distanceTo(p.pos) > 1.8;
+    })()`);
+    assert.ok(cockpit410, 'Me 410 pilot eye and matching internal/external canopy frames');
+    if (process.env.COCKPIT_SCREENSHOT) {
+      const shot = await send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.COCKPIT_SCREENSHOT, Buffer.from(shot.data, 'base64'));
+    }
     if (process.env.HORNET_SCREENSHOT) {
       await viewport(844, 390);
       const chase = await evaluate(`(async () => {
