@@ -128,6 +128,16 @@ async function pilot() {
     await p.waitForFunction(() => planes.length === 3);
   }
 
+  const runway = p => p.evaluate(() => {
+    const a = playerPlane;
+    const field = getAirfieldAt(a.pos.x, a.pos.z);
+    if (!a.onGround || !a.gearDown || a.speed !== 0 || a.throttle !== 0 || !field)
+      throw Error('Expected stationary runway start with gear down');
+    return field.id;
+  });
+  const starts = await Promise.all([host, g1, g2].map(runway));
+  assert.equal(new Set(starts).size, 3);
+
   // Mutual mid-air collision between host and guest 1; guest 2 stays alive
   await Promise.all([
     host.evaluate(() => playerPlane.spawn(new THREE.Vector3(0, 700, 180), 0)),
@@ -149,6 +159,7 @@ async function pilot() {
   await host.keyboard.press('Enter');
   await host.waitForFunction(() => playerPlane.alive && planes.some(pl => !pl.isPlayer && pl.alive && pl.spec.id === 'p51'));
   await g2.waitForFunction(() => planes.some(pl => !pl.isPlayer && pl.alive && pl.spec.id === 'p51'));
+  assert.deepEqual(await Promise.all([host, g1].map(runway)), starts.slice(0, 2));
 
   // Guest 2 leaves -> host and guest 1 drop to 2 planes
   await g2.evaluate(() => openHangar());
@@ -168,11 +179,12 @@ async function pilot() {
   await host.uncheck('#arena-public');
   await host.click('#arena-create');
   await host.selectOption('#arena-max', '2');
+  await host.selectOption('#arena-mode', 'team');
   assert.ok(await host.isHidden('#arena-link'));
   assert.ok(await host.isDisabled('#btn-launch'));
   await host.click('#arena-create');
   const privateUrl = await host.inputValue('#arena-link');
-  assert.match(privateUrl, /#arena=df2\.[a-f0-9]{64}\.[a-f0-9]{32}\.\d{10}\.ffa\.2$/);
+  assert.match(privateUrl, /#arena=df2\.[a-f0-9]{64}\.[a-f0-9]{32}\.\d{10}\.team\.2$/);
   await host.click('#btn-launch');
   await host.waitForFunction(() => flight.ready);
   await g1.goto(privateUrl);
@@ -184,12 +196,20 @@ async function pilot() {
   await g1.click('#btn-launch');
   await g1.waitForFunction(() => flight.ready && planes.length === 2);
   await host.waitForFunction(() => planes.length === 2);
+  assert.deepEqual(await Promise.all([host, g1].map(runway)), ['allied-main', 'axis-main']);
+  await host.keyboard.down('r');
+  await host.keyboard.down('s');
+  await host.waitForFunction(() => playerPlane.alive && !playerPlane.onGround, null, { timeout: 35000 });
+  await host.keyboard.up('s');
+  await host.keyboard.up('r');
+  await host.keyboard.press('l');
+  await g1.waitForFunction(() => planes.some(p => !p.isPlayer && !p.onGround && !p.gearDown));
   await host.evaluate(() => openHangar());
   await g1.waitForFunction(() => !flight.ready);
   await g1.evaluate(() => openHangar());
 
   assert.deepEqual(errors, []);
-  console.log('PASS: Nostr Arena (public 3-browser lobby, mid-air collision, respawn aircraft switch, leave & close, private 1v1 link)');
+  console.log('PASS: Nostr Arena (FFA runway starts, collision, runway respawn with aircraft switch, private team duel, takeoff & gear sync)');
 })()
   .catch(err => { console.error(err); process.exitCode = 1; })
   .finally(async () => {
