@@ -191,9 +191,9 @@ const { pathToFileURL } = require('node:url');
         return [p, gun];
       };
       let [p, gun] = setup();
-      if (gun.hp !== 320 || gun.maxHp !== gun.hp) throw Error('Flak durability at spawn');
-      damageFlakBattery(gun, 160, p);
-      if (!gun.alive || gun.hp !== 160) throw Error('Flak must survive 160 damage');
+      if (gun.hp !== 640 || gun.maxHp !== gun.hp) throw Error('Flak durability at spawn');
+      damageFlakBattery(gun, 320, p);
+      if (!gun.alive || gun.hp !== 320) throw Error('Flak must survive 320 damage');
       resetFlakBatteries();
       if (gun.hp !== gun.maxHp) throw Error('Flak repair on reset');
       p.pos.x += 4.5;
@@ -239,10 +239,10 @@ const { pathToFileURL } = require('node:url');
         updateFlak(179.5);
         if (a.alive || !a.craterMesh.visible || a.turretGroup.visible) return false;
         updateFlak(0.5);
-        if (!a.alive || a.hp !== 320 || a.craterMesh.visible || !a.turretGroup.visible ||
-            b.alive || b.respawnTimer !== 60 || c.hp !== 270) return false;
+        if (!a.alive || a.hp !== a.maxHp || a.craterMesh.visible || !a.turretGroup.visible ||
+            b.alive || b.respawnTimer !== 60 || c.hp !== c.maxHp - 50) return false;
         updateFlak(60);
-        return b.alive && b.hp === 320 && c.hp === 270;
+        return b.alive && b.hp === b.maxHp && c.hp === c.maxHp - 50;
       } finally {
         planes = previous;
         resetFlakBatteries();

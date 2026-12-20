@@ -219,7 +219,7 @@ function createRunwayTexture() {
 }
 
 const radarDishes = [];
-const FLAK_MAX_HP = 320;
+const FLAK_MAX_HP = 640;
 const flakBatteries = [];
 
 function resetFlakBattery(fb) {
