@@ -1,6 +1,6 @@
 'use strict';
 
-// Only the local test server provides signaling. No requests in single player.
+// The local and Nostr modes share physics and data channels, not signaling.
 const sshFlightTest = location.origin === 'http://127.0.0.1:18045';
 if ((location.origin === 'http://127.0.0.1:8045' || sshFlightTest) && window.RTCPeerConnection) {
   document.getElementById('opt-mode').add(new Option(L().modeFlight, 'flight'));
@@ -13,7 +13,7 @@ const flight = (() => {
   function display() {
     const rival = session?.remote;
     document.getElementById('hud-score-left').textContent = rival ? `${L().you} ${playerPlane.kills}` : 'WebRTC';
-    document.getElementById('hud-score-right').textContent = rival ? `${rival.callsign} ${rival.kills}` : L().flightStatus[status];
+    document.getElementById('hud-score-right').textContent = rival ? `${rival.callsign} ${rival.kills}` : L().flightStatus[status] || L().networkStatus[status];
   }
 
   function stop(reason) {
@@ -23,7 +23,7 @@ const flight = (() => {
     session = null;
     clearTimeout(old.timeout);
     clearTimeout(old.closeTimer);
-    old.events.close();
+    old.events?.close();
     old.peer.close();
     if (old.remote) {
       scene.remove(old.remote.mesh);
@@ -54,7 +54,7 @@ const flight = (() => {
     if (session.log) session.log.stats.sentBytes += data.length;
   }
 
-  // Only the target simulates damage. This is a trusted local duel, not proof
+  // Only the target simulates damage. This is a trusted private duel, not proof
   // of a kill: neither side can authorize mining or payouts via this channel.
   function shot(pos, vel, cannon) {
     const s = session;
@@ -67,6 +67,7 @@ const flight = (() => {
     if (!s?.remote) return false;
     clearRounds();
     s.credit = 0;
+    s.collideCooldown = 0;
     spawnAtSeat(playerPlane, s.slot);
     send(['spawn', ++s.life]);
     return true;
@@ -106,7 +107,12 @@ const flight = (() => {
       s.renderTime = s.time;
     } else if (life === s.remoteLife && r.alive) {
       if (type === 'down' && typeof value === 'boolean') {
-        r.kill(value ? playerPlane : null, value ? L().causes.structural : L().causes.ground);
+        const midair = coords[0] === 'midair';
+        if (midair) s.remoteMidairAt = performance.now();
+        const cause = midair
+          ? `${L().causes.midair} ${playerPlane.callsign}`
+          : value ? L().causes.structural : L().causes.ground;
+        r.kill(value ? playerPlane : null, cause);
         lockedTargetId = null;
       } else if (type === 'hit' && ['fuselage','wingL','wingR','tail','engine','engineL','engineR','cockpit'].includes(value)) {
         if (s.log) s.log.stats.hits++;
@@ -136,7 +142,8 @@ const flight = (() => {
     s.vel.fromArray(values, 3);
     s.quat.fromArray(values, 6).normalize();
     if (!s.remote) {
-      s.remote = new Aircraft(1, AIRCRAFT_SPECS[id], false, `Pilot ${2 - s.slot}`);
+      s.remote = new Aircraft(1, AIRCRAFT_SPECS[id], false, s.callsign || `Pilot ${2 - s.slot}`);
+      if (s.online) s.events.close();
       s.remote.spawn(s.pos, 0);
       s.remote.quat.copy(s.quat);
       s.remote.syncMesh();
@@ -153,43 +160,64 @@ const flight = (() => {
     s.remote.hp = Math.max(0, Math.min(hp, s.remote.spec.hp));
   }
 
-  function start() {
+  function start(invite) {
     status = 'waiting';
     display();
-    const peer = new RTCPeerConnection({ iceServers: [] });
-    const logging = document.getElementById('opt-flight-log').checked;
-    const events = new EventSource(logging ? '/api/flight?log=1' : '/api/flight');
+    const iceServers = invite?.stun ? [{ urls: 'stun:stun.cloudflare.com:3478' }] : [];
+    const peer = new RTCPeerConnection({ iceServers });
+    const logging = !invite && document.getElementById('opt-flight-log').checked;
+    const events = invite ? null : new EventSource(logging ? '/api/flight?log=1' : '/api/flight');
     const channel = peer.createDataChannel('flight', {
       negotiated: true, id: 0, ordered: false, maxRetransmits: 0
     });
     // Keep ordered shots and life transitions independent of lossy motion.
     const combat = peer.createDataChannel('combat', { negotiated: true, id: 1 });
     const s = session = {
-      combat, logging, life: 0, remoteLife: 0, credit: 0,
-      peer, events, channel, received: -1, seq: 0, next: 0,
+      combat, logging, online: !!invite, life: 0, remoteLife: 0, credit: 0, collideCooldown: 0,
+      remoteMidairAt: 0, peer, events, channel, received: -1, seq: 0, next: 0,
       pos: new THREE.Vector3(), vel: new THREE.Vector3(),
       target: new THREE.Vector3(), quat: new THREE.Quaternion()
     };
-    const fail = () => { if (session === s) stop('error'); };
-    events.onerror = fail;
+    const fail = (reason = 'error') => { if (session === s) stop(reason); };
+    if (events) events.onerror = () => fail();
     // Chromium may report SCTP transport errors before the signaling stream
     // delivers the peer's normal departure. Give that message precedence.
     const closing = () => {
-      if (session === s && !s.closeTimer) s.closeTimer = setTimeout(fail, 1500);
+      if (session === s && !s.closeTimer) s.closeTimer = setTimeout(() => fail(invite ? 'left' : 'error'), 1500);
     };
     channel.onerror = combat.onerror = channel.onclose = combat.onclose = closing;
     combat.onmessage = e => { if (session === s) combatEvent(s, e.data); };
     channel.onmessage = e => { if (session === s) receive(s, e.data); };
+    async function negotiate(description, identity) {
+      if (session !== s) return;
+      if (identity) s.callsign = `Nostr ${identity.slice(0, 10)}`;
+      clearTimeout(s.timeout);
+      s.timeout = setTimeout(() => fail('ice'), 30000);
+      try {
+        if (description) {
+          await peer.setRemoteDescription(description);
+          if (description.type === 'answer') return;
+        }
+        await peer.setLocalDescription();
+      } catch { fail('ice'); }
+    }
     // Send the complete description once ICE gathering finishes (no trickling).
     peer.onicecandidate = async e => {
       if (e.candidate || session !== s) return;
       try {
+        if (invite) return s.events.publish(peer.localDescription.type, peer.localDescription.sdp);
         const res = await fetch('/api/flight', {
           method: 'POST', headers: { 'X-Seat': s.token }, body: JSON.stringify(peer.localDescription)
         });
         if (!res.ok) fail();
       } catch { fail(); }
     };
+    if (invite) {
+      s.slot = invite.slot;
+      spawnAtSeat(playerPlane, s.slot);
+      s.events = nostrDuel.connect(invite, negotiate, fail);
+      return;
+    }
     events.onmessage = async e => {
       if (session !== s) return;
       try {
@@ -201,15 +229,49 @@ const flight = (() => {
           spawnAtSeat(playerPlane, s.slot);
           return;
         }
-        clearTimeout(s.timeout);
-        s.timeout = setTimeout(fail, 20000);
-        if (msg.type === 'sdp') {
-          await peer.setRemoteDescription(JSON.parse(msg.body));
-          if (peer.remoteDescription.type === 'answer') return;
-        }
-        await peer.setLocalDescription();
+        await negotiate(msg.type === 'sdp' ? JSON.parse(msg.body) : null);
       } catch { fail(); }
     };
+  }
+
+  // Target-authoritative mid-air collision: each pilot only damages or kills
+  // its own aircraft against the remote aircraft's interpolated pose.
+  function checkCollision(s, dt) {
+    if (s.collideCooldown > 0) {
+      s.collideCooldown = Math.max(0, s.collideCooldown - dt);
+      return;
+    }
+    const a = playerPlane, b = s.remote;
+    if (!a.alive || !b) return;
+    const recentMidair = !b.alive && performance.now() - s.remoteMidairAt < 400;
+    if (!b.alive && !recentMidair) return;
+    const distSq = a.pos.distanceToSquared(b.pos);
+    if (distSq >= 76) return;
+    s.collideCooldown = 0.5;
+    if (recentMidair) s.remoteMidairAt = 0;
+    const mid = a.pos.clone().add(b.pos).multiplyScalar(0.5);
+    const relSpd = a.vel.distanceTo(b.vel);
+    const sep = a.pos.clone().sub(b.pos);
+    if (sep.lengthSq() < 0.01) sep.set(1, 0.2, 0);
+    sep.normalize();
+    a.pos.addScaledVector(sep, 5.5);
+    a.syncMesh();
+    for (let k = 0; k < 10; k++) spawnParticle(mid, k < 5 ? 'fire' : 'spark', true);
+    if (relSpd > 58 || distSq < 28) {
+      const explode = relSpd > 110 || Math.random() < 0.5;
+      a.kill(b, `${L().causes.midair} ${b.callsign}`, explode, 'wing_loss');
+    } else {
+      const dmg = 140 + relSpd * 2.2;
+      a.vel.addScaledVector(sep, 18);
+      a.angVelR += (Math.random() < 0.5 ? -1 : 1) * 2.8;
+      const zone = classifyHitZone(a, mid);
+      const hpBefore = a.hp;
+      send(['hit', s.life, zone]);
+      a.takeDamage(dmg, b, true, zone);
+      s.log?.damage(zone, hpBefore - Math.max(0, a.hp));
+      sound.playExplosion(mid.distanceTo(a.pos));
+    }
+    a.playCrashScream();
   }
 
   // Use 60 Hz for both aircraft and ballistics. Never replay a hidden tab's
@@ -226,6 +288,7 @@ const flight = (() => {
       readPlayerControls(playerPlane, step);
       playerPlane.stepPhysics(step);
       updateProjectiles(step);
+      checkCollision(s, step);
     }
   }
 
@@ -276,7 +339,10 @@ const flight = (() => {
     damage(zone, amount) { session?.log?.damage(zone, amount); },
     down(attacker, reason) {
       session?.log?.death(reason);
-      if (session) send(['down', session.life, attacker === session.remote]);
+      if (!session) return;
+      const midair = typeof reason === 'string' && reason.startsWith(L().causes.midair);
+      send(midair ? ['down', session.life, attacker === session.remote, 'midair']
+        : ['down', session.life, attacker === session.remote]);
     },
     get ready() { return !!session?.remote && session.combat.readyState === 'open'; }
   };

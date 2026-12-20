@@ -147,13 +147,16 @@ function teamRoster(pool, count) {
 }
 
 function startArena() {
+  const mode = document.getElementById('opt-mode').value;
+  const invite = mode === 'nostr' ? nostrDuel.take() : null;
+  if (mode === 'nostr' && !invite) return;
   if (gameMode === 'flight') flight.stop();
   llmPilot.benchmark?.abort();
   showPilotDebug = document.getElementById('opt-pilot-debug').checked;
   showAirTraffic = document.getElementById('opt-traffic').checked && document.getElementById('opt-mode').value !== 'practice';
   resetAirfieldStats();
   nextTrafficDisplay = 0;
-  if (document.getElementById('opt-mode').value === 'flight') showAirTraffic = showPilotDebug = false;
+  if (mode === 'flight' || invite) showAirTraffic = showPilotDebug = false;
   document.getElementById('air-traffic').hidden = !showAirTraffic;
   sound.init();
   sound.updateFlight(0, 0, 0, false);
@@ -180,8 +183,7 @@ function startArena() {
   const flakEl = document.getElementById('opt-flak');
   inputOpts.flakEnabled = flakEl ? flakEl.checked : true;
   try { localStorage.setItem('dogfight44_flak', inputOpts.flakEnabled ? '1' : '0'); } catch (_) {}
-  const mode = document.getElementById('opt-mode').value;
-  gameMode = mode === 'nations' ? 'team' : mode;
+  gameMode = invite ? 'flight' : mode === 'nations' ? 'team' : mode;
   const aiDiffEl = document.getElementById('opt-ai-diff');
   if (aiDiffEl) {
     aiDifficulty = aiDiffEl.value || 'veteran';
@@ -216,7 +218,7 @@ function startArena() {
   if (gameMode === 'flight') {
     inputOpts.flakEnabled = false;
     inputOpts.infiniteAmmo = false;
-    flight.start();
+    flight.start(invite);
   } else if (gameMode === 'duel') {
     const rivalChoice = document.getElementById('opt-rival').value;
     const rivalPool = pSpec.side === 'allied' ? axisPool : alliedPool;
@@ -576,7 +578,7 @@ function updateHangarBrief() {
   const mode = document.getElementById('opt-mode');
   document.getElementById('mission-brief').textContent = tr.briefs[mode.value] || '';
   document.getElementById('launch-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
-  const start = mode.value !== 'flight' && document.getElementById('opt-runway-start').checked ? tr.runwayStart : tr.airStart;
+  const start = !['flight','nostr'].includes(mode.value) && document.getElementById('opt-runway-start').checked ? tr.runwayStart : tr.airStart;
   document.getElementById('launch-mission').textContent = `${mode.selectedOptions[0].textContent} · ${start}`;
 }
 
@@ -698,6 +700,7 @@ function applyLanguage(lang) {
   if (ctrlSel.options[5]) ctrlSel.options[5].textContent = tr.ctrlGamepad;
 
   const modeSel = document.getElementById('opt-mode');
+  nostrDuel.sync(modeSel.value === 'nostr');
   for (const option of modeSel.options) {
     option.textContent = tr['mode' + option.value[0].toUpperCase() + option.value.slice(1)];
   }
@@ -809,6 +812,7 @@ document.getElementById('opt-rival').addEventListener('change', updateRivalPrevi
 
 function syncModeOptionVisibility() {
   const m = document.getElementById('opt-mode').value;
+  nostrDuel.sync(m === 'nostr');
   document.getElementById('wrap-flight-log').style.display = m === 'flight' && !sshFlightTest ? 'flex' : 'none';
   document.getElementById('wrap-duel-rival').style.display = m === 'duel' ? 'flex' : 'none';
   const llmWrap = document.getElementById('wrap-llm-pilot');
@@ -817,10 +821,10 @@ function syncModeOptionVisibility() {
   document.getElementById('wrap-nations').style.display = m === 'nations' ? 'flex' : 'none';
   document.getElementById('wrap-bots').style.display = ['team', 'nations', 'ffa'].includes(m) ? 'flex' : 'none';
   const aiWrap = document.getElementById('wrap-ai-diff');
-  const noAI = m === 'practice' || m === 'flight';
+  const noAI = m === 'practice' || m === 'flight' || m === 'nostr';
   if (aiWrap) aiWrap.style.display = noAI ? 'none' : 'flex';
   for (const id of ['opt-runway-start', 'opt-flak', 'opt-friendly-fire', 'opt-inf-ammo']) {
-    document.getElementById(id).disabled = m === 'flight';
+    document.getElementById(id).disabled = m === 'flight' || m === 'nostr';
   }
   document.getElementById('wrap-personality').style.display = m === 'duel' ? 'flex' : 'none';
   for (const id of ['wrap-debug','wrap-traffic']) {

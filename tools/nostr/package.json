@@ -1,0 +1,12 @@
+{
+  "name": "dogfight44-nostr-build",
+  "private": true,
+  "scripts": {
+    "build": "esbuild entry.js --bundle --platform=browser --target=es2022 --global-name=DuelCrypto --minify --legal-comments=inline --outfile=../../js/nostr-vendor.js && node licenses.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "nostr-tools": "2.26.1",
+    "ws": "8.23.4"
+  }
+}

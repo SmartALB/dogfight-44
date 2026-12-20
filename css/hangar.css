@@ -88,6 +88,14 @@
   background: #0e1716; color: var(--hangar-ink); border-radius: 6px; font-size: 12px;
 }
 .mission-brief { margin: -4px 0 0; padding: 0 0 0 10px; border-left: 2px solid #6f8267; color: var(--hangar-muted); font-size: 12px; line-height: 1.65; }
+#nostr-panel { min-width: 0; border: 1px solid var(--hangar-line); padding: 12px; border-radius: 6px; }
+#nostr-panel p { margin: 8px 0; font-size: 12px; line-height: 1.5; color: var(--hangar-muted); }
+#nostr-panel #nostr-message { color: var(--hangar-accent); }
+.nostr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.nostr-actions button, #nostr-link { background: #14221f; border: 1px solid var(--hangar-line); border-radius: 4px; color: var(--hangar-ink); padding: 9px; font-size: 13px; }
+.nostr-actions button:not(:disabled) { cursor: pointer; border-color: var(--hangar-accent); }
+.nostr-actions button:disabled { opacity: .5; }
+#nostr-link { margin-top: 8px; width: 100%; box-sizing: border-box; }
 .mission-switches { background: #0e1716; border: 1px solid #2a3932; padding: 3px 12px; }
 .mission-switches .opt-label { gap: 12px; min-height: 44px; font-size: 12px; }
 .mission-switches .opt-label + .opt-label { border-color: #2a3932; }

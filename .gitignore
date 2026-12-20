@@ -4,3 +4,4 @@ bridge/fast_miner
 __pycache__/
 *.pyc
 server/telemetry/
+tools/nostr/node_modules/

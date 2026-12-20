@@ -7,6 +7,10 @@ const I18N = {
   de: {
     hangar: {
       eyebrow: 'FLUGBETRIEB / 1944',
+      newInvite: 'Einladung erstellen', copyInvite: 'Link kopieren',
+      nostrLogin: 'Nostr-Signer verwenden (NIP-07, sonst Gast)',
+      nostrStun: 'Cloudflare STUN für Internetverbindungen',
+      nostrPrivacy: 'Nur privat teilen. Beim Abheben sehen Relays und ggf. STUN deine IP. Der Gegner kann deine IP und bei Anmeldung deinen öffentlichen Schlüssel sehen.',
       compare: 'Vergleichen mit', noCompare: 'Kein Vergleich', points: 'Differenz in Punkten',
       previous: 'Vorherige Maschine', next: 'Nächste Maschine', ceiling: 'Dienstgipfelhöhe',
       topSpeed: 'Höchstgeschwindigkeit',
@@ -16,6 +20,7 @@ const I18N = {
       hashBudget: 'Hash-Budget pro Zerstörung', controlsTitle: 'Steuerung & Tastenbelegung',
       readyTitle: 'DEIN EINSATZ', airStart: 'Start in der Luft', runwayStart: 'Startbahn',
       briefs: {
+        nostr: 'Einladung erstellen, Link privat teilen und abheben. Der Gast öffnet den Link, wählt eine Maschine und hebt ebenfalls ab.',
         team: 'Eskortiere deine Bodenangreifer. Sie bekämpfen Flak und Gegner im Tiefflug, im Endanflug oder am Boden.',
         nations: 'Wähle deine Maschine und eine gegnerische Nation. Die Staffeln fliegen mit ihrer nationalen Flotte.',
         duel: 'Ein Gegner, ein Duell. Bestimme seine Maschine, sein Können und seinen Flugstil.',
@@ -109,6 +114,9 @@ const I18N = {
     modeFfa: 'Jeder gegen Jeden (FFA)',
     modePractice: 'Übungsmodus (Zieltraining)',
     modeFlight: 'Multiplayer · Duell (lokal)',
+    modeNostr: 'Nostr · Privates Duell',
+    invite: { host: 'Link vor dem Abheben kopieren. Gültig für 10 Minuten.', guest: 'Einladung erhalten. Zum Beitreten abheben.', copied: 'Link kopiert. Jetzt abheben.', manual: 'Markierten Link manuell kopieren.', invalid: 'Einladung fehlt, ist ungültig oder abgelaufen.', signer: 'Kein NIP-07-Signer verfügbar.' },
+    networkStatus: { expired: 'Einladung abgelaufen', relay: 'Kein Relay erreichbar', signer: 'Anmeldung fehlgeschlagen', ice: 'WebRTC nicht verbunden' },
     flightLog: 'Netzwerk- und Kampfstatistik lokal speichern (JSONL)',
     flightStatus: { waiting: 'Warte auf zweiten Piloten', full: 'Arena voll', left: 'Pilot getrennt', error: 'Verbindungsfehler', live: 'Verbunden' },
     optAiDiff: 'KI:',
@@ -261,6 +269,10 @@ const I18N = {
   en: {
     hangar: {
       eyebrow: 'FLIGHT OPERATIONS / 1944',
+      newInvite: 'Create invitation', copyInvite: 'Copy link',
+      nostrLogin: 'Use Nostr signer (NIP-07, otherwise guest)',
+      nostrStun: 'Cloudflare STUN for internet play',
+      nostrPrivacy: 'Share privately. On launch, relays and optional STUN see your IP. Your opponent may see your IP and, if signed in, your public key.',
       compare: 'Compare with', noCompare: 'No comparison', points: 'Difference in points',
       previous: 'Previous aircraft', next: 'Next aircraft', ceiling: 'Service ceiling',
       topSpeed: 'Top speed',
@@ -270,6 +282,7 @@ const I18N = {
       hashBudget: 'Hash budget per destruction', controlsTitle: 'Controls & key bindings',
       readyTitle: 'YOUR SORTIE', airStart: 'Airborne start', runwayStart: 'Runway start',
       briefs: {
+        nostr: 'Create and privately share a link, then launch. The guest opens the link, chooses an aircraft and launches too.',
         team: 'Escort your strike aircraft. They target flak and enemies flying low, on final approach or on the ground.',
         nations: 'Choose your aircraft and an opposing nation. Each squadron flies its national fleet.',
         duel: 'One opponent, one duel. Choose their aircraft, skill and flying style.',
@@ -363,6 +376,9 @@ const I18N = {
     modeFfa: 'Free-for-All (FFA)',
     modePractice: 'Practice Mode (Target Range)',
     modeFlight: 'Multiplayer · Duel (local)',
+    modeNostr: 'Nostr · Private duel',
+    invite: { host: 'Copy the link before launching. Valid for 10 minutes.', guest: 'Invitation received. Launch to join.', copied: 'Link copied. Launch now.', manual: 'Copy the selected link manually.', invalid: 'Missing, invalid or expired invitation.', signer: 'No NIP-07 signer available.' },
+    networkStatus: { expired: 'Invitation expired', relay: 'No relay available', signer: 'Sign-in failed', ice: 'WebRTC connection failed' },
     flightLog: 'Save network and combat statistics locally (JSONL)',
     flightStatus: { waiting: 'Waiting for second pilot', full: 'Arena full', left: 'Pilot disconnected', error: 'Connection failed', live: 'Connected' },
     optAiDiff: 'AI:',

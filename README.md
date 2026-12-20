@@ -7,6 +7,42 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 
 *(Built-in **English / German** UI with automatic browser language detection and in-hangar `DE | EN` toggle.)*
 
+## Private Nostr duel (experimental)
+
+Both browsers need the same version on HTTPS or localhost. This feature is
+not on the production site until deployed there. No Pi or account required.
+
+1. Select **Nostr · Private duel**. Choose an aircraft. Leave the signer
+   unchecked for a guest session, or enable NIP-07 to prove a Nostr identity.
+2. Click **Create invitation**, then **Copy link** before launching. Share
+   the link privately with one trusted pilot. Both pilots must launch within
+   ten minutes. Keep both game windows visible.
+3. The second pilot opens the link, selects an aircraft and launches. Opening
+   the link alone does not connect to relays. To play again after leaving,
+   create a fresh invitation. A `127.0.0.1` link refers to the recipient's
+   own machine, not the sender's.
+
+The invitation is a bearer secret in the URL fragment. Whoever has it can
+claim the guest seat. Do not post it publicly. The guest browser removes the
+fragment on load. The host must keep its original tab open. The first valid
+guest is accepted; used or expired invitations cannot start a second match.
+Signaling uses signed, ephemeral Nostr events with NIP-44 v2 encryption over
+`wss://nos.lol`, `wss://relay.primal.net` and `wss://relay.damus.io`. No global lobby or accounts are
+created. The optional signer signs a session binding, not a payment or relay
+login. The opponent sees a shortened public key, not a verified real name.
+
+Relays see client IPs, timing and temporary public keys. STUN (Cloudflare,
+optional) sees IPs too. Direct WebRTC can disclose your IP to the other pilot.
+Signaling sockets close once flight data arrives. Relay policies, restrictive
+NAT or a firewall can prevent pairing. There is no TURN fallback. Never use
+this client-trusted game for financial settlement.
+
+Development only: the browser bundle is checked in. Rebuild with
+`cd tools/nostr && npm ci --ignore-scripts && npm run build`. With the local
+server running and Playwright resolvable, run `node tools/nostr/duel-test.cjs`
+from the repository root. This uses a loopback-only test relay and a simulated
+NIP-07 signer, disables STUN and mining, and needs no external Nostr account.
+
 ## Local multiplayer duel (experimental)
 
 Run `node server/local.cjs` from the repository root (Node 22+, no npm install).
