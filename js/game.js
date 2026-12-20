@@ -125,8 +125,8 @@ function spawnPlaneInArena(plane) {
       base.z + Math.sin(angle) * dist
     );
   }
-  // Face toward front-line river center
-  heading = Math.atan2(-pos.x, -pos.z);
+  // Forward is local -Z. Team formations face the river; keep FFA's outward start.
+  heading = gameMode === 'team' ? Math.atan2(pos.x, pos.z) : Math.atan2(-pos.x, -pos.z);
   plane.spawn(pos, heading);
 }
 
