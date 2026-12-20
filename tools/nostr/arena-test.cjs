@@ -97,6 +97,12 @@ async function pilot() {
 
   // Host creates a public 4-player FFA arena
   await host.selectOption('#opt-mode', 'arena');
+  assert.ok(await host.isVisible('#arena-lobby-list'));
+  assert.ok(await host.isDisabled('#btn-launch'));
+  assert.ok(await host.isHidden('#arena-stun'));
+  await host.click('#arena-host');
+  assert.ok(await host.isHidden('#arena-lobby-list'));
+  await host.click('#arena-advanced summary');
   await host.fill('#arena-name', 'Test Arena 44');
   await host.selectOption('#arena-mode', 'ffa');
   await host.selectOption('#arena-max', '4');
@@ -109,6 +115,7 @@ async function pilot() {
   // Guest 1 & Guest 2 discover the public arena in the lobby and join
   for (const g of [g1, g2]) {
     await g.selectOption('#opt-mode', 'arena');
+    await g.click('#arena-advanced summary');
     await g.uncheck('#arena-stun');
     await g.selectOption('#opt-control', 'keyboard');
     await g.waitForFunction(() => document.getElementById('arena-lobby-list').textContent.includes('Test Arena 44'));
@@ -159,7 +166,10 @@ async function pilot() {
   // Private 1v1 link test (#arena=df2... with max=2, not listed in public lobby)
   await host.selectOption('#opt-mode', 'arena');
   await host.uncheck('#arena-public');
+  await host.click('#arena-create');
   await host.selectOption('#arena-max', '2');
+  assert.ok(await host.isHidden('#arena-link'));
+  assert.ok(await host.isDisabled('#btn-launch'));
   await host.click('#arena-create');
   const privateUrl = await host.inputValue('#arena-link');
   assert.match(privateUrl, /#arena=df2\.[a-f0-9]{64}\.[a-f0-9]{32}\.\d{10}\.ffa\.2$/);
@@ -167,6 +177,9 @@ async function pilot() {
   await host.waitForFunction(() => flight.ready);
   await g1.goto(privateUrl);
   await g1.waitForFunction(() => !location.hash && document.getElementById('arena-message').textContent === L().arena.guestReady);
+  assert.ok(await g1.isHidden('#arena-settings'));
+  assert.ok(await g1.isHidden('#arena-lobby-list'));
+  if (await g1.isHidden('#arena-stun')) await g1.click('#arena-advanced summary');
   await g1.uncheck('#arena-stun');
   await g1.click('#btn-launch');
   await g1.waitForFunction(() => flight.ready && planes.length === 2);

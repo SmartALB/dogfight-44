@@ -345,6 +345,7 @@ function openHangar() {
   document.getElementById('pause-overlay').style.display = 'none';
   document.getElementById('hud').style.display = 'none';
   document.getElementById('menu-overlay').style.display = 'flex';
+  if (document.getElementById('opt-mode').value === 'arena') nostrArena.sync(true);
   updateMouseJoyVisibility();
 }
 
@@ -605,7 +606,7 @@ function updateHangarBrief() {
   const mode = document.getElementById('opt-mode');
   document.getElementById('mission-brief').textContent = tr.briefs[mode.value] || '';
   document.getElementById('launch-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
-  const start = !['flight','nostr'].includes(mode.value) && document.getElementById('opt-runway-start').checked ? tr.runwayStart : tr.airStart;
+  const start = !['flight','arena'].includes(mode.value) && document.getElementById('opt-runway-start').checked ? tr.runwayStart : tr.airStart;
   document.getElementById('launch-mission').textContent = `${mode.selectedOptions[0].textContent} · ${start}`;
 }
 

@@ -26,8 +26,8 @@ and a lead indicator.
 Use the same game version on HTTPS or localhost. You can fly as a guest without a Nostr account.
 
 1. Select **Nostr · Multiplayer** in the hangar.
-2. Name the arena, choose **Free-for-All** or **Team**, and set the pilot limit (2, 4, or 6).
-3. Select **Prepare arena**, then **Copy link** and share it privately before launching. To let anyone join, list the arena in the public Nostr lobby instead.
+2. **Join arena:** Pick a public arena from the lobby, or open a private invitation link and launch.
+3. **Create arena:** Choose the mode and pilot limit. Select **Create invitation**, then **Copy link** and share it privately before launching. To let anyone join, select **List publicly in the lobby** instead.
 
 After being shot down, you can switch aircraft and press `Enter` to respawn.
 

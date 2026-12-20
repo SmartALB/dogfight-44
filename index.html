@@ -209,6 +209,11 @@
         </label>
         <p id="mission-brief" class="mission-brief field-wide"></p>
         <div id="arena-panel" class="field-wide" hidden>
+          <div class="nostr-actions arena-choice">
+            <button type="button" id="arena-join" aria-controls="arena-guest" aria-pressed="true" data-hangar-text="arenaJoin"></button>
+            <button type="button" id="arena-host" aria-controls="arena-settings" aria-pressed="false" data-hangar-text="arenaHost"></button>
+          </div>
+          <div id="arena-settings" hidden>
           <div class="arena-grid">
             <label><span data-hangar-text="arenaName"></span>
               <input id="arena-name" type="text" maxlength="24" value="Arena '44" autocomplete="off">
@@ -229,17 +234,16 @@
           </div>
           <label class="opt-label"><input id="arena-public" type="checkbox" autocomplete="off">
             <span data-hangar-text="arenaPublic"></span></label>
-          <div class="nostr-actions">
-            <button type="button" id="arena-create" data-hangar-text="arenaCreate"></button>
+          <p id="arena-public-hint" hidden data-hangar-text="arenaPublicHint"></p>
+          <div class="nostr-actions" id="arena-private">
+            <button type="button" id="arena-create" data-hangar-text="newInvite"></button>
             <button type="button" id="arena-copy" data-hangar-text="copyInvite" disabled></button>
           </div>
           <input id="arena-link" readonly autocomplete="off" hidden>
+          </div>
           <p id="arena-message" role="status"></p>
-          <label class="opt-label"><input id="arena-login" type="checkbox" autocomplete="off">
-            <span data-hangar-text="nostrLogin"></span></label>
-          <label class="opt-label"><input id="arena-stun" type="checkbox" checked>
-            <span data-hangar-text="nostrStun"></span></label>
-          <p data-hangar-text="nostrPrivacy"></p>
+          <div id="arena-guest">
+          <p id="arena-invite-hint" data-hangar-text="arenaInviteHint"></p>
           <div class="arena-lobby">
             <div class="arena-lobby-head">
               <strong data-hangar-text="arenaLobbyTitle"></strong>
@@ -247,6 +251,15 @@
             </div>
             <div id="arena-lobby-list"></div>
           </div>
+          </div>
+          <details id="arena-advanced">
+            <summary data-hangar-text="arenaAdvanced"></summary>
+            <label class="opt-label"><input id="arena-login" type="checkbox" autocomplete="off">
+              <span data-hangar-text="nostrLogin"></span></label>
+            <label class="opt-label"><input id="arena-stun" type="checkbox" checked>
+              <span data-hangar-text="nostrStun"></span></label>
+            <p data-hangar-text="nostrPrivacy"></p>
+          </details>
         </div>
         <label id="wrap-flight-log" class="opt-label field-wide" style="display:none">
           <input type="checkbox" id="opt-flight-log" autocomplete="off">
