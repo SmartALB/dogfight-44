@@ -79,8 +79,8 @@ const { pathToFileURL } = require('node:url');
     await send('Page.navigate', { url: pathToFileURL(path.resolve(__dirname, '../index.html')).href });
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
-    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 21);
-    assert.equal(await evaluate('nationalFleets.vvs.length === 4 && nationalFleets.jp.length === 5'), true);
+    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 22);
+    assert.equal(await evaluate('nationalFleets.vvs.length === 5 && nationalFleets.jp.length === 5'), true);
     await evaluate(`document.getElementById('compare-plane').value=selectedSpecId;
       document.getElementById('compare-plane').dispatchEvent(new Event('change'));
       document.getElementById('plane-next').click()`);
@@ -91,7 +91,7 @@ const { pathToFileURL } = require('node:url');
     assert.equal(await evaluate(`document.querySelectorAll('.stat-delta').length`), 5);
     await evaluate(`document.getElementById('plane-prev').click()`);
     assert.equal(await evaluate(`selectedSpecId === comparison.value`), true);
-    for (let i = 0; i < 21; i++) {
+    for (let i = 0; i < 22; i++) {
       await evaluate(`document.getElementById('plane-next').click()`);
       assert.equal(await evaluate(`!document.querySelector('.flight-specs').textContent.match(/NaN|undefined/)`), true);
     }
@@ -216,6 +216,8 @@ const { pathToFileURL } = require('node:url');
         openHangar();
         const byId = id => document.getElementById(id);
         byId('opt-control').value = 'touch';
+        selectedSpecId = '${comfort ? 'la5fn' : 'fw190'}';
+        byId('opt-inf-ammo').checked = false;
         byId('opt-runway-start').checked = ${!comfort};
         byId('opt-control').dispatchEvent(new Event('change'));
         for (const name of ['floating', 'combined']) {
@@ -240,6 +242,17 @@ const { pathToFileURL } = require('node:url');
       await touch('touchStart', stick, fire);
       await touch('touchMove', { ...stick, x: stick.x + 32 }, fire);
       assert.deepEqual(await evaluate('[touchStickX > 0, touchFireMG, touchFireCannon]'), [true, true, comfort]);
+      if (comfort) {
+        assert.equal(await evaluate(`new Promise(resolve => {
+          const check = () => {
+            const p = playerPlane;
+            if (p.cannonAmmo < 340) return resolve(p.spec.id === 'la5fn' && p.cannonAmmo % 2 === 0 && p.shotsCannon >= 2);
+            requestAnimationFrame(check);
+          };
+          check();
+          setTimeout(() => resolve(false), 2000);
+        })`), true, 'La-5FN combined touch fire');
+      }
       await touch(comfort ? 'touchCancel' : 'touchEnd');
       assert.equal(await evaluate('!touchFireMG && !touchFireCannon && touchStickPtrId === null && touchStickX === 0'), true);
       assert.equal(await evaluate(`clearTouchView() && !document.getElementById('touch-sight').hidden
@@ -278,7 +291,7 @@ const { pathToFileURL } = require('node:url');
     const salvos = await evaluate(`(() => {
       document.getElementById('opt-inf-ammo').checked = false;
       document.getElementById('opt-mode').value = 'duel';
-      return ['yak9t','yak9u','ki61','n1k1','ki44'].map(id => {
+      return ['yak9t','yak9u','ki61','n1k1','ki44','la5fn'].map(id => {
         selectedSpecId = id;
         startArena();
         const p = playerPlane;
@@ -309,8 +322,8 @@ const { pathToFileURL } = require('node:url');
       });
     })()`);
     assert.deepEqual(salvos, [['yak9t',1,1,2], ['yak9u',2,1,3], ['ki61',2,2,4],
-      ['n1k1',0,4,4], ['ki44',4,0,4]]);
-    console.log('PASS: five fighters, flight, ammunition and gun stations');
+      ['n1k1',0,4,4], ['ki44',4,0,4], ['la5fn',0,2,2]]);
+    console.log('PASS: six fighters, flight, ammunition and gun stations');
     await evaluate('openHangar()');
     assert.equal(await evaluate(`document.getElementById('menu-overlay').style.display !== 'none'`), true);
     assert.deepEqual(exceptions, [], 'runtime errors during interactions');

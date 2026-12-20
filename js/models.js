@@ -13,7 +13,7 @@ let _sootStreakMatCache = null;
 function getAircraftNation(specId) {
   if (specId === 'spitfire' || specId === 'hurricane') return 'raf';
   if (specId === 'p51' || specId === 'p47' || specId === 'corsair' || specId === 'p38') return 'usaaf';
-  if (['yak3', 'la7', 'yak9t', 'yak9u'].includes(specId)) return 'vvs';
+  if (['yak3', 'la5fn', 'la7', 'yak9t', 'yak9u'].includes(specId)) return 'vvs';
   if (['zero', 'ki84', 'ki61', 'n1k1', 'ki44'].includes(specId)) return 'jp';
   return 'lw';
 }
@@ -351,6 +351,7 @@ const TACTICAL_CODES = {
   ki44:      { text: '44',   fill: '#ffcb48', stroke: '#1c1e16' },
   n1k1:      { text: '21',   fill: '#f4f4ee', stroke: '#1c1e16' },
   la7:       { text: '27',   fill: '#f4f6f8', stroke: '#b82020' },
+  la5fn:     { text: '05',   fill: '#f4f6f8', stroke: '#303b46' },
   bf109:     { text: '4',    fill: '#f2d036', stroke: '#141618' },
   fw190:     { text: '13',   fill: '#181a1c', stroke: '#f2f4f6' },
   ta152:     { text: '9',    fill: '#3c8e42', stroke: '#f2f4f6' },
@@ -499,6 +500,7 @@ function buildAircraftMesh(spec) {
   const root = new THREE.Group();
   const id = spec.id;
   const yak = id === 'yak3' || id === 'yak9t' || id === 'yak9u';
+  const lavochkin = id === 'la7' || id === 'la5fn';
   const japanese = getAircraftNation(id) === 'jp';
   const isBareMetal = (id === 'p51' || id === 'p38');
   const isGlossyNavy = (id === 'corsair');
@@ -604,9 +606,9 @@ function buildAircraftMesh(spec) {
       new THREE.Vector2(0.20,  4.65), new THREE.Vector2(0.12,  5.30)
     ];
     fuseScaleX = 0.92; fuseScaleY = 1.04; noseZ = -3.65; tailZ = 5.30;
-  } else if (id === 'la7' || id === 'ki84' || id === 'ki44' || id === 'n1k1') {
+  } else if (lavochkin || id === 'ki84' || id === 'ki44' || id === 'n1k1') {
     // Compact, punchy late-war radial brawler
-    const rN = id === 'ki44' ? 0.84 : id === 'n1k1' ? 0.86 : id === 'ki84' ? 0.80 : 0.76;
+    const rN = id === 'ki44' ? 0.84 : id === 'n1k1' ? 0.86 : id === 'la5fn' ? 0.82 : id === 'ki84' ? 0.80 : 0.76;
     fusePts = [
       new THREE.Vector2(0.46, -3.65), new THREE.Vector2(rN, -3.45),
       new THREE.Vector2(rN + 0.04, -1.95), new THREE.Vector2(0.74, -0.20),
@@ -741,6 +743,21 @@ function buildAircraftMesh(spec) {
     cowl.scale.set(fuseScaleX * 1.02, fuseScaleY * 1.02, 1);
     cowl.position.set(0, 0, -3.05);
     root.add(cowl);
+  } else if (id === 'la5fn') {
+    // Dorsal intake and chin oil cooler, with dark forward-facing openings.
+    for (const [y, width, height] of [[0.88, 0.32, 0.21], [-0.89, 0.56, 0.32]]) {
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(width, height, 1.45), y > 0 ? bodyMat : bellyMat);
+      housing.position.set(0, y, -2.72);
+      const opening = new THREE.Mesh(new THREE.BoxGeometry(width * 0.8, height * 0.72, 0.03), darkMat);
+      opening.position.set(0, y, -3.45);
+      root.add(housing, opening);
+    }
+    for (const x of spec.cannonOffsets) {
+      const port = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.54, 8), darkMat);
+      port.rotation.x = Math.PI / 2;
+      port.position.set(x, 0.78, -3.32);
+      root.add(port);
+    }
   } else if (id === 'la7') {
     // Iconic Soviet bright red radial cowling front!
     const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 0.85, 14), redMat);
@@ -874,7 +891,7 @@ function buildAircraftMesh(spec) {
     propGroup.userData.twinProps = twinProps;
     root.add(propGroup);
   } else if (!spec.jet) {
-    const spinMat = (id === 'p51' || yak || id === 'la7') ? redMat
+    const spinMat = (id === 'p51' || yak || lavochkin) ? redMat
                   : (id === 'spitfire' || id === 'hurricane') ? skyBandMat
                   : (japanese || id === 'corsair') ? darkMat
                   : (id === 'bf109' || id === 'fw190' || id === 'ta152') ? getSpinnerSpiralMaterial()
@@ -1094,7 +1111,7 @@ function buildAircraftMesh(spec) {
     wings.add(lowerMark);
 
     // Subtle gun-port muzzle blast stain on upper wing for wing-armed fighters
-    if (!spec.twinEngine && !spec.jet && !yak && id !== 'la7' && id !== 'bf109') {
+    if (!spec.twinEngine && !spec.jet && !yak && !lavochkin && id !== 'bf109') {
       const gunSoot = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.26), sootMat);
       gunSoot.rotation.x = -Math.PI / 2;
       gunSoot.rotation.z = Math.PI / 2;

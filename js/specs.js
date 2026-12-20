@@ -796,6 +796,19 @@ const AIRCRAFT_SPECS = {
 // Share engine-family defaults, but specify gun stations in metres and
 // ammunition as total rounds across all stations.
 Object.assign(AIRCRAFT_SPECS, {
+  la5fn: {
+    ...AIRCRAFT_SPECS.la7,
+    id: 'la5fn', name: 'La-5FN', wingSpan: 9.8,
+    handling: { ...AIRCRAFT_SPECS.la7.handling, slowPitch: 1.09, lowBoost: 0.15 },
+    serviceCeiling: 10750, maxSpeed: 180, cruiseSpeed: 125,
+    stallSpeed: 42, critAoA: 0.315, stallSnap: 0.87, dragCoeff: 0.00106,
+    pitchRate: 1.62, rollRate: 2.76, compressSpeed: 168, liftFactor: 1.39,
+    hp: 325, armor: 0.30,
+    cannonOffsets: [-0.24, 0.24], cannonAmmo: 340, cannonRate: 0.145,
+    cannonDmg: 24, cannonSpeed: 760, cannonSpread: 0.005, cannonGravity: 1.06,
+    gunsDesc: '2× 20mm SchWAK (Nase)',
+    stats: { speed: 82, turn: 86, climb: 87, fire: 82, armor: 78 }
+  },
   yak9t: {
     ...AIRCRAFT_SPECS.yak3,
     id: 'yak9t', name: 'Yak-9T', wingSpan: 9.74,

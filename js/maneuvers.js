@@ -45,7 +45,7 @@ const PILOT_STYLES = {
   spitfire: 'turn', hurricane: 'turn', zero: 'turn', yak3: 'turn',
   p51: 'energy', p47: 'energy', ta152: 'energy', p38: 'energy',
   me262: 'pass', he162: 'pass', me410: 'pass',
-  fw190: 'roll', corsair: 'roll', la7: 'roll',
+  fw190: 'roll', corsair: 'roll', la5fn: 'roll', la7: 'roll',
   bf109: 'vertical', ki84: 'vertical'
 };
 // Desired height advantage in metres, not an absolute altitude.

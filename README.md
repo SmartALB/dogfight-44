@@ -34,8 +34,8 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
 
 ## Features
 
-- **21 Historical WWII Fighters (10 Allies vs. 11 Axis)** with distinct flight models, rotational inertia, historical service ceilings (10–14.8 km), armor, dispersion, and weapon ballistics:
-  - **Allies (10):**
+- **22 Historical WWII Fighters (11 Allies vs. 11 Axis)** with distinct flight models, rotational inertia, historical service ceilings (10–14.8 km), armor, dispersion, and weapon ballistics:
+  - **Allies (11):**
     - **Spitfire Mk.IX** (RAF) – nimble turn-fighter, light armor, 4× .303 MG (wide spread) + 2× 20mm Hispano
     - **Hurricane Mk.IIc** (RAF) – forgiving low-speed turner, medium armor, 4× 20mm Hispano wing cannons
     - **P-51D Mustang** (USAAF) – top piston speed & energy retention, medium armor, flat-shooting 6× .50 cal Browning M2
@@ -43,6 +43,7 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
     - **F4U-1D Corsair** (US Navy) – fast radial-engine naval fighter, heavy armor, 6× .50 cal Browning M2
     - **P-38L Lightning** (USAAF) – twin-engine, twin-boom high-altitude fighter (~713 km/h), heavy armor, concentrated nose-mounted 4× .50 cal M2 + 1× 20mm Hispano
     - **Yak-3** (USSR) – ultra-light, razor-sharp low-altitude turn-fighter, light armor, tight nose-mounted 2× 12.7mm UBS + 1× 20mm ShVAK
+    - **La-5FN** (USSR) – strong low-speed acceleration near the ground, 2× 20mm ShVAK nose cannons with 170 rounds each
     - **La-7** (USSR) – fast, agile radial-engine brawler, heavy armor, rapid-fire nose-mounted 3× 20mm B-20 cannons
     - **Yak-9T** (USSR) – 1× 12.7mm UBS and a hard-recoiling 37mm NS-37 with 30 rounds
     - **Yak-9U** (USSR) – fast climbing fighter with 2× 12.7mm UBS and 1× 20mm ShVAK; reduce throttle to 90% to cool down after sustained full power

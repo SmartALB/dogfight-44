@@ -136,6 +136,7 @@ const SOUND_PROFILES = {
   }
 };
 Object.assign(SOUND_PROFILES, {
+  la5fn: { ...SOUND_PROFILES.la7, cannon: SOUND_PROFILES.yak3.cannon },
   yak9t: { ...SOUND_PROFILES.yak3, engBase: 41,
     cannon: { ...SOUND_PROFILES.yak3.cannon, freq: 240, dur: 0.22, thumpVol: 0.48 } },
   yak9u: { ...SOUND_PROFILES.yak3, engSpan: 73 },
