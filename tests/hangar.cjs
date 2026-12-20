@@ -1,5 +1,5 @@
 // Real Chromium smoke/layout checks without npm dependencies (Node >= 22).
-// Uses an isolated temporary browser profile; blocks HTTP(S), including LLM/mining.
+// Isolated browser profile. Default: block HTTP(S); --flight: use local signaling.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -14,7 +14,7 @@ const { pathToFileURL } = require('node:url');
     '--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--enable-unsafe-swiftshader', 'about:blank'
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
-  let socket;
+  let socket, server;
   const timeout = setTimeout(() => { console.error('Chromium test timeout'); browser.kill(); }, 60000);
   try {
     const url = await new Promise((resolve, reject) => {
@@ -58,7 +58,13 @@ const { pathToFileURL } = require('node:url');
     await send('Page.enable');
     await send('Runtime.enable');
     await send('Network.enable');
-    await send('Network.setBlockedURLs', { urls: ['http://*', 'https://*'] });
+    const flightTest = process.argv.includes('--flight');
+    if (flightTest) {
+      server = require('../server/local.cjs');
+      await new Promise((resolve, reject) => {
+        server.once('error', reject).listen(8045, '127.0.0.1', resolve);
+      });
+    } else await send('Network.setBlockedURLs', { urls: ['http://*', 'https://*'] });
     const evaluate = async expression => {
       const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || 'Evaluation failed');
@@ -76,9 +82,64 @@ const { pathToFileURL } = require('node:url');
       };
       socket.addEventListener('message', handler);
     });
-    await send('Page.navigate', { url: pathToFileURL(path.resolve(__dirname, '../index.html')).href });
+    await send('Page.navigate', { url: flightTest ? 'http://127.0.0.1:8045/' : pathToFileURL(path.resolve(__dirname, '../index.html')).href });
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
+    if (flightTest) {
+      await evaluate(`(async () => {
+        const second = document.createElement('iframe');
+        second.width = 480;
+        second.height = 320;
+        const loaded = new Promise(resolve => second.onload = resolve);
+        second.src = location.href;
+        document.body.appendChild(second);
+        await loaded;
+        const wing = second.contentWindow;
+        const wait = async fn => {
+          const end = performance.now() + 18000;
+          while (!fn()) {
+            if (performance.now() > end) throw Error('Flight timeout: ' + fn + ' ' +
+              document.getElementById('hud-score-right').textContent + ' / ' +
+              wing.document.getElementById('hud-score-right').textContent);
+            await new Promise(resolve => setTimeout(resolve, 100));
+          }
+        };
+        const launch = w => {
+          w.document.getElementById('opt-mode').value = 'flight';
+          w.syncModeOptionVisibility();
+          w.document.getElementById('btn-launch').click();
+        };
+        launch(window);
+        await wait(() => gameActive && planes.length === 1);
+        wing.document.getElementById('plane-next').click();
+        launch(wing);
+        await wait(() => flight.ready && wing.eval('flight.ready'));
+        const third = new EventSource('/api/flight');
+        const response = await new Promise((resolve, reject) => {
+          third.onmessage = event => resolve(JSON.parse(event.data));
+          third.onerror = () => reject(Error('Third seat request failed'));
+        });
+        third.close();
+        if (response.type !== 'full') throw Error('Arena capacity exceeded');
+        if (planes.length !== 2 || planes[1].spec.id !== wing.eval('playerPlane.spec.id') ||
+            wing.eval('planes[1].spec.id') !== playerPlane.spec.id) throw Error('Aircraft mismatch');
+        playerPlane.pos.x = 130;
+        wing.eval('playerPlane.pos.x = -145');
+        await wait(() => planes[1].pos.x < -100 && wing.eval('planes[1].pos.x') > 100);
+        if (matchEnded || projectiles.length) throw Error('Unexpected combat');
+        wing.openHangar();
+        await wait(() => planes.length === 1 && !flight.ready);
+        openHangar();
+        document.getElementById('opt-mode').value = 'duel';
+        syncModeOptionVisibility();
+        startArena();
+        if (planes.length !== 2 || gameMode !== 'duel') throw Error('Duel failed');
+        openHangar();
+      })()`);
+      assert.deepEqual(exceptions, []);
+      console.log('PASS: WebRTC pairing, capacity, aircraft, two-way movement, disconnect, single player');
+      return;
+    }
     assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 30);
     assert.deepEqual(await evaluate('nationalFleets.raf.map(s => s.id).sort()'),
       ['beaufighter','hurricane','mosquito','spitfire','tempest','typhoon']);
@@ -590,6 +651,8 @@ const { pathToFileURL } = require('node:url');
     console.log('PASS: hangar DE/EN, filters, modes, integrations, six viewports, launch and return');
   } finally {
     socket?.close();
+    server?.close();
+    server?.closeAllConnections();
     const exited = new Promise(resolve => browser.once('exit', resolve));
     if (browser.exitCode === null) { browser.kill(); await exited; }
     clearTimeout(timeout);

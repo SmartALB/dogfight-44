@@ -22,6 +22,7 @@ let lockedTargetId = null;
 let matchEnded = false;
 
 function checkMatchEnd() {
+  if (gameMode === 'flight') return;
   if (!gameActive || matchEnded || gameMode === 'practice' || !playerPlane || !playerPlane.alive) return;
   let hostilesAlive = 0;
   let hostilesCrashing = 0;
@@ -56,6 +57,7 @@ function lockClosestTargetToCrosshair() {
 }
 
 function isHostile(a, b) {
+  if (gameMode === 'flight') return false;
   if (!a || !b || a === b) return false;
   if (gameMode === 'practice') return a.isPlayer && !b.isPlayer;
   if (gameMode === 'duel') return a !== b;
@@ -63,6 +65,7 @@ function isHostile(a, b) {
 }
 
 function spawnPlaneInArena(plane) {
+  if (gameMode === 'flight') return plane.spawn(new THREE.Vector3(0, 700, 750), 0);
   // Optional Runway Takeoff from Home Airfield for Player
   if (plane.isPlayer && inputOpts.runwayStart && gameMode !== 'duel' && gameMode !== 'practice') {
     const homeAF = plane.side === 'allied' ? AIRFIELDS[0] : AIRFIELDS[1];
@@ -144,11 +147,13 @@ function teamRoster(pool, count) {
 }
 
 function startArena() {
+  if (gameMode === 'flight') flight.stop();
   llmPilot.benchmark?.abort();
   showPilotDebug = document.getElementById('opt-pilot-debug').checked;
   showAirTraffic = document.getElementById('opt-traffic').checked && document.getElementById('opt-mode').value !== 'practice';
   resetAirfieldStats();
   nextTrafficDisplay = 0;
+  if (document.getElementById('opt-mode').value === 'flight') showAirTraffic = showPilotDebug = false;
   document.getElementById('air-traffic').hidden = !showAirTraffic;
   sound.init();
   sound.updateFlight(0, 0, 0, false);
@@ -208,7 +213,10 @@ function startArena() {
   const allNames = [...CALLSIGNS_ALLIED, ...CALLSIGNS_AXIS];
 
   let nextId = 1;
-  if (gameMode === 'duel') {
+  if (gameMode === 'flight') {
+    inputOpts.flakEnabled = false;
+    flight.start();
+  } else if (gameMode === 'duel') {
     const rivalChoice = document.getElementById('opt-rival').value;
     const rivalPool = pSpec.side === 'allied' ? axisPool : alliedPool;
     const rivalSpec = (rivalChoice && rivalChoice !== 'random' && AIRCRAFT_SPECS[rivalChoice])
@@ -300,6 +308,7 @@ function respawnPlayer() {
 }
 
 function openHangar() {
+  if (gameMode === 'flight') flight.stop();
   gameActive = false;
   paused = false;
   resetTouchInputs();
@@ -312,6 +321,7 @@ function openHangar() {
 }
 
 function showDeathScreen(reason) {
+  if (gameMode === 'flight') flight.stop('left');
   renderAirTraffic(true);
   gameActive = false;
   resetTouchInputs();
@@ -389,6 +399,7 @@ function updateMouseJoyVisibility() {
 }
 
 function updateScoreUI() {
+  if (gameMode === 'flight') return flight.display();
   const left = document.getElementById('hud-score-left');
   const right = document.getElementById('hud-score-right');
   const tr = L();
@@ -563,7 +574,7 @@ function updateHangarBrief() {
   const mode = document.getElementById('opt-mode');
   document.getElementById('mission-brief').textContent = tr.briefs[mode.value] || '';
   document.getElementById('launch-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
-  const start = document.getElementById('opt-runway-start').checked ? tr.runwayStart : tr.airStart;
+  const start = mode.value !== 'flight' && document.getElementById('opt-runway-start').checked ? tr.runwayStart : tr.airStart;
   document.getElementById('launch-mission').textContent = `${mode.selectedOptions[0].textContent} · ${start}`;
 }
 
@@ -802,10 +813,14 @@ function syncModeOptionVisibility() {
   document.getElementById('wrap-nations').style.display = m === 'nations' ? 'flex' : 'none';
   document.getElementById('wrap-bots').style.display = ['team', 'nations', 'ffa'].includes(m) ? 'flex' : 'none';
   const aiWrap = document.getElementById('wrap-ai-diff');
-  if (aiWrap) aiWrap.style.display = m === 'practice' ? 'none' : 'flex';
+  const noAI = m === 'practice' || m === 'flight';
+  if (aiWrap) aiWrap.style.display = noAI ? 'none' : 'flex';
+  for (const id of ['opt-runway-start', 'opt-flak', 'opt-friendly-fire', 'opt-inf-ammo']) {
+    document.getElementById(id).disabled = m === 'flight';
+  }
   document.getElementById('wrap-personality').style.display = m === 'duel' ? 'flex' : 'none';
   for (const id of ['wrap-debug','wrap-traffic']) {
-    document.getElementById(id).style.display = m === 'practice' ? 'none' : 'flex';
+    document.getElementById(id).style.display = noAI ? 'none' : 'flex';
   }
   updateHangarBrief();
 }

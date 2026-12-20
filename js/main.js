@@ -42,6 +42,8 @@ function animate(now) {
   lastTime = now;
 
   pollGamepadGlobal();
+  const testFlight = gameMode === 'flight';
+  if (gameActive && testFlight) flight.tick(now, dt);
 
   if (gameActive && paused) {
     sound.updateFlight(0, 0, 0, false);
@@ -51,7 +53,8 @@ function animate(now) {
 
   if (gameActive && playerPlane && playerPlane.alive) {
     readPlayerControls(playerPlane, dt);
-    playerPlane.stepPhysics(dt);
+    if (testFlight) playerPlane.fireMG = playerPlane.fireCannon = false;
+    if (!testFlight || flight.ready) playerPlane.stepPhysics(dt);
 
     // Animate 3D cockpit stick, throttle quadrant, flaps lever & instruments
     if (playerPlane.cockpit && !clearTouchView()) {
@@ -67,7 +70,7 @@ function animate(now) {
     }
 
     // Update AI planes (including visibly spiraling/burning downed planes!)
-    for (let i = 1; i < planes.length; i++) {
+    for (let i = 1; !testFlight && i < planes.length; i++) {
       if (planes[i].alive) {
         updateAI(planes[i], dt);
         planes[i].stepPhysics(dt);
@@ -78,9 +81,11 @@ function animate(now) {
       }
     }
 
-    checkAircraftCollisions();
-    for (const p of planes) {
-      if (p.spec.rearGun && p.alive) updateRearGunner(p, dt);
+    if (!testFlight) {
+      checkAircraftCollisions();
+      for (const p of planes) {
+        if (p.spec.rearGun && p.alive) updateRearGunner(p, dt);
+      }
     }
     updateProjectiles(dt);
     updateParticles(dt);

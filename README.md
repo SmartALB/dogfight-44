@@ -7,6 +7,23 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 
 *(Built-in **English / German** UI with automatic browser language detection and in-hangar `DE | EN` toggle.)*
 
+## Local multiplayer flight test (experimental)
+
+Run `node server/local.cjs` from the repository root (Node 22+, no npm install).
+Open **http://127.0.0.1:8045/** in two side-by-side browser windows on the same
+computer. In both hangars, select **Multiplayer · Test flight (local)**, choose
+an aircraft and launch. Keep both windows visible. The first pilot waits for
+the second, then both start facing each other 1,500 m apart. Enable markers
+to spot the other pilot.
+
+The loopback-only server pairs two pilots; WebRTC carries movement directly.
+No weapons, flak, aircraft collisions, AI, accounts or payments in this mode.
+After a disconnect, both pilots return to the hangar with Esc and relaunch.
+Stop the server with Ctrl+C. This mode is not available on GitHub Pages.
+
+Automated check (with the server stopped and Chromium installed):
+`node tests/hangar.cjs --flight`.
+
 ## Screenshots
 
 ![Cockpit pursuit of a smoking Spitfire with live pilot telemetry and a lead indicator](screenshots/duel-telemetry.webp)
