@@ -378,7 +378,7 @@ function spawnParticle(pos, type, burst = false) {
              : type === 'spark' ? 0.25
              : type === 'flakSmoke' ? 2.4
              : (burst ? 1.5 : 1.1);
-  particles.push({ mesh, vel, life, maxLife: life, grow: type === 'smoke' || type === 'flakSmoke' || type === 'fire' || type === 'tracerSmoke' });
+  particles.push({ mesh, vel, life, maxLife: life, scale, grow: type === 'smoke' || type === 'flakSmoke' || type === 'fire' || type === 'tracerSmoke' });
 }
 
 const trailSegments = [];
@@ -435,7 +435,7 @@ function updateParticles(dt) {
     const p = particles[i];
     p.life -= dt;
     p.mesh.position.addScaledVector(p.vel, dt);
-    if (p.grow) p.mesh.scale.multiplyScalar(1 + dt * 1.5);
+    if (p.grow) p.scale *= 1 + dt * 1.5;
     if (p.life <= 0) {
       scene.remove(p.mesh);
       particles.splice(i, 1);

@@ -137,8 +137,10 @@ function teamRoster(pool, count) {
   const fighters = pool.filter(s => !s.groundAttack);
   const slots = strike.length ? Math.max(1, Math.round(count / 5)) : 0;
   const offset = Math.floor(Math.random() * strike.length);
+  // Rotate the roster so even late entries like the Hornisse fly in small matches.
+  const fighterOffset = Math.floor(Math.random() * fighters.length);
   return Array.from({ length: count }, (_, i) =>
-    i < count - slots ? fighters[i % fighters.length] : strike[(i + offset) % strike.length]);
+    i < count - slots ? fighters[(i + fighterOffset) % fighters.length] : strike[(i + offset) % strike.length]);
 }
 
 function startArena() {
@@ -583,7 +585,7 @@ function updateAircraftPreview() {
   ];
   document.getElementById('aircraft-preview').innerHTML = `
     <div class="aircraft-view">
-      <span class="style-badge">${s.groundAttack ? tr.strikeRole : tr.combatStyles[PILOT_STYLES[id]]}</span>
+      <span class="style-badge">${s.multirole ? tr.multirole + ' · ' : ''}${s.groundAttack ? tr.strikeRole : tr.combatStyles[PILOT_STYLES[id]]}</span>
       <div class="plane-side ${s.side}">${tr.sides[PLANE_SIDE_KEY[id]] || s.sideLabel}</div>
       <h2>${s.name}</h2>
       ${src ? `<img src="${src}" alt="" draggable="false">` : ''}

@@ -967,6 +967,13 @@ Object.assign(AIRCRAFT_SPECS, {
   }
 });
 
+// Secondary role only: these aircraft still fill fighter slots, not the
+// reserved ground-attack slots. Assign after sharing airframe defaults.
+for (const id of ['spitfire', 'hurricane', 'tempest', 'typhoon', 'mosquito',
+  'p51', 'p47', 'p38', 'corsair', 'fw190', 'me410', 'yak9t', 'ki84']) {
+  AIRCRAFT_SPECS[id].multirole = true;
+}
+
 // Fit defensive guns after airframe inheritance: neither the Hs 129 nor the
 // Mosquito inherits the Me 410's remote mounts. Angles and ranges are gameplay limits.
 AIRCRAFT_SPECS.me410.rearGun = {

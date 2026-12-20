@@ -13,6 +13,18 @@ function clearTouchView() {
 
 const touchSight = document.getElementById('touch-sight');
 function renderView() {
+  // Keep incoming fire and rear tracers from filling the chase camera.
+  // Use the final camera position, without changing trajectories or hit tests.
+  const chase = gameActive && playerPlane?.alive && inputOpts.cameraMode === 'chase';
+  for (const {mesh} of projectiles) {
+    const scale = chase ? Math.min(1, camera.position.distanceTo(mesh.position) / 32) : 1;
+    mesh.scale.set(scale, scale, scale * scale);
+  }
+  for (const {mesh, scale} of particles) {
+    const fade = chase ? THREE.MathUtils.smoothstep(camera.position.distanceTo(mesh.position), 4, 58) : 1;
+    mesh.scale.setScalar(scale * fade);
+    mesh.visible = fade > 0;
+  }
   const clear = clearTouchView();
   if (touchSight.hidden === !!clear) touchSight.hidden = !clear;
   if (!clear) return renderer.render(scene, camera);

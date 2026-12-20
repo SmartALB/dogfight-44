@@ -155,6 +155,7 @@ const I18N = {
     statArmor: 'Panzerung',
     armor: { veryLight: 'Sehr leicht', light: 'Leicht', medium: 'Mittel', heavy: 'Schwer', veryHeavy: 'Sehr schwer' },
     strikeRole: 'Bodenangriff',
+    multirole: 'Allrounder',
     ftabAll: 'Alle (30)', ftabAllied: 'Alliierte (17)', ftabAxis: 'Achse (13)',
     sides: {
       raf: 'Alliierte · RAF', usaaf: 'Alliierte · USAAF', usn: 'Alliierte · US Navy',
@@ -404,6 +405,7 @@ const I18N = {
     statArmor: 'Armor',
     armor: { veryLight: 'Very light', light: 'Light', medium: 'Medium', heavy: 'Heavy', veryHeavy: 'Very heavy' },
     strikeRole: 'Ground attack',
+    multirole: 'Multirole',
     ftabAll: 'All (30)', ftabAllied: 'Allies (17)', ftabAxis: 'Axis (13)',
     sides: {
       raf: 'Allies · RAF', usaaf: 'Allies · USAAF', usn: 'Allies · US Navy',

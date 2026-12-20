@@ -240,3 +240,32 @@ vm.runInContext(`
   assert.equal(planFlakAttack(npc, 0, 374, false, parked, 10), null, 'no duel strike role');
 `, context);
 console.log('PASS: team suppression, runway targets, final approach, low flight and break-off');
+
+vm.runInContext(`
+  gameMode = 'team';
+  inputOpts.flakEnabled = true;
+  npc.spec.groundAttack = false;
+  npc.spec.multirole = true;
+  flakBatteries[1].alive = true;
+  npc.flakAttackCooldown = 0;
+  npc.pos.z = 4500;
+  assert.equal(planFlakAttack(npc, 0, 374, false), null, 'no cross-map diversion');
+  npc.pos.z = 3800;
+  assert.equal(planFlakAttack(npc, 0, 374, false).battery, flakBatteries[1]);
+  high.pos.z = -900;
+  npc.lastStrikeWasFlak = true;
+  assert.equal(select(parked).moving, parked, 'multirole follow-up on runway');
+  npc.lastStrikeWasFlak = false;
+  inputOpts.flakEnabled = false;
+  assert.equal(select(final).moving, final, 'multirole final approach');
+  low.pos.y = 200;
+  assert.equal(select(low).moving, low, 'multirole low flyer');
+  planFlakAttack(npc, 0, 374, true);
+  assert.equal(npc.flakAttackCooldown, 10, 'return to air combat between passes');
+  const advancePilot = () => null;
+  high.pos.z = 700;
+  assert.equal(select(low), null, 'nearby interceptor stops a multirole run');
+  gameMode = 'ffa';
+  assert.equal(strikeProfile(npc), null);
+`, context);
+console.log('PASS: multirole patrol radius, opportunities, recovery and mode limits');

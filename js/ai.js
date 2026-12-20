@@ -142,6 +142,13 @@ function computeIterativeLead(ai, target, projSpeed, gravMult, leadMult, out) {
 const FLAK_FIRE_RANGE_MG = 850;
 const FLAK_FIRE_RANGE_CANNON = 700;
 const STRIKE_RANGE = 1000;
+const SPECIALIST = { radius: Infinity, threat: 200, cooldown: 3, ceiling: 2300 };
+const MULTIROLE = { radius: 4200, threat: 850, cooldown: 10, ceiling: 1650 };
+
+function strikeProfile(ai) {
+  if (gameMode !== 'team') return null;
+  return ai.spec.groundAttack ? SPECIALIST : ai.spec.multirole ? MULTIROLE : null;
+}
 
 // Lower cost wins. A player has no NPC landing plan, so also recognize
 // a descending, gear-down approach near a runway. Heights are above terrain.
@@ -154,13 +161,14 @@ function strikeAircraftCost(p, distance) {
 }
 
 function planFlakAttack(ai, dt, agl, blocked, aircraft = null, aircraftCost = Infinity) {
-  const strike = gameMode === 'team' && ai.spec.groundAttack;
+  const profile = strikeProfile(ai);
+  const strike = !!profile;
   const armed = (ai.spec.mgAmmo > 0 && (inputOpts.infiniteAmmo || ai.mgAmmo > 0)) ||
     (ai.spec.cannonAmmo > 0 && (inputOpts.infiniteAmmo || ai.cannonAmmo > 0));
   if (blocked || (!inputOpts.flakEnabled && !strike) || gameMode === 'practice' || !armed ||
       ai.onGround || ai.airfieldPlan || ai.hp < ai.spec.hp * 0.65 ||
       ai.speed < ai.stallReference * 1.5) {
-    if (ai.flakAttack) ai.flakAttackCooldown = strike ? 3 : 8;
+    if (ai.flakAttack) ai.flakAttackCooldown = profile?.cooldown ?? 8;
     ai.flakAttack = null;
     return null;
   }
@@ -168,12 +176,12 @@ function planFlakAttack(ai, dt, agl, blocked, aircraft = null, aircraftCost = In
   // Reconsider a long transit if an easier aircraft appears on the way.
   // Keep the objective locked during the actual pass and pull-out.
   if (strike && attack?.phase === 'approach' && attack.battery && aircraft &&
-      aircraftCost < ai.pos.distanceTo(attack.battery.pos) * 0.45 && agl >= 260 && agl <= 2300) {
+      aircraftCost < ai.pos.distanceTo(attack.battery.pos) * 0.45 && agl >= 260 && agl <= profile.ceiling) {
     attack = ai.flakAttack = null;
   }
   if (!attack) {
-    if (ai.flakAttackCooldown > 0 || agl < 260 || agl > (strike ? 2300 : 1300)) return null;
-    let battery = null, distance = strike ? Infinity : 3200;
+    if (ai.flakAttackCooldown > 0 || agl < 260 || agl > (profile?.ceiling ?? 1300)) return null;
+    let battery = null, distance = profile?.radius ?? 3200;
     for (const fb of inputOpts.flakEnabled ? flakBatteries : []) {
       if (!fb.alive || !canDamageFlak(ai, fb)) continue;
       let d = ai.pos.distanceTo(fb.pos);
@@ -184,7 +192,7 @@ function planFlakAttack(ai, dt, agl, blocked, aircraft = null, aircraftCost = In
     // At comparable distances silence live guns first. A much closer aircraft
     // is worth a pass en route, even with batteries on the far side of the map.
     const followUp = ai.lastStrikeWasFlak && aircraft && ai.pos.distanceTo(aircraft.pos) < 2400;
-    const moving = strike && aircraft && (followUp || aircraftCost < distance * 0.5) ? aircraft : null;
+    const moving = strike && aircraft && (!battery || followUp || aircraftCost < distance * 0.5) ? aircraft : null;
     if (moving) battery = null;
     const objective = moving || battery;
     if (!objective) return null;
@@ -232,7 +240,7 @@ function planFlakAttack(ai, dt, agl, blocked, aircraft = null, aircraftCost = In
     aim.y = Math.max(ai.pos.y + 250, getTerrainHeight(aim.x, aim.z) + 400);
     if (attack.elapsed > 6) {
       ai.flakAttack = null;
-      ai.flakAttackCooldown = strike ? 3 : 15;
+      ai.flakAttackCooldown = profile?.cooldown ?? 15;
     }
   }
   return { battery: attack.battery, target: fb, aim, firing, strike };
@@ -352,15 +360,20 @@ function updateAI(ai, dt) {
   let bestDist = Infinity;
   let sixThreat = null;
   let sixThreatDist = Infinity;
-  const strike = gameMode === 'team' && ai.spec.groundAttack;
+  const strike = strikeProfile(ai);
+  let closeAirThreat = false;
   let strikeTarget = null, strikeCost = Infinity;
 
   for (const other of planes) {
     if (!other.alive || !isHostile(ai, other)) continue;
     const d = ai.pos.distanceTo(other.pos);
-    if (strike) {
+    if (strike && d < strike.radius) {
       const cost = strikeAircraftCost(other, d);
       if (cost < strikeCost) { strikeCost = cost; strikeTarget = other; }
+      // Do not mistake the runway target itself for an interceptor.
+      if (d < 200 || (d < strike.threat && !Number.isFinite(cost))) closeAirThreat = true;
+    } else if (d < 1400) {
+      closeAirThreat = true;
     }
 
     // Local direction to other aircraft
@@ -413,7 +426,7 @@ function updateAI(ai, dt) {
   }
 
   // Light flak hits aren't a tail chase. Damage and service limits still apply.
-  const recentHit = ai.aiHitTimer > 2.6 && !(strike && ai.lastAttacker?.isFlak);
+  const recentHit = ai.aiHitTimer > 2.6 && !(strike === SPECIALIST && ai.lastAttacker?.isFlak);
   // Trigger defensive Break-Turn / Rolling Scissors when hit or threatened on six
   if (ai.aiEvadeTimer > 0) {
     ai.aiEvadeTimer -= dt;
@@ -475,7 +488,6 @@ function updateAI(ai, dt) {
     target = ai.duelState.target;
     bestDist = ai.pos.distanceTo(target.pos);
   }
-  const closeAirThreat = planes.some(p => p.alive && isHostile(ai, p) && ai.pos.distanceTo(p.pos) < (strike ? 200 : 1400));
   const groundAttack = planFlakAttack(ai, dt, agl, outside || defensive || closeAirThreat || ai.aiEvadeTimer > 0,
     strikeTarget, strikeCost);
   const avoidFlak = dangerEnemyAF && (!target || bestDist > 520);

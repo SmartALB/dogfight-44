@@ -428,6 +428,35 @@ const { pathToFileURL } = require('node:url');
     })()`);
     assert.deepEqual(defensive, [['me410',2,2], ['beaufighter',1,1], ['il2',1,1], ['ki51',1,1]]);
     console.log('PASS: automatic rear guns, arcs, friendly clearance, ammo, rearming, HUD and NPCs');
+    if (process.env.HORNET_SCREENSHOT) {
+      await viewport(844, 390);
+      const chase = await evaluate(`(async () => {
+        openHangar();
+        selectedSpecId = 'me410';
+        document.getElementById('opt-mode').value = 'duel';
+        document.getElementById('opt-rival').value = 'spitfire';
+        document.getElementById('opt-control').value = 'touch';
+        document.getElementById('opt-inf-ammo').checked = false;
+        inputOpts.cameraMode = 'chase';
+        startArena();
+        const p = playerPlane, rival = planes[1];
+        p.spawn(new THREE.Vector3(0, 900, 0), 0);
+        rival.spawn(new THREE.Vector3(0, 900, 230), 0);
+        camera.position.copy(p.pos).add(new THREE.Vector3(0, 3.2, 14.5));
+        const hp = rival.hp;
+        for (let frame=0; frame<160 && p.alive && rival.alive; frame++) {
+          await new Promise(requestAnimationFrame);
+          if (p.rearFlash && rival.hp < hp) break;
+        }
+        paused = true;
+        return { camera:inputOpts.cameraMode, rival:rival.spec.name, damage:hp-rival.hp,
+          rearShots:p.spec.rearGun.ammo-p.rearAmmo, hud:document.getElementById('fp-rear').textContent };
+      })()`);
+      console.log('Hornisse chase', chase);
+      const shot = await send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.HORNET_SCREENSHOT, Buffer.from(shot.data, 'base64'));
+      assert.ok(chase.camera === 'chase' && chase.damage > 0 && chase.rearShots >= 2);
+    }
     const runs = await evaluate(`(() => {
       openHangar();
       gameMode = 'team';
@@ -439,7 +468,7 @@ const { pathToFileURL } = require('node:url');
       const random = Math.random;
       let seed = 44;
       Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
-      for (const spec of Object.values(AIRCRAFT_SPECS).filter(s => s.groundAttack)) {
+      for (const spec of Object.values(AIRCRAFT_SPECS).filter(s => s.groundAttack || s.multirole)) {
         const ai = new Aircraft(1, spec, false, 'Strike');
         setPilotProfile(ai, 'adaptive');
         planes = [ai];
@@ -470,7 +499,7 @@ const { pathToFileURL } = require('node:url');
       return results;
     })()`);
     console.log('Strike passes', runs);
-    assert.equal(runs.length, 5);
+    assert.equal(runs.length, 18);
     assert.ok(runs.every(r => r.fired && r.alive && r.hp < 160));
     assert.equal(await evaluate(`document.getElementById('menu-overlay').style.display !== 'none'`), true);
     assert.deepEqual(exceptions, [], 'runtime errors during interactions');
