@@ -443,11 +443,10 @@ const { pathToFileURL } = require('node:url');
       paused = true;
       const frame = p.cockpit.group.getObjectByName('Me410-Kanzel');
       const outside = p.canopyMesh.getObjectByName('Me410-Kanzel');
-      return !!frame && !!outside && !p.canopyMesh.visible && p.cockpit.group.visible &&
-        frame.getWorldPosition(new THREE.Vector3()).distanceTo(outside.getWorldPosition(new THREE.Vector3())) < .001 &&
-        camera.position.distanceTo(p.pos) > 1.8;
+      return !frame && !!outside && !p.canopyMesh.visible && p.cockpit.group.visible &&
+        Math.abs(camera.position.distanceTo(p.pos) - Math.hypot(.96, .08)) < .05;
     })()`);
-    assert.ok(cockpit410, 'Me 410 pilot eye and matching internal/external canopy frames');
+    assert.ok(cockpit410, 'Me 410 standard pilot view and custom exterior canopy');
     if (process.env.COCKPIT_SCREENSHOT) {
       const shot = await send('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(process.env.COCKPIT_SCREENSHOT, Buffer.from(shot.data, 'base64'));

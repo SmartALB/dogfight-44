@@ -528,8 +528,7 @@ function invasionPaint(base, axis, start, width) {
 }
 
 // Me 410: longitudinal sections through the sloping windscreen and the
-// two crew stations. Use the same ribs inside and outside the aircraft.
-const hornisseOffset = new THREE.Vector3(0, 0.18, -1.72);
+// two crew stations of the exterior model.
 let hornisseFrameGeometry, hornisseGlassGeometry;
 function hornisseCanopy(parent, metal, glass) {
   if (!hornisseFrameGeometry) buildHornisseGeometry();
@@ -1783,7 +1782,7 @@ function buildCockpit(spec) {
   const redHandle = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), redKnobMat);
   redHandle.position.set(0.42, 0.60, -0.34);
   g.add(redHandle);
-  if (pal.fuelTube && id !== 'me410') {
+  if (pal.fuelTube) {
     const fuelLine = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.52, 8), yellowKnobMat);
     fuelLine.rotation.x = Math.PI / 2;
     fuelLine.position.set(0.44, 0.77, -0.38);
@@ -1820,17 +1819,7 @@ function buildCockpit(spec) {
   g.add(flapsPivot);
 
   // 5. DISTINCTIVE NATION-SPECIFIC WINDSCREEN & CANOPY ARCHITECTURE
-  if (id === 'me410') {
-    g.position.copy(hornisseOffset);
-    hornisseCanopy(g, frameMat).position.sub(g.position);
-    frameMat.emissive.setHex(0x24292a);
-    dash.position.z = -.72;
-    dashFrame.position.z = -.73;
-    coaming.scale.set(.93,.55,.72);
-    coaming.position.z = -.83;
-    crashPad.position.set(0,.801,-.708);
-    crashPad.scale.set(.58,.94,.58);
-  } else if (pal.frameStyle === 'rafArch') {
+  if (pal.frameStyle === 'rafArch') {
     // Classic RAF Spitfire / Hurricane curved arch-top armored windscreen!
     const arch = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.024, 8, 22, Math.PI), frameMat);
     arch.position.set(0, 0.90, -0.66);
@@ -1849,7 +1838,7 @@ function buildCockpit(spec) {
     bow.rotation.x = 0.34;
     g.add(bow);
   } else if (pal.frameStyle === 'lwArmored') {
-    // Heavy angular Luftwaffe armored windscreen (Bf 109 / Fw 190 / Ta 152)
+    // Heavy angular Luftwaffe armored windscreen (Bf 109 / Fw 190 / Ta 152 / Me 410)
     const strutGeo = new THREE.BoxGeometry(0.048, 0.62, 0.048);
     for (const s of [-1, 1]) {
       const frontStrut = new THREE.Mesh(strutGeo, frameMat);
@@ -1934,7 +1923,7 @@ function buildCockpit(spec) {
   );
   windGlass.position.set(0, 1.01, -0.74);
   windGlass.rotation.x = 0.48;
-  if (id !== 'me410') g.add(windGlass);
+  g.add(windGlass);
 
   // Rear-View Mirror (RAF oval vs USAAF rectangular)
   if (pal.hasMirror) {
@@ -2073,7 +2062,7 @@ function buildCockpit(spec) {
   stickRedMat.depthWrite = false;
 
   const stickPivot = new THREE.Group();
-  stickPivot.position.set(0, 0.28, id === 'me410' ? -0.36 : -0.35);
+  stickPivot.position.set(0, 0.28, -0.35);
   const stickBoot = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.08, 10), crashPadMat);
   stickBoot.position.y = 0.04;
   stickBoot.renderOrder = 13;
@@ -2212,57 +2201,8 @@ function drawWarningLamp(ctx, x, y, label, active, onColor, offColor) {
   ctx.restore();
 }
 
-function drawHornissePanel(ctx, plane) {
-  // Stepped flight-instrument cluster and paired engine dials. Engine
-  // indications use simulated output, not a separate prop governor model.
-  ctx.fillStyle = '#171d20';
-  ctx.fillRect(0,0,768,384);
-  for (const [x,y,w,h] of [[8,38,195,330],[557,38,203,330],[206,9,348,258],[320,270,128,112]]) {
-    ctx.fillStyle = '#373e41';
-    ctx.fillRect(x,y,w,h);
-    ctx.strokeStyle = '#596163';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(x,y,w,h);
-    ctx.fillStyle = '#101314';
-    for (const dx of [9,w-9]) for (const dy of [9,h-9]) ctx.fillRect(x+dx,y+dy,5,5);
-  }
-  const sweep = f => Math.PI * (-1.25 + 1.5 * THREE.MathUtils.clamp(f,0,1));
-  const dial = (x,y,r,label,value,angle,warn=false) =>
-    drawAnalogGauge(ctx,x,y,r,label,String(value),angle,warn,null,'#171a1c','#ede8d5','#eee9db');
-  const speed = Math.round(plane.speed*3.6), alt = Math.round(plane.pos.y);
-  dial(268,78,48,'km/h',speed,sweep(speed/900),plane.stallAmount>.4);
-  dial(381,78,48,'m',alt,Math.PI*(2*(alt%1000)/1000-.5));
-  dial(494,78,48,'m/s',Math.round(plane.vel.y),sweep(.5+plane.vel.y/80));
-  _fwd.set(0,0,-1).applyQuaternion(plane.quat);
-  const course = Math.atan2(_fwd.x,-_fwd.z);
-  dial(268,195,47,'Kurs',(360+Math.round(course*180/Math.PI))%360,course-Math.PI/2);
-  dial(494,195,47,'°C',Math.round(plane.engineTemp),sweep(plane.engineTemp/130),plane.engineTemp>105);
-  ctx.save();
-  ctx.translate(381,195);
-  ctx.beginPath(); ctx.arc(0,0,49,0,2*Math.PI);
-  ctx.fillStyle = '#0e1215'; ctx.fill(); ctx.clip();
-  ctx.rotate(-plane.rollAngle);
-  ctx.fillStyle = '#656764';
-  ctx.fillRect(-50,plane.pitchAngle*60,100,100);
-  ctx.restore();
-  ctx.fillStyle = '#eee9db';
-  ctx.fillRect(349,194,64,3);
-  ctx.fillRect(379,189,4,12);
-  for (const [x,key,side] of [[106,'engineL','L'],[658,'engineR','R']]) {
-    const power = plane.effThrottle * Math.max(0,plane.parts[key])/100;
-    dial(x,115,53,'U/min '+side,Math.round(2600*power),sweep(power/1.2),!plane.parts[key]);
-    dial(x,239,48,'Leist.',Math.round(100*power)+'%',sweep(power/1.2),plane.wep);
-  }
-  dial(384,324,43,'g',plane.gForce.toFixed(1),sweep((plane.gForce+4)/12));
-}
-
 function updateCockpitInstruments(cockpit, plane) {
   const ctx = cockpit.dashCtx;
-  if (plane.spec.id === 'me410') {
-    drawHornissePanel(ctx, plane);
-    cockpit.dashTex.needsUpdate = true;
-    return;
-  }
   const pal = cockpit.pal || COCKPIT_PALETTES.lw;
   const lbl = pal.labels;
   const bz = pal.bezels || {};

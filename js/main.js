@@ -97,8 +97,7 @@ function animate(now) {
     const sy = (Math.random() - 0.5) * shake;
 
     if (inputOpts.cameraMode === 'cockpit') {
-      _v1.set(sx, 0.96 + sy, 0.08).add(playerPlane.cockpit.group.position)
-        .applyQuaternion(playerPlane.quat).add(playerPlane.pos);
+      _v1.set(sx, 0.96 + sy, 0.08).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
       camera.position.copy(_v1);
       camera.quaternion.copy(playerPlane.quat);
     } else {
