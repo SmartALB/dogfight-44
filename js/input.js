@@ -10,6 +10,9 @@ const isTouchDevice = ('ontouchstart' in window)
 const keys = {};
 const inputOpts = {
   controlMode: isTouchDevice ? 'touch' : 'mouseaim',
+  floating: true,
+  combined: true,
+  clearView: true,
   invertPitch: true,
   showMarkers: true,
   infiniteAmmo: false,
@@ -127,18 +130,24 @@ function isTouchControlMode(mode = inputOpts.controlMode) {
   return mode === 'touch' || mode === 'gyro';
 }
 
-function resetTouchInputs() {
+function resetStick() {
   touchStickX = 0;
   touchStickY = 0;
   touchStickPtrId = null;
+  const base = document.getElementById('touch-stick-base');
+  const knob = document.getElementById('touch-stick-knob');
+  if (base) base.style.transform = '';
+  if (knob) knob.style.transform = 'translate(-50%, -50%)';
+}
+
+function resetTouchInputs() {
+  resetStick();
   touchThrottlePtrId = null;
   touchFireMG = false;
   touchFireCannon = false;
   touchYawL = false;
   touchYawR = false;
-  const knob = document.getElementById('touch-stick-knob');
-  if (knob) knob.style.transform = 'translate(-50%, -50%)';
-  for (const id of ['btn-fire-mg', 'btn-fire-cn', 'btn-yaw-l', 'btn-yaw-r']) {
+  for (const id of ['btn-fire-mg', 'btn-fire-cn', 'btn-fire-all', 'btn-yaw-l', 'btn-yaw-r']) {
     const el = document.getElementById(id);
     if (el) el.classList.remove('pressed');
   }
@@ -210,6 +219,9 @@ window.addEventListener('orientationchange', () => {
   gyroZeroPitch = null;
   gyroZeroRoll = null;
 });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && gameActive && !paused && isTouchControlMode()) togglePause();
+});
 window.addEventListener('blur', () => {
   mouseDownL = false;
   mouseDownR = false;
@@ -224,7 +236,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (!gameActive || paused) {
-    if (!gameActive && e.code === 'Enter' && document.getElementById('death-overlay').style.display === 'flex') {
+    if (!gameActive && e.code === 'Enter' && e.target?.tagName !== 'SELECT' && document.getElementById('death-overlay').style.display === 'flex') {
       if (matchEnded) startArena();
       else respawnPlayer();
     }
@@ -232,7 +244,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'Tab') { e.preventDefault(); if (playerPlane) playerPlane.wep = !playerPlane.wep; }
   if (e.code === 'KeyG' && playerPlane) { playerPlane.flaps = !playerPlane.flaps; }
-  if (e.code === 'KeyL' && playerPlane && !playerPlane.onGround) { playerPlane.gearDown = !playerPlane.gearDown; }
+  if (e.code === 'KeyL' && playerPlane && !playerPlane.onGround && !playerPlane.spec.fixedGear) { playerPlane.gearDown = !playerPlane.gearDown; }
   if (e.code === 'KeyC') {
     inputOpts.cameraMode = inputOpts.cameraMode === 'cockpit' ? 'chase' : 'cockpit';
     updateCameraVisibility();
@@ -242,6 +254,7 @@ window.addEventListener('keydown', (e) => {
     const idx = order.indexOf(inputOpts.controlMode);
     inputOpts.controlMode = order[(idx + 1) % order.length];
     document.getElementById('opt-control').value = inputOpts.controlMode;
+    document.getElementById('opt-control').dispatchEvent(new Event('change'));
     mjX = 0; mjY = 0;
     resetTouchInputs();
     if (inputOpts.controlMode === 'gyro') requestGyroPermission();
@@ -520,6 +533,11 @@ function initTouchControls() {
       const rect = stickBase.getBoundingClientRect();
       touchStickOriginX = rect.left + rect.width * 0.5;
       touchStickOriginY = rect.top + rect.height * 0.5;
+      if (inputOpts.floating) {
+        stickBase.style.transform = `translate(${e.clientX - touchStickOriginX}px, ${e.clientY - touchStickOriginY}px)`;
+        touchStickOriginX = e.clientX;
+        touchStickOriginY = e.clientY;
+      }
       updateStickFromEvent(e);
     });
 
@@ -531,13 +549,11 @@ function initTouchControls() {
 
     const releaseStick = (e) => {
       if (e.pointerId !== touchStickPtrId) return;
-      touchStickPtrId = null;
-      touchStickX = 0;
-      touchStickY = 0;
-      stickKnob.style.transform = 'translate(-50%, -50%)';
+      resetStick();
     };
     stickZone.addEventListener('pointerup', releaseStick);
     stickZone.addEventListener('pointercancel', releaseStick);
+    stickZone.addEventListener('lostpointercapture', releaseStick);
   }
 
   if (throttleTrack) {
@@ -589,17 +605,19 @@ function initTouchControls() {
       onChange(true);
     });
     const release = (e) => {
-      if (activePtr !== null && e.pointerId !== activePtr) return;
+      if (e.pointerId !== activePtr) return;
       activePtr = null;
       el.classList.remove('pressed');
       onChange(false);
     };
     el.addEventListener('pointerup', release);
     el.addEventListener('pointercancel', release);
+    el.addEventListener('lostpointercapture', release);
   };
 
   bindHold('btn-fire-mg', (v) => { touchFireMG = v; });
   bindHold('btn-fire-cn', (v) => { touchFireCannon = v; });
+  bindHold('btn-fire-all', (v) => { touchFireMG = touchFireCannon = v; });
   bindHold('btn-yaw-l', (v) => { touchYawL = v; });
   bindHold('btn-yaw-r', (v) => { touchYawR = v; });
 
@@ -617,12 +635,24 @@ function initTouchControls() {
   bindTap('btn-touch-lock', () => { if (!paused) lockClosestTargetToCrosshair(); });
   bindTap('btn-touch-flaps', () => { if (!paused && playerPlane) playerPlane.flaps = !playerPlane.flaps; });
   bindTap('btn-touch-gear', () => {
-    if (!paused && playerPlane && !playerPlane.onGround) playerPlane.gearDown = !playerPlane.gearDown;
+    if (!paused && playerPlane && !playerPlane.onGround && !playerPlane.spec.fixedGear) playerPlane.gearDown = !playerPlane.gearDown;
   });
   bindTap('btn-touch-cam', () => {
     if (paused) return;
-    inputOpts.cameraMode = inputOpts.cameraMode === 'cockpit' ? 'chase' : 'cockpit';
+    if (inputOpts.cameraMode === 'chase') {
+      inputOpts.cameraMode = 'cockpit';
+      inputOpts.clearView = true;
+    } else if (inputOpts.clearView) {
+      inputOpts.clearView = false;
+    } else {
+      inputOpts.cameraMode = 'chase';
+    }
     updateCameraVisibility();
+  });
+  bindTap('btn-touch-more', () => {
+    if (paused) return;
+    const expanded = document.body.classList.toggle('touch-details');
+    document.getElementById('btn-touch-more').setAttribute('aria-expanded', String(expanded));
   });
   bindTap('btn-touch-mute', () => { sound.setMuted(!sound.muted); });
   bindTap('btn-touch-pause', () => { togglePause(); });

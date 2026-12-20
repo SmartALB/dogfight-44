@@ -33,6 +33,16 @@ gcc -O3 -Wall -Wextra -Wno-deprecated-declarations bridge/fast_miner.c -lcrypto 
 ```
 
 ### Guidelines
+
+The hangar smoke test uses Chromium and Node.js 22+ directly, with an isolated
+temporary profile and HTTP(S) requests blocked (no LLM calls or mining):
+
+```bash
+node tests/hangar.cjs
+```
+
+Set `CHROMIUM` to override `/usr/bin/chromium`, `TEST_TMPDIR` to choose a temporary
+directory, and `SCREENSHOT` to a `.png` path for desktop and mobile captures.
 - Keep `index.html` compatible with both **GitHub Pages** and offline `file://` (no ES module imports required).
 - Keep all UI strings localized in both **German (`de`)** and **English (`en`)** in `js/i18n.js`.
 - Never commit personal Bitcoin addresses, `bridge/config.json`, or `bridge/kill_shares.json`.

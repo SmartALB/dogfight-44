@@ -22,6 +22,7 @@ let lockedTargetId = null;
 let matchEnded = false;
 
 function checkMatchEnd() {
+  if (gameMode === 'flight') return;
   if (!gameActive || matchEnded || gameMode === 'practice' || !playerPlane || !playerPlane.alive) return;
   let hostilesAlive = 0;
   let hostilesCrashing = 0;
@@ -57,12 +58,14 @@ function lockClosestTargetToCrosshair() {
 
 function isHostile(a, b) {
   if (!a || !b || a === b) return false;
+  if (gameMode === 'flight') return flight.isHostile(a, b);
   if (gameMode === 'practice') return a.isPlayer && !b.isPlayer;
   if (gameMode === 'duel') return a !== b;
   return gameMode === 'ffa' ? true : (a.side !== b.side);
 }
 
 function spawnPlaneInArena(plane) {
+  if (gameMode === 'flight') return plane.spawn(new THREE.Vector3(0, 700, 750), 0);
   // Optional Runway Takeoff from Home Airfield for Player
   if (plane.isPlayer && inputOpts.runwayStart && gameMode !== 'duel' && gameMode !== 'practice') {
     const homeAF = plane.side === 'allied' ? AIRFIELDS[0] : AIRFIELDS[1];
@@ -125,17 +128,35 @@ function spawnPlaneInArena(plane) {
       base.z + Math.sin(angle) * dist
     );
   }
-  // Face toward front-line river center
-  heading = Math.atan2(-pos.x, -pos.z);
+  // Forward is local -Z. Team formations face the river; keep FFA's outward start.
+  heading = gameMode === 'team' ? Math.atan2(pos.x, pos.z) : Math.atan2(-pos.x, -pos.z);
   plane.spawn(pos, heading);
 }
 
+// Reserve NPC slots even for a four-plane squadron. Cycle the eligible
+// national fleet separately so specialists never replace the whole escort.
+function teamRoster(pool, count) {
+  const strike = pool.filter(s => s.groundAttack);
+  const fighters = pool.filter(s => !s.groundAttack);
+  const slots = strike.length ? Math.max(1, Math.round(count / 5)) : 0;
+  const offset = Math.floor(Math.random() * strike.length);
+  // Rotate the roster so even late entries like the Hornisse fly in small matches.
+  const fighterOffset = Math.floor(Math.random() * fighters.length);
+  return Array.from({ length: count }, (_, i) =>
+    i < count - slots ? fighters[(i + fighterOffset) % fighters.length] : strike[(i + offset) % strike.length]);
+}
+
 function startArena() {
+  const mode = document.getElementById('opt-mode').value;
+  const invite = mode === 'arena' ? nostrArena.take() : null;
+  if (mode === 'arena' && !invite) return;
+  if (gameMode === 'flight') flight.stop();
   llmPilot.benchmark?.abort();
   showPilotDebug = document.getElementById('opt-pilot-debug').checked;
   showAirTraffic = document.getElementById('opt-traffic').checked && document.getElementById('opt-mode').value !== 'practice';
   resetAirfieldStats();
   nextTrafficDisplay = 0;
+  if (mode === 'flight' || invite) showAirTraffic = showPilotDebug = false;
   document.getElementById('air-traffic').hidden = !showAirTraffic;
   sound.init();
   sound.updateFlight(0, 0, 0, false);
@@ -150,6 +171,8 @@ function startArena() {
   if (typeof resetFlakBatteries === 'function') resetFlakBatteries();
 
   inputOpts.controlMode = document.getElementById('opt-control').value || inputOpts.controlMode;
+  inputOpts.floating = document.getElementById('opt-floating').checked;
+  inputOpts.combined = document.getElementById('opt-combined').checked;
   inputOpts.invertPitch = document.getElementById('opt-invert').checked;
   inputOpts.showMarkers = document.getElementById('opt-markers').checked;
   inputOpts.infiniteAmmo = document.getElementById('opt-inf-ammo').checked;
@@ -160,8 +183,7 @@ function startArena() {
   const flakEl = document.getElementById('opt-flak');
   inputOpts.flakEnabled = flakEl ? flakEl.checked : true;
   try { localStorage.setItem('dogfight44_flak', inputOpts.flakEnabled ? '1' : '0'); } catch (_) {}
-  const mode = document.getElementById('opt-mode').value;
-  gameMode = mode === 'nations' ? 'team' : mode;
+  gameMode = invite ? 'flight' : mode === 'nations' ? 'team' : mode;
   const aiDiffEl = document.getElementById('opt-ai-diff');
   if (aiDiffEl) {
     aiDifficulty = aiDiffEl.value || 'veteran';
@@ -187,13 +209,17 @@ function startArena() {
   spawnPlaneInArena(playerPlane);
   planes.push(playerPlane);
 
-  const alliedPool = [AIRCRAFT_SPECS.spitfire, AIRCRAFT_SPECS.hurricane, AIRCRAFT_SPECS.p51, AIRCRAFT_SPECS.p47, AIRCRAFT_SPECS.corsair, AIRCRAFT_SPECS.yak3, AIRCRAFT_SPECS.la7, AIRCRAFT_SPECS.p38];
-  const axisPool = [AIRCRAFT_SPECS.bf109, AIRCRAFT_SPECS.fw190, AIRCRAFT_SPECS.ta152, AIRCRAFT_SPECS.me262, AIRCRAFT_SPECS.he162, AIRCRAFT_SPECS.zero, AIRCRAFT_SPECS.ki84, AIRCRAFT_SPECS.me410];
+  const alliedPool = Object.values(AIRCRAFT_SPECS).filter(s => s.side === 'allied');
+  const axisPool = Object.values(AIRCRAFT_SPECS).filter(s => s.side === 'axis');
   const allPool = [...alliedPool, ...axisPool];
   const allNames = [...CALLSIGNS_ALLIED, ...CALLSIGNS_AXIS];
 
   let nextId = 1;
-  if (gameMode === 'duel') {
+  if (gameMode === 'flight') {
+    inputOpts.flakEnabled = false;
+    inputOpts.infiniteAmmo = false;
+    flight.start(invite);
+  } else if (gameMode === 'duel') {
     const rivalChoice = document.getElementById('opt-rival').value;
     const rivalPool = pSpec.side === 'allied' ? axisPool : alliedPool;
     const rivalSpec = (rivalChoice && rivalChoice !== 'random' && AIRCRAFT_SPECS[rivalChoice])
@@ -228,8 +254,9 @@ function startArena() {
         : (side === 'allied' ? alliedPool : axisPool);
       const names = side === 'allied' ? CALLSIGNS_ALLIED : CALLSIGNS_AXIS;
       const count = perSide - (pSpec.side === side ? 1 : 0);
+      const roster = teamRoster(pool, count);
       for (let i = 0; i < count; i++) {
-        const ai = new Aircraft(nextId++, pool[i % pool.length], false, names[i % names.length]);
+        const ai = new Aircraft(nextId++, roster[i], false, names[i % names.length]);
         ai.side = side;
         assignBattlePilot(ai);
         spawnPlaneInArena(ai);
@@ -264,13 +291,38 @@ function togglePause() {
   paused = !paused;
   mouseDownL = false; mouseDownR = false;
   resetTouchInputs();
+  const hostGuard = gameMode === 'flight' && flight.isHostWithGuests;
+  document.getElementById('btn-pause-hangar').textContent = hostGuard ? L().btnCloseArena : L().btnToHangar;
   document.getElementById('pause-overlay').style.display = paused ? 'flex' : 'none';
   if (paused) sound.updateFlight(0, 0, 0, false);
 }
 
+function syncRespawnPlanePicker(show) {
+  const wrap = document.getElementById('respawn-plane-wrap');
+  const select = document.getElementById('respawn-plane');
+  const label = document.getElementById('respawn-plane-label');
+  if (!wrap || !select) return;
+  wrap.hidden = !show;
+  if (!show || !playerPlane) return;
+  if (label) label.textContent = L().respawnPlane;
+  if (!select.options.length) {
+    for (const s of Object.values(nationalFleets).flat()) {
+      select.add(new Option(`${s.flag} ${s.name}`, s.id));
+    }
+    select.onchange = () => select.blur();
+  }
+  select.value = playerPlane.spec.id;
+}
+
 function respawnPlayer() {
   if (!playerPlane) return;
-  spawnPlaneInArena(playerPlane);
+  if (gameMode === 'flight') {
+    const nextSpec = document.getElementById('respawn-plane')?.value;
+    if (!flight.respawn(nextSpec)) return openHangar();
+    selectedSpecId = playerPlane.spec.id;
+    updateScoreUI();
+  } else spawnPlaneInArena(playerPlane);
+  syncRespawnPlanePicker(false);
   blackoutLevel = 0;
   mjX = 0; mjY = 0;
   smoothPitch = 0; smoothRoll = 0; smoothYaw = 0;
@@ -284,6 +336,7 @@ function respawnPlayer() {
 }
 
 function openHangar() {
+  if (gameMode === 'flight') flight.stop();
   gameActive = false;
   paused = false;
   resetTouchInputs();
@@ -299,18 +352,22 @@ function showDeathScreen(reason) {
   renderAirTraffic(true);
   gameActive = false;
   resetTouchInputs();
-  matchEnded = gameMode !== 'practice';
+  matchEnded = gameMode !== 'practice' && gameMode !== 'flight';
   const titleEl = document.getElementById('death-title');
   titleEl.textContent = L().deathTitle;
   titleEl.style.color = '#ff6b5e';
   document.getElementById('death-sub').textContent = `${L().deathCause}: ${reason}`;
   document.getElementById('btn-respawn').textContent = matchEnded ? L().btnNewBattle : L().btnRespawn;
+  const hostGuard = gameMode === 'flight' && flight.isHostWithGuests;
+  document.getElementById('btn-hangar').textContent = hostGuard ? L().btnCloseArena : L().btnHangar;
+  syncRespawnPlanePicker(gameMode === 'flight' && flight.ready);
   document.getElementById('death-overlay').style.display = 'flex';
   updateMouseJoyVisibility();
 }
 
 function showVictoryScreen() {
   renderAirTraffic(true);
+  syncRespawnPlanePicker(false);
   gameActive = false;
   resetTouchInputs();
   const tr = L();
@@ -354,6 +411,9 @@ function updateMouseJoyVisibility() {
       : tr.controlsHint(tr.ctrlShort[mode] || mode);
   }
   document.body.classList.toggle('touch-mode', gameActive && isTouch);
+  document.body.classList.remove('touch-details');
+  document.getElementById('btn-touch-more').setAttribute('aria-expanded', 'false');
+  if (touchEl) touchEl.classList.toggle('combined', inputOpts.combined);
   document.body.classList.toggle('gyro-mode', gameActive && mode === 'gyro');
 
   if (mode === 'mouseaim') {
@@ -370,6 +430,7 @@ function updateMouseJoyVisibility() {
 }
 
 function updateScoreUI() {
+  if (gameMode === 'flight') return flight.display();
   const left = document.getElementById('hud-score-left');
   const right = document.getElementById('hud-score-right');
   const tr = L();
@@ -435,10 +496,16 @@ function showHitMarker(zone = 'fuselage') {
 /* Build Plane Selection Cards */
 const PLANE_SIDE_KEY = {
   spitfire: 'raf', hurricane: 'raf', p51: 'usaaf', p47: 'usaaf', corsair: 'usn', yak3: 'vvs', la7: 'vvs', p38: 'usaaf',
+  tempest: 'raf', typhoon: 'raf', mosquito: 'raf',
+  beaufighter: 'raf', a36: 'usaaf', il2: 'vvs', hs129: 'lw', ki51: 'ija',
+  la5fn: 'vvs', yak9t: 'vvs', yak9u: 'vvs', ki61: 'ija', ki44: 'ija', n1k1: 'ijn',
   bf109: 'lw', fw190: 'lw', ta152: 'lw', me262: 'lwJet', he162: 'lwJet', zero: 'ijn', ki84: 'ija', me410: 'lw'
 };
 const PLANE_ARMOR_KEY = {
   spitfire: 'light', hurricane: 'medium', p51: 'medium', p47: 'veryHeavy', corsair: 'heavy', yak3: 'light', la7: 'heavy', p38: 'heavy',
+  tempest: 'heavy', typhoon: 'heavy', mosquito: 'medium',
+  beaufighter: 'veryHeavy', a36: 'medium', il2: 'veryHeavy', hs129: 'veryHeavy', ki51: 'medium',
+  la5fn: 'heavy', yak9t: 'medium', yak9u: 'medium', ki61: 'medium', ki44: 'medium', n1k1: 'medium',
   bf109: 'medium', fw190: 'heavy', ta152: 'heavy', me262: 'medium', he162: 'light', zero: 'veryLight', ki84: 'medium', me410: 'veryHeavy'
 };
 let factionFilter = 'all';
@@ -516,31 +583,73 @@ function buildMenuCards() {
   updateAircraftPreview();
 }
 
+const comparison = document.getElementById('compare-plane');
+comparison.addEventListener('change', updateAircraftPreview);
+for (const [id, step] of [['plane-prev', -1], ['plane-next', 1]]) {
+  document.getElementById(id).addEventListener('click', () => {
+    const grid = document.getElementById('plane-grid');
+    const cards = [...grid.children];
+    const index = cards.findIndex(card => card.classList.contains('selected'));
+    if (index < 0) return;
+    const card = cards[(index + step + cards.length) % cards.length];
+    card.click();
+    if (grid.scrollWidth > grid.clientWidth) {
+      grid.scrollLeft += card.getBoundingClientRect().left - grid.getBoundingClientRect().left
+        - (grid.clientWidth - card.offsetWidth) / 2;
+    }
+  });
+}
+
+function updateHangarBrief() {
+  const tr = L().hangar;
+  const mode = document.getElementById('opt-mode');
+  document.getElementById('mission-brief').textContent = tr.briefs[mode.value] || '';
+  document.getElementById('launch-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
+  const start = !['flight','nostr'].includes(mode.value) && document.getElementById('opt-runway-start').checked ? tr.runwayStart : tr.airStart;
+  document.getElementById('launch-mission').textContent = `${mode.selectedOptions[0].textContent} · ${start}`;
+}
+
 function updateAircraftPreview() {
   syncNationOpponent();
   const id = selectedSpecId;
   const s = AIRCRAFT_SPECS[id];
   const tr = L();
   const src = getAircraftThumbnail(id);
+  const cards = [...document.getElementById('plane-grid').children];
+  const index = cards.findIndex(card => card.classList.contains('selected'));
+  document.getElementById('fleet-count').textContent = `${index + 1} / ${cards.length}`;
+  const reference = AIRCRAFT_SPECS[comparison.value];
+  document.getElementById('comparison-note').textContent = reference ? tr.hangar.points : '';
   const stats = [
-    [tr.statSpeed, s.stats.speed], [tr.statTurn, s.stats.turn],
-    [tr.statClimb, s.stats.climb], [tr.statFire, s.stats.fire],
-    [`${tr.statArmor} (${tr.armor[PLANE_ARMOR_KEY[id]] || s.armorLabel})`, s.stats.armor]
+    [tr.statSpeed, 'speed'], [tr.statTurn, 'turn'],
+    [tr.statClimb, 'climb'], [tr.statFire, 'fire'],
+    [`${tr.statArmor} (${tr.armor[PLANE_ARMOR_KEY[id]] || s.armorLabel})`, 'armor']
   ];
   document.getElementById('aircraft-preview').innerHTML = `
     <div class="aircraft-view">
-      <span class="style-badge">${tr.combatStyles[PILOT_STYLES[id]]}</span>
+      <span class="style-badge">${s.multirole ? tr.multirole + ' · ' : ''}${s.groundAttack ? tr.strikeRole : tr.combatStyles[PILOT_STYLES[id]]}</span>
       <div class="plane-side ${s.side}">${tr.sides[PLANE_SIDE_KEY[id]] || s.sideLabel}</div>
       <h2>${s.name}</h2>
       ${src ? `<img src="${src}" alt="" draggable="false">` : ''}
-      <div class="plane-guns">${tr.guns[id] || s.gunsDesc}</div>
+      <div class="plane-guns">${tr.guns[id] || s.gunsDesc}${s.rearGun
+        ? `<br>${tr.rearLabel}: ${s.rearGun.label.replace(',', currentLang === 'en' ? '.' : ',')} · AUTO` : ''}</div>
       <p class="handling-tip">${tr.handlingTips[id]}</p>
     </div>
-    <div class="aircraft-stats">${stats.map(([label, value]) => `
-      <div class="stat-row">${label} <b>${value}</b>
-        <div class="stat-bar"><div class="stat-fill" style="width:${value}%"></div></div>
-      </div>`).join('')}
+    <div class="aircraft-stats">
+      <div class="flight-specs">
+        <span>${tr.hangar.topSpeed}<strong>${Math.round(s.maxSpeed * 3.6)} km/h</strong></span>
+        <span>${tr.hangar.ceiling}<strong>${s.serviceCeiling.toLocaleString(currentLang)} m</strong></span>
+      </div>
+      ${stats.map(([label, key]) => {
+        const value = s.stats[key];
+        const diff = reference ? value - reference.stats[key] : 0;
+        const delta = reference ? `<span class="stat-delta ${diff > 0 ? 'gain' : diff < 0 ? 'loss' : ''}">${diff > 0 ? '+' : ''}${diff}</span>` : '';
+        return `<div class="stat-row"><div class="stat-line"><span>${label}</span><b>${value}${delta}</b></div>
+          <div class="stat-bar"><div class="stat-fill" style="width:${value}%"></div></div>
+        </div>`;
+      }).join('')}
     </div>`;
+  updateHangarBrief();
 }
 
 function applyLanguage(lang) {
@@ -548,6 +657,16 @@ function applyLanguage(lang) {
   try { localStorage.setItem('dogfight44_lang', currentLang); } catch (_) {}
   document.documentElement.lang = currentLang;
   const tr = L();
+  for (const element of document.querySelectorAll('[data-hangar-text]')) {
+    element.textContent = tr.hangar[element.dataset.hangarText];
+  }
+  document.getElementById('opt-llm-model').setAttribute('aria-label', tr.hangar.model);
+  document.getElementById('plane-prev').setAttribute('aria-label', tr.hangar.previous);
+  document.getElementById('plane-next').setAttribute('aria-label', tr.hangar.next);
+  const previousComparison = comparison.value;
+  comparison.replaceChildren(new Option(tr.hangar.noCompare, ''),
+    ...Object.values(nationalFleets).flat().map(s => new Option(s.name, s.id)));
+  comparison.value = previousComparison;
 
   document.getElementById('lang-de').classList.toggle('active', currentLang === 'de');
   document.getElementById('lang-en').classList.toggle('active', currentLang === 'en');
@@ -574,6 +693,7 @@ function applyLanguage(lang) {
   if (typeof updateKillMinerUI === 'function') updateKillMinerUI();
   document.getElementById('lbl-opt-control').textContent = tr.optControl;
   document.getElementById('lbl-opt-mode').textContent = tr.optMode;
+  document.getElementById('flight-log-label').textContent = tr.flightLog;
   document.getElementById('lbl-opt-rival').textContent = tr.optRival;
   const aiDiffLbl = document.getElementById('lbl-opt-ai-diff');
   if (aiDiffLbl) aiDiffLbl.textContent = tr.optAiDiff;
@@ -607,6 +727,7 @@ function applyLanguage(lang) {
   if (ctrlSel.options[5]) ctrlSel.options[5].textContent = tr.ctrlGamepad;
 
   const modeSel = document.getElementById('opt-mode');
+  if (typeof nostrArena !== 'undefined') nostrArena.sync(modeSel.value === 'arena');
   for (const option of modeSel.options) {
     option.textContent = tr['mode' + option.value[0].toUpperCase() + option.value.slice(1)];
   }
@@ -659,6 +780,7 @@ function applyLanguage(lang) {
     light.setAttribute('aria-label', tr[key + 'Label']);
   }
   document.getElementById('lbl-ammo').textContent = tr.lblAmmo;
+  document.getElementById('lbl-rear').textContent = tr.rearLabel;
   document.getElementById('lbl-hp').textContent = tr.lblHp;
   document.getElementById('pt-engine').textContent = tr.parts.engine;
   document.getElementById('pt-wingL').textContent = tr.parts.wingL;
@@ -673,6 +795,9 @@ function applyLanguage(lang) {
   const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
   setTxt('btn-fire-mg', tr.touchMg);
   setTxt('btn-fire-cn', tr.touchCannon);
+  setTxt('btn-fire-all', tr.touchFire);
+  setTxt('lbl-opt-floating', tr.floatingStick);
+  setTxt('lbl-opt-combined', tr.combinedFire);
   setTxt('btn-touch-lock', tr.touchLock);
   setTxt('btn-touch-flaps', tr.touchFlaps);
   setTxt('btn-touch-gear', tr.touchGear);
@@ -698,6 +823,7 @@ for (const f of ['all', 'allied', 'axis']) {
     }
     for (const k of ['all', 'allied', 'axis']) {
       document.getElementById('ftab-' + k).classList.toggle('active', k === f);
+      document.getElementById('ftab-' + k).setAttribute('aria-pressed', k === f);
     }
     buildMenuCards();
   });
@@ -713,17 +839,25 @@ document.getElementById('opt-rival').addEventListener('change', updateRivalPrevi
 
 function syncModeOptionVisibility() {
   const m = document.getElementById('opt-mode').value;
+  if (typeof nostrArena !== 'undefined') nostrArena.sync(m === 'arena');
+  document.getElementById('wrap-flight-log').style.display = m === 'flight' && !sshFlightTest ? 'flex' : 'none';
   document.getElementById('wrap-duel-rival').style.display = m === 'duel' ? 'flex' : 'none';
   const llmWrap = document.getElementById('wrap-llm-pilot');
   if (llmWrap) llmWrap.style.display = m === 'duel' ? 'flex' : 'none';
+  document.getElementById('llm-panel').hidden = m !== 'duel';
   document.getElementById('wrap-nations').style.display = m === 'nations' ? 'flex' : 'none';
   document.getElementById('wrap-bots').style.display = ['team', 'nations', 'ffa'].includes(m) ? 'flex' : 'none';
   const aiWrap = document.getElementById('wrap-ai-diff');
-  if (aiWrap) aiWrap.style.display = m === 'practice' ? 'none' : 'flex';
+  const noAI = m === 'practice' || m === 'flight' || m === 'arena';
+  if (aiWrap) aiWrap.style.display = noAI ? 'none' : 'flex';
+  for (const id of ['opt-runway-start', 'opt-flak', 'opt-friendly-fire', 'opt-inf-ammo']) {
+    document.getElementById(id).disabled = m === 'flight' || m === 'arena';
+  }
   document.getElementById('wrap-personality').style.display = m === 'duel' ? 'flex' : 'none';
   for (const id of ['wrap-debug','wrap-traffic']) {
-    document.getElementById(id).style.display = m === 'practice' ? 'none' : 'flex';
+    document.getElementById(id).style.display = noAI ? 'none' : 'flex';
   }
+  updateHangarBrief();
 }
 document.getElementById('pilot-style').addEventListener('change', event => {
   pilotPersonality = event.target.value;
@@ -750,6 +884,23 @@ document.getElementById('pilot-bench').addEventListener('click', async event => 
   } finally { controls.forEach((el,i) => { el.disabled = disabled[i]; }); }
 });
 document.getElementById('opt-control').value = inputOpts.controlMode;
+{
+  const control = document.getElementById('opt-control');
+  for (const name of ['floating', 'combined']) {
+    const option = document.getElementById(`opt-${name}`);
+    const key = `dogfight44_${name}`;
+    try { option.checked = localStorage.getItem(key) !== '0'; } catch (_) {}
+    option.addEventListener('change', () => {
+      try { localStorage.setItem(key, option.checked ? '1' : '0'); } catch (_) {}
+    });
+    const sync = () => {
+      const visible = name === 'floating' ? control.value === 'touch' : isTouchControlMode(control.value);
+      option.parentElement.style.display = visible ? 'flex' : 'none';
+    };
+    control.addEventListener('change', sync);
+    sync();
+  }
+}
 const flakInitEl = document.getElementById('opt-flak');
 if (flakInitEl) {
   flakInitEl.checked = inputOpts.flakEnabled;
@@ -765,6 +916,7 @@ const llmBtn = document.getElementById('btn-llm-test');
 const llmStatusEl = document.getElementById('llm-status');
 if (llmChk && llmUrlEl && typeof llmPilot !== 'undefined') {
   llmChk.checked = llmPilot.enabled;
+  document.getElementById('llm-panel').open = llmPilot.enabled;
   llmUrlEl.value = llmPilot.endpoint;
   llmChk.addEventListener('change', () => {
     llmPilot.enabled = llmChk.checked;
@@ -823,6 +975,7 @@ if (botsInit) {
   });
 }
 document.getElementById('opt-mode').addEventListener('change', syncModeOptionVisibility);
+document.getElementById('opt-runway-start').addEventListener('change', updateHangarBrief);
 applyLanguage(currentLang);
 syncModeOptionVisibility();
 
@@ -831,6 +984,10 @@ document.getElementById('btn-respawn').addEventListener('click', () => {
   if (matchEnded) startArena();
   else respawnPlayer();
 });
-document.getElementById('btn-hangar').addEventListener('click', openHangar);
+function requestLeaveToHangar() {
+  if (gameMode === 'flight' && flight.isHostWithGuests && !confirm(L().confirmCloseArena)) return;
+  openHangar();
+}
+document.getElementById('btn-hangar').addEventListener('click', requestLeaveToHangar);
 document.getElementById('btn-resume').addEventListener('click', togglePause);
-document.getElementById('btn-pause-hangar').addEventListener('click', openHangar);
+document.getElementById('btn-pause-hangar').addEventListener('click', requestLeaveToHangar);

@@ -6,25 +6,60 @@
 let lastTime = performance.now();
 let menuOrbitAngle = 0;
 
+function clearTouchView() {
+  return gameActive && playerPlane?.alive && isTouchControlMode()
+    && inputOpts.cameraMode === 'cockpit' && inputOpts.clearView;
+}
+
+const touchSight = document.getElementById('touch-sight');
+function renderView() {
+  // Keep incoming fire and rear tracers from filling the chase camera.
+  // Use the final camera position, without changing trajectories or hit tests.
+  const chase = gameActive && playerPlane?.alive && inputOpts.cameraMode === 'chase';
+  for (const {mesh} of projectiles) {
+    const scale = chase ? Math.min(1, camera.position.distanceTo(mesh.position) / 32) : 1;
+    mesh.scale.set(scale, scale, scale * scale);
+  }
+  for (const {mesh, scale} of particles) {
+    const fade = chase ? THREE.MathUtils.smoothstep(camera.position.distanceTo(mesh.position), 4, 58) : 1;
+    mesh.scale.setScalar(scale * fade);
+    mesh.visible = fade > 0;
+  }
+  const clear = clearTouchView();
+  if (touchSight.hidden === !!clear) touchSight.hidden = !clear;
+  if (!clear) return renderer.render(scene, camera);
+  // Hide only for this render, not for physics, crash scenes or the chase camera.
+  const mesh = playerPlane.mesh;
+  const visible = mesh.visible;
+  mesh.visible = false;
+  try { renderer.render(scene, camera); }
+  finally { mesh.visible = visible; }
+}
+
 function animate(now) {
   requestAnimationFrame(animate);
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  const elapsed = Math.max(0, (now - lastTime) / 1000);
+  const dt = Math.min(0.05, elapsed);
   lastTime = now;
 
   pollGamepadGlobal();
+  const testFlight = gameMode === 'flight';
+  if (testFlight) flight.tick(now, elapsed);
 
   if (gameActive && paused) {
     sound.updateFlight(0, 0, 0, false);
-    renderer.render(scene, camera);
+    renderView();
     return;
   }
 
   if (gameActive && playerPlane && playerPlane.alive) {
-    readPlayerControls(playerPlane, dt);
-    playerPlane.stepPhysics(dt);
+    if (!testFlight) {
+      readPlayerControls(playerPlane, dt);
+      playerPlane.stepPhysics(dt);
+    }
 
     // Animate 3D cockpit stick, throttle quadrant, flaps lever & instruments
-    if (playerPlane.cockpit) {
+    if (playerPlane.cockpit && !clearTouchView()) {
       playerPlane.cockpit.stickPivot.rotation.x = -playerPlane.inPitch * 0.32;
       playerPlane.cockpit.stickPivot.rotation.z = -playerPlane.inRoll * 0.32;
       if (playerPlane.cockpit.throttlePivot) {
@@ -37,7 +72,7 @@ function animate(now) {
     }
 
     // Update AI planes (including visibly spiraling/burning downed planes!)
-    for (let i = 1; i < planes.length; i++) {
+    for (let i = 1; !testFlight && i < planes.length; i++) {
       if (planes[i].alive) {
         updateAI(planes[i], dt);
         planes[i].stepPhysics(dt);
@@ -48,8 +83,13 @@ function animate(now) {
       }
     }
 
-    checkAircraftCollisions();
-    updateProjectiles(dt);
+    if (!testFlight) {
+      checkAircraftCollisions();
+      for (const p of planes) {
+        if (p.spec.rearGun && p.alive) updateRearGunner(p, dt);
+      }
+    }
+    if (!testFlight) updateProjectiles(dt);
     updateParticles(dt);
 
     // Rotate airfield radar dishes & update active airfield AA Flak batteries
@@ -93,7 +133,7 @@ function animate(now) {
       for (let i = 1; i < planes.length; i++) {
         if (planes[i].dyingMode) planes[i].stepDying(dt);
       }
-      updateProjectiles(dt);
+      if (!testFlight) updateProjectiles(dt);
       updateParticles(dt);
     } else {
       camera.position.set(Math.cos(menuOrbitAngle) * 1100, 380, Math.sin(menuOrbitAngle) * 1100);
@@ -103,7 +143,7 @@ function animate(now) {
     sound.updateFlight(0, 0, 0, false);
   }
 
-  renderer.render(scene, camera);
+  renderView();
 }
 
 window.addEventListener('resize', () => {

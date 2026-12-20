@@ -11,10 +11,14 @@ let _spinnerSpiralMatCache = null;
 let _sootStreakMatCache = null;
 
 function getAircraftNation(specId) {
-  if (specId === 'spitfire' || specId === 'hurricane') return 'raf';
+  if (specId === 'beaufighter') return 'raf';
+  if (specId === 'a36') return 'usaaf';
+  if (specId === 'il2') return 'vvs';
+  if (specId === 'ki51') return 'jp';
+  if (['spitfire', 'hurricane', 'tempest', 'typhoon', 'mosquito'].includes(specId)) return 'raf';
   if (specId === 'p51' || specId === 'p47' || specId === 'corsair' || specId === 'p38') return 'usaaf';
-  if (specId === 'yak3' || specId === 'la7') return 'vvs';
-  if (specId === 'zero' || specId === 'ki84') return 'jp';
+  if (['yak3', 'la5fn', 'la7', 'yak9t', 'yak9u'].includes(specId)) return 'vvs';
+  if (['zero', 'ki84', 'ki61', 'n1k1', 'ki44'].includes(specId)) return 'jp';
   return 'lw';
 }
 
@@ -43,7 +47,7 @@ function getAircraftSkinTexture(spec) {
         ctx.fillRect(px, py, 64, 32);
       }
     }
-  } else if (id === 'spitfire') {
+  } else if (id === 'spitfire' || spec.invasionStripes || id === 'beaufighter') {
     // RAF Day Fighter Scheme: Ocean Grey + organic Dark Green disruptive waves
     ctx.fillStyle = '#68737a';
     ctx.fillRect(0, 0, 256, 256);
@@ -74,7 +78,7 @@ function getAircraftSkinTexture(spec) {
         ctx.fillRect(px, py, 64, 32);
       }
     }
-  } else if (id === 'p47') {
+  } else if (id === 'p47' || id === 'a36' || id === 'il2') {
     // USAAF Olive Drab with weathered olive tonal panels
     ctx.fillStyle = '#4e593e';
     ctx.fillRect(0, 0, 256, 256);
@@ -85,7 +89,7 @@ function getAircraftSkinTexture(spec) {
         ctx.fillRect(px, py, 64, 32);
       }
     }
-  } else if (id === 'yak3' || id === 'la7') {
+  } else if (getAircraftNation(id) === 'vvs') {
     // VVS Air Superiority Two-Tone Blue-Grey (AMT-11 / AMT-12)
     ctx.fillStyle = id === 'yak3' ? '#6d7e8a' : '#737f86';
     ctx.fillRect(0, 0, 256, 256);
@@ -94,7 +98,7 @@ function getAircraftSkinTexture(spec) {
     ctx.moveTo(0, 20); ctx.lineTo(140, 0); ctx.lineTo(256, 95); ctx.lineTo(115, 145); ctx.closePath(); ctx.fill();
     ctx.beginPath();
     ctx.moveTo(0, 165); ctx.lineTo(160, 130); ctx.lineTo(256, 225); ctx.lineTo(95, 256); ctx.closePath(); ctx.fill();
-  } else if (id === 'bf109' || id === 'fw190' || id === 'me410') {
+  } else if (id === 'bf109' || id === 'fw190' || id === 'me410' || id === 'hs129') {
     // Luftwaffe RLM 74/75/76 Angular Splinter + Mottling Spots!
     ctx.fillStyle = '#737c82'; // RLM 75 Grey-Violet
     ctx.fillRect(0, 0, 256, 256);
@@ -128,7 +132,7 @@ function getAircraftSkinTexture(spec) {
       ctx.arc(rand() * 256, rand() * 256, 5 + rand() * 11, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (id === 'zero') {
+  } else if (id === 'zero' || id === 'n1k1') {
     // IJN Deep Dark Green (Mitsubishi Green) with subtle worn metal edge streaks
     ctx.fillStyle = '#29402e';
     ctx.fillRect(0, 0, 256, 256);
@@ -341,11 +345,25 @@ function getSootStreakMaterial() {
 const TACTICAL_CODES = {
   spitfire:  { text: 'QV·K', fill: '#cfdcca', stroke: '#222' },
   hurricane: { text: 'VY·R', fill: '#cfdcca', stroke: '#222' },
+  tempest:   { text: 'JF·E', fill: '#cfdcca', stroke: '#222' },
+  typhoon:   { text: 'MR·K', fill: '#cfdcca', stroke: '#222' },
+  mosquito:  { text: 'EG·T', fill: '#cfdcca', stroke: '#222' },
+  beaufighter: { text: 'PL·J', fill: '#cfdcca', stroke: '#222' },
+  a36:       { text: '23', fill: '#ffe99c', stroke: '#202818' },
+  il2:       { text: '12', fill: '#f4f6f8', stroke: '#80251a' },
+  hs129:     { text: 'F7', fill: '#ffcb48', stroke: '#242827' },
+  ki51:      { text: '51', fill: '#f4f4ee', stroke: '#202818' },
   p51:       { text: '42',   fill: '#c82820', stroke: '#111' },
   p47:       { text: 'LM·S', fill: '#f2f4f6', stroke: '#1a1a1a' },
   corsair:   { text: '86',   fill: '#f4f6f8', stroke: '#122036' },
   yak3:      { text: '14',   fill: '#f4f6f8', stroke: '#b82020' },
+  yak9t:     { text: '37',   fill: '#f4f6f8', stroke: '#b82020' },
+  yak9u:     { text: '09',   fill: '#f4f6f8', stroke: '#244884' },
+  ki61:      { text: '61',   fill: '#f4f4ee', stroke: '#812419' },
+  ki44:      { text: '44',   fill: '#ffcb48', stroke: '#1c1e16' },
+  n1k1:      { text: '21',   fill: '#f4f4ee', stroke: '#1c1e16' },
   la7:       { text: '27',   fill: '#f4f6f8', stroke: '#b82020' },
+  la5fn:     { text: '05',   fill: '#f4f6f8', stroke: '#303b46' },
   bf109:     { text: '4',    fill: '#f2d036', stroke: '#141618' },
   fw190:     { text: '13',   fill: '#181a1c', stroke: '#f2f4f6' },
   ta152:     { text: '9',    fill: '#3c8e42', stroke: '#f2f4f6' },
@@ -490,9 +508,100 @@ function buildPropellerAssembly(radius, bladeCount, darkMat, yellowTipMat) {
   return grp;
 }
 
+// Paint five bands in local metres so the stripes wrap both sides of the
+// tapered wings and fuselage without overlay meshes or extra draw calls.
+function invasionPaint(base, axis, start, width) {
+  const paint = base.clone();
+  paint.customProgramCacheKey = () => `invasion-${axis}-${start}-${width}`;
+  paint.onBeforeCompile = shader => {
+    const varying = 'varying float vBand;\n';
+    const distance = axis === 'wing' ? 'abs(position.x)' : 'position.z';
+    shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>',
+      `#include <begin_vertex>
+       vBand = (${distance} - ${start.toFixed(3)}) / ${width.toFixed(3)};`);
+    shader.fragmentShader = varying + shader.fragmentShader.replace('#include <map_fragment>',
+      `#include <map_fragment>
+       if (vBand >= 0.0 && vBand < 5.0)
+         diffuseColor.rgb = vec3(mod(floor(vBand), 2.0) < 1.0 ? 0.86 : 0.014);`);
+  };
+  return paint;
+}
+
+// Me 410: longitudinal sections through the sloping windscreen and the
+// two crew stations of the exterior model.
+let hornisseFrameGeometry, hornisseGlassGeometry;
+function hornisseCanopy(parent, metal, glass) {
+  if (!hornisseFrameGeometry) buildHornisseGeometry();
+  if (glass) {
+    const glazing = glass.clone();
+    glazing.color.setHex(0x69848b);
+    glazing.opacity = .42;
+    glazing.side = THREE.DoubleSide;
+    parent.add(new THREE.Mesh(hornisseGlassGeometry, glazing));
+  }
+  const bars = new THREE.Mesh(hornisseFrameGeometry, metal);
+  bars.name = 'Me410-Kanzel';
+  parent.add(bars);
+  return bars;
+}
+
+function buildHornisseGeometry() {
+  const sections = [
+    // z, half width, sill, crown
+    [-3.48, .30, .32, .51], [-3.04, .48, .42, .88],
+    [-2.26, .59, .54, 1.41], [-1.76, .61, .57, 1.49],
+    [-1.13, .62, .60, 1.48], [-.40, .62, .63, 1.41],
+    [.22, .58, .65, 1.27], [.95, .48, .59, .84]
+  ];
+  const ribs = sections.map(([z,w,b,h]) => Array.from({length: 13}, (_,i) => {
+    const a = i * Math.PI / 12;
+    return new THREE.Vector3(-w * Math.cos(a), b + (h-b) * Math.sin(a), z);
+  }));
+  {
+    const panes = new THREE.BufferGeometry().setFromPoints(ribs.flat());
+    const indices = [];
+    for (let j=1; j<ribs.length; j++) for (let i=0; i<12; i++) {
+      const k = (j-1)*13+i;
+      indices.push(k,k+1,k+13,k+1,k+14,k+13);
+    }
+    panes.setIndex(indices);
+    panes.computeVertexNormals();
+    hornisseGlassGeometry = panes;
+  }
+  const vertices = [], faces = [];
+  function rail(points, radius) {
+    const path = new THREE.CatmullRomCurve3(points);
+    const tube = new THREE.TubeGeometry(path, points.length*2, radius, 6);
+    const base = vertices.length/3;
+    vertices.push(...tube.attributes.position.array);
+    for (const i of tube.index.array) faces.push(base+i);
+    return path;
+  }
+  for (const i of [0,2,4,5,6,7]) rail(ribs[i], i === 2 ? .024 : .019);
+  for (const i of [0,12]) rail(ribs.map(row => row[i]), .016);
+  for (const s of [-1,1]) {
+    const i = s < 0 ? 4 : 8;
+    const spine = rail([ribs[0][i], ribs[1][i+s], ...ribs.slice(2).map(row => row[i])], .016);
+    // Rounded inset quarter lights on either side of the windscreen.
+    rail([ribs[1][s < 0 ? 0 : 12], new THREE.Vector3(s*.54,.56,-2.62),
+      new THREE.Vector3(s*.53,.81,-2.46), new THREE.Vector3(s*.46,1.01,-2.42),
+      spine.getPoint(1.7/7)], .014);
+  }
+  const frame = new THREE.BufferGeometry();
+  frame.setAttribute('position', new THREE.Float32BufferAttribute(vertices,3));
+  frame.setIndex(faces);
+  frame.computeVertexNormals();
+  hornisseFrameGeometry = frame;
+}
+
 function buildAircraftMesh(spec) {
   const root = new THREE.Group();
   const id = spec.id;
+  const yak = id === 'yak3' || id === 'yak9t' || id === 'yak9u';
+  const lavochkin = id === 'la7' || id === 'la5fn';
+  const japanese = getAircraftNation(id) === 'jp';
+  const sabre = id === 'tempest' || id === 'typhoon';
+  const mosquito = id === 'mosquito';
   const isBareMetal = (id === 'p51' || id === 'p38');
   const isGlossyNavy = (id === 'corsair');
   const skinTex = getAircraftSkinTexture(spec);
@@ -528,7 +637,35 @@ function buildAircraftMesh(spec) {
   let noseZ = -3.75;
   let tailZ = 5.35;
 
-  if (id === 'p38') {
+  if (spec.groundAttack && (spec.twinEngine || id === 'il2')) {
+    const beau = id === 'beaufighter';
+    tailZ = beau ? 7.7 : id === 'il2' ? 6.4 : 5.3;
+    noseZ = beau ? -4.7 : id === 'il2' ? -4.45 : -4.15;
+    fusePts = [
+      new THREE.Vector2(id === 'il2' ? 0.39 : 0.18, noseZ), new THREE.Vector2(0.62, noseZ + 0.7),
+      new THREE.Vector2(0.78, -1.65), new THREE.Vector2(0.71, 0.7),
+      new THREE.Vector2(0.48, tailZ * 0.62), new THREE.Vector2(0.15, tailZ)
+    ];
+    fuseScaleX = beau ? 1.08 : id === 'il2' ? 0.94 : 0.69;
+  } else if (mosquito) {
+    fusePts = [
+      new THREE.Vector2(0.13, -5.05), new THREE.Vector2(0.51, -4.25),
+      new THREE.Vector2(0.75, -2.35), new THREE.Vector2(0.82, -0.75),
+      new THREE.Vector2(0.74, 1.25), new THREE.Vector2(0.53, 3.65),
+      new THREE.Vector2(0.30, 5.85), new THREE.Vector2(0.14, 7.30)
+    ];
+    fuseScaleX = 0.98; fuseScaleY = 1.08; tailZ = 7.30;
+  } else if (sabre) {
+    noseZ = id === 'tempest' ? -4.25 : -3.95;
+    tailZ = id === 'tempest' ? 5.60 : 5.05;
+    fusePts = [
+      new THREE.Vector2(0.42, noseZ), new THREE.Vector2(0.68, noseZ + 0.60),
+      new THREE.Vector2(0.77, -1.60), new THREE.Vector2(0.75, 0.40),
+      new THREE.Vector2(0.56, 2.10), new THREE.Vector2(0.32, tailZ - 1.45),
+      new THREE.Vector2(0.15, tailZ)
+    ];
+    fuseScaleX = id === 'tempest' ? 0.87 : 0.96;
+  } else if (id === 'p38') {
     fusePts = [
       new THREE.Vector2(0.04, -4.25), new THREE.Vector2(0.28, -3.70),
       new THREE.Vector2(0.54, -2.55), new THREE.Vector2(0.68, -1.10),
@@ -597,9 +734,9 @@ function buildAircraftMesh(spec) {
       new THREE.Vector2(0.20,  4.65), new THREE.Vector2(0.12,  5.30)
     ];
     fuseScaleX = 0.92; fuseScaleY = 1.04; noseZ = -3.65; tailZ = 5.30;
-  } else if (id === 'la7' || id === 'ki84') {
+  } else if (lavochkin || id === 'ki84' || id === 'ki44' || id === 'n1k1' || id === 'ki51') {
     // Compact, punchy late-war radial brawler
-    const rN = id === 'ki84' ? 0.80 : 0.76;
+    const rN = id === 'ki44' ? 0.84 : id === 'n1k1' ? 0.86 : id === 'la5fn' ? 0.82 : id === 'ki84' ? 0.80 : 0.76;
     fusePts = [
       new THREE.Vector2(0.46, -3.65), new THREE.Vector2(rN, -3.45),
       new THREE.Vector2(rN + 0.04, -1.95), new THREE.Vector2(0.74, -0.20),
@@ -634,7 +771,7 @@ function buildAircraftMesh(spec) {
       new THREE.Vector2(0.18,  5.25)
     ];
     fuseScaleX = 0.90; fuseScaleY = 1.18; noseZ = -3.70; tailZ = 5.25;
-  } else if (id === 'yak3') {
+  } else if (yak) {
     // Ultra-compact, featherweight Soviet inline fighter
     fusePts = [
       new THREE.Vector2(0.34, -3.45), new THREE.Vector2(0.54, -2.45),
@@ -656,12 +793,13 @@ function buildAircraftMesh(spec) {
 
   const fuseGeo = new THREE.LatheGeometry(fusePts, 14);
   fuseGeo.rotateX(Math.PI / 2);
-  const fuselage = new THREE.Mesh(fuseGeo, bodyMat);
+  const fuselage = new THREE.Mesh(fuseGeo, spec.invasionStripes
+    ? invasionPaint(bodyMat, 'body', 2.55, mosquito ? 0.54 : 0.36) : bodyMat);
   fuselage.scale.set(fuseScaleX, fuseScaleY, 1.0);
   root.add(fuselage);
 
   // Classic Razorback Spine (Hurricane prominent humpback, Yak-3/Bf109/Zero sleek dorsal spine)
-  if (id === 'hurricane' || id === 'yak3' || id === 'bf109' || id === 'zero') {
+  if (id === 'hurricane' || yak || id === 'bf109' || id === 'zero' || id === 'ki61') {
     const spineH = id === 'hurricane' ? 0.56 : 0.34;
     const spineLen = id === 'hurricane' ? 3.25 : 2.65;
     const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.38, spineLen, 8), bodyMat);
@@ -671,7 +809,7 @@ function buildAircraftMesh(spec) {
   }
 
   // Light belly underside fairing & aircraft-specific radiator / chin scoops
-  if (id !== 'p38' && id !== 'corsair') {
+  if (id !== 'p38' && id !== 'corsair' && !spec.invasionStripes) {
     const bellyStrip = new THREE.Mesh(
       new THREE.CylinderGeometry(0.42, 0.22, tailZ - 0.3, 10, 1, false, Math.PI * 0.65, Math.PI * 0.7),
       bellyMat
@@ -680,7 +818,25 @@ function buildAircraftMesh(spec) {
     bellyStrip.position.set(0, id === 'p47' ? -0.58 : -0.34, 0.85);
     root.add(bellyStrip);
   }
-  if (id === 'p51') {
+  if (sabre) {
+    // Deep chin radiator with a recessed dark intake and central splitter.
+    const size = id === 'typhoon' ? 0.68 : 0.59;
+    const duct = new THREE.Mesh(new THREE.CylinderGeometry(size * 0.85, size, 1.8, 16), bellyMat);
+    duct.rotation.x = Math.PI / 2;
+    duct.position.set(0, -0.65, noseZ + 1.22);
+    const opening = new THREE.Mesh(new THREE.CircleGeometry(size * 0.88, 16), darkMat);
+    opening.rotation.y = Math.PI;
+    opening.position.set(0, -0.65, noseZ + 0.31);
+    const divider = new THREE.Mesh(new THREE.BoxGeometry(0.065, size * 1.72, 0.08), bellyMat);
+    divider.position.copy(opening.position);
+    root.add(duct, opening, divider);
+  } else if (id === 'il2') {
+    const intake = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.28, 1.7), bodyMat);
+    intake.position.set(0, 0.79, -2.94);
+    const armor = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.38, 2.85), darkMat);
+    armor.position.set(0, -0.65, -1.25);
+    root.add(intake, armor);
+  } else if (id === 'p51' || id === 'a36') {
     // Iconic deep P-51D ventral radiator scoop!
     const rad = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.62, 2.35), bellyMat);
     rad.position.set(0, -0.84, 0.55);
@@ -693,7 +849,7 @@ function buildAircraftMesh(spec) {
     glare.position.set(0, 0.72, -1.95);
     glare.rotation.x = 0.09;
     root.add(glare);
-  } else if (id === 'hurricane' || id === 'yak3' || id === 'la7') {
+  } else if (id === 'hurricane' || yak || id === 'la7' || id === 'ki61') {
     const rad = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.38, 1.35), bellyMat);
     rad.position.set(0, -0.78, id === 'la7' ? -1.45 : 0.35);
     root.add(rad);
@@ -734,6 +890,21 @@ function buildAircraftMesh(spec) {
     cowl.scale.set(fuseScaleX * 1.02, fuseScaleY * 1.02, 1);
     cowl.position.set(0, 0, -3.05);
     root.add(cowl);
+  } else if (id === 'la5fn') {
+    // Dorsal intake and chin oil cooler, with dark forward-facing openings.
+    for (const [y, width, height] of [[0.88, 0.32, 0.21], [-0.89, 0.56, 0.32]]) {
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(width, height, 1.45), y > 0 ? bodyMat : bellyMat);
+      housing.position.set(0, y, -2.72);
+      const opening = new THREE.Mesh(new THREE.BoxGeometry(width * 0.8, height * 0.72, 0.03), darkMat);
+      opening.position.set(0, y, -3.45);
+      root.add(housing, opening);
+    }
+    for (const x of spec.cannonOffsets) {
+      const port = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.54, 8), darkMat);
+      port.rotation.x = Math.PI / 2;
+      port.position.set(x, 0.78, -3.32);
+      root.add(port);
+    }
   } else if (id === 'la7') {
     // Iconic Soviet bright red radial cowling front!
     const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 0.85, 14), redMat);
@@ -776,12 +947,6 @@ function buildAircraftMesh(spec) {
     rTip.rotation.x = -Math.PI / 2;
     rTip.position.set(0, 0, -3.65);
     root.add(rTip);
-  } else if (id === 'me410') {
-    // Glazed Zerstörer nose tip
-    const gNose = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.75, 10), glassMat);
-    gNose.rotation.x = -Math.PI / 2;
-    gNose.position.set(0, 0, -4.35);
-    root.add(gNose);
   }
 
   const sootMat = getSootStreakMaterial();
@@ -813,7 +978,7 @@ function buildAircraftMesh(spec) {
   // 2. PROPELLER(S) / TWIN ENGINE NACELLES / JET PODS
   // -------------------------------------------------------------------------
   const propGroup = new THREE.Group();
-  const propBlades = (id === 'spitfire' || id === 'p51' || id === 'p47' || id === 'ki84') ? 4 : 3;
+  const propBlades = (sabre || id === 'spitfire' || id === 'p51' || id === 'p47' || id === 'ki84' || id === 'n1k1') ? 4 : 3;
 
   if (spec.twinEngine) {
     const twinProps = [];
@@ -834,9 +999,18 @@ function buildAircraftMesh(spec) {
       const nacGeo = new THREE.LatheGeometry(nacPts, 12);
       nacGeo.rotateX(Math.PI / 2);
       const nac = new THREE.Mesh(nacGeo, bodyMat);
-      nac.scale.set(0.92, 1.08, 1.0);
+      nac.scale.set(0.92, 1.08, mosquito ? 1.18 : 1.0);
       nac.position.set(nx, -0.26, 0);
       root.add(nac);
+      if (spec.radial) {
+        const radius = id === 'beaufighter' ? 0.79 : 0.63;
+        const cowl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1.46, 16, 1, true), bodyMat);
+        cowl.rotation.x = Math.PI / 2;
+        cowl.position.set(nx, -0.26, -2.53);
+        const face = buildRadialEngineFace(radius, false, darkMat);
+        face.position.set(nx, -0.26, -3.27);
+        root.add(cowl, face);
+      }
 
       // P-38 chin intercooler scoops under each engine nacelle!
       if (spec.twinBoom) {
@@ -854,9 +1028,14 @@ function buildAircraftMesh(spec) {
         root.add(vLow);
       }
 
+      if (mosquito) {
+        const radiator = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.25, 0.45), darkMat);
+        radiator.position.set(s * 1.42, -0.24, -1.53);
+        root.add(radiator);
+      }
       const spinMat = id === 'p38' ? accentMat : (id === 'me410' ? getSpinnerSpiralMaterial() : accentMat);
       const pGrp = buildPropellerAssembly(1.38, 3, darkMat, yellowMat);
-      pGrp.position.set(nx, -0.26, -3.32);
+      pGrp.position.set(nx, -0.26, mosquito ? -3.91 : -3.32);
       const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.95, 14), spinMat);
       spinner.rotation.x = -Math.PI / 2;
       spinner.position.set(0, 0, -0.40);
@@ -867,9 +1046,9 @@ function buildAircraftMesh(spec) {
     propGroup.userData.twinProps = twinProps;
     root.add(propGroup);
   } else if (!spec.jet) {
-    const spinMat = (id === 'p51' || id === 'yak3' || id === 'la7') ? redMat
-                  : (id === 'spitfire' || id === 'hurricane') ? skyBandMat
-                  : (id === 'zero' || id === 'ki84' || id === 'corsair') ? darkMat
+    const spinMat = (id === 'p51' || yak || lavochkin) ? redMat
+                  : (sabre || id === 'spitfire' || id === 'hurricane') ? skyBandMat
+                  : (japanese || id === 'corsair') ? darkMat
                   : (id === 'bf109' || id === 'fw190' || id === 'ta152') ? getSpinnerSpiralMaterial()
                   : accentMat;
     const propBuilt = buildPropellerAssembly(id === 'corsair' || id === 'p47' ? 1.56 : 1.42, propBlades, darkMat, yellowMat);
@@ -928,7 +1107,7 @@ function buildAircraftMesh(spec) {
   // -------------------------------------------------------------------------
   // 3. HISTORICAL PLANFORM WINGS (Spitfire Ellipse, Corsair Gull, Me 262 Swept, etc.)
   // -------------------------------------------------------------------------
-  const wingSpan = id === 'p38' ? 15.8
+  const wingSpan = spec.wingSpan ?? (id === 'p38' ? 15.8
                  : id === 'me410' ? 15.6
                  : id === 'ta152' ? 14.6
                  : id === 'me262' ? 12.6
@@ -943,14 +1122,17 @@ function buildAircraftMesh(spec) {
                  : id === 'bf109' ? 10.0
                  : id === 'la7' ? 9.8
                  : id === 'yak3' ? 9.4
-                 : 8.2; // he162
+                 : 8.2); // he162
   const halfSpan = wingSpan * 0.5;
   const wings = new THREE.Group();
-  const wingY = spec.dorsalJet ? 0.34 : -0.34;
+  const wingY = spec.dorsalJet ? 0.34 : id === 'n1k1' ? 0 : -0.34;
   const wingZ = id === 'corsair' ? -0.75 : -0.45;
   const dihedral = spec.dorsalJet ? 0.02 : (id === 'bf109' || id === 'spitfire' ? 0.095 : 0.065);
 
   const wingBottomMat = (isBareMetal || isGlossyNavy) ? bodyMat : bellyMat;
+  const wingPaint = mat => spec.invasionStripes
+    ? invasionPaint(mat, 'wing', mosquito ? 3.2 : 1.48, mosquito ? 0.5 : 0.42) : mat;
+  const mainTop = wingPaint(bodyMat), mainBottom = wingPaint(wingBottomMat);
   for (const s of [-1, 1]) {
     if (id === 'corsair') {
       // Unmistakable F4U-1D Inverted Gull Wing!
@@ -997,7 +1179,7 @@ function buildAircraftMesh(spec) {
         sh.lineTo(s * halfSpan, -1.58);
         sh.lineTo(0, -1.04);
         sh.closePath();
-      } else if (id === 'bf109' || id === 'fw190' || id === 'p51') {
+      } else if (id === 'bf109' || id === 'fw190' || id === 'p51' || id === 'a36') {
         // Crisp straight-tapered square-tipped wing (Bf 109 / Fw 190 / P-51 laminar)
         const rL = id === 'p51' ? 1.12 : 1.04;
         const rT = id === 'p51' ? -1.08 : -0.96;
@@ -1015,7 +1197,7 @@ function buildAircraftMesh(spec) {
         sh.lineTo(s * halfSpan, -0.36);
         sh.lineTo(0, -0.96);
         sh.closePath();
-      } else if (id === 'p47') {
+      } else if (id === 'p47' || id === 'tempest') {
         // Broad semi-elliptical Thunderbolt wings
         sh.moveTo(0, 1.28);
         sh.lineTo(s * (halfSpan - 0.75), 0.78);
@@ -1025,8 +1207,9 @@ function buildAircraftMesh(spec) {
         sh.closePath();
       } else {
         // Tapered WWII wing with rounded tips (Hurricane, Zero, Ki-84, Yak-3, La-7, He 162, P-38, Me 410)
-        const rL = (id === 'hurricane' || spec.twinEngine) ? 1.28 : 1.08;
-        const rT = (id === 'hurricane' || spec.twinEngine) ? -1.20 : -1.02;
+        const broad = id === 'hurricane' || id === 'typhoon' || id === 'il2' || spec.twinEngine;
+        const rL = broad ? 1.28 : 1.08;
+        const rT = broad ? -1.20 : -1.02;
         const tL = id === 'he162' ? 0.46 : 0.56;
         const tT = id === 'he162' ? -0.48 : -0.52;
         sh.moveTo(0, rL);
@@ -1036,7 +1219,8 @@ function buildAircraftMesh(spec) {
         sh.lineTo(0, rT);
         sh.closePath();
       }
-      const half = createExtrudedWingMesh(sh, id === 'hurricane' ? 0.22 : 0.16, bodyMat, wingBottomMat);
+      const thickness = id === 'typhoon' ? 0.24 : id === 'hurricane' ? 0.22 : 0.16;
+      const half = createExtrudedWingMesh(sh, thickness, mainTop, mainBottom);
       half.position.set(0, wingY, wingZ);
       half.rotation.z = s * dihedral;
       wings.add(half);
@@ -1060,7 +1244,7 @@ function buildAircraftMesh(spec) {
     }
 
     // Yellow IFF wing leading-edge strips (RAF Spitfire/Hurricane & Japanese Zero/Ki-84)
-    if (id === 'spitfire' || id === 'hurricane' || id === 'zero' || id === 'ki84') {
+    if (id === 'spitfire' || id === 'hurricane' || japanese) {
       const stripLen = halfSpan * 0.46;
       const strip = new THREE.Mesh(new THREE.BoxGeometry(stripLen, 0.12, 0.16), yellowMat);
       const sx = s * (halfSpan * 0.54);
@@ -1071,7 +1255,7 @@ function buildAircraftMesh(spec) {
     }
 
     // National insignia on upper AND lower wing surfaces!
-    const markX = s * (halfSpan * 0.64);
+    const markX = s * (halfSpan * (spec.invasionStripes ? 0.74 : 0.64));
     const markZ = id === 'me262' ? (wingZ + 0.62) : wingZ;
     const baseMarkY = wingY + (id === 'corsair' ? 0.06 : Math.abs(markX) * Math.sin(dihedral));
     const markPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 1.48), insigniaMat);
@@ -1087,7 +1271,7 @@ function buildAircraftMesh(spec) {
     wings.add(lowerMark);
 
     // Subtle gun-port muzzle blast stain on upper wing for wing-armed fighters
-    if (!spec.twinEngine && !spec.jet && id !== 'yak3' && id !== 'la7' && id !== 'bf109') {
+    if (!spec.twinEngine && !spec.jet && !yak && !lavochkin && id !== 'bf109') {
       const gunSoot = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.26), sootMat);
       gunSoot.rotation.x = -Math.PI / 2;
       gunSoot.rotation.z = Math.PI / 2;
@@ -1098,7 +1282,31 @@ function buildAircraftMesh(spec) {
   root.add(wings);
 
   // Visible protruding gun barrels
-  if (id === 'hurricane') {
+  if (spec.groundAttack) {
+    for (const x of spec.cannonOffsets || []) {
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.15, 8), darkMat);
+      barrel.rotation.x = Math.PI / 2;
+      if (spec.twinEngine) barrel.position.set(x, -0.36, noseZ + 0.52);
+      else barrel.position.set(x, wingY + Math.abs(x) * dihedral, wingZ - 1.35);
+      root.add(barrel);
+    }
+    if (id === 'beaufighter') {
+      const blister = new THREE.Mesh(new THREE.SphereGeometry(0.44, 12, 8), glassMat);
+      blister.position.set(0, 0.65, 1.6);
+      const observer = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), darkMat);
+      observer.position.set(0, 0.81, 1.6);
+      root.add(blister, observer);
+    }
+  } else if (mosquito) {
+    for (const [offsets, y, z] of [[spec.mgOffsets, 0.08, -4.83], [spec.cannonOffsets, -0.38, -4.06]]) {
+      for (const x of offsets) {
+        const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.82, 8), darkMat);
+        gun.rotation.x = Math.PI / 2;
+        gun.position.set(x, y, z);
+        root.add(gun);
+      }
+    }
+  } else if (id === 'hurricane' || id === 'n1k1' || id === 'typhoon') {
     // 4× prominent 20mm Hispano wing cannons!
     for (const gx of [-2.85, -2.15, 2.15, 2.85]) {
       const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.25, 6), darkMat);
@@ -1106,7 +1314,7 @@ function buildAircraftMesh(spec) {
       barrel.position.set(gx, wingY + 0.10, wingZ - 1.35);
       root.add(barrel);
     }
-  } else if (id === 'spitfire' || id === 'fw190' || id === 'zero' || id === 'ki84') {
+  } else if (id === 'spitfire' || id === 'fw190' || japanese) {
     for (const s of [-1, 1]) {
       const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.10, 6), darkMat);
       barrel.rotation.x = Math.PI / 2;
@@ -1155,7 +1363,7 @@ function buildAircraftMesh(spec) {
         root.add(fin);
       }
     } else {
-      const finH = (id === 'ta152' || id === 'me410' || id === 'p47' || id === 'me262') ? 2.12
+      const finH = (mosquito || id === 'ta152' || id === 'me410' || id === 'p47' || id === 'me262') ? 2.12
                  : (id === 'hurricane' || id === 'ki84') ? 1.88
                  : 1.66;
       finTopY = 0.10 + finH * 0.92;
@@ -1273,39 +1481,43 @@ function buildAircraftMesh(spec) {
   // -------------------------------------------------------------------------
   const canopy = new THREE.Group();
   const isMe410 = (id === 'me410');
-  const isGreenhouse = (id === 'me410' || id === 'zero' || id === 'hurricane' || id === 'bf109');
-  const canopyZ = isMe410 ? -0.20
+  const tandem = id === 'il2' || id === 'ki51';
+  const isGreenhouse = (spec.groundAttack || mosquito || id === 'me410' || id === 'zero' || id === 'hurricane' || id === 'bf109' || id === 'ki61');
+  const canopyZ = mosquito ? -1.84 : sabre ? 0.58 : isMe410 ? -1.19
+                : id === 'beaufighter' ? -2.5 : id === 'hs129' ? -2.2 : tandem ? 0.55
+                : id === 'yak9t' ? 0.55
                 : id === 'corsair' ? 0.95  // Corsair cockpit sits way aft!
                 : id === 'p38' ? -0.55
                 : id === 'he162' ? -1.45   // He 162 cockpit sits far forward ahead of dorsal jet!
                 : id === 'fw190' || id === 'ta152' ? 0.55
                 : 0.15;
-  const canopyLen = isMe410 ? 1.65 : (id === 'zero' ? 1.25 : 1.02);
-  const canopyW = spec.twinEngine ? 0.48 : (id === 'bf109' ? 0.36 : 0.44);
+  const canopyLen = tandem ? 1.45 : (id === 'zero' ? 1.25 : 1.02);
+  const canopyW = mosquito ? 0.65 : spec.twinEngine ? 0.48 : (id === 'bf109' ? 0.36 : 0.44);
   const canopyH = id === 'p47' || id === 'p51' ? 0.52 : 0.44;
-  const canopyY = id === 'p47' ? 0.88 : (id === 'hurricane' ? 0.72 : 0.58);
+  const canopyY = isMe410 || id === 'p47' ? 0.88 : (spec.groundAttack || id === 'hurricane' || mosquito || sabre ? 0.72 : 0.58);
 
-  const glassDome = new THREE.Mesh(
-    new THREE.SphereGeometry(1, isGreenhouse ? 10 : 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.54),
-    glassMat
-  );
-  glassDome.scale.set(canopyW, canopyH, canopyLen);
-  glassDome.position.set(0, canopyY, canopyZ);
-  canopy.add(glassDome);
+  if (isMe410) hornisseCanopy(canopy, darkMat, glassMat);
+  else {
+    const glassDome = new THREE.Mesh(
+      new THREE.SphereGeometry(1, isGreenhouse ? 10 : 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.54),
+      glassMat
+    );
+    glassDome.scale.set(canopyW, canopyH, canopyLen);
+    glassDome.position.set(0, canopyY, canopyZ);
+    canopy.add(glassDome);
 
-  const sill = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 16), darkMat);
-  sill.rotation.x = Math.PI / 2;
-  sill.scale.set(canopyW * 1.02, canopyLen * 0.96, 1.0);
-  sill.position.set(0, canopyY + 0.02, canopyZ);
-  canopy.add(sill);
+    const sill = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 16), darkMat);
+    sill.rotation.x = Math.PI / 2;
+    sill.scale.set(canopyW * 1.02, canopyLen * 0.96, 1.0);
+    sill.position.set(0, canopyY + 0.02, canopyZ);
+    canopy.add(sill);
 
-  const hoopZs = isMe410 ? [-0.85, -0.25, 0.35, 0.90]
-               : isGreenhouse ? [-0.45, -0.05, 0.38]
-               : [-0.36, 0.16];
-  for (const hz of hoopZs) {
-    const hoop = new THREE.Mesh(new THREE.TorusGeometry(canopyW * 0.96, 0.028, 6, 12, Math.PI), darkMat);
-    hoop.position.set(0, canopyY + 0.01, canopyZ + hz);
-    canopy.add(hoop);
+    const hoopZs = isGreenhouse ? [-0.45, -0.05, 0.38] : [-0.36, 0.16];
+    for (const hz of hoopZs) {
+      const hoop = new THREE.Mesh(new THREE.TorusGeometry(canopyW * 0.96, 0.028, 6, 12, Math.PI), darkMat);
+      hoop.position.set(0, canopyY + 0.01, canopyZ + hz);
+      canopy.add(hoop);
+    }
   }
 
   // Pilot silhouette & armored headrest
@@ -1320,13 +1532,32 @@ function buildAircraftMesh(spec) {
   canopy.add(headrest);
 
   // Rear gunner silhouette in Me 410 greenhouse canopy!
-  if (isMe410) {
+  if (isMe410 || tandem) {
     const gunnerHead = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), darkMat);
     gunnerHead.position.set(0, canopyY + 0.22, canopyZ + 0.55);
     canopy.add(gunnerHead);
   }
 
+  if (mosquito) {
+    pilotHead.position.x = pilotBody.position.x = headrest.position.x = -0.22;
+    const navigator = pilotHead.clone();
+    navigator.position.set(0.22, canopyY + 0.21, canopyZ + 0.23);
+    canopy.add(navigator);
+  }
   root.add(canopy);
+
+  // Mounts point along local +Z, opposite the pilot's guns.
+  const rearMounts = (spec.rearGun?.mounts || []).map(([x, y, z]) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, y, z);
+    const housing = new THREE.Mesh(new THREE.SphereGeometry(x ? 0.25 : 0.11, 10, 8), x ? bodyMat : darkMat);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.053, 1.12, 8), darkMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.z = 0.56;
+    pivot.add(housing, barrel);
+    root.add(pivot);
+    return pivot;
+  });
 
   // -------------------------------------------------------------------------
   // 7. RETRACTABLE 3D LANDING GEAR (toggled via L key; visible when extended)
@@ -1358,10 +1589,10 @@ function buildAircraftMesh(spec) {
     noseTire.position.set(0, -1.78, -2.85);
     gearGroup.add(noseTire);
   }
-  gearGroup.visible = false; // retracted in flight by default
+  gearGroup.visible = !!spec.fixedGear;
   root.add(gearGroup);
 
-  return { root, propGroup, wings, canopy, gearGroup };
+  return { root, propGroup, wings, canopy, gearGroup, halfSpan, wingY, wingZ, rearMounts };
 }
 
 /* Offscreen 3D Hangar Thumbnails (cached once per aircraft, zero external assets) */

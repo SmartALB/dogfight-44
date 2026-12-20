@@ -219,20 +219,24 @@ function createRunwayTexture() {
 }
 
 const radarDishes = [];
+const FLAK_MAX_HP = 640;
 const flakBatteries = [];
 
+function resetFlakBattery(fb) {
+  fb.hp = fb.maxHp;
+  fb.alive = true;
+  fb.respawnTimer = 0;
+  fb.burnTime = 0;
+  fb.smokeTimer = 0;
+  fb.cooldown = 1.0 + Math.random() * 2.4;
+  fb.lightCd = 0.5 + Math.random() * 0.9;
+  fb.burstLeft = 0;
+  fb.turretGroup.visible = true;
+  fb.craterMesh.visible = false;
+}
+
 function resetFlakBatteries() {
-  for (const fb of flakBatteries) {
-    fb.hp = fb.maxHp;
-    fb.alive = true;
-    fb.burnTime = 0;
-    fb.smokeTimer = 0;
-    fb.cooldown = 1.0 + Math.random() * 2.4;
-    fb.lightCd = 0.5 + Math.random() * 0.9;
-    fb.burstLeft = 0;
-    fb.turretGroup.visible = true;
-    fb.craterMesh.visible = false;
-  }
+  for (const fb of flakBatteries) resetFlakBattery(fb);
 }
 
 function createWorld() {
@@ -423,9 +427,10 @@ function createWorld() {
         turretGroup,
         barrelGroup,
         craterMesh,
-        hp: 160,
-        maxHp: 160,
+        hp: FLAK_MAX_HP,
+        maxHp: FLAK_MAX_HP,
         alive: true,
+        respawnTimer: 0,
         cooldown: 1.0 + Math.random() * 2.4,
         lightCd: 0.5 + Math.random() * 0.9,
         burstLeft: 0,

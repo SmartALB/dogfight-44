@@ -135,6 +135,24 @@ const SOUND_PROFILES = {
     cannon: { freq: 450,  q: 0.88,dur: 0.150, vol: 0.36, thumpStart: 196, thumpEnd: 54,  thumpVol: 0.30, snapFreq: 1800, snapVol: 0.56 }
   }
 };
+Object.assign(SOUND_PROFILES, {
+  beaufighter: { ...SOUND_PROFILES.p47, chugRate: 16, cannon: SOUND_PROFILES.hurricane.cannon },
+  a36: { ...SOUND_PROFILES.p51, engSpan: 53 },
+  il2: { ...SOUND_PROFILES.yak3, engBase: 34, mg: SOUND_PROFILES.spitfire.mg,
+    cannon: { ...SOUND_PROFILES.yak3.cannon, freq: 295, thumpVol: 0.4 } },
+  hs129: { ...SOUND_PROFILES.la7, mg: SOUND_PROFILES.spitfire.mg, cannon: SOUND_PROFILES.bf109.cannon },
+  ki51: { ...SOUND_PROFILES.ki84, engSpan: 40 },
+  tempest: { ...SOUND_PROFILES.hurricane, engBase: 36, engSpan: 69, harmMult: 3, chugRate: 31 },
+  typhoon: { ...SOUND_PROFILES.hurricane, engBase: 34, engSpan: 65, harmMult: 3, chugRate: 29, subGain: 0.55 },
+  mosquito: { ...SOUND_PROFILES.spitfire, subGain: 0.56, chugDepth: 36, cannon: SOUND_PROFILES.hurricane.cannon },
+  la5fn: { ...SOUND_PROFILES.la7, cannon: SOUND_PROFILES.yak3.cannon },
+  yak9t: { ...SOUND_PROFILES.yak3, engBase: 41,
+    cannon: { ...SOUND_PROFILES.yak3.cannon, freq: 240, dur: 0.22, thumpVol: 0.48 } },
+  yak9u: { ...SOUND_PROFILES.yak3, engSpan: 73 },
+  ki61: { ...SOUND_PROFILES.bf109, mg: SOUND_PROFILES.ki84.mg, cannon: SOUND_PROFILES.ki84.cannon },
+  n1k1: { ...SOUND_PROFILES.ki84, cannon: SOUND_PROFILES.zero.cannon },
+  ki44: { ...SOUND_PROFILES.ki84, engBase: 33, chugRate: 18 }
+});
 
 class SoundEngine {
   constructor() {
@@ -179,6 +197,10 @@ class SoundEngine {
     if (!AC) return;
     this.ctx = new AC();
     this.started = true;
+    // Native audio also works when index.html is opened directly via file://.
+    this.wilhelm = new Audio('./wilhelm.mp3');
+    this.wilhelm.volume = 0.48;
+    this.wilhelm.muted = this.muted;
 
     // White noise buffer (2s)
     const sr = this.ctx.sampleRate;
@@ -344,7 +366,14 @@ class SoundEngine {
 
   setMuted(m) {
     this.muted = m;
+    if (this.wilhelm) this.wilhelm.muted = m;
     if (this.master) this.master.gain.value = m ? 0 : 0.55;
+  }
+
+  playWilhelm() {
+    if (this.muted || !this.wilhelm || !this.wilhelm.paused) return;
+    this.wilhelm.currentTime = 0;
+    this.wilhelm.play().catch(() => {});
   }
 
   updateFlight(rpmNorm, speedNorm, stallLevel, active) {

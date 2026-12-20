@@ -7,6 +7,128 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 
 *(Built-in **English / German** UI with automatic browser language detection and in-hangar `DE | EN` toggle.)*
 
+## Nostr multiplayer (2–6 pilots, FFA or Team)
+
+All browsers need the same version on HTTPS (e.g. GitHub Pages) or localhost.
+No game server or Nostr account is required.
+
+1. Select **Nostr · Multiplayer (2–6 pilots)**. Pick an arena name, mode
+   (**FFA** or **Team**), and max pilot count (2 for a 1v1 duel, or 4 / 6 for
+   an arena). Leave the signer unchecked for a guest session, or enable NIP-07
+   to prove a Nostr identity.
+2. **Private by default:** Click **Prepare arena**, then **Copy link** before
+   launching and share the `#arena=df2...` link privately. Or opt in to **List
+   publicly in the Nostr lobby** to announce the arena via short-lived Kind
+   `30078` events (`#t: dogfight44-arena`, ephemeral key, auto-closed on exit)
+   so other pilots can join from the in-hangar **Public Nostr arenas** list.
+3. The host relays WebRTC flight/combat channels in a Host-Star topology so
+   each guest only needs one WebRTC connection. Mid-air collisions work across
+   all pilots; after being shot down, you can switch aircraft directly on the
+   death screen and press **Enter** to respawn without re-inviting.
+
+### Privacy & signaling notes
+Private invitations carry a bearer secret in the URL fragment, which the guest
+browser strips on load. Signaling uses signed, ephemeral Kind `24444` Nostr
+events with NIP-44 v2 encryption over `wss://nos.lol`, `wss://relay.primal.net`
+and `wss://relay.damus.io`. The optional NIP-07 signer signs a session binding,
+not a payment or relay login.
+
+Relays see client IPs, timing and temporary public keys. STUN (Cloudflare,
+optional) sees IPs too. Direct WebRTC can disclose your IP to connected peers.
+Relay policies, restrictive NAT or a firewall can prevent pairing. There is no
+TURN fallback. Kill-mining is disabled in multiplayer; never use this
+client-trusted game for financial settlement.
+
+Development only: the browser bundle is checked in. Rebuild with
+`cd tools/nostr && npm ci --ignore-scripts && npm run build`. With the local
+server running and Playwright resolvable, run `node tools/nostr/arena-test.cjs`
+from the repository root. It uses a loopback-only test relay, disables STUN
+and mining, and needs no external Nostr account.
+
+## Local multiplayer duel (experimental)
+
+Run `node server/local.cjs` from the repository root (Node 22+, no npm install).
+Open **http://127.0.0.1:8045/** in two side-by-side browser windows on the same
+computer. In both hangars, select **Multiplayer · Duel (local)**, choose
+an aircraft and launch. Keep both windows visible. The first pilot waits for
+the second, then both start facing each other 1,500 m apart. Enable markers
+to spot the other pilot.
+
+Use Space for machine guns and X for cannons. After a loss, press Enter to
+respawn without resetting the score. The loopback server pairs pilots and
+optionally records diagnostics.
+WebRTC carries movement and combat events; each target simulates incoming
+rounds and confirms its own damage and death. For trusted testing only.
+No flak, aircraft collisions, rear gunners, AI, mining or payments in this mode.
+After a disconnect, both pilots return to the hangar with Esc and relaunch.
+
+### Optional local diagnostics
+
+Before launching, check **Save network and combat statistics locally (JSONL)**
+in both windows for a two-sided comparison. Each pilot opts in independently.
+The server writes cumulative snapshots every five seconds and at disconnect to
+`server/telemetry/<duel-id>.jsonl`. Files are ignored by Git and not served over
+HTTP. They persist until removed. No IP addresses, SDP, raw trajectories or
+seat tokens are logged. Use `node server/report.cjs` to summarize local runs.
+
+RTT includes browser scheduling. Jitter is the mean absolute change between
+successive RTT samples. Sequence gaps are missed motion updates, **not** a
+transport packet loss measurement. Delta measures the distance between the
+displayed aircraft and each incoming position, not true simultaneous error.
+Bytes count application payloads only. Hit zones and damage refer to incoming
+fire. Compare final snapshots, never sum the periodic counters. A missing
+final snapshot (e.g. after a crash) means the comparison is incomplete.
+
+Test with `node tests/hangar.cjs --flight --telemetry` while the server is stopped.
+The test uses temporary logs, not the player log directory.
+Stop the server with Ctrl+C. This mode is not available on GitHub Pages.
+
+Automated check (with the server stopped and Chromium installed):
+`node tests/hangar.cjs --flight`.
+
+### Optional GPU and latency checks
+
+With `node server/local.cjs` running and **both seats empty**, run from a
+shell where Node can resolve `playwright` (tested with 1.61.1). Playwright is
+not required to play. On Linux the test uses `/usr/bin/chromium` or `$CHROMIUM`
+with ANGLE/Vulkan and rejects a missing or software WebGL renderer.
+
+```sh
+node tests/flight-gpu.cjs          # five duels, one pair
+node tests/flight-gpu.cjs --full   # five aircraft pairs per delay
+node tests/flight-gpu.cjs --mixed  # render pilot 2 every fourth animation frame
+```
+
+The test launches two independent browsers, blocks mining and captures reports
+in memory instead of writing player logs. It adds 0/30/50/100/200 ms of
+round-trip delay to WebRTC message delivery (half per direction, no simulated
+loss). `fps` counts game animation callbacks, `hz` counts physics steps.
+Flight controls, aircraft and rounds use 60 Hz simulation steps in multiplayer;
+catch-up is limited to 250 ms per frame. Motion is predicted for up to 150 ms
+after each update. This smooths motion but does not compensate shot latency.
+
+### Temporary Raspberry Pi sandbox
+
+From a trusted checkout, use a dedicated, known SSH alias without other
+forwards. Requires key authentication, an unprivileged Linux user with
+systemd user services and CPU quotas, Bubblewrap, GNU tar, `/usr/bin/node`
+(tested on Debian 12 ARM64, Node 22), and the Pi thermal sensor.
+
+```sh
+python3 server/ssh-sandbox.py YOUR_SSH_ALIAS
+# Or run the optional Playwright GPU suite and stop automatically:
+python3 server/ssh-sandbox.py YOUR_SSH_ALIAS --test
+```
+
+Open `http://127.0.0.1:18045/` on the **SSH client**. Use only on a trusted
+client machine: loopback is not per-user authentication. The Pi serves the
+game and signaling via a private Unix socket, not a TCP listener. Flight data
+goes directly between browsers. No remote telemetry files or mining bridge.
+Ctrl+C stops the session; systemd limits its lifetime to five minutes.
+Limits include 25% of one CPU core and 256 MiB **virtual address space per
+process**, not a service-wide RAM limit. Monitoring stops the test at 75 °C,
+2 GiB or less available RAM, or 200 MiB summed process RSS high-water marks.
+
 ## Screenshots
 
 ![Cockpit pursuit of a smoking Spitfire with live pilot telemetry and a lead indicator](screenshots/duel-telemetry.webp)
@@ -22,7 +144,7 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
 <details>
 <summary>More screenshots: hangar, combat and optional integrations</summary>
 
-| Hangar & 16 WWII Fighters | 3D Cockpit Close-Range Dogfight |
+| Hangar & WWII Fighters | 3D Cockpit Close-Range Dogfight |
 | :---: | :---: |
 | ![Dogfight '44 Hangar](screenshots/hangar.webp) | ![Cockpit Dogfight](screenshots/cockpit-dogfight.webp) |
 | **Mid-Air Explosion & Hit-Zone Feedback** | **Optional Live Bitcoin Kill-Mining (`Diff 282.7` Share)** |
@@ -34,17 +156,28 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
 
 ## Features
 
-- **16 Historical WWII Fighters (8 Allies vs. 8 Axis)** with distinct flight models, rotational inertia, historical service ceilings (10–14.8 km), armor, dispersion, and weapon ballistics:
-  - **Allies (8):**
+- **30 Historical WWII Aircraft (17 Allies vs. 13 Axis)** with distinct flight models, rotational inertia, service ceilings, armor, dispersion, and weapon ballistics:
+  - **Allies (17):**
+    - **Beaufighter TF Mk.X** (RAF) – twin radial attacker with four forward-firing 20mm Hispano cannons
+    - **A-36A Apache** (USAAF) – fast attack variant of the Mustang with six .50 cal Brownings
+    - **Il-2 Sturmovik** (USSR) – heavily armored attacker with 2× 23mm VYa and 2× 7.62mm ShKAS
     - **Spitfire Mk.IX** (RAF) – nimble turn-fighter, light armor, 4× .303 MG (wide spread) + 2× 20mm Hispano
     - **Hurricane Mk.IIc** (RAF) – forgiving low-speed turner, medium armor, 4× 20mm Hispano wing cannons
+    - **Tempest Mk.V** (RAF) – high-speed energy fighter with four short-barrel 20mm Hispano Mk.V cannons
+    - **Typhoon Mk.IB** (RAF) – heavily protected low-level attacker with four 20mm Hispano Mk.II cannons
+    - **Mosquito FB Mk.VI** (RAF) – twin Merlin fighter-bomber with 4× .303 Browning and 4× 20mm Hispano in the forward fuselage
     - **P-51D Mustang** (USAAF) – top piston speed & energy retention, medium armor, flat-shooting 6× .50 cal Browning M2
     - **P-47D Thunderbolt** (USAAF) – heavy 6.5-ton dive monster, very heavy armor, 8× .50 cal wide-spread barrage
     - **F4U-1D Corsair** (US Navy) – fast radial-engine naval fighter, heavy armor, 6× .50 cal Browning M2
     - **P-38L Lightning** (USAAF) – twin-engine, twin-boom high-altitude fighter (~713 km/h), heavy armor, concentrated nose-mounted 4× .50 cal M2 + 1× 20mm Hispano
     - **Yak-3** (USSR) – ultra-light, razor-sharp low-altitude turn-fighter, light armor, tight nose-mounted 2× 12.7mm UBS + 1× 20mm ShVAK
+    - **La-5FN** (USSR) – strong low-speed acceleration near the ground, 2× 20mm ShVAK nose cannons with 170 rounds each
     - **La-7** (USSR) – fast, agile radial-engine brawler, heavy armor, rapid-fire nose-mounted 3× 20mm B-20 cannons
-  - **Axis (8):**
+    - **Yak-9T** (USSR) – 1× 12.7mm UBS and a hard-recoiling 37mm NS-37 with 30 rounds
+    - **Yak-9U** (USSR) – fast climbing fighter with 2× 12.7mm UBS and 1× 20mm ShVAK; reduce throttle to 90% to cool down after sustained full power
+  - **Axis (13):**
+    - **Hs 129 B-2** (Luftwaffe) – armored twin with 2× 20mm MG 151/20 and 2× 7.92mm MG 17
+    - **Ki-51 Sonia** (IJA) – fixed-gear light attacker with two 12.7mm Ho-103 guns
     - **Bf 109 G-6** (Luftwaffe) – strong climb rate, sharp stall behavior, medium armor, tight nose-mounted 2× 13mm MG + 1× 20mm MG151
     - **Fw 190 A-8** (Luftwaffe) – air-cooled radial engine, extreme roll rate, heavy armor, 2× 13mm MG + 4× 20mm MG151
     - **Ta 152 H-1** (Luftwaffe) – long-wing high-altitude super-prop (fastest piston fighter), heavy armor, 2× 20mm MG151 + 1× 30mm MK 108
@@ -53,6 +186,9 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
     - **He 162 A-2** (Luftwaffe Jet) – ultra-compact dorsal-jet Volksjäger, snappy roll rate, light armor, nose-mounted 2× 20mm MG151
     - **A6M5 Zero** (IJN) – ultimate featherweight turn-fighter, very light armor, 2× 7.7mm MG + 2× 20mm Type 99
     - **Ki-84 Hayate** (IJA) – fast, agile radial-engine late-war fighter, medium armor, 2× 12.7mm MG + 2× 20mm Ho-5
+    - **Ki-61 Hien** (IJA) – inline fighter with good high-speed control, 2× 12.7mm Ho-103 and 2× 20mm Ho-5
+    - **N1K1-J Shiden** (IJN) – 4× 20mm Type 99; automatic combat flaps during hard pull-ups below cruise speed with gear up
+    - **Ki-44 Shōki** (IJA) – fast-climbing interceptor with a high stall speed and 4× 12.7mm Ho-103
 - **Simulation-Oriented Flight Physics:** Energy management (climb vs. dive), aerodynamic stalls & wing drop, historical per-aircraft service ceilings (up to 14.8 km in a 15.2 km arena), high-altitude contrails & high-G wingtip vortices, G-force blackout/redout, engine temperature & WEP (110%), combat flaps, and mid-air collisions.
 - **3D Cockpit:** WWII reflector gunsight with concentric 50/100-mil deflection rings, animated control stick, and live analog instruments (IAS, artificial horizon, altimeter, RPM, G-meter, engine temp, stall lamp).
 - **Modular Hit-Zone Damage Model:** Engine, cockpit, left/right wings, tail, and fuselage with realistic flight consequences (thrust loss, overheating/oil smoke, asymmetric wing roll, sluggish controls) and varied crash behaviors (mid-air explosion, engine fire, wing-loss spin, control loss).
@@ -68,6 +204,29 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
 - **Installable PWA & Offline Play:** Includes `manifest.webmanifest`, app icons, and a Service Worker (`sw.js`) so you can install Dogfight '44 to your phone's home screen and play offline in fullscreen landscape.
 - **Optional Local Bitcoin Kill-Mining (`ckpool` / Stratum v1):** When self-hosted via the included Python Stratum bridge (`bridge/server.py`), each player kill seeds `extranonce2` and starting `nonce` from the kill's telemetry & fired shot count to compute real Bitcoin mainnet double-SHA256 block-header hashes and submit valid shares directly to your local pool (stays completely hidden on GitHub Pages).
 - **Procedural 3D Audio:** Per-aircraft engine & gun signatures (V12, radial, jet turbine), stereo Doppler flybys of nearby aircraft, distant gunfire, and incoming bullet whizzes.
+
+## Airfield attacks and alarms
+
+Each flak gun has 640 HP and respawns independently at full health four minutes of gameplay after destruction. Pausing stops the timer.
+With flak enabled, a fuselage collision destroys both the aircraft and the gun.
+Wing clips damage the wing and gun once per contact. Friendly guns are solid
+but never trigger collision mining. Destroyed guns no longer obstruct aircraft.
+Only fatal player contacts with a gun trigger the Wilhelm scream.
+
+Player aircraft collisions and explosive shootdowns use the [Wilhelm Scream](https://commons.wikimedia.org/wiki/File:Wilhelm_Scream.ogg) from the USC Sunset Editorial collection (CC0 1.0, converted to MP3). Ground impacts do not trigger it.
+
+- Destroying a flak battery as the player triggers the same optional mining burst as an aircraft kill, when the local bridge and mining are enabled. Training flak also qualifies in Practice. NPC kills and friendly batteries in combat do not mine. Flak destruction does not increase aircraft kills or team victory scores.
+- **Team and Nations:** Each side reserves roughly one in five NPC slots (at least one) for ground attack, using the selected nation's own aircraft in Nations. No bombs or rockets.
+- **Automatic rear defense:** The Me 410 gunner controls two remote 13 mm MG 131 side mounts. The two-seat Il-2 has a 12.7 mm UBT, the Ki-51 a 7.7 mm Te-4, and the modeled Beaufighter TF Mk.X a 7.7 mm Vickers K in the observer's cupola. The Mosquito FB Mk.VI has a navigator, not a gunner. Defensive guns engage airborne hostiles in short bursts within their own firing arcs. The HUD shows their separate ammunition, replenished during airfield service. They work for both players and NPCs, with no extra controls. Disabled in Practice and on the ground. Ranges, ammunition pools and arc limits are gameplay approximations.
+- Ordinary fighters suspend flak runs for hostiles within 1,400 m. Specialists prioritize live enemy guns, spread out across batteries and can divert to closer hostiles on the runway, on final or below 250 m above terrain. After a gun pass they favor a nearby aircraft on the next run. They still defend against immediate threats, pull out, and return for service. Aircraft remain valid targets with flak off. Duels, FFA and practice do not use the specialist priority.
+- **Multirole fighters** (Spitfire, Hurricane, Tempest, Typhoon, Mosquito, P-51, P-47, P-38, Corsair, Fw 190, Me 410, Yak-9T and Ki-84) keep their air combat styles and fighter slots. In Team and Nations they also attack nearby ground and low-level targets within 4.2 km, breaking off for interceptors within 850 m. They spend at least ten seconds between passes. Fighter selection rotates so small teams can field the entire roster across matches.
+- Airfields sound spatialized, rising/falling air-raid sirens for live hostile airborne aircraft within 1,200 m horizontally and 1,800 m above field elevation. The alarm clears eight seconds after the last threat leaves. It remains independent of surviving guns, respects mute/pause/menu, and is inaudible beyond 2,600 m. Friendly home fields remain friendly in Free-for-All; Practice has no alarms.
+
+Run the dependency-free logic regression checks (mocked audio and mining, no real hashes):
+
+```bash
+node tests/flak-sirens.cjs
+```
 
 ## Pilot profiles and telemetry
 
@@ -115,7 +274,7 @@ dogfight-44/
 │   └── style.css           # HUD, hangar menu, radar, touch & responsive styling
 ├── js/
 │   ├── i18n.js             # German/English (DE/EN) localization & browser auto-detect
-│   ├── specs.js            # 16 WWII aircraft specs, performance, ceilings & ballistics
+│   ├── specs.js            # WWII aircraft specs, performance, ceilings & ballistics
 │   ├── audio.js            # Procedural Web Audio engine (engines, guns, Doppler flybys)
 │   ├── world.js            # 3D terrain, airfields, destructible AA flak, bridges & clouds
 │   ├── models.js           # 3D aircraft models, 3D cockpit & live analog gauges
@@ -152,9 +311,9 @@ node tests/defense.cjs
 node tests/defense.cjs --mock
 ```
 
-Each run tests 16 aircraft at three starting distances and two closing speeds. The scripted pursuer does not fire. The test counts escapes, sustained reversals and return fire, not victories. `--mock` repeats a fixed model reply with 300 ms of simulated latency; neither test needs a model server.
+Each run tests the fleet at three starting distances and two closing speeds. The scripted pursuer does not fire. The test counts escapes, sustained reversals and return fire, not victories. `--mock` repeats a fixed model reply with 300 ms of simulated latency; neither test needs a model server.
 
-Run `node tests/airfield.cjs traffic` to check runway occupancy, go-arounds and interrupted repairs. Use `normal`, `rotated`, `arena`, `final` or `damage` instead of `traffic` to fly all 16 aircraft through a return, service stop and takeoff.
+Run `node tests/airfield.cjs traffic` to check runway occupancy, go-arounds and interrupted repairs. Use `normal`, `rotated`, `arena`, `final` or `damage` instead of `traffic` to fly the fleet through a return, service stop and takeoff.
 
 Run `node tests/traffic-battles.cjs` to simulate 14 seeded 40-pilot battles with flak and friendly fire. The test compares the game's counters against observations of aircraft state transitions.
 

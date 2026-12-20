@@ -1,0 +1,704 @@
+// Real Chromium smoke/layout checks without npm dependencies (Node >= 22).
+// Isolated browser profile. Default: block HTTP(S); --flight: use local signaling.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
+
+(async () => {
+  const tmpRoot = process.env.TEST_TMPDIR || os.tmpdir();
+  const profile = fs.mkdtempSync(path.join(tmpRoot, 'dogfight-hangar-'));
+  const browser = spawn(process.env.CHROMIUM || '/usr/bin/chromium', [
+    '--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+    '--no-first-run', '--no-default-browser-check', '--enable-unsafe-swiftshader', 'about:blank'
+  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let socket, server;
+  const timeout = setTimeout(() => { console.error('Chromium test timeout'); browser.kill(); }, 60000);
+  try {
+    const url = await new Promise((resolve, reject) => {
+      let stderr = '';
+      browser.stderr.on('data', chunk => {
+        stderr += chunk;
+        const match = stderr.match(/DevTools listening on (ws:\/\/\S+)/);
+        if (match) resolve(match[1]);
+      });
+      browser.once('error', reject);
+      browser.once('exit', code => reject(new Error(`Chromium exited (${code}): ${stderr.slice(-1500)}`)));
+    });
+    socket = new WebSocket(url);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true });
+      socket.addEventListener('error', reject, { once: true });
+    });
+    let id = 0, session;
+    const pending = new Map(), exceptions = [];
+    socket.addEventListener('message', event => {
+      const msg = JSON.parse(event.data);
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        msg.error ? reject(new Error(JSON.stringify(msg.error))) : resolve(msg.result);
+      }
+      if (msg.method === 'Runtime.exceptionThrown') {
+        exceptions.push(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
+      }
+    });
+    socket.addEventListener('close', () => {
+      for (const task of pending.values()) task.reject(new Error('Browser connection closed'));
+      pending.clear();
+    });
+    const send = (method, params = {}) => new Promise((resolve, reject) => {
+      pending.set(++id, { resolve, reject });
+      socket.send(JSON.stringify({ id, method, params, ...(session ? { sessionId: session } : {}) }));
+    });
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+    session = (await send('Target.attachToTarget', { targetId, flatten: true })).sessionId;
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Network.enable');
+    const flightTest = process.argv.includes('--flight');
+    if (flightTest) {
+      server = require('../server/local.cjs');
+      server.logDirectory = path.join(profile, 'telemetry');
+      await new Promise((resolve, reject) => {
+        server.once('error', reject).listen(8045, '127.0.0.1', resolve);
+      });
+    } else await send('Network.setBlockedURLs', { urls: ['http://*', 'https://*'] });
+    const evaluate = async expression => {
+      const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+      if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || 'Evaluation failed');
+      return result.result.value;
+    };
+    const viewport = async (width, height) => {
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    };
+    await viewport(1440, 1080);
+    const loaded = new Promise(resolve => {
+      const handler = event => {
+        if (JSON.parse(event.data).method === 'Page.loadEventFired') {
+          socket.removeEventListener('message', handler); resolve();
+        }
+      };
+      socket.addEventListener('message', handler);
+    });
+    await send('Page.navigate', { url: flightTest ? 'http://127.0.0.1:8045/' : pathToFileURL(path.resolve(__dirname, '../index.html')).href });
+    await loaded;
+    assert.deepEqual(exceptions, [], 'initial runtime errors');
+    if (flightTest) {
+      const logging = process.argv.includes('--telemetry');
+      await evaluate(`(async () => {
+        const second = document.createElement('iframe');
+        second.width = 480;
+        second.height = 320;
+        const loaded = new Promise(resolve => second.onload = resolve);
+        second.src = location.href;
+        document.body.appendChild(second);
+        await loaded;
+        const wing = second.contentWindow;
+        const wait = async fn => {
+          const end = performance.now() + 18000;
+          while (!fn()) {
+            if (performance.now() > end) throw Error('Flight timeout: ' + fn + ' ' +
+              document.getElementById('hud-score-right').textContent + ' / ' +
+              wing.document.getElementById('hud-score-right').textContent);
+            await new Promise(resolve => setTimeout(resolve, 100));
+          }
+        };
+        const launch = w => {
+          w.document.getElementById('opt-mode').value = 'flight';
+          w.syncModeOptionVisibility();
+          w.document.getElementById('opt-flight-log').checked = ${logging};
+          w.document.getElementById('btn-launch').click();
+        };
+        launch(window);
+        await wait(() => gameActive && planes.length === 1);
+        wing.document.getElementById('plane-next').click();
+        launch(wing);
+        await wait(() => flight.ready && wing.eval('flight.ready'));
+        if (${logging}) await new Promise(resolve => setTimeout(resolve, 5200));
+        const third = new EventSource('/api/flight');
+        const response = await new Promise((resolve, reject) => {
+          third.onmessage = event => resolve(JSON.parse(event.data));
+          third.onerror = () => reject(Error('Third seat request failed'));
+        });
+        third.close();
+        if (response.type !== 'full') throw Error('Arena capacity exceeded');
+        if (planes.length !== 2 || planes[1].spec.id !== wing.eval('playerPlane.spec.id') ||
+            wing.eval('planes[1].spec.id') !== playerPlane.spec.id) throw Error('Aircraft mismatch');
+        playerPlane.pos.x = 130;
+        wing.eval('playerPlane.pos.x = -145');
+        await wait(() => planes[1].pos.x < -100 && wing.eval('planes[1].pos.x') > 100);
+        if (matchEnded || projectiles.length) throw Error('Unexpected combat');
+        // Put both aircraft on a short head-on pass. Use the real weapon,
+        // channel and swept hit test, not a synthetic network kill message.
+        playerPlane.spawn(new THREE.Vector3(0, 700, 100), 0);
+        wing.eval('playerPlane.spawn(new THREE.Vector3(0, 700, -100), Math.PI); playerPlane.hp = 1');
+        await wait(() => Math.abs(wing.eval('planes[1].pos.x')) < 10 && planes[1].hp === 1);
+        fireProjectile(playerPlane, false, 2);
+        await wait(() => playerPlane.kills === 1 && !planes[1].alive);
+        if (!wing.eval('!gameActive && !matchEnded && planes[1].kills === 1 && !playerPlane.alive')) {
+          throw Error('Kill not mirrored');
+        }
+        wing.document.getElementById('btn-respawn').click();
+        await wait(() => planes[1].alive && planes[1].hp === planes[1].spec.hp);
+        if (!wing.eval('gameActive && playerPlane.alive && planes[1].kills === 1') ||
+            playerPlane.kills !== 1 || !flight.ready) throw Error('Respawn lost score or session');
+        wing.openHangar();
+        await wait(() => planes.length === 1 && !flight.ready);
+        openHangar();
+        document.getElementById('opt-mode').value = 'duel';
+        syncModeOptionVisibility();
+        startArena();
+        if (planes.length !== 2 || gameMode !== 'duel') throw Error('Duel failed');
+        openHangar();
+      })()`);
+      assert.deepEqual(exceptions, []);
+      if (logging) {
+        const files = fs.readdirSync(server.logDirectory);
+        assert.equal(files.length, 1);
+        const file = path.join(server.logDirectory, files[0]);
+        const read = () => fs.readFileSync(file, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+        const final = () => read().filter(r => r.reason !== 'sample');
+        for (let n = 0; n < 50 && final().length < 2; n++) await new Promise(resolve => setTimeout(resolve, 50));
+        assert.equal(final().length, 2);
+        assert.ok(read().some(r => r.reason === 'sample'));
+        const shooter = final().find(r => r.kills === 1);
+        const target = final().find(r => r.deaths === 1);
+        assert.equal(target.reason, 'hangar');
+        assert.equal(shooter.reason, 'left');
+        assert.ok(shooter.shots > 0 && shooter.hits === 1);
+        assert.equal(target.respawns, 1);
+        assert.equal(target.damage, 1);
+        assert.equal(Object.keys(target.causes).length, 1);
+        assert.equal(Object.keys(target.zones).length, 1);
+        assert.ok(final().every(r => r.pings && r.updates && r.sentBytes && r.receivedBytes && r.jitterMs !== null));
+        const { summarize } = require('../server/report.cjs');
+        assert.match(summarize(read()), /counts agree/);
+        assert.match(summarize([target]), /Incomplete/);
+        assert.match(summarize([target, { ...shooter, kills: 2 }]), /score mismatch/);
+        console.log('PASS: local telemetry', final());
+      } else assert.equal(fs.existsSync(server.logDirectory), false);
+      console.log('PASS: WebRTC pairing, capacity, aircraft, movement, shot, kill, respawn, disconnect, single player');
+      return;
+    }
+    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 30);
+    assert.deepEqual(await evaluate('nationalFleets.raf.map(s => s.id).sort()'),
+      ['beaufighter','hurricane','mosquito','spitfire','tempest','typhoon']);
+    assert.equal(await evaluate(`Object.values(nationalFleets).every(fleet => {
+      const roster = teamRoster(fleet, 3);
+      return roster.every(s => fleet.includes(s)) && roster.filter(s => s.groundAttack).length === 1;
+    })`), true, 'national teams include their own strike aircraft');
+    await evaluate(`document.getElementById('compare-plane').value=selectedSpecId;
+      document.getElementById('compare-plane').dispatchEvent(new Event('change'));
+      document.getElementById('plane-next').click()`);
+    assert.equal(await evaluate(`selectedSpecId !== comparison.value && [...document.querySelectorAll('.stat-delta')].every((el,i) => {
+      const key = ['speed','turn','climb','fire','armor'][i];
+      return Number(el.textContent) === AIRCRAFT_SPECS[selectedSpecId].stats[key] - AIRCRAFT_SPECS[comparison.value].stats[key];
+    })`), true);
+    assert.equal(await evaluate(`document.querySelectorAll('.stat-delta').length`), 5);
+    await evaluate(`document.getElementById('plane-prev').click()`);
+    assert.equal(await evaluate(`selectedSpecId === comparison.value`), true);
+    for (let i = 0; i < 30; i++) {
+      await evaluate(`document.getElementById('plane-next').click()`);
+      assert.equal(await evaluate(`!document.querySelector('.flight-specs').textContent.match(/NaN|undefined/)`), true);
+    }
+    assert.equal(await evaluate(`new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size === document.querySelectorAll('[id]').length`), true, 'unique IDs');
+    for (const lang of ['de', 'en']) {
+      await evaluate(`applyLanguage('${lang}')`);
+      assert.equal(await evaluate(`document.querySelector('[data-hangar-text="eyebrow"]').textContent === L().hangar.eyebrow`), true);
+      await evaluate(`document.getElementById('ftab-allied').click()`);
+      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 17);
+      await evaluate(`document.getElementById('ftab-axis').click(); document.querySelectorAll('.plane-card')[1].click()`);
+      assert.equal(await evaluate(`document.getElementById('launch-aircraft').textContent === AIRCRAFT_SPECS[selectedSpecId].name`), true);
+      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 13);
+      for (const mode of ['team', 'nations', 'duel', 'ffa', 'practice']) {
+        await evaluate(`document.getElementById('opt-mode').value='${mode}'; document.getElementById('opt-mode').dispatchEvent(new Event('change'))`);
+        assert.equal(await evaluate(`document.getElementById('mission-brief').textContent === L().hangar.briefs['${mode}']`), true);
+        assert.equal(await evaluate(`document.getElementById('llm-panel').hidden`), mode !== 'duel');
+        assert.equal(await evaluate(`document.getElementById('wrap-duel-rival').style.display !== 'none'`), mode === 'duel');
+        assert.equal(await evaluate(`document.getElementById('wrap-nations').style.display !== 'none'`), mode === 'nations');
+      }
+      await evaluate(`document.getElementById('ftab-all').click()`);
+    }
+    await evaluate(`applyLanguage('de'); document.getElementById('opt-mode').value='duel'; syncModeOptionVisibility();
+      document.getElementById('llm-panel').open=true; killMiner.available=true; updateKillMinerUI();
+      document.getElementById('mining-panel').open=true; document.getElementById('opt-runway-start').click()`);
+    assert.equal(await evaluate(`document.getElementById('launch-mission').textContent.includes(L().hangar.runwayStart)`), true);
+    assert.equal(await evaluate(`document.getElementById('mining-panel').hidden`), false);
+    await evaluate(`killMiner.available=false; updateKillMinerUI()`);
+    assert.equal(await evaluate(`document.getElementById('mining-panel').hidden`), true);
+    for (const [width, height] of [[1440, 1080], [1024, 768], [768, 1024], [390, 844], [320, 640], [844, 390]]) {
+      await viewport(width, height);
+      const layout = await evaluate(`(() => {
+        const root=document.getElementById('menu-overlay');
+        root.scrollTop=root.scrollHeight;
+        const button=document.getElementById('btn-launch').getBoundingClientRect();
+        return {overflow:root.scrollWidth-root.clientWidth, buttonVisible:button.left>=0 && button.right<=innerWidth && button.top>=0 && button.bottom<=innerHeight};
+      })()`);
+      assert.ok(layout.overflow <= 1, `horizontal overflow at ${width}: ${JSON.stringify(layout)}`);
+      assert.ok(layout.buttonVisible, `launch button clipped at ${width}`);
+      if (process.env.SCREENSHOT && width === 390) {
+        await evaluate(`document.getElementById('menu-overlay').scrollTop=0`);
+        const shot = await send('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(process.env.SCREENSHOT.replace(/\.png$/, '-mobile.png'), Buffer.from(shot.data, 'base64'));
+      }
+    }
+    await evaluate(`document.getElementById('opt-mode').value='team'; syncModeOptionVisibility(); document.getElementById('menu-overlay').scrollTop=0`);
+    await viewport(1440, 1080);
+    if (process.env.SCREENSHOT) {
+      if (process.env.PREVIEW_PLANE) {
+        await evaluate(`[...document.querySelectorAll('.plane-card')].find(card =>
+          card.querySelector('.plane-name').textContent === AIRCRAFT_SPECS[${JSON.stringify(process.env.PREVIEW_PLANE)}].name).click()`);
+      }
+      const shot = await send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.SCREENSHOT, Buffer.from(shot.data, 'base64'));
+    }
+    await evaluate(`document.getElementById('btn-launch').click()`);
+    assert.equal(await evaluate('gameActive && playerPlane.alive'), true, 'launch still works');
+    assert.equal(await evaluate(`['allied','axis'].every(side =>
+      planes.some(p => p.side === side && !p.isPlayer && p.spec.groundAttack))`), true);
+    assert.equal(await evaluate(`(async () => {
+      const clip = sound.wilhelm;
+      if (!clip.readyState) await new Promise((resolve, reject) => {
+        clip.onloadedmetadata = resolve;
+        clip.onerror = () => reject(Error('Wilhelm sample failed to load'));
+      });
+      return clip.duration > 1 && clip.duration < 2;
+    })()`), true, 'local Wilhelm audio loads');
+    assert.equal(await evaluate(`(() => {
+      let plays = 0;
+      sound.wilhelm.play = () => { plays++; return Promise.resolve(); };
+      planes[1].playCrashScream();
+      sound.setMuted(true);
+      playerPlane.playCrashScream();
+      sound.setMuted(false);
+      if (plays) return false;
+      playerPlane.kill(null, L().causes.ground, true);
+      if (plays) return false;
+      startArena();
+      playerPlane.takeDamage(5000, planes[1], true, 'fuselage');
+      playerPlane.playCrashScream();
+      return plays === 1;
+    })()`), true, 'no scream on ground impact, one on explosive damage, player-only and mute');
+    const contact = await evaluate(`(() => {
+      let screams = 0, bursts = 0;
+      sound.wilhelm.play = () => { screams++; return Promise.resolve(); };
+      triggerKillMine = () => { bursts++; };
+      const setup = (npc = false, friendly = false) => {
+        startArena();
+        inputOpts.flakEnabled = true;
+        const p = npc ? planes[1] : playerPlane;
+        const gun = flakBatteries.find(f => (f.side === p.side) === friendly);
+        p.spawn(gun.pos.clone(), 0, false);
+        return [p, gun];
+      };
+      let [p, gun] = setup();
+      if (gun.hp !== 640 || gun.maxHp !== gun.hp) throw Error('Flak durability at spawn');
+      damageFlakBattery(gun, 320, p);
+      if (!gun.alive || gun.hp !== 320) throw Error('Flak must survive 320 damage');
+      resetFlakBatteries();
+      if (gun.hp !== gun.maxHp) throw Error('Flak repair on reset');
+      p.pos.x += 4.5;
+      checkFlakContact(p, 0);
+      const left = p.parts.wingL < 100 && p.parts.wingR === 100 && gun.hp < gun.maxHp;
+      const hp = p.hp;
+      checkFlakContact(p, 0);
+      const once = p.hp === hp && screams === 0;
+      p.pos.x -= 4.5;
+      p.stepPhysics(1/60);
+      const fatal = !p.alive && !gun.alive && screams === 1 && bursts === 1;
+      p.spawn(gun.pos.clone(), 0, false);
+      checkFlakContact(p, 0);
+      const crater = p.alive && bursts === 1;
+      [p, gun] = setup(true);
+      p.pos.x -= 4.5;
+      checkFlakContact(p, 0);
+      const right = p.parts.wingR < 100 && p.parts.wingL === 100;
+      p.pos.copy(gun.pos); p.pos.z -= 7; p.vel.set(0,0,-280);
+      checkFlakContact(p, 0.05);
+      const sweep = !p.alive && !gun.alive && screams === 1 && bursts === 1;
+      [p, gun] = setup(false, true);
+      inputOpts.flakEnabled = false;
+      checkFlakContact(p, 0);
+      const disabled = p.alive && gun.alive;
+      inputOpts.flakEnabled = true;
+      checkFlakContact(p, 0);
+      const friendly = !p.alive && !gun.alive && screams === 2 && bursts === 1;
+      return {left, right, once, fatal, crater, sweep, disabled, friendly};
+    })()`);
+    assert.ok(Object.values(contact).every(Boolean), JSON.stringify(contact));
+    console.log('PASS: flak contacts', contact);
+    assert.equal(await evaluate(`(() => {
+      const previous = planes;
+      planes = [];
+      try {
+        resetFlakBatteries();
+        const [a, b, c] = flakBatteries;
+        damageFlakBattery(a, a.hp, null);
+        damageFlakBattery(c, 50, null);
+        updateFlak(60);
+        damageFlakBattery(b, b.hp, null);
+        updateFlak(179.5);
+        if (a.alive || !a.craterMesh.visible || a.turretGroup.visible) return false;
+        updateFlak(0.5);
+        if (!a.alive || a.hp !== a.maxHp || a.craterMesh.visible || !a.turretGroup.visible ||
+            b.alive || b.respawnTimer !== 60 || c.hp !== c.maxHp - 50) return false;
+        updateFlak(60);
+        return b.alive && b.hp === b.maxHp && c.hp === c.maxHp - 50;
+      } finally {
+        planes = previous;
+        resetFlakBatteries();
+      }
+    })()`), true, 'independent 240-second flak respawns');
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    const touch = (type, ...touchPoints) => send('Input.dispatchTouchEvent', { type, touchPoints });
+    for (const [width, height, comfort, aircraft] of [
+      [844, 390, true, 'la5fn'], [844, 390, true, 'mosquito'], [667, 375, false, 'fw190']
+    ]) {
+      await viewport(width, height);
+      const [stick, fire] = await evaluate(`(() => {
+        openHangar();
+        const byId = id => document.getElementById(id);
+        byId('opt-control').value = 'touch';
+        selectedSpecId = '${aircraft}';
+        byId('opt-inf-ammo').checked = false;
+        byId('opt-runway-start').checked = ${!comfort};
+        byId('opt-control').dispatchEvent(new Event('change'));
+        for (const name of ['floating', 'combined']) {
+          const option = byId('opt-' + name);
+          if (!option.offsetWidth) throw Error('Hidden touch option');
+          if (option.checked !== ${comfort}) option.click();
+        }
+        startArena();
+        const bounds = id => byId(id).getBoundingClientRect();
+        const throttle = bounds('touch-throttle');
+        const button = bounds(${comfort} ? 'btn-fire-all' : 'btn-fire-mg');
+        if (bounds('touch-stick-base').width < 155 || throttle.left <= button.right ||
+            throttle.right > innerWidth || throttle.bottom > innerHeight) throw Error('Touch layout');
+        return ['touch-stick-zone', '${comfort ? 'btn-fire-all' : 'btn-fire-mg'}'].map((name, id) => {
+          const r = byId(name).getBoundingClientRect();
+          if (!r.width || r.right > innerWidth || r.bottom > innerHeight) throw Error(name);
+          return {id, x: Math.round(r.left + r.width / 2) + (id ? 0 : 24), y: Math.round(r.top + r.height / 2)};
+        });
+      })()`);
+      await touch('touchStart', stick);
+      assert.equal(await evaluate('touchStickPtrId !== null && touchStickX === 0'), comfort);
+      await touch('touchStart', stick, fire);
+      await touch('touchMove', { ...stick, x: stick.x + 32 }, fire);
+      assert.deepEqual(await evaluate('[touchStickX > 0, touchFireMG, touchFireCannon]'), [true, true, comfort]);
+      if (comfort) {
+        assert.equal(await evaluate(`new Promise(resolve => {
+          const check = () => {
+            const p = playerPlane;
+            if (p.cannonAmmo < p.spec.cannonAmmo) {
+              const guns = p.spec.cannonOffsets.length;
+              return resolve(p.spec.id === '${aircraft}' && p.cannonAmmo % guns === 0 &&
+                p.shotsCannon >= guns && (!p.spec.mgAmmo || p.shotsMG >= 4));
+            }
+            requestAnimationFrame(check);
+          };
+          check();
+          setTimeout(() => resolve(false), 2000);
+        })`), true, aircraft + ' combined touch fire');
+      }
+      await touch(comfort ? 'touchCancel' : 'touchEnd');
+      assert.equal(await evaluate('!touchFireMG && !touchFireCannon && touchStickPtrId === null && touchStickX === 0'), true);
+      assert.equal(await evaluate(`clearTouchView() && !document.getElementById('touch-sight').hidden
+        && !document.getElementById('btn-touch-gear').offsetWidth`), true);
+      await evaluate(`(() => {
+        const enemy = planes.find(p => p !== playerPlane && isHostile(playerPlane, p));
+        enemy.pos.set(115, 36, -450).applyQuaternion(camera.quaternion).add(camera.position);
+        lockedTargetId = enemy.id;
+        updateMarkers();
+      })()`);
+      assert.equal(await evaluate(`document.querySelectorAll('.tgt-range').length === 1 &&
+        !document.querySelector('.tgt-pill') && document.getElementById('flight-panel').offsetWidth <= 126`), true);
+      if (process.env.TOUCH_SCREENSHOT && comfort) {
+        const shot = await send('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(process.env.TOUCH_SCREENSHOT, Buffer.from(shot.data, 'base64'));
+      }
+      const tap = async id => {
+        const point = await evaluate(`(() => {
+          const r = document.getElementById('${id}').getBoundingClientRect();
+          return {x:r.left+r.width/2, y:r.top+r.height/2};
+        })()`);
+        await touch('touchStart', point);
+        await touch('touchEnd');
+      };
+      await tap('btn-touch-more');
+      assert.ok(await evaluate(`document.getElementById('btn-touch-gear').offsetWidth`));
+      assert.ok(await evaluate(`updateMarkers(); !!document.querySelector('.locked .tgt-pill')`));
+      await tap('btn-touch-more');
+      for (const view of ['cockpit', 'chase', 'clear']) {
+        await tap('btn-touch-cam');
+        assert.equal(await evaluate(`clearTouchView() ? 'clear' : inputOpts.cameraMode`), view);
+      }
+    }
+    console.log('PASS: floating and fixed stick, simultaneous fire, cancellation and release');
+
+    const intercept = await evaluate(`(() => {
+      const random = Math.random;
+      let seed = 12345;
+      try {
+        openHangar();
+        document.getElementById('opt-mode').value = 'team';
+        document.getElementById('opt-runway-start').checked = false;
+        selectedSpecId = 'spitfire';
+        Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+        startArena();
+        if (!isTouchControlMode() || !planes.every(p => p.pos.x*p.vel.x + p.pos.z*p.vel.z < 0))
+          return 'team air start not facing center';
+        // Straight flight at 20 Hz. Count actual enemy aircraft rounds, not flak.
+        const dt = 1/20;
+        for (let i = 0; i < 600 && playerPlane.alive; i++) {
+          readPlayerControls(playerPlane, dt);
+          playerPlane.stepPhysics(dt);
+          for (const ai of planes) {
+            if (ai.isPlayer || !ai.alive) continue;
+            updateAI(ai, dt);
+            ai.stepPhysics(dt);
+          }
+          if (projectiles.some(b => !b.owner.isFlak && isHostile(playerPlane, b.owner) &&
+              b.pos.distanceTo(playerPlane.pos) < 500)) return true;
+          updateProjectiles(dt);
+          updateParticles(dt);
+          updateFlak(dt);
+        }
+        return 'no enemy rounds within 500 m';
+      } finally { Math.random = random; }
+    })()`);
+    assert.equal(intercept, true, 'touch team intercept: ' + intercept);
+    console.log('PASS: touch team air start and nearby NPC gunfire');
+
+    const salvos = await evaluate(`(() => {
+      document.getElementById('opt-inf-ammo').checked = false;
+      document.getElementById('opt-mode').value = 'duel';
+      return ['yak9t','yak9u','ki61','n1k1','ki44','la5fn','tempest','typhoon','mosquito',
+        'beaufighter','a36','il2','hs129','ki51'].map(id => {
+        selectedSpecId = id;
+        startArena();
+        const p = playerPlane;
+        p.spawn(new THREE.Vector3(0, 1500, 0), 0);
+        p.fireMG = p.fireCannon = true;
+        p.stepPhysics(1/60);
+        const salvo = [id, p.spec.mgAmmo - p.mgAmmo, p.spec.cannonAmmo - p.cannonAmmo,
+          projectiles.filter(b => b.owner === p).length];
+        p.fireMG = p.fireCannon = false;
+        if (id === 'mosquito') {
+          p.damageEngine('engineL', 100);
+          if (p.enginePower !== 0.5 || p.parts.engineR !== 100) throw Error('independent Merlin engines');
+        }
+        if (id === 'yak9t' && p.vel.length() > p.spec.cruiseSpeed - 2) throw Error('missing recoil');
+        if (id === 'yak9u') {
+          p.throttle = 1; p.engineTemp = 116;
+          p.stepPhysics(1/60);
+          if (p.engineTemp <= 116) throw Error('full throttle heat');
+          p.wep = true; p.throttle = 0.9;
+          p.stepPhysics(1/60);
+          if (p.wep || p.engineTemp >= 116) throw Error('WEP cut and cooling');
+        }
+        if (id === 'n1k1') {
+          p.speed = 90; p.inPitch = 1; p.gearDown = false;
+          if (!p.combatFlaps || p.flaps) throw Error('automatic flap extension');
+          p.inPitch = 0;
+          if (p.combatFlaps) throw Error('automatic flap retraction');
+        }
+        for (let i=0; i<120; i++) p.stepPhysics(1/60);
+        if (!p.alive || !Number.isFinite(p.pos.length())) throw Error(id + ' flight');
+        return salvo;
+      });
+    })()`);
+    assert.deepEqual(salvos, [['yak9t',1,1,2], ['yak9u',2,1,3], ['ki61',2,2,4],
+      ['n1k1',0,4,4], ['ki44',4,0,4], ['la5fn',0,2,2],
+      ['tempest',0,4,4], ['typhoon',0,4,4], ['mosquito',4,4,8],
+      ['beaufighter',0,4,4], ['a36',6,0,6], ['il2',2,2,4], ['hs129',2,2,4], ['ki51',2,0,2]]);
+    console.log('PASS: flight, ammunition, gun stations and twin-engine damage');
+    const defensive = await evaluate(`(() => {
+      const equipped = Object.values(AIRCRAFT_SPECS).filter(s => s.rearGun);
+      const results = [];
+      for (const spec of equipped) {
+        selectedSpecId = spec.id;
+        startArena();
+        const p = playerPlane, enemy = planes[1];
+        const heading = spec.id === 'ki51' ? Math.PI / 2 : 0;
+        p.spawn(new THREE.Vector3(0, 900, 0), heading);
+        const relative = (x, z) => new THREE.Vector3(x,0,z).applyQuaternion(p.quat).add(p.pos);
+        enemy.spawn(relative(0, -160), heading);
+        enemy.vel.copy(p.vel);
+        const wait = frames => {
+          for (let i=0; i<frames; i++) updateRearGunner(p, 1/60);
+        };
+        wait(60);
+        if (projectiles.length) throw Error('forward target');
+        const twin = spec.id === 'me410';
+        enemy.pos.copy(relative(0, 160));
+        if (!twin) {
+          wait(60);
+          if (projectiles.length) throw Error('tail obstruction');
+          enemy.pos.copy(relative(45, 160));
+        }
+        wait(12);
+        if (projectiles.length) throw Error('no acquisition delay');
+        for (let i=0; i<60 && !projectiles.length; i++) wait(1);
+        const fired = projectiles.length;
+        if (!fired || projectiles.some(b => b.owner !== p || b.vel.dot(p.vel) >= 0)) throw Error('rear direction');
+        updateHUD(0);
+        if (document.getElementById('rear-status').hidden ||
+            !document.getElementById('fp-rear').textContent.includes(L().rearFire)) throw Error('rear HUD');
+        results.push([spec.id, fired, spec.rearGun.ammo - p.rearAmmo]);
+        if (p.mgAmmo !== spec.mgAmmo || p.cannonAmmo !== spec.cannonAmmo) throw Error('shared ammo');
+        p.rearAmmo = 0;
+        wait(60);
+        if (projectiles.length !== fired) throw Error('empty magazine');
+        p.onGround = true; p.speed = 0;
+        p.serviceOnGround({side:p.side}, 12);
+        wait(60);
+        if (p.rearAmmo !== spec.rearGun.ammo || projectiles.length !== fired) throw Error('ground service');
+        p.onGround = false;
+        gameMode = 'practice';
+        wait(60);
+        if (projectiles.length !== fired) throw Error('practice fire');
+        gameMode = 'duel';
+        const hp = enemy.hp;
+        for (let i=0; i<30; i++) {
+          enemy.pos.addScaledVector(enemy.vel, 1/60);
+          updateProjectiles(1/60);
+        }
+        if (enemy.hp >= hp || enemy.lastAttacker !== p) throw Error('rear gun hit attribution: ' + spec.id);
+        if (twin) {
+          gameMode = 'team';
+          enemy.pos.set(0,900,200);
+          enemy.side = p.side === 'axis' ? 'allied' : 'axis';
+          const ally = new Aircraft(2, spec, false, 'Friendly');
+          ally.spawn(new THREE.Vector3(0,900,100),0);
+          ally.vel.copy(p.vel);
+          planes.push(ally);
+          wait(60);
+          if (projectiles.length) throw Error('unsafe lane');
+          ally.pos.x = 300;
+          enemy.pos.x = 85;
+          inputOpts.infiniteAmmo = true;
+          for (let i=0; i<60 && !projectiles.length; i++) wait(1);
+          if (projectiles.length !== 1 || p.rearAmmo !== spec.rearGun.ammo) throw Error('side mount');
+          ally.pos.set(0,900,0);
+          enemy.pos.set(0,900,250);
+          p.pos.x = 300;
+          for (let i=0; i<60; i++) updateRearGunner(ally, 1/60);
+          if (!projectiles.some(b => b.owner === ally)) throw Error('NPC rear gunner');
+        }
+      }
+      return results;
+    })()`);
+    assert.deepEqual(defensive, [['me410',2,2], ['beaufighter',1,1], ['il2',1,1], ['ki51',1,1]]);
+    console.log('PASS: automatic rear guns, arcs, friendly clearance, ammo, rearming, HUD and NPCs');
+    await viewport(844, 390);
+    const cockpit410 = await evaluate(`(async () => {
+      openHangar();
+      selectedSpecId = 'me410';
+      document.getElementById('opt-control').value = 'touch';
+      startArena();
+      inputOpts.cameraMode = 'cockpit';
+      inputOpts.clearView = false;
+      updateCameraVisibility();
+      const p = playerPlane;
+      p.spawn(new THREE.Vector3(0, 900, 0), 0);
+      await new Promise(requestAnimationFrame);
+      paused = true;
+      const frame = p.cockpit.group.getObjectByName('Me410-Kanzel');
+      const outside = p.canopyMesh.getObjectByName('Me410-Kanzel');
+      return !frame && !!outside && !p.canopyMesh.visible && p.cockpit.group.visible &&
+        Math.abs(camera.position.distanceTo(p.pos) - Math.hypot(.96, .08)) < .05;
+    })()`);
+    assert.ok(cockpit410, 'Me 410 standard pilot view and custom exterior canopy');
+    if (process.env.COCKPIT_SCREENSHOT) {
+      const shot = await send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.COCKPIT_SCREENSHOT, Buffer.from(shot.data, 'base64'));
+    }
+    if (process.env.HORNET_SCREENSHOT) {
+      await viewport(844, 390);
+      const chase = await evaluate(`(async () => {
+        openHangar();
+        selectedSpecId = 'me410';
+        document.getElementById('opt-mode').value = 'duel';
+        document.getElementById('opt-rival').value = 'spitfire';
+        document.getElementById('opt-control').value = 'touch';
+        document.getElementById('opt-inf-ammo').checked = false;
+        inputOpts.cameraMode = 'chase';
+        startArena();
+        const p = playerPlane, rival = planes[1];
+        p.spawn(new THREE.Vector3(0, 900, 0), 0);
+        rival.spawn(new THREE.Vector3(0, 900, 230), 0);
+        camera.position.copy(p.pos).add(new THREE.Vector3(0, 3.2, 14.5));
+        const hp = rival.hp;
+        for (let frame=0; frame<160 && p.alive && rival.alive; frame++) {
+          await new Promise(requestAnimationFrame);
+          if (p.rearFlash && rival.hp < hp) break;
+        }
+        paused = true;
+        return { camera:inputOpts.cameraMode, rival:rival.spec.name, damage:hp-rival.hp,
+          rearShots:p.spec.rearGun.ammo-p.rearAmmo, hud:document.getElementById('fp-rear').textContent };
+      })()`);
+      console.log('Hornisse chase', chase);
+      const shot = await send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.HORNET_SCREENSHOT, Buffer.from(shot.data, 'base64'));
+      assert.ok(chase.camera === 'chase' && chase.damage > 0 && chase.rearShots >= 2);
+    }
+    const runs = await evaluate(`(() => {
+      openHangar();
+      gameMode = 'team';
+      inputOpts.flakEnabled = true;
+      for (const b of projectiles) scene.remove(b.mesh);
+      projectiles.length = 0;
+      const previous = planes;
+      const results = [];
+      const random = Math.random;
+      let seed = 44;
+      Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+      for (const spec of Object.values(AIRCRAFT_SPECS).filter(s => s.groundAttack || s.multirole)) {
+        const ai = new Aircraft(1, spec, false, 'Strike');
+        setPilotProfile(ai, 'adaptive');
+        planes = [ai];
+        resetFlakBatteries();
+        const gun = flakBatteries.find(f => f.side !== ai.side);
+        for (const fb of flakBatteries) fb.alive = fb === gun;
+        const sign = Math.sign(gun.pos.x);
+        ai.spawn(new THREE.Vector3(gun.pos.x - sign * 4100, 750, gun.pos.z), -sign * Math.PI / 2);
+        let fired = false, strafed = false;
+        for (let frame=0; frame<60*60 && ai.alive; frame++) {
+          updateAI(ai, 1/60);
+          ai.stepPhysics(1/60);
+          updateProjectiles(1/60);
+          strafed ||= ai.flakAttack?.phase === 'strafe';
+          fired ||= ai.fireMG || ai.fireCannon;
+          if (strafed && !ai.flakAttack) break;
+        }
+        // The terrain guard can pull a fast aircraft out before its rounds arrive.
+        for (let frame=0; frame<150 && projectiles.length; frame++) updateProjectiles(1/60);
+        results.push({id:spec.id, fired, alive:ai.alive, hp:gun.hp, maxHp:gun.maxHp});
+        scene.remove(ai.mesh);
+        for (const b of projectiles) scene.remove(b.mesh);
+        projectiles.length = 0;
+      }
+      planes = previous;
+      Math.random = random;
+      resetFlakBatteries();
+      return results;
+    })()`);
+    console.log('Strike passes', runs);
+    assert.equal(runs.length, 18);
+    assert.ok(runs.every(r => r.fired && r.alive && r.hp < r.maxHp));
+    assert.equal(await evaluate(`document.getElementById('menu-overlay').style.display !== 'none'`), true);
+    assert.deepEqual(exceptions, [], 'runtime errors during interactions');
+    console.log('PASS: hangar DE/EN, filters, modes, integrations, six viewports, launch and return');
+  } finally {
+    socket?.close();
+    server?.close();
+    server?.closeAllConnections();
+    const exited = new Promise(resolve => browser.once('exit', resolve));
+    if (browser.exitCode === null) { browser.kill(); await exited; }
+    clearTimeout(timeout);
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

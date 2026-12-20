@@ -33,6 +33,7 @@ function updateKillMinerUI() {
   const wrap = document.getElementById('wrap-killminer');
   const statusEl = document.getElementById('killminer-status');
   if (!wrap) return;
+  document.getElementById('mining-panel').hidden = !killMiner.available;
   wrap.style.display = killMiner.available ? 'flex' : 'none';
   if (!killMiner.available || !statusEl) return;
 
@@ -109,7 +110,7 @@ function triggerKillMine(attacker, victim, reason, targetType = 'aircraft') {
     burstHashes: isTime ? 0 : Math.round(presetVal),
     attackerPlane: attacker.spec.id,
     targetType,
-    targetId: targetType === 'flak' ? victim.id : victim.id,
+    targetId: victim.id,
     victimPlane: targetType === 'flak' ? 'flak' : victim.spec.id,
     victimCallsign: targetType === 'flak' ? victim.airfieldName : victim.callsign,
     cause: reason,

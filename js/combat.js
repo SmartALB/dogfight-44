@@ -27,12 +27,13 @@ function createTracerMesh(side, isCannon) {
   return g;
 }
 
-function fireProjectile(owner, isCannon) {
+function fireProjectile(owner, isCannon, rounds) {
   const s = owner.spec;
   _fwd.set(0, 0, -1).applyQuaternion(owner.quat);
   _right.set(1, 0, 0).applyQuaternion(owner.quat);
 
-  const offsets = isCannon
+  const stations = isCannon ? s.cannonOffsets : s.mgOffsets;
+  const offsets = stations || (isCannon
     ? (s.id === 'bf109' || s.id === 'yak3' || s.id === 'p38' ? [0]
       : (s.id === 'me262' ? [-0.36, -0.14, 0.14, 0.36]
       : (s.id === 'la7' ? [-0.28, 0, 0.28]
@@ -45,14 +46,13 @@ function fireProjectile(owner, isCannon) {
       : (s.id === 'spitfire' ? [-3.1, -2.1, 2.1, 3.1]
       : (s.id === 'p38' ? [-0.36, -0.14, 0.14, 0.36]
       : (s.id === 'bf109' || s.id === 'fw190' || s.id === 'yak3' || s.id === 'zero' || s.id === 'ki84' || s.id === 'me410' ? [-0.35, 0.35]
-      : [-2.6, 2.6])))));
+      : [-2.6, 2.6]))))));
 
   const conv = s.convergence || 360;
   const spread = isCannon ? (s.cannonSpread ?? 0.008) : (s.mgSpread ?? 0.014);
   const gravMult = isCannon ? (s.cannonGravity ?? 1.15) : (s.mgGravity ?? 1.0);
 
-  for (const off of offsets) {
-    const mesh = createTracerMesh(owner.side, isCannon);
+  for (const off of stations && rounds < stations.length ? stations.slice(0, rounds) : offsets) {
     const pos = owner.pos.clone().addScaledVector(_fwd, 3.6).addScaledVector(_right, off);
     // Aircraft-specific ballistic dispersion + wing gun convergence
     const dir = _fwd.clone();
@@ -63,22 +63,121 @@ function fireProjectile(owner, isCannon) {
     dir.normalize();
 
     const vel = dir.multiplyScalar(isCannon ? s.cannonSpeed : s.mgSpeed).add(owner.vel);
-    mesh.position.copy(pos);
-    mesh.lookAt(pos.x + vel.x, pos.y + vel.y, pos.z + vel.z);
-    scene.add(mesh);
+    launchRound(owner, pos, vel, isCannon, gravMult, isCannon ? s.cannonDmg : s.mgDmg);
+  }
+}
 
-    // Muzzle flash
-    spawnParticle(pos, 'muzzle');
+function launchRound(owner, pos, vel, isCannon, gravMult, dmg) {
+  if (gameMode === 'flight' && owner === playerPlane) flight.shot(pos, vel, isCannon);
+  const mesh = createTracerMesh(owner.side, isCannon);
+  mesh.position.copy(pos);
+  mesh.lookAt(pos.x + vel.x, pos.y + vel.y, pos.z + vel.z);
+  scene.add(mesh);
+  spawnParticle(pos, 'muzzle');
+  projectiles.push({ mesh, pos, vel, owner, side: owner.side, isCannon, gravMult, dmg,
+    life: 2.4, smokeCd: isCannon ? 0.035 : 0.09 });
+}
 
-    projectiles.push({
-      mesh, pos, vel, owner,
-      side: owner.side,
-      isCannon,
-      gravMult,
-      dmg: isCannon ? s.cannonDmg : s.mgDmg,
-      life: 2.4,
-      smokeCd: isCannon ? 0.035 : 0.09
-    });
+const rearInv = new THREE.Quaternion(), rearRotation = new THREE.Quaternion();
+const rearAxis = new THREE.Vector3(0, 0, 1), rearAim = new THREE.Vector3();
+const rearLine = new THREE.Vector3(), rearAlly = new THREE.Vector3();
+
+function inRearArc(gun, dir) {
+  if (dir.z <= 0) return false;
+  const yaw = Math.abs(Math.atan2(dir.x, dir.z)) * 180 / Math.PI;
+  const pitch = Math.atan2(dir.y, Math.hypot(dir.x, dir.z)) * 180 / Math.PI;
+  // The dorsal guns cannot fire through the vertical stabilizer.
+  return yaw <= gun.yaw && pitch >= gun.minPitch && pitch <= gun.maxPitch &&
+    (gun.mounts.length === 2 || yaw > 5 || pitch > 14);
+}
+
+function updateRearGunner(p, dt) {
+  const gun = p.spec.rearGun;
+  p.rearFlash = Math.max(0, p.rearFlash - dt);
+  if (p.onGround || gameMode === 'practice' || (!inputOpts.infiniteAmmo && !p.rearAmmo)) {
+    p.rearTarget = null;
+    p.rearScan = 0;
+    return;
+  }
+  rearInv.copy(p.quat).invert();
+  p.rearScan -= dt;
+  p.rearDelay = Math.max(0, p.rearDelay - dt);
+  if (p.rearScan <= 0) {
+    p.rearScan = 0.15;
+    let best = null, nearest = gun.range ** 2;
+    for (const other of planes) {
+      if (!other.alive || other.onGround || !isHostile(p, other)) continue;
+      const d2 = p.pos.distanceToSquared(other.pos);
+      if (d2 >= nearest || d2 < 25 ** 2) continue;
+      rearAim.copy(other.pos).sub(p.pos).applyQuaternion(rearInv);
+      if (!inRearArc(gun, rearAim)) continue;
+      nearest = d2;
+      best = other;
+    }
+    if (best !== p.rearTarget) {
+      p.rearTarget = best;
+      p.rearDelay = Math.max(p.rearDelay, 0.42);
+      p.rearBurst = 0;
+    }
+  }
+  const target = p.rearTarget;
+  if (!target?.alive || target.onGround || !isHostile(p, target)) return;
+  const distance = target.pos.distanceTo(p.pos);
+  if (distance > gun.range || distance < 25) return;
+  rearAim.copy(target.pos).sub(p.pos).applyQuaternion(rearInv);
+  if (!inRearArc(gun, rearAim)) return;
+  computeIterativeLead(p, target, gun.speed, 1, 1, rearAim);
+  rearLine.copy(rearAim).sub(p.pos).normalize();
+  rearAim.copy(rearLine).applyQuaternion(rearInv);
+  if (!inRearArc(gun, rearAim)) return;
+  rearRotation.setFromUnitVectors(rearAxis, rearAim);
+  let ready = false;
+  for (const mount of p.rearMounts) {
+    // Both remote mounts overlap astern, only the outboard gun bears off-axis.
+    if (mount.position.x * rearAim.x < -0.07) continue;
+    mount.quaternion.rotateTowards(rearRotation, dt * 2.1);
+    if (mount.quaternion.angleTo(rearRotation) < 0.02) ready = true;
+  }
+  if (!ready || p.rearDelay > 0) return;
+  if (gameMode === 'team') {
+    for (const ally of planes) {
+      if (ally === p || !ally.alive || ally.side !== p.side) continue;
+      rearAlly.copy(ally.pos).sub(p.pos);
+      const along = rearAlly.dot(rearLine);
+      if (along <= 0 || along > distance + 25) continue;
+      const t = along / gun.speed;
+      rearAlly.addScaledVector(ally.vel, t).addScaledVector(p.vel, -t);
+      if (rearAlly.addScaledVector(rearLine, -rearAlly.dot(rearLine)).lengthSq() < 22 ** 2) return;
+    }
+  }
+  let shots = 0;
+  for (const mount of p.rearMounts) {
+    if (mount.position.x * rearAim.x < -0.07 || mount.quaternion.angleTo(rearRotation) >= 0.02) continue;
+    if (!inputOpts.infiniteAmmo && !p.rearAmmo) break;
+    const pos = mount.position.clone().applyQuaternion(p.quat).add(p.pos).addScaledVector(rearLine, 1.12);
+    const dir = rearLine.clone();
+    dir.x += (Math.random() - 0.5) * 0.045;
+    dir.y += (Math.random() - 0.5) * 0.045;
+    dir.z += (Math.random() - 0.5) * 0.045;
+    launchRound(p, pos, dir.normalize().multiplyScalar(gun.speed).add(p.vel), false, 1, gun.damage);
+    if (!inputOpts.infiniteAmmo) p.rearAmmo--;
+    shots++;
+  }
+  p.rearFlash = 0.16;
+  if (++p.rearBurst >= 8) {
+    p.rearBurst = 0;
+    p.rearDelay = 0.8;
+  } else p.rearDelay = gun.interval;
+  if (p.isPlayer) {
+    p.shotsMG += shots;
+    p.shotsSinceLastKill += shots;
+    sound.playGun(false, gun.sound);
+  } else if (playerPlane?.alive) {
+    const dist = p.pos.distanceTo(playerPlane.pos);
+    if (dist < 950) {
+      rearAlly.copy(p.pos).sub(playerPlane.pos).normalize().applyQuaternion(rearInv.copy(playerPlane.quat).invert());
+      sound.playDistantGun(false, gun.sound, dist, rearAlly.x);
+    }
   }
 }
 
@@ -158,6 +257,8 @@ function checkAircraftCollisions() {
           b.takeDamage(dmgB, isHostile(a, b) ? a : null, true, zoneB);
           if (playerPlane) sound.playExplosion(mid.distanceTo(playerPlane.pos));
         }
+        if (a.isPlayer) a.playCrashScream();
+        if (b.isPlayer) b.playCrashScream();
       }
     }
   }
@@ -213,7 +314,7 @@ function updateProjectiles(dt) {
     } else if (!hit) {
       // Swept segment-to-sphere hit check (eliminates bullet tunneling at 800m/s)
       const aiHitRadSq = (typeof aiDifficulty !== 'undefined' && aiDifficulty === 'ace') ? 72 : 56;
-      const hitRadSq = p.owner.isPlayer ? 110 : aiHitRadSq; // ~10.5m for player, ~8.5m for Ace AI, ~7.5m otherwise
+      const hitRadSq = p.owner.isPlayer || gameMode === 'flight' ? 110 : aiHitRadSq;
       for (let j = 0; j < planes.length; j++) {
         const tgt = planes[j];
         if (!tgt.alive || tgt === p.owner) continue;
@@ -222,7 +323,12 @@ function updateProjectiles(dt) {
         if (!canHit) continue;
         if (distSqPointToSegment(tgt.pos, _prevProjPos, p.pos) < hitRadSq) {
           const zone = classifyHitZone(tgt, p.pos);
-          tgt.takeDamage(p.dmg, p.owner, p.isCannon, zone, true);
+          if (gameMode !== 'flight' || tgt.isPlayer) {
+            if (gameMode === 'flight') flight.hit(zone, p.owner);
+            const hpBefore = tgt.hp;
+            tgt.takeDamage(p.dmg, p.owner, p.isCannon, zone, true);
+            if (gameMode === 'flight') flight.damage(zone, hpBefore - Math.max(0, tgt.hp));
+          }
           spawnParticle(p.pos, zone.startsWith('engine') || zone === 'cockpit' ? 'fire' : 'spark');
           hit = true;
           break;
@@ -278,7 +384,7 @@ function spawnParticle(pos, type, burst = false) {
              : type === 'spark' ? 0.25
              : type === 'flakSmoke' ? 2.4
              : (burst ? 1.5 : 1.1);
-  particles.push({ mesh, vel, life, maxLife: life, grow: type === 'smoke' || type === 'flakSmoke' || type === 'fire' || type === 'tracerSmoke' });
+  particles.push({ mesh, vel, life, maxLife: life, scale, grow: type === 'smoke' || type === 'flakSmoke' || type === 'fire' || type === 'tracerSmoke' });
 }
 
 const trailSegments = [];
@@ -335,7 +441,7 @@ function updateParticles(dt) {
     const p = particles[i];
     p.life -= dt;
     p.mesh.position.addScaledVector(p.vel, dt);
-    if (p.grow) p.mesh.scale.multiplyScalar(1 + dt * 1.5);
+    if (p.grow) p.scale *= 1 + dt * 1.5;
     if (p.life <= 0) {
       scene.remove(p.mesh);
       particles.splice(i, 1);
@@ -382,15 +488,77 @@ function canFlakHit(side, plane) {
 }
 
 function canDamageFlak(owner, fb) {
+  if (gameMode === 'flight') return false;
   if (!owner || owner.isFlak) return false;
   if (gameMode === 'practice') return owner.isPlayer;
   return owner.side !== fb.side;
 }
 
-function damageFlakBattery(fb, dmg, attacker) {
+// Sweep the gun through the aircraft's local frame over the last physics step.
+// The pedestal and shield are a thick column; the barrel follows its live pose.
+function checkFlakContact(plane, dt) {
+  if (!plane.alive || !inputOpts.flakEnabled || typeof flakBatteries === 'undefined') {
+    plane.flakContact = null;
+    return false;
+  }
+  const travel = plane.vel.length() * dt;
+  for (const fb of flakBatteries) {
+    if (!fb.alive || plane.pos.distanceToSquared(fb.pos) > (20 + travel) ** 2) continue;
+    const inv = plane.quat.clone().invert();
+    const delta = plane.vel.clone().applyQuaternion(inv).multiplyScalar(dt);
+    const ray = new THREE.Ray(new THREE.Vector3(), delta.clone().normalize());
+    const box = new THREE.Box3(), hit = new THREE.Vector3();
+    const crosses = (x, y, z, width, height, depth) => {
+      box.min.set(x - width, y - height, z - depth);
+      box.max.set(x + width, y + height, z + depth);
+      return box.containsPoint(ray.origin) || (travel > 0 && ray.intersectBox(box, hit) &&
+        ray.origin.distanceToSquared(hit) <= travel * travel);
+    };
+    let zone = null;
+    const point = new THREE.Vector3();
+    const test = radius => {
+      ray.origin.copy(point).sub(plane.pos).applyQuaternion(inv);
+      if (crosses(0, 0, 0, 0.9 + radius, 0.95 + radius, 3.8 + radius)) {
+        zone = 'fuselage';
+        return;
+      }
+      if (zone || !crosses(0, plane.wingY, plane.wingZ, plane.halfSpan + radius,
+          0.4 + radius, 1.15 + radius)) return;
+      zone = (box.containsPoint(ray.origin) ? ray.origin.x : hit.x) < 0 ? 'wingL' : 'wingR';
+    };
+    for (let y = 1; y <= 4 && zone !== 'fuselage'; y++) {
+      point.copy(fb.basePos);
+      point.y += y;
+      test(y === 4 ? 1.25 : 1.65);
+    }
+    fb.barrelGroup.updateWorldMatrix(true, false);
+    for (let i = 0; i <= 17 && zone !== 'fuselage'; i++) {
+      point.set(0, 0, -i * 0.5).applyMatrix4(fb.barrelGroup.matrixWorld);
+      test(0.32);
+    }
+    if (!zone) continue;
+    if (zone !== 'fuselage' && plane.flakContact === fb) return false;
+    plane.flakContact = fb;
+    const direct = zone === 'fuselage';
+    damageFlakBattery(fb, direct ? fb.hp : 75, plane, true);
+    if (direct) {
+      plane.kill(null, `${L().causes.flakCollision} · ${fb.airfieldName}`, true);
+    } else {
+      plane.takeDamage(70, null, true, zone);
+    }
+    if (!plane.alive) plane.playCrashScream();
+    return !plane.alive;
+  }
+  plane.flakContact = null;
+  return false;
+}
+
+const FLAK_RESPAWN_SECONDS = 4 * 60;
+
+function damageFlakBattery(fb, dmg, attacker, collision = false) {
   if (!fb.alive) return;
   fb.hp -= dmg;
-  if (attacker && attacker.isPlayer) {
+  if (attacker && attacker.isPlayer && !collision) {
     practiceStats.hits++;
     if (gameMode === 'practice') updateScoreUI();
     sound.playHit(false);
@@ -398,6 +566,7 @@ function damageFlakBattery(fb, dmg, attacker) {
   }
   if (fb.hp <= 0) {
     fb.alive = false;
+    fb.respawnTimer = FLAK_RESPAWN_SECONDS;
     fb.hp = 0;
     fb.turretGroup.visible = false;
     fb.craterMesh.visible = true;
@@ -408,7 +577,8 @@ function damageFlakBattery(fb, dmg, attacker) {
     if (attacker) {
       const sideCls = gameMode === 'ffa' ? (attacker.isPlayer ? 'allied' : 'axis') : attacker.side;
       addKillFeed(`${attacker.callsign} 💥 ${fb.airfieldName} · ${L().flakDestroyed}`, sideCls);
-      if (attacker.isPlayer && canDamageFlak(attacker, fb) && typeof triggerKillMine === 'function') {
+      if (attacker.isPlayer && (collision ? attacker.side !== fb.side : canDamageFlak(attacker, fb)) &&
+          typeof triggerKillMine === 'function') {
         triggerKillMine(attacker, fb, 'flak-destroyed', 'flak');
         attacker.shotsSinceLastKill = 0;
       }
@@ -515,6 +685,11 @@ function updateFlak(dt) {
   for (let i = 0; i < flakBatteries.length; i++) {
     const fb = flakBatteries[i];
     if (!fb.alive) {
+      fb.respawnTimer -= dt;
+      if (fb.respawnTimer <= 0) {
+        resetFlakBattery(fb);
+        continue;
+      }
       if (fb.burnTime > 0) {
         fb.burnTime -= dt;
         fb.smokeTimer -= dt;

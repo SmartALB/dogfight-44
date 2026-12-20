@@ -1,12 +1,14 @@
 'use strict';
 
-const CACHE_NAME = 'dogfight44-v33';
+const CACHE_NAME = 'dogfight44-v63';
 const ASSETS = [
   './',
   './index.html',
+  './wilhelm.mp3',
   './manifest.webmanifest',
   './three.min.js',
   './css/style.css',
+  './css/hangar.css',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -22,6 +24,11 @@ const ASSETS = [
   './js/airfield_ai.js',
   './js/ai.js',
   './js/input.js',
+  './js/flight-log.js',
+  './js/nostr-vendor.js',
+  './js/nostr.js',
+  './js/arena.js',
+  './js/flight.js',
   './js/game.js',
   './js/hud.js',
   './js/killminer.js',

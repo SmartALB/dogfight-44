@@ -242,6 +242,7 @@ function updateMarkers() {
   updateBearing(lastTrackedPlane || nearest, w, h);
 
   // 3. Render plane markers (highlight the currently tracked lead target!)
+  const compact = isTouchControlMode() && !document.body.classList.contains('touch-details');
   for (const e of visible) {
     const isTracked = leadEntry && e.other === leadEntry.other;
     const div = document.createElement('div');
@@ -252,7 +253,12 @@ function updateMarkers() {
     const hpHtml = (e.hostile && hpPct < 100)
       ? `<div class="tgt-hp-bg"><div class="tgt-hp-fill" style="width:${hpPct}%"></div></div>`
       : '';
-    if (e.hostile) {
+    if (compact) {
+      div.innerHTML = e.hostile ? '<div class="tgt-icon-enemy"></div>' : '<div class="tgt-icon-friendly"></div>';
+      if (isTracked) {
+        div.innerHTML += `<div class="tgt-range">${Math.round(e.dist)} m${hpHtml}</div>`;
+      }
+    } else if (e.hostile) {
       const prefix = isTracked ? L().markerTarget : L().markerEnemy;
       div.innerHTML = `<div class="tgt-icon-enemy"></div><div class="tgt-pill">${prefix} · ${e.other.spec.name.split(' ')[0]} · ${Math.round(e.dist)}m</div>${hpHtml}`;
     } else {
@@ -282,7 +288,10 @@ function updateMarkers() {
       div.className = 'tgt-marker flak ' + (hostileFlak ? 'enemy ' : 'friendly ') + fb.side;
       div.style.left = sx + 'px';
       div.style.top = sy + 'px';
-      div.innerHTML =
+      if (compact) {
+        div.classList.add('flak-symbol');
+        if (damaged) div.innerHTML = `<div class="tgt-hp-bg"><div class="tgt-hp-fill" style="width:${hpPct}%"></div></div>`;
+      } else div.innerHTML =
         `<div class="tgt-pill">${L().flakLabel} · ${Math.round(dist)}m</div>` +
         `<div class="tgt-hp-bg"><div class="tgt-hp-fill" style="width:${hpPct}%"></div></div>`;
       markersLayer.appendChild(div);
@@ -383,7 +392,7 @@ function updateRunwayGuide(p, agl) {
   const labels = L().runway;
   const rolling = p.onGround && ((!p.wep && p.throttle <= 0.04) || !p.enginePower);
   const approach = !p.onGround && agl < 300 && p.vel.y <= 1 && p.nearRunway &&
-    (p.gearDown || (agl < 90 && p.speed < 2 * p.spec.stallSpeed));
+    ((p.gearDown && (!p.spec.fixedGear || p.flaps)) || (agl < 90 && p.speed < 2 * p.spec.stallSpeed));
   el.hidden = !p.onGround && !approach;
   if (el.hidden) return;
   let text, state = '';
@@ -509,12 +518,18 @@ function updateHUD(dt) {
   document.getElementById('fp-g').className = 'fp-v' + (Math.abs(p.gForce) > Math.min(5.5, p.wingGLimit) ? ' warn' : '');
   document.getElementById('fp-temp').textContent = `${Math.round(p.engineTemp)}°C`;
   document.getElementById('fp-temp').className = 'fp-v' + (p.engineTemp > 105 ? ' crit' : '');
-  document.getElementById('light-flaps').hidden = !p.flaps;
+  document.getElementById('light-flaps').hidden = !p.flaps && !p.combatFlaps;
   document.getElementById('light-gear').hidden = !p.gearDown;
   const infAmmo = inputOpts.infiniteAmmo || gameMode === 'practice';
   const mgTxt = p.spec.mgAmmo > 0 ? (infAmmo ? '∞' : p.mgAmmo) : '—';
   const cnTxt = p.spec.cannonAmmo > 0 ? (infAmmo ? '∞' : p.cannonAmmo) : '—';
   document.getElementById('fp-ammo').textContent = `${mgTxt} / ${cnTxt}`;
+  document.getElementById('rear-status').hidden = !p.spec.rearGun || gameMode === 'practice';
+  if (p.spec.rearGun) {
+    const rear = document.getElementById('fp-rear');
+    rear.textContent = `${p.rearFlash > 0 ? L().rearFire : 'AUTO'} · ${infAmmo ? '∞' : p.rearAmmo}`;
+    rear.className = 'fp-v' + (p.rearFlash > 0 || (!p.rearAmmo && !infAmmo) ? ' warn' : '');
+  }
 
   const hpPct = Math.max(0, Math.round((p.hp / p.spec.hp) * 100));
   const hull = document.getElementById('fp-hp');
@@ -560,7 +575,7 @@ function updateHUD(dt) {
   if (engineWarning.textContent !== message) engineWarning.textContent = message;
   engineWarning.classList.toggle('amber', !(p.engineFire > 0 || engineOut));
   engineWarning.style.display = p.engineFire > 0 || engineOut || deadEngine || p.engineTemp > 106 ? 'block' : 'none';
-  document.getElementById('warn-low').style.display = (!p.onGround && !p.gearDown && p.pos.y - groundH < 95 && p.vel.y < -8) ? 'block' : 'none';
+  document.getElementById('warn-low').style.display = (!p.onGround && (!p.gearDown || p.spec.fixedGear) && p.pos.y - groundH < 95 && p.vel.y < -8) ? 'block' : 'none';
 
   // Home airfield service: actual work completed, not elapsed time.
   const repWrap = document.getElementById('repair-banner');
@@ -609,6 +624,7 @@ function updateHUD(dt) {
     const bFlaps = document.getElementById('btn-touch-flaps');
     if (bFlaps) bFlaps.classList.toggle('active', !!p.flaps);
     document.getElementById('btn-touch-gear').classList.toggle('active', p.gearDown);
+    document.getElementById('btn-touch-gear').disabled = !!p.spec.fixedGear;
     const bMute = document.getElementById('btn-touch-mute');
     if (bMute) bMute.classList.toggle('active', !!sound.muted);
     const bCam = document.getElementById('btn-touch-cam');
