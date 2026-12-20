@@ -13,8 +13,8 @@ let _sootStreakMatCache = null;
 function getAircraftNation(specId) {
   if (specId === 'spitfire' || specId === 'hurricane') return 'raf';
   if (specId === 'p51' || specId === 'p47' || specId === 'corsair' || specId === 'p38') return 'usaaf';
-  if (specId === 'yak3' || specId === 'la7') return 'vvs';
-  if (specId === 'zero' || specId === 'ki84') return 'jp';
+  if (['yak3', 'la7', 'yak9t', 'yak9u'].includes(specId)) return 'vvs';
+  if (['zero', 'ki84', 'ki61', 'n1k1', 'ki44'].includes(specId)) return 'jp';
   return 'lw';
 }
 
@@ -85,7 +85,7 @@ function getAircraftSkinTexture(spec) {
         ctx.fillRect(px, py, 64, 32);
       }
     }
-  } else if (id === 'yak3' || id === 'la7') {
+  } else if (getAircraftNation(id) === 'vvs') {
     // VVS Air Superiority Two-Tone Blue-Grey (AMT-11 / AMT-12)
     ctx.fillStyle = id === 'yak3' ? '#6d7e8a' : '#737f86';
     ctx.fillRect(0, 0, 256, 256);
@@ -128,7 +128,7 @@ function getAircraftSkinTexture(spec) {
       ctx.arc(rand() * 256, rand() * 256, 5 + rand() * 11, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (id === 'zero') {
+  } else if (id === 'zero' || id === 'n1k1') {
     // IJN Deep Dark Green (Mitsubishi Green) with subtle worn metal edge streaks
     ctx.fillStyle = '#29402e';
     ctx.fillRect(0, 0, 256, 256);
@@ -345,6 +345,11 @@ const TACTICAL_CODES = {
   p47:       { text: 'LM·S', fill: '#f2f4f6', stroke: '#1a1a1a' },
   corsair:   { text: '86',   fill: '#f4f6f8', stroke: '#122036' },
   yak3:      { text: '14',   fill: '#f4f6f8', stroke: '#b82020' },
+  yak9t:     { text: '37',   fill: '#f4f6f8', stroke: '#b82020' },
+  yak9u:     { text: '09',   fill: '#f4f6f8', stroke: '#244884' },
+  ki61:      { text: '61',   fill: '#f4f4ee', stroke: '#812419' },
+  ki44:      { text: '44',   fill: '#ffcb48', stroke: '#1c1e16' },
+  n1k1:      { text: '21',   fill: '#f4f4ee', stroke: '#1c1e16' },
   la7:       { text: '27',   fill: '#f4f6f8', stroke: '#b82020' },
   bf109:     { text: '4',    fill: '#f2d036', stroke: '#141618' },
   fw190:     { text: '13',   fill: '#181a1c', stroke: '#f2f4f6' },
@@ -493,6 +498,8 @@ function buildPropellerAssembly(radius, bladeCount, darkMat, yellowTipMat) {
 function buildAircraftMesh(spec) {
   const root = new THREE.Group();
   const id = spec.id;
+  const yak = id === 'yak3' || id === 'yak9t' || id === 'yak9u';
+  const japanese = getAircraftNation(id) === 'jp';
   const isBareMetal = (id === 'p51' || id === 'p38');
   const isGlossyNavy = (id === 'corsair');
   const skinTex = getAircraftSkinTexture(spec);
@@ -597,9 +604,9 @@ function buildAircraftMesh(spec) {
       new THREE.Vector2(0.20,  4.65), new THREE.Vector2(0.12,  5.30)
     ];
     fuseScaleX = 0.92; fuseScaleY = 1.04; noseZ = -3.65; tailZ = 5.30;
-  } else if (id === 'la7' || id === 'ki84') {
+  } else if (id === 'la7' || id === 'ki84' || id === 'ki44' || id === 'n1k1') {
     // Compact, punchy late-war radial brawler
-    const rN = id === 'ki84' ? 0.80 : 0.76;
+    const rN = id === 'ki44' ? 0.84 : id === 'n1k1' ? 0.86 : id === 'ki84' ? 0.80 : 0.76;
     fusePts = [
       new THREE.Vector2(0.46, -3.65), new THREE.Vector2(rN, -3.45),
       new THREE.Vector2(rN + 0.04, -1.95), new THREE.Vector2(0.74, -0.20),
@@ -634,7 +641,7 @@ function buildAircraftMesh(spec) {
       new THREE.Vector2(0.18,  5.25)
     ];
     fuseScaleX = 0.90; fuseScaleY = 1.18; noseZ = -3.70; tailZ = 5.25;
-  } else if (id === 'yak3') {
+  } else if (yak) {
     // Ultra-compact, featherweight Soviet inline fighter
     fusePts = [
       new THREE.Vector2(0.34, -3.45), new THREE.Vector2(0.54, -2.45),
@@ -661,7 +668,7 @@ function buildAircraftMesh(spec) {
   root.add(fuselage);
 
   // Classic Razorback Spine (Hurricane prominent humpback, Yak-3/Bf109/Zero sleek dorsal spine)
-  if (id === 'hurricane' || id === 'yak3' || id === 'bf109' || id === 'zero') {
+  if (id === 'hurricane' || yak || id === 'bf109' || id === 'zero' || id === 'ki61') {
     const spineH = id === 'hurricane' ? 0.56 : 0.34;
     const spineLen = id === 'hurricane' ? 3.25 : 2.65;
     const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.38, spineLen, 8), bodyMat);
@@ -693,7 +700,7 @@ function buildAircraftMesh(spec) {
     glare.position.set(0, 0.72, -1.95);
     glare.rotation.x = 0.09;
     root.add(glare);
-  } else if (id === 'hurricane' || id === 'yak3' || id === 'la7') {
+  } else if (id === 'hurricane' || yak || id === 'la7' || id === 'ki61') {
     const rad = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.38, 1.35), bellyMat);
     rad.position.set(0, -0.78, id === 'la7' ? -1.45 : 0.35);
     root.add(rad);
@@ -813,7 +820,7 @@ function buildAircraftMesh(spec) {
   // 2. PROPELLER(S) / TWIN ENGINE NACELLES / JET PODS
   // -------------------------------------------------------------------------
   const propGroup = new THREE.Group();
-  const propBlades = (id === 'spitfire' || id === 'p51' || id === 'p47' || id === 'ki84') ? 4 : 3;
+  const propBlades = (id === 'spitfire' || id === 'p51' || id === 'p47' || id === 'ki84' || id === 'n1k1') ? 4 : 3;
 
   if (spec.twinEngine) {
     const twinProps = [];
@@ -867,9 +874,9 @@ function buildAircraftMesh(spec) {
     propGroup.userData.twinProps = twinProps;
     root.add(propGroup);
   } else if (!spec.jet) {
-    const spinMat = (id === 'p51' || id === 'yak3' || id === 'la7') ? redMat
+    const spinMat = (id === 'p51' || yak || id === 'la7') ? redMat
                   : (id === 'spitfire' || id === 'hurricane') ? skyBandMat
-                  : (id === 'zero' || id === 'ki84' || id === 'corsair') ? darkMat
+                  : (japanese || id === 'corsair') ? darkMat
                   : (id === 'bf109' || id === 'fw190' || id === 'ta152') ? getSpinnerSpiralMaterial()
                   : accentMat;
     const propBuilt = buildPropellerAssembly(id === 'corsair' || id === 'p47' ? 1.56 : 1.42, propBlades, darkMat, yellowMat);
@@ -928,7 +935,7 @@ function buildAircraftMesh(spec) {
   // -------------------------------------------------------------------------
   // 3. HISTORICAL PLANFORM WINGS (Spitfire Ellipse, Corsair Gull, Me 262 Swept, etc.)
   // -------------------------------------------------------------------------
-  const wingSpan = id === 'p38' ? 15.8
+  const wingSpan = spec.wingSpan ?? (id === 'p38' ? 15.8
                  : id === 'me410' ? 15.6
                  : id === 'ta152' ? 14.6
                  : id === 'me262' ? 12.6
@@ -943,10 +950,10 @@ function buildAircraftMesh(spec) {
                  : id === 'bf109' ? 10.0
                  : id === 'la7' ? 9.8
                  : id === 'yak3' ? 9.4
-                 : 8.2; // he162
+                 : 8.2); // he162
   const halfSpan = wingSpan * 0.5;
   const wings = new THREE.Group();
-  const wingY = spec.dorsalJet ? 0.34 : -0.34;
+  const wingY = spec.dorsalJet ? 0.34 : id === 'n1k1' ? 0 : -0.34;
   const wingZ = id === 'corsair' ? -0.75 : -0.45;
   const dihedral = spec.dorsalJet ? 0.02 : (id === 'bf109' || id === 'spitfire' ? 0.095 : 0.065);
 
@@ -1060,7 +1067,7 @@ function buildAircraftMesh(spec) {
     }
 
     // Yellow IFF wing leading-edge strips (RAF Spitfire/Hurricane & Japanese Zero/Ki-84)
-    if (id === 'spitfire' || id === 'hurricane' || id === 'zero' || id === 'ki84') {
+    if (id === 'spitfire' || id === 'hurricane' || japanese) {
       const stripLen = halfSpan * 0.46;
       const strip = new THREE.Mesh(new THREE.BoxGeometry(stripLen, 0.12, 0.16), yellowMat);
       const sx = s * (halfSpan * 0.54);
@@ -1087,7 +1094,7 @@ function buildAircraftMesh(spec) {
     wings.add(lowerMark);
 
     // Subtle gun-port muzzle blast stain on upper wing for wing-armed fighters
-    if (!spec.twinEngine && !spec.jet && id !== 'yak3' && id !== 'la7' && id !== 'bf109') {
+    if (!spec.twinEngine && !spec.jet && !yak && id !== 'la7' && id !== 'bf109') {
       const gunSoot = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.26), sootMat);
       gunSoot.rotation.x = -Math.PI / 2;
       gunSoot.rotation.z = Math.PI / 2;
@@ -1098,7 +1105,7 @@ function buildAircraftMesh(spec) {
   root.add(wings);
 
   // Visible protruding gun barrels
-  if (id === 'hurricane') {
+  if (id === 'hurricane' || id === 'n1k1') {
     // 4× prominent 20mm Hispano wing cannons!
     for (const gx of [-2.85, -2.15, 2.15, 2.85]) {
       const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.25, 6), darkMat);
@@ -1106,7 +1113,7 @@ function buildAircraftMesh(spec) {
       barrel.position.set(gx, wingY + 0.10, wingZ - 1.35);
       root.add(barrel);
     }
-  } else if (id === 'spitfire' || id === 'fw190' || id === 'zero' || id === 'ki84') {
+  } else if (id === 'spitfire' || id === 'fw190' || japanese) {
     for (const s of [-1, 1]) {
       const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.10, 6), darkMat);
       barrel.rotation.x = Math.PI / 2;
@@ -1273,8 +1280,9 @@ function buildAircraftMesh(spec) {
   // -------------------------------------------------------------------------
   const canopy = new THREE.Group();
   const isMe410 = (id === 'me410');
-  const isGreenhouse = (id === 'me410' || id === 'zero' || id === 'hurricane' || id === 'bf109');
+  const isGreenhouse = (id === 'me410' || id === 'zero' || id === 'hurricane' || id === 'bf109' || id === 'ki61');
   const canopyZ = isMe410 ? -0.20
+                : id === 'yak9t' ? 0.55
                 : id === 'corsair' ? 0.95  // Corsair cockpit sits way aft!
                 : id === 'p38' ? -0.55
                 : id === 'he162' ? -1.45   // He 162 cockpit sits far forward ahead of dorsal jet!

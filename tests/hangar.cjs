@@ -79,7 +79,8 @@ const { pathToFileURL } = require('node:url');
     await send('Page.navigate', { url: pathToFileURL(path.resolve(__dirname, '../index.html')).href });
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
-    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 16);
+    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 21);
+    assert.equal(await evaluate('nationalFleets.vvs.length === 4 && nationalFleets.jp.length === 5'), true);
     await evaluate(`document.getElementById('compare-plane').value=selectedSpecId;
       document.getElementById('compare-plane').dispatchEvent(new Event('change'));
       document.getElementById('plane-next').click()`);
@@ -90,7 +91,7 @@ const { pathToFileURL } = require('node:url');
     assert.equal(await evaluate(`document.querySelectorAll('.stat-delta').length`), 5);
     await evaluate(`document.getElementById('plane-prev').click()`);
     assert.equal(await evaluate(`selectedSpecId === comparison.value`), true);
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 21; i++) {
       await evaluate(`document.getElementById('plane-next').click()`);
       assert.equal(await evaluate(`!document.querySelector('.flight-specs').textContent.match(/NaN|undefined/)`), true);
     }
@@ -100,7 +101,7 @@ const { pathToFileURL } = require('node:url');
       assert.equal(await evaluate(`document.querySelector('[data-hangar-text="eyebrow"]').textContent === L().hangar.eyebrow`), true);
       await evaluate(`document.getElementById('ftab-axis').click(); document.querySelectorAll('.plane-card')[1].click()`);
       assert.equal(await evaluate(`document.getElementById('launch-aircraft').textContent === AIRCRAFT_SPECS[selectedSpecId].name`), true);
-      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 8);
+      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 11);
       for (const mode of ['team', 'nations', 'duel', 'ffa', 'practice']) {
         await evaluate(`document.getElementById('opt-mode').value='${mode}'; document.getElementById('opt-mode').dispatchEvent(new Event('change'))`);
         assert.equal(await evaluate(`document.getElementById('mission-brief').textContent === L().hangar.briefs['${mode}']`), true);
@@ -273,6 +274,43 @@ const { pathToFileURL } = require('node:url');
       }
     }
     console.log('PASS: floating and fixed stick, simultaneous fire, cancellation and release');
+
+    const salvos = await evaluate(`(() => {
+      document.getElementById('opt-inf-ammo').checked = false;
+      document.getElementById('opt-mode').value = 'duel';
+      return ['yak9t','yak9u','ki61','n1k1','ki44'].map(id => {
+        selectedSpecId = id;
+        startArena();
+        const p = playerPlane;
+        p.spawn(new THREE.Vector3(0, 1500, 0), 0);
+        p.fireMG = p.fireCannon = true;
+        p.stepPhysics(1/60);
+        const salvo = [id, p.spec.mgAmmo - p.mgAmmo, p.spec.cannonAmmo - p.cannonAmmo,
+          projectiles.filter(b => b.owner === p).length];
+        p.fireMG = p.fireCannon = false;
+        if (id === 'yak9t' && p.vel.length() > p.spec.cruiseSpeed - 2) throw Error('missing recoil');
+        if (id === 'yak9u') {
+          p.throttle = 1; p.engineTemp = 116;
+          p.stepPhysics(1/60);
+          if (p.engineTemp <= 116) throw Error('full throttle heat');
+          p.wep = true; p.throttle = 0.9;
+          p.stepPhysics(1/60);
+          if (p.wep || p.engineTemp >= 116) throw Error('WEP cut and cooling');
+        }
+        if (id === 'n1k1') {
+          p.speed = 90; p.inPitch = 1; p.gearDown = false;
+          if (!p.combatFlaps || p.flaps) throw Error('automatic flap extension');
+          p.inPitch = 0;
+          if (p.combatFlaps) throw Error('automatic flap retraction');
+        }
+        for (let i=0; i<120; i++) p.stepPhysics(1/60);
+        if (!p.alive || !Number.isFinite(p.pos.length())) throw Error(id + ' flight');
+        return salvo;
+      });
+    })()`);
+    assert.deepEqual(salvos, [['yak9t',1,1,2], ['yak9u',2,1,3], ['ki61',2,2,4],
+      ['n1k1',0,4,4], ['ki44',4,0,4]]);
+    console.log('PASS: five fighters, flight, ammunition and gun stations');
     await evaluate('openHangar()');
     assert.equal(await evaluate(`document.getElementById('menu-overlay').style.display !== 'none'`), true);
     assert.deepEqual(exceptions, [], 'runtime errors during interactions');

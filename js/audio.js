@@ -135,6 +135,14 @@ const SOUND_PROFILES = {
     cannon: { freq: 450,  q: 0.88,dur: 0.150, vol: 0.36, thumpStart: 196, thumpEnd: 54,  thumpVol: 0.30, snapFreq: 1800, snapVol: 0.56 }
   }
 };
+Object.assign(SOUND_PROFILES, {
+  yak9t: { ...SOUND_PROFILES.yak3, engBase: 41,
+    cannon: { ...SOUND_PROFILES.yak3.cannon, freq: 240, dur: 0.22, thumpVol: 0.48 } },
+  yak9u: { ...SOUND_PROFILES.yak3, engSpan: 73 },
+  ki61: { ...SOUND_PROFILES.bf109, mg: SOUND_PROFILES.ki84.mg, cannon: SOUND_PROFILES.ki84.cannon },
+  n1k1: { ...SOUND_PROFILES.ki84, cannon: SOUND_PROFILES.zero.cannon },
+  ki44: { ...SOUND_PROFILES.ki84, engBase: 33, chugRate: 18 }
+});
 
 class SoundEngine {
   constructor() {

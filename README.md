@@ -22,7 +22,7 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
 <details>
 <summary>More screenshots: hangar, combat and optional integrations</summary>
 
-| Hangar & 16 WWII Fighters | 3D Cockpit Close-Range Dogfight |
+| Hangar & WWII Fighters | 3D Cockpit Close-Range Dogfight |
 | :---: | :---: |
 | ![Dogfight '44 Hangar](screenshots/hangar.webp) | ![Cockpit Dogfight](screenshots/cockpit-dogfight.webp) |
 | **Mid-Air Explosion & Hit-Zone Feedback** | **Optional Live Bitcoin Kill-Mining (`Diff 282.7` Share)** |
@@ -34,8 +34,8 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
 
 ## Features
 
-- **16 Historical WWII Fighters (8 Allies vs. 8 Axis)** with distinct flight models, rotational inertia, historical service ceilings (10–14.8 km), armor, dispersion, and weapon ballistics:
-  - **Allies (8):**
+- **21 Historical WWII Fighters (10 Allies vs. 11 Axis)** with distinct flight models, rotational inertia, historical service ceilings (10–14.8 km), armor, dispersion, and weapon ballistics:
+  - **Allies (10):**
     - **Spitfire Mk.IX** (RAF) – nimble turn-fighter, light armor, 4× .303 MG (wide spread) + 2× 20mm Hispano
     - **Hurricane Mk.IIc** (RAF) – forgiving low-speed turner, medium armor, 4× 20mm Hispano wing cannons
     - **P-51D Mustang** (USAAF) – top piston speed & energy retention, medium armor, flat-shooting 6× .50 cal Browning M2
@@ -44,7 +44,9 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
     - **P-38L Lightning** (USAAF) – twin-engine, twin-boom high-altitude fighter (~713 km/h), heavy armor, concentrated nose-mounted 4× .50 cal M2 + 1× 20mm Hispano
     - **Yak-3** (USSR) – ultra-light, razor-sharp low-altitude turn-fighter, light armor, tight nose-mounted 2× 12.7mm UBS + 1× 20mm ShVAK
     - **La-7** (USSR) – fast, agile radial-engine brawler, heavy armor, rapid-fire nose-mounted 3× 20mm B-20 cannons
-  - **Axis (8):**
+    - **Yak-9T** (USSR) – 1× 12.7mm UBS and a hard-recoiling 37mm NS-37 with 30 rounds
+    - **Yak-9U** (USSR) – fast climbing fighter with 2× 12.7mm UBS and 1× 20mm ShVAK; reduce throttle to 90% to cool down after sustained full power
+  - **Axis (11):**
     - **Bf 109 G-6** (Luftwaffe) – strong climb rate, sharp stall behavior, medium armor, tight nose-mounted 2× 13mm MG + 1× 20mm MG151
     - **Fw 190 A-8** (Luftwaffe) – air-cooled radial engine, extreme roll rate, heavy armor, 2× 13mm MG + 4× 20mm MG151
     - **Ta 152 H-1** (Luftwaffe) – long-wing high-altitude super-prop (fastest piston fighter), heavy armor, 2× 20mm MG151 + 1× 30mm MK 108
@@ -53,6 +55,9 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
     - **He 162 A-2** (Luftwaffe Jet) – ultra-compact dorsal-jet Volksjäger, snappy roll rate, light armor, nose-mounted 2× 20mm MG151
     - **A6M5 Zero** (IJN) – ultimate featherweight turn-fighter, very light armor, 2× 7.7mm MG + 2× 20mm Type 99
     - **Ki-84 Hayate** (IJA) – fast, agile radial-engine late-war fighter, medium armor, 2× 12.7mm MG + 2× 20mm Ho-5
+    - **Ki-61 Hien** (IJA) – inline fighter with good high-speed control, 2× 12.7mm Ho-103 and 2× 20mm Ho-5
+    - **N1K1-J Shiden** (IJN) – 4× 20mm Type 99; automatic combat flaps during hard pull-ups below cruise speed with gear up
+    - **Ki-44 Shōki** (IJA) – fast-climbing interceptor with a high stall speed and 4× 12.7mm Ho-103
 - **Simulation-Oriented Flight Physics:** Energy management (climb vs. dive), aerodynamic stalls & wing drop, historical per-aircraft service ceilings (up to 14.8 km in a 15.2 km arena), high-altitude contrails & high-G wingtip vortices, G-force blackout/redout, engine temperature & WEP (110%), combat flaps, and mid-air collisions.
 - **3D Cockpit:** WWII reflector gunsight with concentric 50/100-mil deflection rings, animated control stick, and live analog instruments (IAS, artificial horizon, altimeter, RPM, G-meter, engine temp, stall lamp).
 - **Modular Hit-Zone Damage Model:** Engine, cockpit, left/right wings, tail, and fuselage with realistic flight consequences (thrust loss, overheating/oil smoke, asymmetric wing roll, sluggish controls) and varied crash behaviors (mid-air explosion, engine fire, wing-loss spin, control loss).
@@ -134,7 +139,7 @@ dogfight-44/
 │   └── style.css           # HUD, hangar menu, radar, touch & responsive styling
 ├── js/
 │   ├── i18n.js             # German/English (DE/EN) localization & browser auto-detect
-│   ├── specs.js            # 16 WWII aircraft specs, performance, ceilings & ballistics
+│   ├── specs.js            # WWII aircraft specs, performance, ceilings & ballistics
 │   ├── audio.js            # Procedural Web Audio engine (engines, guns, Doppler flybys)
 │   ├── world.js            # 3D terrain, airfields, destructible AA flak, bridges & clouds
 │   ├── models.js           # 3D aircraft models, 3D cockpit & live analog gauges
@@ -171,9 +176,9 @@ node tests/defense.cjs
 node tests/defense.cjs --mock
 ```
 
-Each run tests 16 aircraft at three starting distances and two closing speeds. The scripted pursuer does not fire. The test counts escapes, sustained reversals and return fire, not victories. `--mock` repeats a fixed model reply with 300 ms of simulated latency; neither test needs a model server.
+Each run tests the fleet at three starting distances and two closing speeds. The scripted pursuer does not fire. The test counts escapes, sustained reversals and return fire, not victories. `--mock` repeats a fixed model reply with 300 ms of simulated latency; neither test needs a model server.
 
-Run `node tests/airfield.cjs traffic` to check runway occupancy, go-arounds and interrupted repairs. Use `normal`, `rotated`, `arena`, `final` or `damage` instead of `traffic` to fly all 16 aircraft through a return, service stop and takeoff.
+Run `node tests/airfield.cjs traffic` to check runway occupancy, go-arounds and interrupted repairs. Use `normal`, `rotated`, `arena`, `final` or `damage` instead of `traffic` to fly the fleet through a return, service stop and takeoff.
 
 Run `node tests/traffic-battles.cjs` to simulate 14 seeded 40-pilot battles with flak and friendly fire. The test compares the game's counters against observations of aircraft state transitions.
 
