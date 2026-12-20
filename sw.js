@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'dogfight44-v55';
+const CACHE_NAME = 'dogfight44-v58';
 const ASSETS = [
   './',
   './index.html',
@@ -24,6 +24,7 @@ const ASSETS = [
   './js/airfield_ai.js',
   './js/ai.js',
   './js/input.js',
+  './js/flight-log.js',
   './js/flight.js',
   './js/game.js',
   './js/hud.js',

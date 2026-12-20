@@ -7,22 +7,67 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 
 *(Built-in **English / German** UI with automatic browser language detection and in-hangar `DE | EN` toggle.)*
 
-## Local multiplayer flight test (experimental)
+## Local multiplayer duel (experimental)
 
 Run `node server/local.cjs` from the repository root (Node 22+, no npm install).
 Open **http://127.0.0.1:8045/** in two side-by-side browser windows on the same
-computer. In both hangars, select **Multiplayer · Test flight (local)**, choose
+computer. In both hangars, select **Multiplayer · Duel (local)**, choose
 an aircraft and launch. Keep both windows visible. The first pilot waits for
 the second, then both start facing each other 1,500 m apart. Enable markers
 to spot the other pilot.
 
-The loopback-only server pairs two pilots; WebRTC carries movement directly.
-No weapons, flak, aircraft collisions, AI, accounts or payments in this mode.
+Use Space for machine guns and X for cannons. After a loss, press Enter to
+respawn without resetting the score. The loopback server pairs pilots and
+optionally records diagnostics.
+WebRTC carries movement and combat events; each target simulates incoming
+rounds and confirms its own damage and death. For trusted testing only.
+No flak, aircraft collisions, rear gunners, AI, mining or payments in this mode.
 After a disconnect, both pilots return to the hangar with Esc and relaunch.
+
+### Optional local diagnostics
+
+Before launching, check **Save network and combat statistics locally (JSONL)**
+in both windows for a two-sided comparison. Each pilot opts in independently.
+The server writes cumulative snapshots every five seconds and at disconnect to
+`server/telemetry/<duel-id>.jsonl`. Files are ignored by Git and not served over
+HTTP. They persist until removed. No IP addresses, SDP, raw trajectories or
+seat tokens are logged. Use `node server/report.cjs` to summarize local runs.
+
+RTT includes browser scheduling. Jitter is the mean absolute change between
+successive RTT samples. Sequence gaps are missed motion updates, **not** a
+transport packet loss measurement. Delta measures the distance between the
+displayed aircraft and each incoming position, not true simultaneous error.
+Bytes count application payloads only. Hit zones and damage refer to incoming
+fire. Compare final snapshots, never sum the periodic counters. A missing
+final snapshot (e.g. after a crash) means the comparison is incomplete.
+
+Test with `node tests/hangar.cjs --flight --telemetry` while the server is stopped.
+The test uses temporary logs, not the player log directory.
 Stop the server with Ctrl+C. This mode is not available on GitHub Pages.
 
 Automated check (with the server stopped and Chromium installed):
 `node tests/hangar.cjs --flight`.
+
+### Optional GPU and latency checks
+
+With `node server/local.cjs` running and **both seats empty**, run from a
+shell where Node can resolve `playwright` (tested with 1.61.1). Playwright is
+not required to play. On Linux the test uses `/usr/bin/chromium` or `$CHROMIUM`
+with ANGLE/Vulkan and rejects a missing or software WebGL renderer.
+
+```sh
+node tests/flight-gpu.cjs          # five duels, one pair
+node tests/flight-gpu.cjs --full   # five aircraft pairs per delay
+node tests/flight-gpu.cjs --mixed  # render pilot 2 every fourth animation frame
+```
+
+The test launches two independent browsers, blocks mining and captures reports
+in memory instead of writing player logs. It adds 0/30/50/100/200 ms of
+round-trip delay to WebRTC message delivery (half per direction, no simulated
+loss). `fps` counts game animation callbacks, `hz` counts physics steps.
+Flight controls, aircraft and rounds use 60 Hz simulation steps in multiplayer;
+catch-up is limited to 250 ms per frame. Motion is predicted for up to 150 ms
+after each update. This smooths motion but does not compensate shot latency.
 
 ## Screenshots
 

@@ -68,6 +68,7 @@ function fireProjectile(owner, isCannon, rounds) {
 }
 
 function launchRound(owner, pos, vel, isCannon, gravMult, dmg) {
+  if (gameMode === 'flight' && owner === playerPlane) flight.shot(pos, vel, isCannon);
   const mesh = createTracerMesh(owner.side, isCannon);
   mesh.position.copy(pos);
   mesh.lookAt(pos.x + vel.x, pos.y + vel.y, pos.z + vel.z);
@@ -313,7 +314,7 @@ function updateProjectiles(dt) {
     } else if (!hit) {
       // Swept segment-to-sphere hit check (eliminates bullet tunneling at 800m/s)
       const aiHitRadSq = (typeof aiDifficulty !== 'undefined' && aiDifficulty === 'ace') ? 72 : 56;
-      const hitRadSq = p.owner.isPlayer ? 110 : aiHitRadSq; // ~10.5m for player, ~8.5m for Ace AI, ~7.5m otherwise
+      const hitRadSq = p.owner.isPlayer || gameMode === 'flight' ? 110 : aiHitRadSq;
       for (let j = 0; j < planes.length; j++) {
         const tgt = planes[j];
         if (!tgt.alive || tgt === p.owner) continue;
@@ -322,7 +323,12 @@ function updateProjectiles(dt) {
         if (!canHit) continue;
         if (distSqPointToSegment(tgt.pos, _prevProjPos, p.pos) < hitRadSq) {
           const zone = classifyHitZone(tgt, p.pos);
-          tgt.takeDamage(p.dmg, p.owner, p.isCannon, zone, true);
+          if (gameMode !== 'flight' || tgt.isPlayer) {
+            if (gameMode === 'flight') flight.hit(zone);
+            const hpBefore = tgt.hp;
+            tgt.takeDamage(p.dmg, p.owner, p.isCannon, zone, true);
+            if (gameMode === 'flight') flight.damage(zone, hpBefore - Math.max(0, tgt.hp));
+          }
           spawnParticle(p.pos, zone.startsWith('engine') || zone === 'cockpit' ? 'fire' : 'spark');
           hit = true;
           break;
@@ -482,6 +488,7 @@ function canFlakHit(side, plane) {
 }
 
 function canDamageFlak(owner, fb) {
+  if (gameMode === 'flight') return false;
   if (!owner || owner.isFlak) return false;
   if (gameMode === 'practice') return owner.isPlayer;
   return owner.side !== fb.side;

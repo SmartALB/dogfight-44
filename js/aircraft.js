@@ -991,7 +991,7 @@ class Aircraft {
         else scores.axis++;
       }
       addKillFeed(`${attacker.callsign} ✈ ${this.callsign} · ${reason.split(' (')[0]}`, gameMode === 'ffa' ? (attacker.isPlayer ? 'allied' : 'axis') : attacker.side);
-      if (attacker.isPlayer && typeof triggerKillMine === 'function') {
+      if (gameMode !== 'flight' && attacker.isPlayer && typeof triggerKillMine === 'function') {
         triggerKillMine(attacker, this, reason.split(' (')[0]);
         attacker.shotsSinceLastKill = 0;
       }
@@ -1001,6 +1001,7 @@ class Aircraft {
     updateScoreUI();
 
     if (this.isPlayer) {
+      if (gameMode === 'flight') flight.down(attacker, reason);
       showDeathScreen(reason);
     } else {
       checkMatchEnd();

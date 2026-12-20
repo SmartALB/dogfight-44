@@ -38,12 +38,13 @@ function renderView() {
 
 function animate(now) {
   requestAnimationFrame(animate);
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  const elapsed = Math.max(0, (now - lastTime) / 1000);
+  const dt = Math.min(0.05, elapsed);
   lastTime = now;
 
   pollGamepadGlobal();
   const testFlight = gameMode === 'flight';
-  if (gameActive && testFlight) flight.tick(now, dt);
+  if (testFlight) flight.tick(now, elapsed);
 
   if (gameActive && paused) {
     sound.updateFlight(0, 0, 0, false);
@@ -52,9 +53,10 @@ function animate(now) {
   }
 
   if (gameActive && playerPlane && playerPlane.alive) {
-    readPlayerControls(playerPlane, dt);
-    if (testFlight) playerPlane.fireMG = playerPlane.fireCannon = false;
-    if (!testFlight || flight.ready) playerPlane.stepPhysics(dt);
+    if (!testFlight) {
+      readPlayerControls(playerPlane, dt);
+      playerPlane.stepPhysics(dt);
+    }
 
     // Animate 3D cockpit stick, throttle quadrant, flaps lever & instruments
     if (playerPlane.cockpit && !clearTouchView()) {
@@ -87,7 +89,7 @@ function animate(now) {
         if (p.spec.rearGun && p.alive) updateRearGunner(p, dt);
       }
     }
-    updateProjectiles(dt);
+    if (!testFlight) updateProjectiles(dt);
     updateParticles(dt);
 
     // Rotate airfield radar dishes & update active airfield AA Flak batteries
@@ -131,7 +133,7 @@ function animate(now) {
       for (let i = 1; i < planes.length; i++) {
         if (planes[i].dyingMode) planes[i].stepDying(dt);
       }
-      updateProjectiles(dt);
+      if (!testFlight) updateProjectiles(dt);
       updateParticles(dt);
     } else {
       camera.position.set(Math.cos(menuOrbitAngle) * 1100, 380, Math.sin(menuOrbitAngle) * 1100);

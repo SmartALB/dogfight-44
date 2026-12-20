@@ -57,8 +57,8 @@ function lockClosestTargetToCrosshair() {
 }
 
 function isHostile(a, b) {
-  if (gameMode === 'flight') return false;
   if (!a || !b || a === b) return false;
+  if (gameMode === 'flight') return true;
   if (gameMode === 'practice') return a.isPlayer && !b.isPlayer;
   if (gameMode === 'duel') return a !== b;
   return gameMode === 'ffa' ? true : (a.side !== b.side);
@@ -215,6 +215,7 @@ function startArena() {
   let nextId = 1;
   if (gameMode === 'flight') {
     inputOpts.flakEnabled = false;
+    inputOpts.infiniteAmmo = false;
     flight.start();
   } else if (gameMode === 'duel') {
     const rivalChoice = document.getElementById('opt-rival').value;
@@ -294,7 +295,9 @@ function togglePause() {
 
 function respawnPlayer() {
   if (!playerPlane) return;
-  spawnPlaneInArena(playerPlane);
+  if (gameMode === 'flight') {
+    if (!flight.respawn()) return openHangar();
+  } else spawnPlaneInArena(playerPlane);
   blackoutLevel = 0;
   mjX = 0; mjY = 0;
   smoothPitch = 0; smoothRoll = 0; smoothYaw = 0;
@@ -321,11 +324,10 @@ function openHangar() {
 }
 
 function showDeathScreen(reason) {
-  if (gameMode === 'flight') flight.stop('left');
   renderAirTraffic(true);
   gameActive = false;
   resetTouchInputs();
-  matchEnded = gameMode !== 'practice';
+  matchEnded = gameMode !== 'practice' && gameMode !== 'flight';
   const titleEl = document.getElementById('death-title');
   titleEl.textContent = L().deathTitle;
   titleEl.style.color = '#ff6b5e';
@@ -662,6 +664,7 @@ function applyLanguage(lang) {
   if (typeof updateKillMinerUI === 'function') updateKillMinerUI();
   document.getElementById('lbl-opt-control').textContent = tr.optControl;
   document.getElementById('lbl-opt-mode').textContent = tr.optMode;
+  document.getElementById('flight-log-label').textContent = tr.flightLog;
   document.getElementById('lbl-opt-rival').textContent = tr.optRival;
   const aiDiffLbl = document.getElementById('lbl-opt-ai-diff');
   if (aiDiffLbl) aiDiffLbl.textContent = tr.optAiDiff;
@@ -806,6 +809,7 @@ document.getElementById('opt-rival').addEventListener('change', updateRivalPrevi
 
 function syncModeOptionVisibility() {
   const m = document.getElementById('opt-mode').value;
+  document.getElementById('wrap-flight-log').style.display = m === 'flight' ? 'flex' : 'none';
   document.getElementById('wrap-duel-rival').style.display = m === 'duel' ? 'flex' : 'none';
   const llmWrap = document.getElementById('wrap-llm-pilot');
   if (llmWrap) llmWrap.style.display = m === 'duel' ? 'flex' : 'none';

@@ -61,6 +61,7 @@ const { pathToFileURL } = require('node:url');
     const flightTest = process.argv.includes('--flight');
     if (flightTest) {
       server = require('../server/local.cjs');
+      server.logDirectory = path.join(profile, 'telemetry');
       await new Promise((resolve, reject) => {
         server.once('error', reject).listen(8045, '127.0.0.1', resolve);
       });
@@ -86,6 +87,7 @@ const { pathToFileURL } = require('node:url');
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
     if (flightTest) {
+      const logging = process.argv.includes('--telemetry');
       await evaluate(`(async () => {
         const second = document.createElement('iframe');
         second.width = 480;
@@ -107,6 +109,7 @@ const { pathToFileURL } = require('node:url');
         const launch = w => {
           w.document.getElementById('opt-mode').value = 'flight';
           w.syncModeOptionVisibility();
+          w.document.getElementById('opt-flight-log').checked = ${logging};
           w.document.getElementById('btn-launch').click();
         };
         launch(window);
@@ -114,6 +117,7 @@ const { pathToFileURL } = require('node:url');
         wing.document.getElementById('plane-next').click();
         launch(wing);
         await wait(() => flight.ready && wing.eval('flight.ready'));
+        if (${logging}) await new Promise(resolve => setTimeout(resolve, 5200));
         const third = new EventSource('/api/flight');
         const response = await new Promise((resolve, reject) => {
           third.onmessage = event => resolve(JSON.parse(event.data));
@@ -127,6 +131,20 @@ const { pathToFileURL } = require('node:url');
         wing.eval('playerPlane.pos.x = -145');
         await wait(() => planes[1].pos.x < -100 && wing.eval('planes[1].pos.x') > 100);
         if (matchEnded || projectiles.length) throw Error('Unexpected combat');
+        // Put both aircraft on a short head-on pass. Use the real weapon,
+        // channel and swept hit test, not a synthetic network kill message.
+        playerPlane.spawn(new THREE.Vector3(0, 700, 100), 0);
+        wing.eval('playerPlane.spawn(new THREE.Vector3(0, 700, -100), Math.PI); playerPlane.hp = 1');
+        await wait(() => Math.abs(wing.eval('planes[1].pos.x')) < 10 && planes[1].hp === 1);
+        fireProjectile(playerPlane, false, 2);
+        await wait(() => playerPlane.kills === 1 && !planes[1].alive);
+        if (!wing.eval('!gameActive && !matchEnded && planes[1].kills === 1 && !playerPlane.alive')) {
+          throw Error('Kill not mirrored');
+        }
+        wing.document.getElementById('btn-respawn').click();
+        await wait(() => planes[1].alive && planes[1].hp === planes[1].spec.hp);
+        if (!wing.eval('gameActive && playerPlane.alive && planes[1].kills === 1') ||
+            playerPlane.kills !== 1 || !flight.ready) throw Error('Respawn lost score or session');
         wing.openHangar();
         await wait(() => planes.length === 1 && !flight.ready);
         openHangar();
@@ -137,7 +155,32 @@ const { pathToFileURL } = require('node:url');
         openHangar();
       })()`);
       assert.deepEqual(exceptions, []);
-      console.log('PASS: WebRTC pairing, capacity, aircraft, two-way movement, disconnect, single player');
+      if (logging) {
+        const files = fs.readdirSync(server.logDirectory);
+        assert.equal(files.length, 1);
+        const file = path.join(server.logDirectory, files[0]);
+        const read = () => fs.readFileSync(file, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+        const final = () => read().filter(r => r.reason !== 'sample');
+        for (let n = 0; n < 50 && final().length < 2; n++) await new Promise(resolve => setTimeout(resolve, 50));
+        assert.equal(final().length, 2);
+        assert.ok(read().some(r => r.reason === 'sample'));
+        const shooter = final().find(r => r.kills === 1);
+        const target = final().find(r => r.deaths === 1);
+        assert.equal(target.reason, 'hangar');
+        assert.equal(shooter.reason, 'left');
+        assert.ok(shooter.shots > 0 && shooter.hits === 1);
+        assert.equal(target.respawns, 1);
+        assert.equal(target.damage, 1);
+        assert.equal(Object.keys(target.causes).length, 1);
+        assert.equal(Object.keys(target.zones).length, 1);
+        assert.ok(final().every(r => r.pings && r.updates && r.sentBytes && r.receivedBytes && r.jitterMs !== null));
+        const { summarize } = require('../server/report.cjs');
+        assert.match(summarize(read()), /counts agree/);
+        assert.match(summarize([target]), /Incomplete/);
+        assert.match(summarize([target, { ...shooter, kills: 2 }]), /score mismatch/);
+        console.log('PASS: local telemetry', final());
+      } else assert.equal(fs.existsSync(server.logDirectory), false);
+      console.log('PASS: WebRTC pairing, capacity, aircraft, movement, shot, kill, respawn, disconnect, single player');
       return;
     }
     assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 30);

@@ -20,7 +20,7 @@ const I18N = {
         nations: 'Wähle deine Maschine und eine gegnerische Nation. Die Staffeln fliegen mit ihrer nationalen Flotte.',
         duel: 'Ein Gegner, ein Duell. Bestimme seine Maschine, sein Können und seinen Flugstil.',
         ffa: 'Jeder Pilot ist ein Gegner. Deine eigenen Flugplätze bleiben dir freundlich gesinnt.',
-        flight: 'In zwei Browserfenstern starten. Gemeinsamer Flug ohne Waffen. Bei Abbruch beide neu starten.',
+        flight: 'In zwei Browserfenstern starten. Duell mit Bordwaffen und Wiedereinstieg. Bei Abbruch beide neu starten.',
         practice: 'Unbewaffnete Zieldrohnen zum Üben. Lerne deine Maschine kennen und trainiere deine Treffer.'
       }
     },
@@ -108,7 +108,8 @@ const I18N = {
     modeDuel: '1 gegen 1 (Duell)',
     modeFfa: 'Jeder gegen Jeden (FFA)',
     modePractice: 'Übungsmodus (Zieltraining)',
-    modeFlight: 'Multiplayer · Testflug (lokal)',
+    modeFlight: 'Multiplayer · Duell (lokal)',
+    flightLog: 'Netzwerk- und Kampfstatistik lokal speichern (JSONL)',
     flightStatus: { waiting: 'Warte auf zweiten Piloten', full: 'Arena voll', left: 'Pilot getrennt', error: 'Verbindungsfehler', live: 'Verbunden' },
     optAiDiff: 'KI:',
     aiRookie: 'Rekrut',
@@ -273,7 +274,7 @@ const I18N = {
         nations: 'Choose your aircraft and an opposing nation. Each squadron flies its national fleet.',
         duel: 'One opponent, one duel. Choose their aircraft, skill and flying style.',
         ffa: 'Every other pilot is an opponent. Your home airfields remain friendly.',
-        flight: 'Launch in two browser windows. Unarmed free flight. Both pilots must restart after disconnecting.',
+        flight: 'Launch in two browser windows. Duel with guns and respawns. Both pilots must restart after disconnecting.',
         practice: 'Unarmed target drones for practice. Learn your aircraft and work on your aim.'
       }
     },
@@ -361,7 +362,8 @@ const I18N = {
     modeDuel: '1 vs 1 (Duel)',
     modeFfa: 'Free-for-All (FFA)',
     modePractice: 'Practice Mode (Target Range)',
-    modeFlight: 'Multiplayer · Test flight (local)',
+    modeFlight: 'Multiplayer · Duel (local)',
+    flightLog: 'Save network and combat statistics locally (JSONL)',
     flightStatus: { waiting: 'Waiting for second pilot', full: 'Arena full', left: 'Pilot disconnected', error: 'Connection failed', live: 'Connected' },
     optAiDiff: 'AI:',
     aiRookie: 'Rookie',
