@@ -213,6 +213,8 @@
             <button type="button" id="arena-join" aria-controls="arena-guest" aria-pressed="true" data-hangar-text="arenaJoin"></button>
             <button type="button" id="arena-host" aria-controls="arena-settings" aria-pressed="false" data-hangar-text="arenaHost"></button>
           </div>
+          <p id="arena-direct-note" data-hangar-text="arenaDirectNote"></p>
+          <p id="arena-relay-note" data-hangar-text="arenaRelayNote" hidden></p>
           <div id="arena-settings" hidden>
           <div class="arena-grid">
             <label><span data-hangar-text="arenaName"></span>
@@ -254,10 +256,28 @@
           </div>
           <details id="arena-advanced">
             <summary data-hangar-text="arenaAdvanced"></summary>
+            <div class="arena-grid">
+              <label><span data-hangar-text="arenaConnection"></span>
+                <select id="arena-connection" autocomplete="off">
+                  <option value="direct" data-hangar-text="arenaDirect"></option>
+                  <option value="relay" data-hangar-text="arenaRelay"></option>
+                </select>
+              </label>
+            </div>
+            <div id="arena-turn" class="arena-grid" hidden>
+              <label><span data-hangar-text="turnUrl"></span>
+                <input id="turn-url" type="text" placeholder="turns:relay.example.org:5349" autocomplete="off" spellcheck="false">
+              </label>
+              <label><span data-hangar-text="turnUser"></span>
+                <input id="turn-user" type="text" autocomplete="off" spellcheck="false">
+              </label>
+              <label><span data-hangar-text="turnPassword"></span>
+                <input id="turn-password" type="password" autocomplete="off">
+              </label>
+              <p class="field-wide" data-hangar-text="turnHint"></p>
+            </div>
             <label class="opt-label"><input id="arena-login" type="checkbox" autocomplete="off">
               <span data-hangar-text="nostrLogin"></span></label>
-            <label class="opt-label"><input id="arena-stun" type="checkbox" checked>
-              <span data-hangar-text="nostrStun"></span></label>
             <p data-hangar-text="nostrPrivacy"></p>
           </details>
         </div>

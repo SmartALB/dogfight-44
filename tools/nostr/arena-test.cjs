@@ -80,10 +80,19 @@ async function pilot() {
     window.WebSocket = class extends WebSocket {
       constructor() { super(`ws://127.0.0.1:${port}`); }
     };
+    window.testPolicies = [];
     window.RTCPeerConnection = class extends RTCPeerConnection {
       constructor(options) {
-        if (options.iceServers.length) throw Error('Unexpected STUN');
-        super(options);
+        window.testPolicies.push(options.iceTransportPolicy);
+        if (options.iceTransportPolicy === 'relay') {
+          if (options.iceServers.length !== 1 || options.iceServers[0].urls !== 'turn:127.0.0.1:1?transport=tcp')
+            throw Error('Unexpected TURN server');
+          super(options);
+        } else {
+          if (options.iceServers[0]?.urls !== 'stun:stun.cloudflare.com:3478') throw Error('Unexpected STUN');
+          // Keep the direct-mode test entirely on loopback.
+          super({ ...options, iceServers: [] });
+        }
       }
     };
   }, relay.address().port);
@@ -99,7 +108,7 @@ async function pilot() {
   await host.selectOption('#opt-mode', 'arena');
   assert.ok(await host.isVisible('#arena-lobby-list'));
   assert.ok(await host.isDisabled('#btn-launch'));
-  assert.ok(await host.isHidden('#arena-stun'));
+  assert.ok(await host.isHidden('#arena-connection'));
   await host.click('#arena-host');
   assert.ok(await host.isHidden('#arena-lobby-list'));
   await host.click('#arena-advanced summary');
@@ -107,7 +116,14 @@ async function pilot() {
   await host.selectOption('#arena-mode', 'ffa');
   await host.selectOption('#arena-max', '4');
   await host.check('#arena-public');
-  await host.uncheck('#arena-stun');
+  await host.selectOption('#arena-connection', 'relay');
+  await host.fill('#turn-url', 'stun:127.0.0.1:3478');
+  await host.fill('#turn-user', 'test');
+  await host.fill('#turn-password', 'test-only');
+  await host.click('#btn-launch');
+  assert.ok(await host.evaluate(() => !arenaFlight.active && document.querySelector('#arena-message').textContent === L().arena.turnInvalid));
+  await host.selectOption('#arena-connection', 'direct');
+  assert.equal(await host.inputValue('#turn-password'), '');
   await host.selectOption('#opt-control', 'keyboard');
   await host.click('#btn-launch');
   await host.waitForFunction(() => flight.ready);
@@ -115,8 +131,6 @@ async function pilot() {
   // Guest 1 & Guest 2 discover the public arena in the lobby and join
   for (const g of [g1, g2]) {
     await g.selectOption('#opt-mode', 'arena');
-    await g.click('#arena-advanced summary');
-    await g.uncheck('#arena-stun');
     await g.selectOption('#opt-control', 'keyboard');
     await g.waitForFunction(() => document.getElementById('arena-lobby-list').textContent.includes('Test Arena 44'));
     await g.click('.arena-join-btn');
@@ -191,8 +205,6 @@ async function pilot() {
   await g1.waitForFunction(() => !location.hash && document.getElementById('arena-message').textContent === L().arena.guestReady);
   assert.ok(await g1.isHidden('#arena-settings'));
   assert.ok(await g1.isHidden('#arena-lobby-list'));
-  if (await g1.isHidden('#arena-stun')) await g1.click('#arena-advanced summary');
-  await g1.uncheck('#arena-stun');
   await g1.click('#btn-launch');
   await g1.waitForFunction(() => flight.ready && planes.length === 2);
   await host.waitForFunction(() => planes.length === 2);
@@ -208,6 +220,45 @@ async function pilot() {
   await g1.waitForFunction(() => !flight.ready);
   await g1.evaluate(() => openHangar());
 
+  // A real, unreachable loopback TURN server must never result in a direct connection.
+  await host.click('#arena-create');
+  const retryUrl = await host.inputValue('#arena-link');
+  await host.click('#btn-launch');
+  await g1.goto(retryUrl);
+  await g1.evaluate(() => { testPolicies.length = 0; });
+  await g1.click('#arena-advanced summary');
+  await g1.selectOption('#arena-connection', 'relay');
+  await g1.click('#btn-launch');
+  assert.ok(await g1.evaluate(() => !arenaFlight.active && !testPolicies.length));
+  await g1.fill('#turn-url', 'turn:127.0.0.1:1?transport=tcp');
+  await g1.fill('#turn-user', 'test');
+  await g1.fill('#turn-password', 'test-only');
+  await g1.click('#btn-launch');
+  await g1.waitForFunction(() => document.querySelector('#hud-score-right').textContent === L().networkStatus.turn);
+  assert.deepEqual(await g1.evaluate(() => testPolicies), ['relay', 'relay']);
+  assert.equal(await g1.inputValue('#turn-password'), '');
+  assert.equal(await host.evaluate(() => planes.length), 1);
+  await host.evaluate(() => openHangar());
+  await g1.reload();
+  assert.equal(await g1.inputValue('#arena-connection'), 'relay');
+  for (const id of ['turn-url', 'turn-user', 'turn-password']) assert.equal(await g1.inputValue('#' + id), '');
+
+  // Repeat with the host enforcing relay-only and a direct guest.
+  await host.evaluate(() => { testPolicies.length = 0; });
+  await host.selectOption('#arena-connection', 'relay');
+  await host.fill('#turn-url', 'turn:127.0.0.1:1?transport=tcp');
+  await host.fill('#turn-user', 'test');
+  await host.fill('#turn-password', 'test-only');
+  await host.click('#arena-create');
+  const hostRelayUrl = await host.inputValue('#arena-link');
+  await host.click('#btn-launch');
+  await g2.goto(hostRelayUrl);
+  await g2.waitForFunction(() => document.getElementById('arena-message').textContent === L().arena.guestReady);
+  await g2.click('#btn-launch');
+  await host.waitForFunction(() => document.querySelector('#hud-score-right').textContent === L().networkStatus.turn);
+  assert.deepEqual(await host.evaluate(() => testPolicies), ['relay', 'relay']);
+  assert.equal(await g2.evaluate(() => flight.ready), false);
+  console.log('PASS: TURN validation, credential clearing and no direct fallback');
   assert.deepEqual(errors, []);
   console.log('PASS: Nostr Arena (FFA runway starts, collision, runway respawn with aircraft switch, private team duel, takeoff & gear sync)');
 })()
