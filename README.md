@@ -29,7 +29,8 @@ Use the same game version on HTTPS or localhost. You can fly as a guest without 
 2. **Join arena:** Pick a public arena from the lobby, or open a private invitation link and launch.
 3. **Create arena:** Choose the mode and pilot limit. Select **Create invitation**, then **Copy link** and share it privately before launching. To let anyone join, select **List publicly in the lobby** instead.
 
-After being shot down, you can switch aircraft and press `Enter` to respawn.
+You start on the runway with the engine at idle. Increase throttle with `R` or `Shift` to take off.
+After being shot down, you can switch aircraft and press `Enter` to return to the runway.
 
 **Privacy:** Anyone with the invitation link can join. Nostr relays and WebRTC
 peers may see your IP address. Some networks block direct connections; there

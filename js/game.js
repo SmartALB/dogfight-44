@@ -177,7 +177,7 @@ function startArena() {
   inputOpts.showMarkers = document.getElementById('opt-markers').checked;
   inputOpts.infiniteAmmo = document.getElementById('opt-inf-ammo').checked;
   const rwStartEl = document.getElementById('opt-runway-start');
-  inputOpts.runwayStart = !!(rwStartEl && rwStartEl.checked);
+  inputOpts.runwayStart = mode === 'arena' || !!rwStartEl?.checked;
   const ffEl = document.getElementById('opt-friendly-fire');
   inputOpts.friendlyFire = ffEl ? ffEl.checked : true;
   const flakEl = document.getElementById('opt-flak');
@@ -606,7 +606,8 @@ function updateHangarBrief() {
   const mode = document.getElementById('opt-mode');
   document.getElementById('mission-brief').textContent = tr.briefs[mode.value] || '';
   document.getElementById('launch-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
-  const start = !['flight','arena'].includes(mode.value) && document.getElementById('opt-runway-start').checked ? tr.runwayStart : tr.airStart;
+  const runway = mode.value === 'arena' || (mode.value !== 'flight' && document.getElementById('opt-runway-start').checked);
+  const start = runway ? tr.runwayStart : tr.airStart;
   document.getElementById('launch-mission').textContent = `${mode.selectedOptions[0].textContent} · ${start}`;
 }
 
@@ -840,6 +841,7 @@ document.getElementById('opt-rival').addEventListener('change', updateRivalPrevi
 
 function syncModeOptionVisibility() {
   const m = document.getElementById('opt-mode').value;
+  document.getElementById('opt-runway-start').closest('label').style.display = m === 'arena' ? 'none' : '';
   if (typeof nostrArena !== 'undefined') nostrArena.sync(m === 'arena');
   document.getElementById('wrap-flight-log').style.display = m === 'flight' && !sshFlightTest ? 'flex' : 'none';
   document.getElementById('wrap-duel-rival').style.display = m === 'duel' ? 'flex' : 'none';

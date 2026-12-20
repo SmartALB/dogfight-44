@@ -7,17 +7,17 @@ const arenaFlight = (() => {
   let status = 'waiting';
 
   function spawnAtSlot(plane, slot, mode, team) {
-    if (mode === 'team') {
-      const isAxis = team === 'axis';
-      const lane = Math.floor(slot / 2) - 0.5;
-      plane.spawn(new THREE.Vector3(lane * 160, 700, isAxis ? -850 : 850), isAxis ? Math.PI : 0);
-    } else {
-      const angle = (slot % 6) * (Math.PI / 3);
-      const r = 850;
-      const x = Math.sin(angle) * r;
-      const z = Math.cos(angle) * r;
-      plane.spawn(new THREE.Vector3(x, 700, z), angle);
-    }
+    // Stable lanes even when a vacated slot is reassigned to the other team.
+    const teams = mode === 'team';
+    const field = teams
+      ? AIRFIELDS[(team === 'axis' ? 1 : 0) + (slot >= 3 ? 2 : 0)]
+      : AIRFIELDS[slot % AIRFIELDS.length];
+    const lane = teams ? [0, -24, 24][slot % 3] : (slot < 2 ? -18 : slot < 4 ? 0 : 18);
+    const sin = Math.sin(field.angle), cos = Math.cos(field.angle);
+    plane.spawn(new THREE.Vector3(
+      field.x + lane * cos + 210 * sin, field.y + 2.2,
+      field.z - lane * sin + 210 * cos
+    ), field.angle, true);
   }
 
   function clearRounds() {
@@ -290,16 +290,19 @@ const arenaFlight = (() => {
   }
 
   function applyMotionRow(s, row) {
-    if (!Array.isArray(row) || row.length !== 13) return;
+    if (!Array.isArray(row) || row.length !== 15) return;
     const [peerId, life, hp, ...values] = row;
     const peer = s.peers.get(peerId);
     if (!peer || !peer.plane || life !== peer.life || !Number.isFinite(hp)) return;
     if (!values.every(v => Number.isFinite(v) && Math.abs(v) < 1e6) ||
-        Math.abs(Math.hypot(...values.slice(6)) - 1) > 0.01) return;
+        Math.abs(Math.hypot(...values.slice(6, 10)) - 1) > 0.01) return;
     peer.time = performance.now();
     peer.pos.fromArray(values);
     peer.vel.fromArray(values, 3);
     peer.quat.fromArray(values, 6).normalize();
+    peer.plane.onGround = values[10] === 1;
+    peer.plane.gearDown = values[11] === 1;
+    if (peer.plane.gearGroup) peer.plane.gearGroup.visible = peer.plane.gearDown;
     peer.plane.hp = Math.max(0, Math.min(hp, peer.plane.spec.hp));
   }
 
@@ -542,11 +545,11 @@ const arenaFlight = (() => {
       const p = playerPlane;
       const vel = paused ? [0, 0, 0] : p.vel.toArray();
       if (s.isHost) {
-        const all = [[0, s.life, p.hp, ...p.pos.toArray(), ...vel, ...p.quat.toArray()]];
+        const all = [[0, s.life, p.hp, ...p.pos.toArray(), ...vel, ...p.quat.toArray(), +p.onGround, +p.gearDown]];
         for (const peer of s.peers.values()) {
           if (!peer.plane) continue;
           const rp = peer.plane;
-          all.push([peer.id, peer.life, rp.hp, ...peer.pos.toArray(), ...peer.vel.toArray(), ...peer.quat.toArray()]);
+          all.push([peer.id, peer.life, rp.hp, ...peer.pos.toArray(), ...peer.vel.toArray(), ...peer.quat.toArray(), +rp.onGround, +rp.gearDown]);
         }
         const seq = s.seq++;
         for (const peer of s.peers.values()) {
@@ -555,7 +558,7 @@ const arenaFlight = (() => {
           peer.flight.send(JSON.stringify([seq, rows]));
         }
       } else if (s.hostFlight?.readyState === 'open' && s.hostFlight.bufferedAmount < 4096) {
-        s.hostFlight.send(JSON.stringify([s.seq++, s.life, p.hp, ...p.pos.toArray(), ...vel, ...p.quat.toArray()]));
+        s.hostFlight.send(JSON.stringify([s.seq++, s.life, p.hp, ...p.pos.toArray(), ...vel, ...p.quat.toArray(), +p.onGround, +p.gearDown]));
       }
     }
 
