@@ -62,14 +62,20 @@ const flight = (() => {
     if (s?.remote?.alive) send(['shot', s.remoteLife, cannon, ...pos.toArray(), ...vel.toArray()]);
   }
 
-  function respawn() {
+  function respawn(specId) {
     const s = session;
-    if (!s?.remote) return false;
+    if (!s?.remote || playerPlane.alive) return false;
     clearRounds();
     s.credit = 0;
     s.collideCooldown = 0;
+    if (typeof specId === 'string' && Object.hasOwn(AIRCRAFT_SPECS, specId) && specId !== playerPlane.spec.id) {
+      const { kills, callsign } = playerPlane;
+      scene.remove(playerPlane.mesh);
+      playerPlane = planes[0] = new Aircraft(0, AIRCRAFT_SPECS[specId], true, callsign);
+      playerPlane.kills = kills;
+    }
     spawnAtSeat(playerPlane, s.slot);
-    send(['spawn', ++s.life]);
+    send(['spawn', ++s.life, playerPlane.spec.id]);
     return true;
   }
 
@@ -99,10 +105,17 @@ const flight = (() => {
       launchRound(r, pos, vel, value, gravity, value ? spec.cannonDmg : spec.mgDmg);
     } else if (type === 'spawn' && !r.alive && life === s.remoteLife + 1) {
       s.remoteLife = life;
-      spawnAtSeat(r, 1 - s.slot);
-      s.pos.copy(r.pos);
-      s.vel.copy(r.vel);
-      s.quat.copy(r.quat);
+      if (typeof value === 'string' && Object.hasOwn(AIRCRAFT_SPECS, value) && value !== r.spec.id) {
+        const { kills, callsign } = r;
+        scene.remove(r.mesh);
+        s.remote = planes[1] = new Aircraft(1, AIRCRAFT_SPECS[value], false, callsign);
+        s.remote.kills = kills;
+      }
+      const rival = s.remote;
+      spawnAtSeat(rival, 1 - s.slot);
+      s.pos.copy(rival.pos);
+      s.vel.copy(rival.vel);
+      s.quat.copy(rival.quat);
       s.time = performance.now();
       s.renderTime = s.time;
     } else if (life === s.remoteLife && r.alive) {

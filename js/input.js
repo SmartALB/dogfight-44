@@ -236,7 +236,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (!gameActive || paused) {
-    if (!gameActive && e.code === 'Enter' && document.getElementById('death-overlay').style.display === 'flex') {
+    if (!gameActive && e.code === 'Enter' && e.target?.tagName !== 'SELECT' && document.getElementById('death-overlay').style.display === 'flex') {
       if (matchEnded) startArena();
       else respawnPlayer();
     }

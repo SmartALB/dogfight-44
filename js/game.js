@@ -295,11 +295,32 @@ function togglePause() {
   if (paused) sound.updateFlight(0, 0, 0, false);
 }
 
+function syncRespawnPlanePicker(show) {
+  const wrap = document.getElementById('respawn-plane-wrap');
+  const select = document.getElementById('respawn-plane');
+  const label = document.getElementById('respawn-plane-label');
+  if (!wrap || !select) return;
+  wrap.hidden = !show;
+  if (!show || !playerPlane) return;
+  if (label) label.textContent = L().respawnPlane;
+  if (!select.options.length) {
+    for (const s of Object.values(nationalFleets).flat()) {
+      select.add(new Option(`${s.flag} ${s.name}`, s.id));
+    }
+    select.onchange = () => select.blur();
+  }
+  select.value = playerPlane.spec.id;
+}
+
 function respawnPlayer() {
   if (!playerPlane) return;
   if (gameMode === 'flight') {
-    if (!flight.respawn()) return openHangar();
+    const nextSpec = document.getElementById('respawn-plane')?.value;
+    if (!flight.respawn(nextSpec)) return openHangar();
+    selectedSpecId = playerPlane.spec.id;
+    updateScoreUI();
   } else spawnPlaneInArena(playerPlane);
+  syncRespawnPlanePicker(false);
   blackoutLevel = 0;
   mjX = 0; mjY = 0;
   smoothPitch = 0; smoothRoll = 0; smoothYaw = 0;
@@ -335,12 +356,14 @@ function showDeathScreen(reason) {
   titleEl.style.color = '#ff6b5e';
   document.getElementById('death-sub').textContent = `${L().deathCause}: ${reason}`;
   document.getElementById('btn-respawn').textContent = matchEnded ? L().btnNewBattle : L().btnRespawn;
+  syncRespawnPlanePicker(gameMode === 'flight' && flight.ready);
   document.getElementById('death-overlay').style.display = 'flex';
   updateMouseJoyVisibility();
 }
 
 function showVictoryScreen() {
   renderAirTraffic(true);
+  syncRespawnPlanePicker(false);
   gameActive = false;
   resetTouchInputs();
   const tr = L();

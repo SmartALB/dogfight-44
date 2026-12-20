@@ -121,8 +121,13 @@ async function pilot() {
   await host.keyboard.up('Space');
   await host.keyboard.up('x');
   assert.ok(await guest.evaluate(() => !playerPlane.alive && planes[1].kills === 1));
+  assert.equal(await host.evaluate(() => flight.respawn('me262')), false);
+  assert.equal(await guest.evaluate(() => document.getElementById('respawn-plane-wrap').hidden), false);
+  await guest.selectOption('#respawn-plane', 'p51');
   await guest.keyboard.press('Enter');
-  await host.waitForFunction(() => planes[1].alive);
+  await host.waitForFunction(() => planes[1].alive && planes[1].spec.id === 'p51');
+  assert.equal(await guest.evaluate(() => playerPlane.spec.id), 'p51');
+  assert.equal(await host.evaluate(() => playerPlane.kills), 1);
   await Promise.all([
     host.evaluate(() => playerPlane.spawn(new THREE.Vector3(0, 700, 180), 0)),
     guest.evaluate(() => playerPlane.spawn(new THREE.Vector3(0, 700, -180), Math.PI))
