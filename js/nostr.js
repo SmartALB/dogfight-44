@@ -17,7 +17,35 @@ const nostrArena = (() => {
   const copy = document.getElementById('arena-copy');
   const note = document.getElementById('arena-message');
   const listEl = document.getElementById('arena-lobby-list');
+  const publicBox = document.getElementById('arena-public');
+  const launch = document.getElementById('btn-launch');
+  let hosting = false;
   let pending = null, message = '', browser = null, selectedLobby = null;
+
+  function updatePanel() {
+    const invited = pending && !hosting && !pending.isPublic;
+    document.getElementById('arena-host').setAttribute('aria-pressed', String(hosting));
+    document.getElementById('arena-join').setAttribute('aria-pressed', String(!hosting));
+    document.getElementById('arena-settings').hidden = !hosting;
+    document.getElementById('arena-private').hidden = publicBox.checked;
+    document.getElementById('arena-public-hint').hidden = !publicBox.checked;
+    document.getElementById('arena-guest').hidden = hosting || !!invited;
+    launch.disabled = !pending && !(hosting && publicBox.checked);
+    if (hosting || invited) stopBrowse();
+    else if (!browser) startBrowse();
+    else {
+      const empty = listEl.querySelector('.arena-lobby-empty');
+      if (empty) empty.textContent = L().arena.lobbyEmpty;
+      for (const button of listEl.querySelectorAll('.arena-join-btn')) button.textContent = L().arena.join;
+    }
+  }
+
+  function chooseRole(asHost) {
+    if (hosting === asHost) return;
+    reset();
+    hosting = asHost;
+    updatePanel();
+  }
 
   // An optional NIP-07 proof binds exactly one ephemeral public key. It is
   // never published as an event or used to sign individual ICE messages.
@@ -68,6 +96,7 @@ const nostrArena = (() => {
     history.replaceState(null, '', location.pathname + location.search);
     if (typeof gameActive !== 'undefined' && gameActive) return;
     reset();
+    hosting = false;
     modeEl.value = 'arena';
     if (match && +match[3] > now() && +match[3] <= now() + 7260) {
       pending = makeRoom({ host: match[1], secret: match[2], expires: +match[3], mode: match[4], max: +match[5], isPublic: false });
@@ -99,12 +128,14 @@ const nostrArena = (() => {
     reset();
     selectedLobby = entry;
     pending = makeRoom({ host: entry.pub, secret: '', expires: now() + 7200, mode: entry.mode, max: entry.max, name: entry.name, isPublic: true });
+    updatePanel();
     show('lobbySelected');
   }
 
   function take() {
-    if (!pending) createHostRoom();
-    if (!pending || pending.expires <= now()) { reset(); show('invalid'); return null; }
+    if (!pending && hosting && publicBox.checked) createHostRoom();
+    if (!pending) return null;
+    if (pending.expires <= now()) { reset(); updatePanel(); show('invalid'); return null; }
     const login = !!document.getElementById('arena-login')?.checked;
     if (login && !window.nostr?.signEvent) { show('signer'); return null; }
     const room = pending;
@@ -453,7 +484,10 @@ const nostrArena = (() => {
     modeEl.add(new Option(L().modeArena, 'arena'));
     window.addEventListener('hashchange', readInvite);
     window.addEventListener('pagehide', () => { reset(); stopBrowse(); });
-    document.getElementById('arena-create').onclick = () => createHostRoom();
+    document.getElementById('arena-host').onclick = () => chooseRole(true);
+    document.getElementById('arena-join').onclick = () => chooseRole(false);
+    document.getElementById('arena-settings').oninput = () => { reset(); updatePanel(); };
+    document.getElementById('arena-create').onclick = () => { createHostRoom(); updatePanel(); };
     document.getElementById('arena-refresh').onclick = () => startBrowse();
     if (link) link.onclick = () => link.select();
     if (copy) copy.onclick = async () => {
@@ -471,10 +505,12 @@ const nostrArena = (() => {
       panel.hidden = !enabled;
       if (enabled) {
         show(message);
-        startBrowse();
+        updatePanel();
       } else {
         stopBrowse();
         reset();
+        hosting = false;
+        launch.disabled = false;
       }
     }
   };
