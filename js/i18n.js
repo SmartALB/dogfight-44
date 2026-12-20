@@ -128,6 +128,10 @@ const I18N = {
     modeArena: 'Nostr · Multiplayer (2–6 Piloten)',
     arena: {
       turnInvalid: 'Prüfe TURN-Adresse, Benutzername und Passwort. Kein Wechsel zur Direktverbindung.',
+      joined: '{pilot} ist der Arena beigetreten.',
+      left: '{pilot} hat die Arena verlassen.',
+      selfJoined: 'Du bist der Arena beigetreten.',
+      hostLeft: 'Verbindung zum Host getrennt. Die Arena ist beendet.',
       hostPrivate: 'Privaten Arena-Link vor dem Abheben kopieren.',
       hostPublic: 'Öffentliche Arena bereit. Beim Abheben erscheint sie in der Lobby.',
       guestReady: 'Arena-Einladung erhalten. Zum Beitreten abheben.',
@@ -415,6 +419,10 @@ const I18N = {
     modeArena: 'Nostr · Multiplayer (2–6 pilots)',
     arena: {
       turnInvalid: 'Check the TURN address, username and password. No fallback to a direct connection.',
+      joined: '{pilot} joined the arena.',
+      left: '{pilot} left the arena.',
+      selfJoined: 'You joined the arena.',
+      hostLeft: 'Host disconnected. The arena has ended.',
       hostPrivate: 'Copy the private arena link before launching.',
       hostPublic: 'Public arena ready. Launching lists it in the lobby.',
       guestReady: 'Arena invitation received. Launch to join.',
