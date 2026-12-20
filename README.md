@@ -7,41 +7,54 @@ A lightweight **WWII cockpit flight-combat game** for the browser (Three.js / We
 
 *(Built-in **English / German** UI with automatic browser language detection and in-hangar `DE | EN` toggle.)*
 
-## Private Nostr duel (experimental)
+## Nostr multiplayer: Private duel & Arena (2–6 pilots)
 
-Both browsers need the same version on HTTPS or localhost. This feature is
-not on the production site until deployed there. No Pi or account required.
+Both (or all) browsers need the same version on HTTPS (e.g. GitHub Pages) or
+localhost. No game server or Nostr account is required.
 
+### Private 1v1 duel
 1. Select **Nostr · Private duel**. Choose an aircraft. Leave the signer
    unchecked for a guest session, or enable NIP-07 to prove a Nostr identity.
 2. Click **Create invitation**, then **Copy link** before launching. Share
    the link privately with one trusted pilot. Both pilots must launch within
    ten minutes. Keep both game windows visible.
 3. The second pilot opens the link, selects an aircraft and launches. Opening
-   the link alone does not connect to relays. To play again after leaving,
-   create a fresh invitation. A `127.0.0.1` link refers to the recipient's
-   own machine, not the sender's.
+   the link alone does not connect to relays. After being shot down, you can
+   switch aircraft directly on the death screen and press **Enter** to respawn
+   without creating a new invitation. To play again after returning to the
+   hangar, create a fresh invitation.
 
-The invitation is a bearer secret in the URL fragment. Whoever has it can
-claim the guest seat. Do not post it publicly. The guest browser removes the
-fragment on load. The host must keep its original tab open. The first valid
-guest is accepted; used or expired invitations cannot start a second match.
-Signaling uses signed, ephemeral Nostr events with NIP-44 v2 encryption over
-`wss://nos.lol`, `wss://relay.primal.net` and `wss://relay.damus.io`. No global lobby or accounts are
-created. The optional signer signs a session binding, not a payment or relay
-login. The opponent sees a shortened public key, not a verified real name.
+### Nostr Arena (2–6 pilots, FFA or Team)
+1. Select **Nostr · Arena (2–6 pilots)**. Pick an arena name, mode (**FFA** or
+   **Team**), and max pilot count (2, 4, or 6).
+2. **Private by default:** Click **Prepare arena** and copy the `#arena=df2...`
+   link to share privately. Or opt in to **List publicly in the Nostr lobby**
+   to announce the arena via short-lived Kind `30078` events (`#t: dogfight44-arena`,
+   ephemeral key, auto-closed on exit) so other pilots can join from the
+   in-hangar **Public Nostr arenas** list.
+3. The host relays WebRTC flight/combat channels in a Host-Star topology so
+   each guest only needs one WebRTC connection. Mid-air collisions and
+   death-screen aircraft switching work across all pilots in the arena.
+
+### Privacy & signaling notes
+Private invitations carry a bearer secret in the URL fragment, which the guest
+browser strips on load. Signaling uses signed, ephemeral Kind `24444` Nostr
+events with NIP-44 v2 encryption over `wss://nos.lol`, `wss://relay.primal.net`
+and `wss://relay.damus.io`. The optional NIP-07 signer signs a session binding,
+not a payment or relay login.
 
 Relays see client IPs, timing and temporary public keys. STUN (Cloudflare,
-optional) sees IPs too. Direct WebRTC can disclose your IP to the other pilot.
-Signaling sockets close once flight data arrives. Relay policies, restrictive
-NAT or a firewall can prevent pairing. There is no TURN fallback. Never use
-this client-trusted game for financial settlement.
+optional) sees IPs too. Direct WebRTC can disclose your IP to connected peers.
+Relay policies, restrictive NAT or a firewall can prevent pairing. There is no
+TURN fallback. Kill-mining is disabled in multiplayer; never use this
+client-trusted game for financial settlement.
 
 Development only: the browser bundle is checked in. Rebuild with
 `cd tools/nostr && npm ci --ignore-scripts && npm run build`. With the local
 server running and Playwright resolvable, run `node tools/nostr/duel-test.cjs`
-from the repository root. This uses a loopback-only test relay and a simulated
-NIP-07 signer, disables STUN and mining, and needs no external Nostr account.
+(1v1 duel) and `node tools/nostr/arena-test.cjs` (3-browser arena) from the
+repository root. Both use a loopback-only test relay, disable STUN and mining,
+and need no external Nostr account.
 
 ## Local multiplayer duel (experimental)
 
