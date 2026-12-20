@@ -41,6 +41,7 @@ const FLIGHT_PLANS = {
   HALF_CUBAN_EIGHT: ['fiveEighths', 'invert', 'recover']
 };
 const PILOT_STYLES = {
+  beaufighter: 'pass', a36: 'energy', il2: 'pass', hs129: 'pass', ki51: 'turn',
   tempest: 'energy', typhoon: 'pass', mosquito: 'pass',
   yak9t: 'energy', yak9u: 'vertical', ki61: 'energy', n1k1: 'turn', ki44: 'vertical',
   spitfire: 'turn', hurricane: 'turn', zero: 'turn', yak3: 'turn',
@@ -51,6 +52,7 @@ const PILOT_STYLES = {
 };
 // Desired height advantage in metres, not an absolute altitude.
 const ATTACK_HEIGHT = {
+  beaufighter: 300, a36: 400, il2: 250, hs129: 250,
   tempest: 500, typhoon: 350, mosquito: 450,
   yak9t: 350, yak9u: 450, ki61: 500, ki44: 550,
   p47: 550, p38: 500, ta152: 500, p51: 450, fw190: 400, corsair: 400,

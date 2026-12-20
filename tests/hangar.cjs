@@ -79,10 +79,13 @@ const { pathToFileURL } = require('node:url');
     await send('Page.navigate', { url: pathToFileURL(path.resolve(__dirname, '../index.html')).href });
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
-    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 25);
+    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 30);
     assert.deepEqual(await evaluate('nationalFleets.raf.map(s => s.id).sort()'),
-      ['hurricane','mosquito','spitfire','tempest','typhoon']);
-    assert.equal(await evaluate('nationalFleets.vvs.length === 5 && nationalFleets.jp.length === 5'), true);
+      ['beaufighter','hurricane','mosquito','spitfire','tempest','typhoon']);
+    assert.equal(await evaluate(`Object.values(nationalFleets).every(fleet => {
+      const roster = teamRoster(fleet, 3);
+      return roster.every(s => fleet.includes(s)) && roster.filter(s => s.groundAttack).length === 1;
+    })`), true, 'national teams include their own strike aircraft');
     await evaluate(`document.getElementById('compare-plane').value=selectedSpecId;
       document.getElementById('compare-plane').dispatchEvent(new Event('change'));
       document.getElementById('plane-next').click()`);
@@ -93,7 +96,7 @@ const { pathToFileURL } = require('node:url');
     assert.equal(await evaluate(`document.querySelectorAll('.stat-delta').length`), 5);
     await evaluate(`document.getElementById('plane-prev').click()`);
     assert.equal(await evaluate(`selectedSpecId === comparison.value`), true);
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 30; i++) {
       await evaluate(`document.getElementById('plane-next').click()`);
       assert.equal(await evaluate(`!document.querySelector('.flight-specs').textContent.match(/NaN|undefined/)`), true);
     }
@@ -102,10 +105,10 @@ const { pathToFileURL } = require('node:url');
       await evaluate(`applyLanguage('${lang}')`);
       assert.equal(await evaluate(`document.querySelector('[data-hangar-text="eyebrow"]').textContent === L().hangar.eyebrow`), true);
       await evaluate(`document.getElementById('ftab-allied').click()`);
-      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 14);
+      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 17);
       await evaluate(`document.getElementById('ftab-axis').click(); document.querySelectorAll('.plane-card')[1].click()`);
       assert.equal(await evaluate(`document.getElementById('launch-aircraft').textContent === AIRCRAFT_SPECS[selectedSpecId].name`), true);
-      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 11);
+      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 13);
       for (const mode of ['team', 'nations', 'duel', 'ffa', 'practice']) {
         await evaluate(`document.getElementById('opt-mode').value='${mode}'; document.getElementById('opt-mode').dispatchEvent(new Event('change'))`);
         assert.equal(await evaluate(`document.getElementById('mission-brief').textContent === L().hangar.briefs['${mode}']`), true);
@@ -150,6 +153,8 @@ const { pathToFileURL } = require('node:url');
     }
     await evaluate(`document.getElementById('btn-launch').click()`);
     assert.equal(await evaluate('gameActive && playerPlane.alive'), true, 'launch still works');
+    assert.equal(await evaluate(`['allied','axis'].every(side =>
+      planes.some(p => p.side === side && !p.isPlayer && p.spec.groundAttack))`), true);
     assert.equal(await evaluate(`(async () => {
       const clip = sound.wilhelm;
       if (!clip.readyState) await new Promise((resolve, reject) => {
@@ -305,7 +310,8 @@ const { pathToFileURL } = require('node:url');
     const salvos = await evaluate(`(() => {
       document.getElementById('opt-inf-ammo').checked = false;
       document.getElementById('opt-mode').value = 'duel';
-      return ['yak9t','yak9u','ki61','n1k1','ki44','la5fn','tempest','typhoon','mosquito'].map(id => {
+      return ['yak9t','yak9u','ki61','n1k1','ki44','la5fn','tempest','typhoon','mosquito',
+        'beaufighter','a36','il2','hs129','ki51'].map(id => {
         selectedSpecId = id;
         startArena();
         const p = playerPlane;
@@ -341,9 +347,53 @@ const { pathToFileURL } = require('node:url');
     })()`);
     assert.deepEqual(salvos, [['yak9t',1,1,2], ['yak9u',2,1,3], ['ki61',2,2,4],
       ['n1k1',0,4,4], ['ki44',4,0,4], ['la5fn',0,2,2],
-      ['tempest',0,4,4], ['typhoon',0,4,4], ['mosquito',4,4,8]]);
-    console.log('PASS: nine aircraft, flight, ammunition, gun stations and twin-engine damage');
-    await evaluate('openHangar()');
+      ['tempest',0,4,4], ['typhoon',0,4,4], ['mosquito',4,4,8],
+      ['beaufighter',0,4,4], ['a36',6,0,6], ['il2',2,2,4], ['hs129',2,2,4], ['ki51',2,0,2]]);
+    console.log('PASS: flight, ammunition, gun stations and twin-engine damage');
+    const runs = await evaluate(`(() => {
+      openHangar();
+      gameMode = 'team';
+      inputOpts.flakEnabled = true;
+      for (const b of projectiles) scene.remove(b.mesh);
+      projectiles.length = 0;
+      const previous = planes;
+      const results = [];
+      const random = Math.random;
+      let seed = 44;
+      Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+      for (const spec of Object.values(AIRCRAFT_SPECS).filter(s => s.groundAttack)) {
+        const ai = new Aircraft(1, spec, false, 'Strike');
+        setPilotProfile(ai, 'adaptive');
+        planes = [ai];
+        resetFlakBatteries();
+        const gun = flakBatteries.find(f => f.side !== ai.side);
+        for (const fb of flakBatteries) fb.alive = fb === gun;
+        const sign = Math.sign(gun.pos.x);
+        ai.spawn(new THREE.Vector3(gun.pos.x - sign * 4100, 750, gun.pos.z), -sign * Math.PI / 2);
+        let fired = false, strafed = false;
+        for (let frame=0; frame<60*60 && ai.alive; frame++) {
+          updateAI(ai, 1/60);
+          ai.stepPhysics(1/60);
+          updateProjectiles(1/60);
+          strafed ||= ai.flakAttack?.phase === 'strafe';
+          fired ||= ai.fireMG || ai.fireCannon;
+          if (strafed && !ai.flakAttack) break;
+        }
+        // The terrain guard can pull a fast aircraft out before its rounds arrive.
+        for (let frame=0; frame<150 && projectiles.length; frame++) updateProjectiles(1/60);
+        results.push({id:spec.id, fired, alive:ai.alive, hp:gun.hp});
+        scene.remove(ai.mesh);
+        for (const b of projectiles) scene.remove(b.mesh);
+        projectiles.length = 0;
+      }
+      planes = previous;
+      Math.random = random;
+      resetFlakBatteries();
+      return results;
+    })()`);
+    console.log('Strike passes', runs);
+    assert.equal(runs.length, 5);
+    assert.ok(runs.every(r => r.fired && r.alive && r.hp < 160));
     assert.equal(await evaluate(`document.getElementById('menu-overlay').style.display !== 'none'`), true);
     assert.deepEqual(exceptions, [], 'runtime errors during interactions');
     console.log('PASS: hangar DE/EN, filters, modes, integrations, six viewports, launch and return');

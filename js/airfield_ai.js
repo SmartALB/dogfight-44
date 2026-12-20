@@ -169,10 +169,10 @@ function updateAirfieldPilot(ai) {
   }
   const climb = r.phase === 'climb' || r.phase === 'goAround';
   const final = r.phase === 'final';
-  ai.gearDown = final || (climb && h < 15);
+  ai.gearDown = !!ai.spec.fixedGear || final || (climb && h < 15);
   ai.flaps = final || (climb && speed < approachSpeed * 1.2);
   ai.wep = climb && ai.engineTemp < 104;
-  const drag = ai.spec.dragCoeff + (ai.flaps ? 0.00055 : 0) + (ai.gearDown ? 0.00065 : 0);
+  const drag = ai.spec.dragCoeff + (ai.flaps ? 0.00055 : 0) + (ai.gearDown && !ai.spec.fixedGear ? 0.00065 : 0);
   ai.throttle = climb ? 1 : runwayClamp((drag * speed * speed + 1 + (targetSpeed - speed) * 0.9) /
     (ai.spec.thrust * Math.max(0.1, ai.enginePower)), 0, 1);
   const error = runwayAngle(course - heading);
@@ -191,7 +191,8 @@ function updateAirfieldPilot(ai) {
   ai.inPitch = runwayClamp((pitchRate * cr + turnRate * sr) / (ai.spec.pitchRate * q), -1, 1);
   ai.inYaw = runwayClamp((turnRate * cr - pitchRate * sr) / (ai.spec.yawRate * q), -1, 1);
   if (climb && h > 230) {
-    ai.gearDown = ai.flaps = false;
+    ai.gearDown = !!ai.spec.fixedGear;
+    ai.flaps = false;
     if (r.phase === 'climb') ai.airfieldPlan = null;
     else r.phase = z > 800 ? 'hold' : 'return';
   }

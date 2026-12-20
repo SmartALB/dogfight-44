@@ -110,7 +110,7 @@ class Aircraft {
     this.quat.setFromEuler(new THREE.Euler(0, headingRad, 0, 'YXZ'));
     _fwd.set(0, 0, -1).applyQuaternion(this.quat);
     this.onGround = !!onRunway;
-    this.gearDown = !!onRunway;
+    this.gearDown = !!(onRunway || this.spec.fixedGear);
     if (this.gearGroup) this.gearGroup.visible = this.gearDown;
     if (this.onGround) {
       this.pos.y = Math.max(0, getTerrainHeight(pos.x, pos.z)) + 2.2;
@@ -131,6 +131,7 @@ class Aircraft {
     this.airfieldPlan = null;
     this.flakAttack = null;
     this.flakAttackCooldown = 0;
+    this.lastStrikeWasFlak = false;
     this.repairDoneTimer = 0;
     this.engineTemp = 72;
     this.aoa = 0;
@@ -446,7 +447,7 @@ class Aircraft {
     // Blend in approach trim before reaching the runway, not just during flare.
     const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
     const clearance = Math.max(0, this.pos.y - groundH - 2.5);
-    const approach = this.gearDown && clearance < 450
+    const approach = this.gearDown && (!s.fixedGear || this.flaps) && clearance < 450
       ? THREE.MathUtils.smoothstep(450 - clearance, 0, 150)
         * THREE.MathUtils.smoothstep(1800 - this.runwayDistance, 0, 700)
         * THREE.MathUtils.smoothstep(2.4 - this.speed / s.stallSpeed, 0, 0.5)
@@ -552,7 +553,7 @@ class Aircraft {
 
     // Parasitic + Induced Drag (tight turns bleed energy!)
     const flapDrag = 0.00055 * flap;
-    const gearDrag = this.gearDown ? 0.00065 : 0;
+    const gearDrag = this.gearDown && !s.fixedGear ? 0.00065 : 0;
     const gTurnLoad = Math.abs(pRate) * (this.speed / s.cruiseSpeed);
     const damageDrag = (1 - avgWing) * 0.00055;
     const fast = Math.max(0, Math.min(1, (this.speed - s.cruiseSpeed) / (s.maxSpeed - s.cruiseSpeed)));

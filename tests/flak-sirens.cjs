@@ -190,3 +190,53 @@ vm.runInContext(`
   assert.ok(npc.fireMG && !npc.fireCannon, 'only in-range weapon fires');
 `, context);
 console.log('PASS: updateAI ground-target firing and weapon-specific ballistic aim');
+
+vm.runInContext(`
+  const getAirfieldAt = (x, z) => Math.abs(z) < 280 ? { side: 'axis' } : null;
+  const contact = (side, y, z) => ({
+    side, alive: true, hp: 100, spec: { hp: 100 },
+    pos: new THREE.Vector3(0, y, z), vel: new THREE.Vector3(), quat: new THREE.Quaternion()
+  });
+  const parked = contact('axis', 28, 0), final = contact('axis', 350, 0);
+  const low = contact('axis', 200, 0), high = contact('axis', 800, 700);
+  const friendly = contact('allied', 28, 230);
+  parked.onGround = friendly.onGround = true;
+  final.airfieldPlan = { phase: 'final' };
+  low.vel.x = 45;
+  const select = (...targets) => {
+    planes.splice(1, planes.length, friendly, high, ...targets);
+    npc.pos.set(0, 400, 900);
+    npc.quat.identity();
+    npc.flakAttack = null;
+    npc.flakAttackCooldown = 0;
+    updateAI(npc, 1/60);
+    return npc.flakAttack;
+  };
+  npc.spec.groundAttack = true;
+  assert.equal(select(parked, final, low).battery, flakBatteries[1], 'nearby flak first');
+  npc.lastAttacker = {isFlak:true}; npc.aiHitTimer = 3;
+  updateAI(npc, 1/60);
+  assert.equal(npc.flakAttack.phase, 'strafe', 'light flak does not trigger a dogfight');
+  npc.aiHitTimer = 0;
+  npc.pos.z = 420;
+  planFlakAttack(npc, 0.1, 374, false);
+  assert.equal(select(parked, final, low).moving, parked, 'follow-up despite remaining guns');
+  npc.lastStrikeWasFlak = false;
+  flakBatteries[1].alive = false;
+  assert.equal(select(parked, final, low).moving, parked, 'hostile runway aircraft');
+  assert.equal(select(final, low).moving, final, 'final approach');
+  inputOpts.flakEnabled = false;
+  assert.equal(select(low).moving, low, 'low flyer even with flak off');
+  const movingPass = planFlakAttack(npc, 0, 374, false);
+  assert.ok(movingPass.firing && movingPass.aim.x > 0, 'lead a crossing aircraft');
+  low.pos.y = 600;
+  assert.ok(!planFlakAttack(npc, 0, 374, false).firing, 'break off when target climbs');
+  assert.equal(strikeAircraftCost({...final, airfieldPlan:null, gearDown:true,
+    runwayDistance:800, vel:{y:-4}}, 100), 70, 'player final without NPC plan');
+  assert.equal(strikeAircraftCost({...parked, pos:{x:0,z:1000}}, 100), Infinity);
+  assert.equal(planFlakAttack(npc, 0, 374, true), null, 'defensive interruption');
+  gameMode = 'duel';
+  npc.flakAttackCooldown = 0;
+  assert.equal(planFlakAttack(npc, 0, 374, false, parked, 10), null, 'no duel strike role');
+`, context);
+console.log('PASS: team suppression, runway targets, final approach, low flight and break-off');

@@ -796,6 +796,60 @@ const AIRCRAFT_SPECS = {
 // Share engine-family defaults, but specify gun stations in metres and
 // ammunition as total rounds across all stations.
 Object.assign(AIRCRAFT_SPECS, {
+  beaufighter: {
+    ...AIRCRAFT_SPECS.me410,
+    id: 'beaufighter', name: 'Beaufighter TF Mk.X', groundAttack: true, radial: true,
+    side: 'allied', sideLabel: 'Alliierte · RAF', accent: 0x38443b, roundel: '#2a64c8',
+    wingSpan: 17.63, serviceCeiling: 5800, optAlt: 1600,
+    maxSpeed: 143, cruiseSpeed: 105, stallSpeed: 46, thrust: 39, dragCoeff: 0.00142,
+    pitchRate: 1.08, rollRate: 1.76, liftFactor: 1.27, compressSpeed: 148,
+    hp: 440, armor: 0.38, mgAmmo: 0, cannonAmmo: 960, cannonDmg: 22,
+    cannonOffsets: [-0.36, -0.12, 0.12, 0.36], cannonRate: 0.10, cannonSpeed: 880,
+    cannonGravity: 0.95, gunsDesc: '4× 20mm Hispano',
+    stats: { speed: 55, turn: 38, climb: 45, fire: 94, armor: 92 }
+  },
+  a36: {
+    ...AIRCRAFT_SPECS.p51,
+    id: 'a36', name: 'A-36A Apache', groundAttack: true, wingSpan: 11.28,
+    serviceCeiling: 7650, optAlt: 3200, maxSpeed: 163, cruiseSpeed: 116, stallSpeed: 43,
+    thrust: 42, dragCoeff: 0.00112, pitchRate: 1.5, rollRate: 2.45, liftFactor: 1.35,
+    hp: 310, armor: 0.27, mgAmmo: 1800, mgSpread: 0.009, convergence: 510,
+    mgOffsets: [-2.7, -2.1, -0.32, 0.32, 2.1, 2.7], gunsDesc: '6× 12,7mm Browning M2',
+    stats: { speed: 68, turn: 74, climb: 65, fire: 86, armor: 69 }
+  },
+  il2: {
+    ...AIRCRAFT_SPECS.yak3,
+    id: 'il2', name: 'Il-2 Sturmovik', groundAttack: true, wingSpan: 14.6,
+    handling: { slowPitch: 0.94, slowRoll: 0.88, torque: 0.05, spool: 5, rollFloor: 0.50, lowBoost: 0.10 },
+    serviceCeiling: 6000, optAlt: 1500, maxSpeed: 114, cruiseSpeed: 90, stallSpeed: 39,
+    thrust: 32, dragCoeff: 0.00186, inducedDrag: 0.14, pitchRate: 1.12, rollRate: 1.56,
+    yawRate: 0.60, inertia: 0.31, rollInertia: 0.30, compressSpeed: 127, liftFactor: 1.46,
+    hp: 475, armor: 0.45, armorLabel: 'Sehr schwer',
+    mgOffsets: [-2, 2], mgAmmo: 1500, mgDmg: 3.1, mgRate: 0.034, mgSpeed: 825,
+    cannonOffsets: [-2.85, 2.85], cannonAmmo: 300, cannonRate: 0.105, cannonDmg: 34,
+    cannonSpeed: 905, cannonGravity: 0.93, convergence: 500, gunsDesc: '2× 7,62mm SchKAS + 2× 23mm WJa',
+    stats: { speed: 34, turn: 45, climb: 36, fire: 91, armor: 100 }
+  },
+  hs129: {
+    ...AIRCRAFT_SPECS.me410,
+    id: 'hs129', name: 'Hs 129 B-2', groundAttack: true, radial: true, wingSpan: 14.2,
+    serviceCeiling: 7000, optAlt: 2500, maxSpeed: 113, cruiseSpeed: 88, stallSpeed: 41,
+    thrust: 31, dragCoeff: 0.00191, pitchRate: 1.12, rollRate: 1.84,
+    liftFactor: 1.38, compressSpeed: 128, hp: 435, armor: 0.44,
+    mgOffsets: [-0.42, 0.42], mgAmmo: 2000, mgDmg: 3.1, mgRate: 0.055, mgSpeed: 855,
+    cannonOffsets: [-0.34, 0.34], cannonAmmo: 250, cannonRate: 0.09, cannonDmg: 25,
+    cannonSpeed: 720, cannonGravity: 1.08, gunsDesc: '2× 7,92mm MG 17 + 2× 20mm MG 151/20',
+    stats: { speed: 33, turn: 42, climb: 33, fire: 84, armor: 97 }
+  },
+  ki51: {
+    ...AIRCRAFT_SPECS.ki84,
+    id: 'ki51', name: 'Ki-51 Sonia', groundAttack: true, fixedGear: true, wingSpan: 12.1,
+    serviceCeiling: 8270, optAlt: 3000, maxSpeed: 117.5, cruiseSpeed: 88, stallSpeed: 33,
+    thrust: 32, dragCoeff: 0.00184, pitchRate: 1.55, rollRate: 2.24, liftFactor: 1.55,
+    compressSpeed: 128, hp: 285, armor: 0.23, mgOffsets: [-2.1, 2.1],
+    mgAmmo: 1000, mgSpread: 0.006, convergence: 520, cannonAmmo: 0,
+    gunsDesc: '2× 12,7mm Ho-103', stats: { speed: 37, turn: 79, climb: 49, fire: 47, armor: 61 }
+  },
   tempest: {
     ...AIRCRAFT_SPECS.hurricane,
     id: 'tempest', name: 'Tempest Mk.V', wingSpan: 12.49, invasionStripes: true,

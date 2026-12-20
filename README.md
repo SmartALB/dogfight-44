@@ -34,8 +34,11 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
 
 ## Features
 
-- **25 Historical WWII Aircraft (14 Allies vs. 11 Axis)** with distinct flight models, rotational inertia, historical service ceilings (10–14.8 km), armor, dispersion, and weapon ballistics:
-  - **Allies (14):**
+- **30 Historical WWII Aircraft (17 Allies vs. 13 Axis)** with distinct flight models, rotational inertia, service ceilings, armor, dispersion, and weapon ballistics:
+  - **Allies (17):**
+    - **Beaufighter TF Mk.X** (RAF) – twin radial attacker with four forward-firing 20mm Hispano cannons
+    - **A-36A Apache** (USAAF) – fast attack variant of the Mustang with six .50 cal Brownings
+    - **Il-2 Sturmovik** (USSR) – heavily armored attacker with 2× 23mm VYa and 2× 7.62mm ShKAS
     - **Spitfire Mk.IX** (RAF) – nimble turn-fighter, light armor, 4× .303 MG (wide spread) + 2× 20mm Hispano
     - **Hurricane Mk.IIc** (RAF) – forgiving low-speed turner, medium armor, 4× 20mm Hispano wing cannons
     - **Tempest Mk.V** (RAF) – high-speed energy fighter with four short-barrel 20mm Hispano Mk.V cannons
@@ -50,7 +53,9 @@ The pilot panel on the left shows a counterattack in progress. The model suggest
     - **La-7** (USSR) – fast, agile radial-engine brawler, heavy armor, rapid-fire nose-mounted 3× 20mm B-20 cannons
     - **Yak-9T** (USSR) – 1× 12.7mm UBS and a hard-recoiling 37mm NS-37 with 30 rounds
     - **Yak-9U** (USSR) – fast climbing fighter with 2× 12.7mm UBS and 1× 20mm ShVAK; reduce throttle to 90% to cool down after sustained full power
-  - **Axis (11):**
+  - **Axis (13):**
+    - **Hs 129 B-2** (Luftwaffe) – armored twin with 2× 20mm MG 151/20 and 2× 7.92mm MG 17
+    - **Ki-51 Sonia** (IJA) – fixed-gear light attacker with two 12.7mm Ho-103 guns
     - **Bf 109 G-6** (Luftwaffe) – strong climb rate, sharp stall behavior, medium armor, tight nose-mounted 2× 13mm MG + 1× 20mm MG151
     - **Fw 190 A-8** (Luftwaffe) – air-cooled radial engine, extreme roll rate, heavy armor, 2× 13mm MG + 4× 20mm MG151
     - **Ta 152 H-1** (Luftwaffe) – long-wing high-altitude super-prop (fastest piston fighter), heavy armor, 2× 20mm MG151 + 1× 30mm MK 108
@@ -88,7 +93,8 @@ Only fatal player contacts with a gun trigger the Wilhelm scream.
 Player aircraft collisions and explosive shootdowns use the [Wilhelm Scream](https://commons.wikimedia.org/wiki/File:Wilhelm_Scream.ogg) from the USC Sunset Editorial collection (CC0 1.0, converted to MP3). Ground impacts do not trigger it.
 
 - Destroying a flak battery as the player triggers the same optional mining burst as an aircraft kill, when the local bridge and mining are enabled. Training flak also qualifies in Practice. NPC kills and friendly batteries in combat do not mine. Flak destruction does not increase aircraft kills or team victory scores.
-- NPC pilots can select hostile flak for deliberate approach, strafing and climbing exit passes when nearby air threats, aircraft condition and ammunition permit. Aircraft within 1,400 m and defensive emergencies take priority; damaged or depleted pilots retain their return-to-base behavior.
+- **Team and Nations:** Each side reserves roughly one in five NPC slots (at least one) for ground attack, using the selected nation's own aircraft in Nations. The five specialists above use forward guns only; no bombs, rockets or rear-gunner controls.
+- Ordinary fighters suspend flak runs for hostiles within 1,400 m. Specialists prioritize live enemy guns, spread out across batteries and can divert to closer hostiles on the runway, on final or below 250 m above terrain. After a gun pass they favor a nearby aircraft on the next run. They still defend against immediate threats, pull out, and return for service. Aircraft remain valid targets with flak off. Duels, FFA and practice do not use the specialist priority.
 - Airfields sound spatialized, rising/falling air-raid sirens for live hostile airborne aircraft within 1,200 m horizontally and 1,800 m above field elevation. The alarm clears eight seconds after the last threat leaves. It remains independent of surviving guns, respects mute/pause/menu, and is inaudible beyond 2,600 m. Friendly home fields remain friendly in Free-for-All; Practice has no alarms.
 
 Run the dependency-free logic regression checks (mocked audio and mining, no real hashes):

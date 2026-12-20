@@ -392,7 +392,7 @@ function updateRunwayGuide(p, agl) {
   const labels = L().runway;
   const rolling = p.onGround && ((!p.wep && p.throttle <= 0.04) || !p.enginePower);
   const approach = !p.onGround && agl < 300 && p.vel.y <= 1 && p.nearRunway &&
-    (p.gearDown || (agl < 90 && p.speed < 2 * p.spec.stallSpeed));
+    ((p.gearDown && (!p.spec.fixedGear || p.flaps)) || (agl < 90 && p.speed < 2 * p.spec.stallSpeed));
   el.hidden = !p.onGround && !approach;
   if (el.hidden) return;
   let text, state = '';
@@ -569,7 +569,7 @@ function updateHUD(dt) {
   if (engineWarning.textContent !== message) engineWarning.textContent = message;
   engineWarning.classList.toggle('amber', !(p.engineFire > 0 || engineOut));
   engineWarning.style.display = p.engineFire > 0 || engineOut || deadEngine || p.engineTemp > 106 ? 'block' : 'none';
-  document.getElementById('warn-low').style.display = (!p.onGround && !p.gearDown && p.pos.y - groundH < 95 && p.vel.y < -8) ? 'block' : 'none';
+  document.getElementById('warn-low').style.display = (!p.onGround && (!p.gearDown || p.spec.fixedGear) && p.pos.y - groundH < 95 && p.vel.y < -8) ? 'block' : 'none';
 
   // Home airfield service: actual work completed, not elapsed time.
   const repWrap = document.getElementById('repair-banner');
@@ -618,6 +618,7 @@ function updateHUD(dt) {
     const bFlaps = document.getElementById('btn-touch-flaps');
     if (bFlaps) bFlaps.classList.toggle('active', !!p.flaps);
     document.getElementById('btn-touch-gear').classList.toggle('active', p.gearDown);
+    document.getElementById('btn-touch-gear').disabled = !!p.spec.fixedGear;
     const bMute = document.getElementById('btn-touch-mute');
     if (bMute) bMute.classList.toggle('active', !!sound.muted);
     const bCam = document.getElementById('btn-touch-cam');

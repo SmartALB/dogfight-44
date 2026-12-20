@@ -130,6 +130,17 @@ function spawnPlaneInArena(plane) {
   plane.spawn(pos, heading);
 }
 
+// Reserve NPC slots even for a four-plane squadron. Cycle the eligible
+// national fleet separately so specialists never replace the whole escort.
+function teamRoster(pool, count) {
+  const strike = pool.filter(s => s.groundAttack);
+  const fighters = pool.filter(s => !s.groundAttack);
+  const slots = strike.length ? Math.max(1, Math.round(count / 5)) : 0;
+  const offset = Math.floor(Math.random() * strike.length);
+  return Array.from({ length: count }, (_, i) =>
+    i < count - slots ? fighters[i % fighters.length] : strike[(i + offset) % strike.length]);
+}
+
 function startArena() {
   llmPilot.benchmark?.abort();
   showPilotDebug = document.getElementById('opt-pilot-debug').checked;
@@ -230,8 +241,9 @@ function startArena() {
         : (side === 'allied' ? alliedPool : axisPool);
       const names = side === 'allied' ? CALLSIGNS_ALLIED : CALLSIGNS_AXIS;
       const count = perSide - (pSpec.side === side ? 1 : 0);
+      const roster = teamRoster(pool, count);
       for (let i = 0; i < count; i++) {
-        const ai = new Aircraft(nextId++, pool[i % pool.length], false, names[i % names.length]);
+        const ai = new Aircraft(nextId++, roster[i], false, names[i % names.length]);
         ai.side = side;
         assignBattlePilot(ai);
         spawnPlaneInArena(ai);
@@ -441,12 +453,14 @@ function showHitMarker(zone = 'fuselage') {
 const PLANE_SIDE_KEY = {
   spitfire: 'raf', hurricane: 'raf', p51: 'usaaf', p47: 'usaaf', corsair: 'usn', yak3: 'vvs', la7: 'vvs', p38: 'usaaf',
   tempest: 'raf', typhoon: 'raf', mosquito: 'raf',
+  beaufighter: 'raf', a36: 'usaaf', il2: 'vvs', hs129: 'lw', ki51: 'ija',
   la5fn: 'vvs', yak9t: 'vvs', yak9u: 'vvs', ki61: 'ija', ki44: 'ija', n1k1: 'ijn',
   bf109: 'lw', fw190: 'lw', ta152: 'lw', me262: 'lwJet', he162: 'lwJet', zero: 'ijn', ki84: 'ija', me410: 'lw'
 };
 const PLANE_ARMOR_KEY = {
   spitfire: 'light', hurricane: 'medium', p51: 'medium', p47: 'veryHeavy', corsair: 'heavy', yak3: 'light', la7: 'heavy', p38: 'heavy',
   tempest: 'heavy', typhoon: 'heavy', mosquito: 'medium',
+  beaufighter: 'veryHeavy', a36: 'medium', il2: 'veryHeavy', hs129: 'veryHeavy', ki51: 'medium',
   la5fn: 'heavy', yak9t: 'medium', yak9u: 'medium', ki61: 'medium', ki44: 'medium', n1k1: 'medium',
   bf109: 'medium', fw190: 'heavy', ta152: 'heavy', me262: 'medium', he162: 'light', zero: 'veryLight', ki84: 'medium', me410: 'veryHeavy'
 };
@@ -569,7 +583,7 @@ function updateAircraftPreview() {
   ];
   document.getElementById('aircraft-preview').innerHTML = `
     <div class="aircraft-view">
-      <span class="style-badge">${tr.combatStyles[PILOT_STYLES[id]]}</span>
+      <span class="style-badge">${s.groundAttack ? tr.strikeRole : tr.combatStyles[PILOT_STYLES[id]]}</span>
       <div class="plane-side ${s.side}">${tr.sides[PLANE_SIDE_KEY[id]] || s.sideLabel}</div>
       <h2>${s.name}</h2>
       ${src ? `<img src="${src}" alt="" draggable="false">` : ''}

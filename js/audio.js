@@ -136,6 +136,12 @@ const SOUND_PROFILES = {
   }
 };
 Object.assign(SOUND_PROFILES, {
+  beaufighter: { ...SOUND_PROFILES.p47, chugRate: 16, cannon: SOUND_PROFILES.hurricane.cannon },
+  a36: { ...SOUND_PROFILES.p51, engSpan: 53 },
+  il2: { ...SOUND_PROFILES.yak3, engBase: 34, mg: SOUND_PROFILES.spitfire.mg,
+    cannon: { ...SOUND_PROFILES.yak3.cannon, freq: 295, thumpVol: 0.4 } },
+  hs129: { ...SOUND_PROFILES.la7, mg: SOUND_PROFILES.spitfire.mg, cannon: SOUND_PROFILES.bf109.cannon },
+  ki51: { ...SOUND_PROFILES.ki84, engSpan: 40 },
   tempest: { ...SOUND_PROFILES.hurricane, engBase: 36, engSpan: 69, harmMult: 3, chugRate: 31 },
   typhoon: { ...SOUND_PROFILES.hurricane, engBase: 34, engSpan: 65, harmMult: 3, chugRate: 29, subGain: 0.55 },
   mosquito: { ...SOUND_PROFILES.spitfire, subGain: 0.56, chugDepth: 36, cannon: SOUND_PROFILES.hurricane.cannon },
