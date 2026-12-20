@@ -337,6 +337,7 @@ function respawnPlayer() {
 
 function openHangar() {
   if (gameMode === 'flight') flight.stop();
+  document.getElementById('arena-notices').replaceChildren();
   gameActive = false;
   paused = false;
   resetTouchInputs();

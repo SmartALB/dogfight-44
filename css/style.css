@@ -14,6 +14,16 @@
   }
 
   /* HUD Layer */
+  #arena-notices {
+    position: fixed; top: max(60px, env(safe-area-inset-top)); left: 50%;
+    transform: translateX(-50%); z-index: 26; pointer-events: none;
+    display: grid; justify-items: center; gap: 4px; width: min(94vw, 440px);
+  }
+  #arena-notices > div {
+    padding: 5px 12px; border-radius: 4px; background: rgba(12, 19, 22, .9);
+    color: #b6efc8; font-size: 13px; font-weight: 600; overflow-wrap: anywhere;
+  }
+  #arena-notices > .left { color: #ffce94; }
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
 
   /* Top Bar: Score & Status */

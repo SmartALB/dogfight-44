@@ -103,6 +103,20 @@ async function pilot() {
   if (!relay.address()) await once(relay, 'listening');
   const [host, g1, g2] = await Promise.all([pilot(), pilot(), pilot()]);
   await Promise.all([host, g1, g2].map(p => p.goto(origin)));
+  await host.click('#lang-de');
+  await g1.click('#lang-en');
+  // Keep a history independent of the five-second notice lifetime.
+  for (const p of [host, g1, g2]) {
+    await p.evaluate(() => {
+      window.noticeHistory = [];
+      new MutationObserver(records => {
+        for (const record of records) {
+          for (const item of record.addedNodes) noticeHistory.push(item.textContent);
+        }
+      }).observe(document.querySelector('#arena-notices'), { childList: true });
+    });
+  }
+  const historyOf = p => p.evaluate(() => noticeHistory);
 
   // Host creates a public 4-player FFA arena
   await host.selectOption('#opt-mode', 'arena');
@@ -151,6 +165,11 @@ async function pilot() {
   });
   const starts = await Promise.all([host, g1, g2].map(runway));
   assert.equal(new Set(starts).size, 3);
+  const hostJoins = ['Pilot 2 ist der Arena beigetreten.', 'Pilot 3 ist der Arena beigetreten.'];
+  const guestJoins = ['You joined the arena.', 'Pilot 3 joined the arena.'];
+  assert.deepEqual(await historyOf(host), hostJoins);
+  assert.deepEqual(await historyOf(g1), guestJoins);
+  assert.deepEqual(await historyOf(g2), [await g2.evaluate(() => L().arena.selfJoined)]);
 
   // Mutual mid-air collision between host and guest 1; guest 2 stays alive
   await Promise.all([
@@ -179,10 +198,15 @@ async function pilot() {
   await g2.evaluate(() => openHangar());
   await host.waitForFunction(() => planes.length === 2);
   await g1.waitForFunction(() => planes.length === 2);
+  assert.deepEqual(await historyOf(host), [...hostJoins, 'Pilot 3 hat die Arena verlassen.']);
+  assert.deepEqual(await historyOf(g1), [...guestJoins, 'Pilot 3 left the arena.']);
+  assert.ok(await g1.isVisible('#arena-notices .left'));
 
   // Host leaves -> publishes closed lobby event, guest 1 disconnects
   await host.evaluate(() => openHangar());
   await g1.waitForFunction(() => !flight.ready);
+  assert.equal((await historyOf(g1)).at(-1), 'Host disconnected. The arena has ended.');
+  console.log('PASS: Localized arena arrivals, departures and host disconnect; no roster or respawn duplicates');
   await g1.evaluate(() => openHangar());
   const finalLobby = JSON.parse([...storedLobby.values()][0].content);
   assert.equal(finalLobby.open, false);

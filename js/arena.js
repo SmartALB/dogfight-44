@@ -5,6 +5,16 @@ const arenaFlight = (() => {
   const step = 1 / 60;
   let session = null;
   let status = 'waiting';
+  const notices = document.getElementById('arena-notices');
+
+  function notify(key, callsign = '') {
+    const item = document.createElement('div');
+    item.textContent = L().arena[key].replace('{pilot}', () => callsign);
+    if (key === 'left' || key === 'hostLeft') item.className = 'left';
+    notices.appendChild(item);
+    while (notices.childElementCount > 5) notices.firstElementChild.remove();
+    setTimeout(() => item.remove(), 5000);
+  }
 
   function spawnAtSlot(plane, slot, mode, team) {
     // Stable lanes even when a vacated slot is reassigned to the other team.
@@ -147,6 +157,7 @@ const arenaFlight = (() => {
     if (peer.pub) s.byPub.delete(peer.pub);
     try { peer.pc?.close(); } catch { /* ignore */ }
     if (peer.plane) {
+      notify('left', peer.plane.callsign);
       scene.remove(peer.plane.mesh);
       const idx = planes.indexOf(peer.plane);
       if (idx >= 0) planes.splice(idx, 1);
@@ -220,7 +231,9 @@ const arenaFlight = (() => {
       if (!sender) return;
       if (type === 'hello' && !sender.plane && typeof pkt[1] === 'string' && Object.hasOwn(AIRCRAFT_SPECS, pkt[1])) {
         addRemotePlane(s, fromId, pkt[1], sender.callsign, sender.team, 0, 0);
-        broadcastCombat(s, ['join', fromId, pkt[1], sender.callsign, sender.team, 0, 0], fromId);
+        notify('joined', sender.callsign);
+        // Only live arrivals carry this flag, not the initial roster sent on welcome.
+        broadcastCombat(s, ['join', fromId, pkt[1], sender.callsign, sender.team, 0, 0, true], fromId);
         s.signaling?.setPlayers(activeCount(s));
         return;
       }
@@ -265,10 +278,13 @@ const arenaFlight = (() => {
       clearTimeout(s.timeout);
       s.ready = true;
       status = 'live';
+      notify('selfJoined');
       display();
     } else if (type === 'join') {
-      const [, peerId, specId, callsign, team, kills, life] = pkt;
-      if (peerId !== s.myId) addRemotePlane(s, peerId, specId, callsign, team, kills, life);
+      const [, peerId, specId, callsign, team, kills, life, live] = pkt;
+      if (peerId === s.myId || s.peers.has(peerId)) return;
+      const peer = addRemotePlane(s, peerId, specId, callsign, team, kills, life);
+      if (peer && live === true) notify('joined', peer.plane.callsign);
     } else if (type === 'leave') {
       removePeer(s, pkt[1]);
     } else if (type === 'shot') {
@@ -453,6 +469,7 @@ const arenaFlight = (() => {
 
   function start(room) {
     stop();
+    notices.replaceChildren();
     status = 'waiting';
     const s = session = {
       isHost: room.slot === 0,
@@ -480,6 +497,8 @@ const arenaFlight = (() => {
     if (!session) return;
     const old = session;
     session = null;
+    notices.replaceChildren();
+    if (reason === 'left' && old.ready && !old.isHost) notify('hostLeft');
     clearTimeout(old.timeout);
     clearTimeout(old.closeTimer);
     old.signaling?.close();
