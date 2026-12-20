@@ -32,9 +32,17 @@ Use the same game version on HTTPS or localhost. You can fly as a guest without 
 You start on the runway with the engine at idle. Increase throttle with `R` or `Shift` to take off.
 After being shot down, you can switch aircraft and press `Enter` to return to the runway.
 
-**Privacy:** Anyone with the invitation link can join. Nostr relays and WebRTC
-peers may see your IP address. Some networks block direct connections; there
-is no TURN fallback.
+**Privacy:** Anyone with the invitation link can join. Nostr relays see your IP
+when you browse the lobby. Direct play uses Cloudflare STUN and may expose your
+public IP to other pilots. Consider a VPN that also routes WebRTC traffic.
+
+To hide your IP from other pilots, select **Advanced → Your connection → Your TURN server only**.
+Enter a trusted provider's TURN address (e.g. `turns:relay.example.org:5349`),
+username and temporary password. No server is included. This setting protects
+your own WebRTC connection, not the whole arena. The TURN provider sees your IP.
+If TURN fails, the game won't switch to a direct connection. The browser remembers
+your mode when local storage is available, but not your server or credentials.
+Check the mode before joining from a different browser or device.
 
 ## Controls
 

@@ -18,6 +18,8 @@ const nostrArena = (() => {
   const note = document.getElementById('arena-message');
   const listEl = document.getElementById('arena-lobby-list');
   const publicBox = document.getElementById('arena-public');
+  const connection = document.getElementById('arena-connection');
+  const turnPassword = document.getElementById('turn-password');
   const launch = document.getElementById('btn-launch');
   let hosting = false;
   let pending = null, message = '', browser = null, selectedLobby = null;
@@ -132,18 +134,54 @@ const nostrArena = (() => {
     show('lobbySelected');
   }
 
+  function syncConnection() {
+    const direct = connection.value === 'direct';
+    document.getElementById('arena-turn').hidden = direct;
+    document.getElementById('arena-direct-note').hidden = !direct;
+    document.getElementById('arena-relay-note').hidden = direct;
+    if (direct) turnPassword.value = '';
+    if (message === 'turnInvalid') show('');
+  }
+
+  function connectionConfig() {
+    if (connection.value === 'direct') {
+      return { iceTransportPolicy: 'all', iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] };
+    }
+    const urls = document.getElementById('turn-url').value.trim();
+    const username = document.getElementById('turn-user').value.trim();
+    const credential = turnPassword.value;
+    if (!/^turns?:(?:[\w.-]+|\[[\da-f:]+\])(?::\d{1,5})?(?:\?transport=(?:udp|tcp))?$/i.test(urls) ||
+        !username || !credential) return null;
+    const config = { iceTransportPolicy: 'relay', iceServers: [{ urls, username, credential }] };
+    // Validate browser support before consuming the invitation. No ICE gathering here.
+    try {
+      const probe = new RTCPeerConnection(config);
+      const relayOnly = probe.getConfiguration().iceTransportPolicy === 'relay';
+      probe.close();
+      return relayOnly ? config : null;
+    } catch { return null; }
+  }
+
   function take() {
     if (!pending && hosting && publicBox.checked) createHostRoom();
     if (!pending) return null;
     if (pending.expires <= now()) { reset(); updatePanel(); show('invalid'); return null; }
     const login = !!document.getElementById('arena-login')?.checked;
     if (login && !window.nostr?.signEvent) { show('signer'); return null; }
+    const config = connectionConfig();
+    if (!config) {
+      document.getElementById('arena-advanced').open = true;
+      show('turnInvalid');
+      document.getElementById('turn-url').focus();
+      return null;
+    }
     const room = pending;
     pending = null;
     reset();
     stopBrowse();
     room.login = login;
-    room.stun = document.getElementById('arena-stun')?.checked !== false;
+    room.rtcConfig = config;
+    turnPassword.value = '';
     return room;
   }
 
@@ -483,7 +521,17 @@ const nostrArena = (() => {
   if (supported && panel) {
     modeEl.add(new Option(L().modeArena, 'arena'));
     window.addEventListener('hashchange', readInvite);
-    window.addEventListener('pagehide', () => { reset(); stopBrowse(); });
+    // Remember only the policy so opening an invitation does not silently opt out.
+    const policyKey = 'dogfight44_arena_connection';
+    try {
+      if (localStorage.getItem(policyKey) === 'relay') connection.value = 'relay';
+    } catch { /* Storage may be disabled. */ }
+    connection.onchange = () => {
+      syncConnection();
+      try { localStorage.setItem(policyKey, connection.value); } catch { /* Tab only. */ }
+    };
+    syncConnection();
+    window.addEventListener('pagehide', () => { turnPassword.value = ''; reset(); stopBrowse(); });
     document.getElementById('arena-host').onclick = () => chooseRole(true);
     document.getElementById('arena-join').onclick = () => chooseRole(false);
     document.getElementById('arena-settings').oninput = () => { reset(); updatePanel(); };

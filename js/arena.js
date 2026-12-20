@@ -341,6 +341,13 @@ const arenaFlight = (() => {
     return -1;
   }
 
+  function canSignal(pc, config) {
+    if (config.iceTransportPolicy === 'all') return true;
+    if (pc.getConfiguration().iceTransportPolicy !== 'relay') return false;
+    const candidates = pc.localDescription.sdp.split(/\r?\n/).filter(line => line.startsWith('a=candidate:'));
+    return candidates.length > 0 && candidates.every(line => /\btyp relay\b/.test(line));
+  }
+
   function startHost(s, room) {
     s.myId = 0;
     s.team = room.mode === 'team' ? 'allied' : 'ffa';
@@ -350,7 +357,6 @@ const arenaFlight = (() => {
     status = 'live';
     display();
 
-    const iceServers = room.stun ? [{ urls: 'stun:stun.cloudflare.com:3478' }] : [];
     const fail = (reason = 'error') => { if (session === s) stop(reason); };
 
     s.signaling = nostrArena.host(room, {
@@ -364,7 +370,7 @@ const arenaFlight = (() => {
         if (session !== s || s.byPub.has(guestPub)) return;
         const id = nextFreeId(s);
         if (id < 0) return;
-        const pc = new RTCPeerConnection({ iceServers });
+        const pc = new RTCPeerConnection(room.rtcConfig);
         const flightCh = pc.createDataChannel('flight', { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
         const combatCh = pc.createDataChannel('combat', { negotiated: true, id: 1 });
         const team = pickTeam(s);
@@ -394,6 +400,12 @@ const arenaFlight = (() => {
         flightCh.onmessage = e => { if (session === s) handleMotion(s, id, e.data); };
         pc.onicecandidate = e => {
           if (!e.candidate && session === s && pc.localDescription) {
+            if (!canSignal(pc, room.rtcConfig)) {
+              if (activeCount(s) === 1) return fail('turn');
+              s.signaling.clearPending(guestPub);
+              cleanup();
+              return;
+            }
             s.signaling.sendOffer(guestPub, pc.localDescription.sdp);
           }
         };
@@ -408,8 +420,7 @@ const arenaFlight = (() => {
   }
 
   function startGuest(s, room) {
-    const iceServers = room.stun ? [{ urls: 'stun:stun.cloudflare.com:3478' }] : [];
-    const pc = new RTCPeerConnection({ iceServers });
+    const pc = new RTCPeerConnection(room.rtcConfig);
     const flightCh = pc.createDataChannel('flight', { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
     const combatCh = pc.createDataChannel('combat', { negotiated: true, id: 1 });
     s.hostPc = pc;
@@ -425,6 +436,7 @@ const arenaFlight = (() => {
 
     pc.onicecandidate = e => {
       if (!e.candidate && session === s && pc.localDescription) {
+        if (!canSignal(pc, room.rtcConfig)) return fail('turn');
         s.signaling.publish(pc.localDescription.type, pc.localDescription.sdp);
       }
     };
