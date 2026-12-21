@@ -269,7 +269,12 @@
               </label>
             </div>
             <div id="arena-data" class="arena-grid" hidden>
-              <label>Nostr Relay
+              <label><span data-hangar-text="dataPreset"></span>
+                <select id="arena-preset" autocomplete="off">
+                  <option value="" data-hangar-text="dataCustom"></option>
+                </select>
+              </label>
+              <label class="field-wide"><span data-hangar-text="dataAddress"></span>
                 <input id="arena-endpoint" type="url" autocomplete="off" spellcheck="false" placeholder="wss://…">
               </label>
               <p class="field-wide" data-hangar-text="dataHint"></p>

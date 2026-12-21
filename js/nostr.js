@@ -21,6 +21,37 @@ const nostrArena = (() => {
   const connection = document.getElementById('arena-connection');
   const dataMode = () => connection.value === 'nostr';
   const endpoint = document.getElementById('arena-endpoint');
+  const preset = document.getElementById('arena-preset');
+  // Stable invitation IDs only. Never accept a URL supplied by an invite.
+  const presets = new Map([
+    ['oa', 'wss://relay.openagents.com'],
+    ['ditto', 'wss://relay.ditto.pub'],
+    ['net', 'wss://relay.nostr.net']
+  ]);
+  if (location.origin === 'http://127.0.0.1:8045') presets.set('local', 'ws://127.0.0.1:8046');
+  let customAddress = '';
+  function choosePreset(id) {
+    cancelDataTest();
+    if (!endpoint.readOnly) customAddress = endpoint.value;
+    preset.value = id;
+    endpoint.readOnly = !!id;
+    endpoint.value = presets.get(id) || customAddress;
+  }
+  function relayChanged() {
+    cancelDataTest();
+    if (!pending?.data) return;
+    if (hosting) {
+      if (pending.preset === preset.value) return;
+      reset();
+      show('dataChanged');
+    } else if (pending.preset) {
+      show(relayMismatch() ? 'dataMismatch' : 'guestReady');
+    }
+    updatePanel();
+  }
+  function relayMismatch() {
+    return pending?.preset && new URL(presets.get(pending.preset)).href !== dataEndpoint();
+  }
   const dataButton = document.getElementById('arena-data-test');
   const dataResult = document.getElementById('arena-data-result');
   let dataProbe;
@@ -73,7 +104,7 @@ const nostrArena = (() => {
     document.getElementById('arena-private').hidden = publicBox.checked;
     document.getElementById('arena-public-hint').hidden = !publicBox.checked;
     document.getElementById('arena-guest').hidden = hosting || !!invited || dataMode();
-    launch.disabled = !pending && !(hosting && publicBox.checked);
+    launch.disabled = (!pending && !(hosting && publicBox.checked)) || !!relayMismatch();
     if (hosting || invited || dataMode()) stopBrowse();
     else if (!browser) startBrowse();
     else {
@@ -105,7 +136,8 @@ const nostrArena = (() => {
 
   function show(key) {
     message = key;
-    if (note) note.textContent = L().arena?.[key] || L().invite?.[key] || '';
+    if (note) note.textContent = (L().arena?.[key] || L().invite?.[key] || '')
+      .replace('{relay}', presets.get(pending?.preset) || '');
   }
 
   function reset() {
@@ -135,17 +167,20 @@ const nostrArena = (() => {
 
   function readInvite() {
     if (!supported || !panel || !location.hash.startsWith('#arena=')) return;
-    const match = /^#arena=(?:df2|dn1)\.([a-f0-9]{64})\.([a-f0-9]{32})\.(\d{10})\.(ffa|team)\.([2-6])$/.exec(location.hash);
+    const match = /^#arena=(?:df2|dn1)\.([a-f0-9]{64})\.([a-f0-9]{32})\.(\d{10})\.(ffa|team)\.([2-6])(?:\.([a-z]{1,12}))?$/.exec(location.hash);
     history.replaceState(null, '', location.pathname + location.search);
     if (typeof gameActive !== 'undefined' && gameActive) return;
     reset();
     hosting = false;
     modeEl.value = 'arena';
-    if (match && +match[3] > now() && +match[3] <= now() + 7260) {
+    if (match && +match[3] > now() && +match[3] <= now() + 7260 &&
+        (!match[6] || (match[0].startsWith('#arena=dn1.') && presets.has(match[6])))) {
       pending = makeRoom({ host: match[1], secret: match[2], expires: +match[3], mode: match[4], max: +match[5], isPublic: false });
       pending.data = match[0].startsWith('#arena=dn1.');
       if (pending.data) {
         connection.value = 'nostr';
+        pending.preset = match[6] || '';
+        choosePreset(pending.preset);
         syncConnection();
       }
       show(!!pending.data === dataMode() ? 'guestReady' : 'dataRequired');
@@ -163,8 +198,10 @@ const nostrArena = (() => {
     const name = document.getElementById('arena-name')?.value || 'Arena \'44';
     pending = makeRoom({ secret, expires: now() + 7200, mode, max, name, isPublic });
     pending.data = dataMode();
+    pending.preset = pending.data ? preset.value : '';
     if (!isPublic && link && copy) {
       link.value = `${location.origin}${location.pathname}#arena=${pending.data ? 'dn1' : 'df2'}.${pending.pub}.${secret}.${pending.expires}.${mode}.${max}`;
+      if (pending.preset) link.value += `.${pending.preset}`;
       link.hidden = copy.disabled = false;
       show('hostPrivate');
     } else {
@@ -375,6 +412,7 @@ const nostrArena = (() => {
     const login = !!document.getElementById('arena-login')?.checked;
     if (login && !window.nostr?.signEvent) { show('signer'); return null; }
     if (!!pending.data !== dataMode()) { show('dataRequired'); return null; }
+    if (relayMismatch()) { show('dataMismatch'); return null; }
     const url = dataMode() && dataEndpoint();
     const config = connectionConfig();
     if (dataMode() && !url) {
@@ -746,6 +784,8 @@ const nostrArena = (() => {
 
   document.getElementById('arena-unavailable').hidden = !!window.RTCPeerConnection;
   if (supported && panel) {
+    for (const [id, url] of presets) preset.add(new Option(new URL(url).host, id));
+    preset.onchange = () => { choosePreset(preset.value); relayChanged(); };
     modeEl.add(new Option(L().modeArena, 'arena'));
     window.addEventListener('hashchange', readInvite);
     // Remember only the policy so opening an invitation does not silently opt out.
@@ -762,12 +802,12 @@ const nostrArena = (() => {
       if (pending && !!pending.data !== dataMode() && (hosting || pending.isPublic)) reset();
       syncConnection();
       if (!panel.hidden) updatePanel();
-      if (pending && !hosting) show(!!pending.data === dataMode() ? 'guestReady' : 'dataRequired');
+      if (pending && !hosting) show(!!pending.data !== dataMode() ? 'dataRequired' : relayMismatch() ? 'dataMismatch' : 'guestReady');
       try { localStorage.setItem(policyKey, connection.value); } catch { /* Tab only. */ }
     };
     syncConnection();
     dataButton.onclick = testData;
-    endpoint.addEventListener('input', cancelDataTest);
+    endpoint.addEventListener('input', relayChanged);
     window.addEventListener('pagehide', cancelDataTest);
     testButton.onclick = () => testConnection();
     ipButton.onclick = () => testConnection(true);

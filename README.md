@@ -72,8 +72,13 @@ were hidden. Only TURN-only mode restricts the WebRTC candidates signaled.
 ### Experimental Nostr gameplay (no WebRTC)
 
 Select **Advanced → Your connection → Nostr relay (experimental)** before
-creating a private invite. Each pilot enters the same trusted `wss://` relay
-manually. The `dn1` invite selects this mode but never supplies a server.
+creating a private invite. **All pilots must use the same relay.** Pick a
+listed relay before creating the invitation. A `dn1` link can include a
+short preset ID, never a URL. It preselects the relay without contacting it;
+a different endpoint blocks launch. Create a fresh invitation after changing
+presets. For a custom relay or older link, share the exact address separately.
+The loopback preset is only available on the local test site. Listing a
+relay is not an endorsement or a guarantee of VPN or gameplay compatibility.
 There is no public listing, extension signer, ICE gathering or WebRTC fallback. Opening
 the normal lobby before selecting this mode can still contact public relays.
 
