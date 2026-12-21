@@ -54,6 +54,16 @@ Neither tells you whether a VPN is routing all traffic. If UDP is blocked, try
 a provider-supported `turns:` URL with `?transport=tcp`. A browser that disables
 WebRTC entirely cannot use TURN either.
 
+**Optional IP leak test (Direct only):** Click **Run IP leak test** to compare
+the STUN addresses with HTTPS results from [ipify](https://www.ipify.org/).
+For each family with a usable STUN address, the browser contacts `api.ipify.org`
+(IPv4) or `api6.ipify.org` (IPv6). Each service sees your outgoing IP for that
+request. The comparison runs in memory; the game neither displays nor stores
+the addresses nor sends them to peers as part of this test. Any differing address
+triggers a warning before direct launch. Missing results are inconclusive.
+Multiple routes or VPN exits can cause differences; matching results do not prove
+VPN protection. Re-run after changing networks. TURN-only mode disables this test.
+
 During play, the radar shows the selected local candidate type or TURN, transport
 and round-trip time when available. Hosts see one entry per connection; guests
 connect only to the host. A selected HOST route does not mean other candidates

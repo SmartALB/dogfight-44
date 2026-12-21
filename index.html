@@ -284,6 +284,13 @@
             </div>
             <p data-hangar-text="testPrivacy"></p>
             <p id="arena-test-result" role="status" aria-live="polite"></p>
+            <div id="arena-ip-check" hidden>
+              <p id="arena-ip-notice" data-hangar-text="ipNotice"></p>
+              <div class="nostr-actions">
+                <button type="button" id="arena-ip-test" data-hangar-text="ipTest" aria-describedby="arena-ip-notice"></button>
+              </div>
+              <p id="arena-ip-result" role="status" aria-live="polite"></p>
+            </div>
             <label class="opt-label"><input id="arena-login" type="checkbox" autocomplete="off">
               <span data-hangar-text="nostrLogin"></span></label>
             <p data-hangar-text="nostrPrivacy"></p>

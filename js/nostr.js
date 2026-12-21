@@ -22,6 +22,9 @@ const nostrArena = (() => {
   const turnPassword = document.getElementById('turn-password');
   const testButton = document.getElementById('arena-test');
   const testResult = document.getElementById('arena-test-result');
+  const ipButton = document.getElementById('arena-ip-test');
+  const ipResult = document.getElementById('arena-ip-result');
+  let ipMismatch = false;
   let activeProbe = null;
   const launch = document.getElementById('btn-launch');
   let hosting = false;
@@ -140,6 +143,7 @@ const nostrArena = (() => {
   function syncConnection() {
     cancelProbe();
     const direct = connection.value === 'direct';
+    document.getElementById('arena-ip-check').hidden = !direct;
     document.getElementById('arena-turn').hidden = direct;
     document.getElementById('arena-direct-note').hidden = !direct;
     document.getElementById('arena-relay-note').hidden = direct;
@@ -166,14 +170,45 @@ const nostrArena = (() => {
     } catch { return null; }
   }
 
-  function cancelProbe() {
+  function cancelProbe(clearIP = true) {
     activeProbe?.finish('');
     testResult.textContent = '';
+    if (clearIP) {
+      ipMismatch = false;
+      ipResult.textContent = '';
+      ipResult.classList.remove('warning');
+    }
+  }
+
+  // Parse literals only. URL normalizes alternate IPv6 spellings without a request.
+  function normalizeIP(value) {
+    if (typeof value !== 'string' || value.length > 45) return null;
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(value) && value.split('.').every(n => String(+n) === n && +n <= 255)) {
+      return value;
+    }
+    if (!value.includes(':') || !/^[a-f0-9:.]+$/i.test(value)) return null;
+    try { return new URL(`https://[${value}]/`).hostname.slice(1, -1); }
+    catch { return null; }
+  }
+
+  async function compareFamily(family, addresses, signal) {
+    if (!addresses.size) return 'ipNoStun';
+    const url = family === 4 ? 'https://api.ipify.org/' : 'https://api6.ipify.org/';
+    try {
+      const response = await fetch(url, {
+        signal, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', redirect: 'error'
+      });
+      if (!response.ok) return 'ipNoHttps';
+      const httpsIP = normalizeIP((await response.text()).trim());
+      if (!httpsIP || httpsIP.includes(':') !== (family === 6)) return 'ipNoHttps';
+      return addresses.size === 1 && addresses.has(httpsIP) ? 'ipMatch' : 'ipDifferent';
+    } catch { return 'ipNoHttps'; }
   }
 
   // Gather locally only. Never send a description or consume a pending invite.
-  async function testConnection() {
-    cancelProbe();
+  async function testConnection(compareIP = false) {
+    if (compareIP && connection.value !== 'direct') return;
+    cancelProbe(compareIP);
     const config = connectionConfig();
     if (!config) {
       testResult.textContent = L().arena.turnInvalid;
@@ -182,18 +217,43 @@ const nostrArena = (() => {
     const relay = config.iceTransportPolicy === 'relay';
     const counts = { host: 0, srflx: 0, relay: 0 };
     const protocols = new Set();
-    const run = { finish };
+    const output = compareIP ? ipResult : testResult;
+    const addresses = { 4: new Set(), 6: new Set() };
+    const controller = new AbortController();
+    const run = { finish, compareIP };
     activeProbe = run;
     let pc, timer;
     function finish(text) {
       if (activeProbe !== run) return;
       activeProbe = null;
       clearTimeout(timer);
+      controller.abort();
+      addresses[4].clear();
+      addresses[6].clear();
       pc?.close();
-      testButton.disabled = false;
-      testResult.textContent = text;
+      ipButton.disabled = testButton.disabled = false;
+      output.textContent = text;
     }
-    function report(timeout) {
+    async function report(timeout) {
+      if (activeProbe !== run || !pc) return;
+      clearTimeout(timer);
+      pc.onicecandidate = null;
+      pc.close();
+      pc = null;
+      if (compareIP) {
+        timer = setTimeout(() => controller.abort(), 6000);
+        const results = await Promise.all([4, 6].map(f => compareFamily(f, addresses[f], controller.signal)));
+        if (activeProbe !== run) return;
+        const tr = L().hangar;
+        ipMismatch = results.includes('ipDifferent');
+        ipResult.classList.toggle('warning', ipMismatch);
+        const lines = [`IPv4: ${tr[results[0]]}`, `IPv6: ${tr[results[1]]}`];
+        if (timeout) lines.push(tr.testTimeout);
+        if (!counts.srflx) lines.push(counts.host ? tr.testLocal : tr.testNone);
+        if (ipMismatch) lines.push(tr.ipWarning);
+        finish([...lines, tr.ipCaution].join('\n'));
+        return;
+      }
       const tr = L().hangar;
       const lines = [];
       if (timeout) lines.push(tr.testTimeout);
@@ -206,8 +266,8 @@ const nostrArena = (() => {
       if (protocols.size) lines.push(`${relay ? tr.turnTransport : 'ICE'}: ${[...protocols].join(' / ')}`);
       finish([...lines, tr.testScope].join('\n'));
     }
-    testButton.disabled = true;
-    testResult.textContent = L().hangar.testing;
+    ipButton.disabled = testButton.disabled = true;
+    output.textContent = L().hangar.testing;
     try {
       pc = new RTCPeerConnection(config);
       if (relay && pc.getConfiguration().iceTransportPolicy !== 'relay') return finish(L().hangar.testNoRelay);
@@ -215,6 +275,10 @@ const nostrArena = (() => {
         if (!candidate) return report(false);
         if (!candidate.candidate) return;
         if (relay && candidate.type !== 'relay') return finish(L().hangar.testNoRelay);
+        if (compareIP && candidate.type === 'srflx') {
+          const ip = normalizeIP(candidate.address);
+          if (ip) addresses[ip.includes(':') ? 6 : 4].add(ip);
+        }
         if (Object.hasOwn(counts, candidate.type)) counts[candidate.type]++;
         const protocol = relay ? candidate.relayProtocol : candidate.protocol;
         if (protocol) protocols.add(protocol.toUpperCase());
@@ -228,7 +292,12 @@ const nostrArena = (() => {
   }
 
   function take() {
-    cancelProbe();
+    if (activeProbe?.compareIP || (ipMismatch && connection.value === 'direct' && !window.confirm(L().hangar.ipConfirm))) {
+      document.getElementById('arena-advanced').open = true;
+      connection.focus();
+      return null;
+    }
+    cancelProbe(false);
     if (!pending && hosting && publicBox.checked) createHostRoom();
     if (!pending) return null;
     if (pending.expires <= now()) { reset(); updatePanel(); show('invalid'); return null; }
@@ -247,6 +316,7 @@ const nostrArena = (() => {
     stopBrowse();
     room.login = login;
     room.rtcConfig = config;
+    cancelProbe();
     turnPassword.value = '';
     return room;
   }
@@ -598,7 +668,8 @@ const nostrArena = (() => {
       try { localStorage.setItem(policyKey, connection.value); } catch { /* Tab only. */ }
     };
     syncConnection();
-    testButton.onclick = testConnection;
+    testButton.onclick = () => testConnection();
+    ipButton.onclick = () => testConnection(true);
     document.getElementById('arena-turn').addEventListener('input', cancelProbe);
     window.addEventListener('pagehide', () => { cancelProbe(); turnPassword.value = ''; reset(); stopBrowse(); });
     document.getElementById('arena-host').onclick = () => chooseRole(true);

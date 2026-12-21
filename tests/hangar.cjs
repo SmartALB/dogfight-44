@@ -93,6 +93,28 @@ const { pathToFileURL } = require('node:url');
         const mode = byId('arena-connection'), button = byId('arena-test');
         const result = () => byId('arena-test-result').textContent;
         const original = window.RTCPeerConnection;
+        const originalFetch = window.fetch, originalConfirm = window.confirm;
+        const ipButton = byId('arena-ip-test'), ipOutput = byId('arena-ip-result');
+        const tr = L().hangar;
+        const requests = [];
+        let ips = ['192.0.2.1', '2001:db8::1'];
+        let answers = ['192.0.2.1', '2001:0db8:0:0:0:0:0:1'];
+        window.fetch = async (url, opts) => {
+          requests.push({url, opts});
+          return new Response(answers[url.includes('api6.') ? 1 : 0]);
+        };
+        async function compare() {
+          ipButton.click();
+          await new Promise(resolve => {
+            if (!ipButton.disabled) return resolve();
+            const observer = new MutationObserver(() => {
+              if (!ipButton.disabled) { observer.disconnect(); resolve(); }
+            });
+            observer.observe(ipButton, { attributes: true, attributeFilter: ['disabled'] });
+          });
+          if (/192[.]0[.]2|2001:/.test(ipOutput.textContent)) throw Error('IP disclosure');
+          return ipOutput.textContent;
+        }
         const created = [];
         let types = ['host', 'srflx'];
         window.RTCPeerConnection = class {
@@ -102,8 +124,8 @@ const { pathToFileURL } = require('node:url');
           close() { this.closed = true; }
           async setLocalDescription() {
             if (!types) return;
-            for (const type of types) this.onicecandidate({ candidate: {
-              type, candidate: 'fixture', address: '192.0.2.1', protocol: 'udp',
+            for (const [i, type] of types.entries()) this.onicecandidate({ candidate: {
+              type, candidate: 'fixture', address: ips[i], protocol: 'udp',
               relayProtocol: type === 'relay' ? 'tls' : undefined
             } });
             this.onicecandidate({ candidate: null });
@@ -115,9 +137,38 @@ const { pathToFileURL } = require('node:url');
           types = [];
           button.click();
           if (!result().includes(L().hangar.testNone)) throw Error('No candidates');
+          if (!(await compare()).includes(tr.ipNoStun) || requests.length) throw Error('Unexpected HTTPS request');
+          types = ['srflx', 'srflx'];
+          const match = await compare();
+          if (!match.includes('IPv4: ' + tr.ipMatch) || !match.includes('IPv6: ' + tr.ipMatch) ||
+              requests.length !== 2 || requests.some(({url,opts}) =>
+                !['https://api.ipify.org/', 'https://api6.ipify.org/'].includes(url) ||
+                opts.credentials !== 'omit' || opts.referrerPolicy !== 'no-referrer' ||
+                opts.cache !== 'no-store' || opts.redirect !== 'error')) throw Error('Dual stack IP check');
+          answers = ['192.0.2.1', 'not an IP'];
+          ips.push('192.0.2.2');
+          types.push('srflx');
+          const mismatch = await compare();
+          if (!mismatch.includes('IPv4: ' + tr.ipDifferent) || !mismatch.includes('IPv6: ' + tr.ipNoHttps) ||
+              !mismatch.includes(tr.ipWarning)) throw Error('Missing IP warning');
+          let prompts = 0;
+          window.confirm = () => { prompts++; return false; };
+          const invite = nostrArena.createHostRoom();
+          if (nostrArena.take() || prompts !== 1) throw Error('Bypassed IP warning');
+          window.confirm = () => true;
+          if (nostrArena.take() !== invite) throw Error('IP test consumed the invitation');
+          invite.key.fill(0);
+          let signal;
+          window.fetch = (_, opts) => new Promise((resolve, reject) => {
+            signal = opts.signal;
+            signal.addEventListener('abort', () => reject(Error('cancelled')));
+          });
+          ipButton.click();
           mode.value = 'relay';
           mode.onchange();
+          if (!signal?.aborted || ipOutput.textContent || !byId('arena-ip-check').hidden) throw Error('IP test cancellation');
           const before = created.length;
+          ipButton.click();
           button.click();
           if (created.length !== before || result() !== L().arena.turnInvalid) throw Error('Invalid TURN');
           byId('turn-url').value = 'turns:example.invalid:443?transport=tcp';
@@ -137,9 +188,13 @@ const { pathToFileURL } = require('node:url');
           mode.onchange();
           if (result() || button.disabled || created.some(pc => !pc.closed) ||
               created.slice(before).some(pc => pc.config.iceTransportPolicy !== 'relay')) throw Error('Cleanup or direct fallback');
-        } finally { window.RTCPeerConnection = original; }
+        } finally {
+          window.RTCPeerConnection = original;
+          window.fetch = originalFetch;
+          window.confirm = originalConfirm;
+        }
       })()`);
-      console.log('PASS: WebRTC diagnostics, relay isolation, redaction and cancellation');
+      console.log('PASS: WebRTC diagnostics, IPv4/IPv6 comparisons, mismatch prompt, relay isolation, redaction and cancellation');
       const logging = process.argv.includes('--telemetry');
       await evaluate(`(async () => {
         const second = document.createElement('iframe');
