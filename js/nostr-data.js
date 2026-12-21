@@ -20,11 +20,54 @@ function nostrData(room, fail, accept, probe = null) {
 
   function makeLink(pub, key = nip44.utils.getConversationKey(room.key, pub)) {
     const sent = [0, 0, 0], seen = [0, 0, 0];
+    const outstanding = new Map();
+    const origin = Math.round(performance.now());
+    let echo, rtt, measuredAt = -Infinity;
+
+    // Optional tail on encrypted motion packets. Old clients read the first
+    // four fields only. Echo a sequence and time held, not a wall clock.
+    function motionPacket(packet, original) {
+      const now = Math.round(performance.now());
+      const limit = nip44.utils.calcPaddedLen(original.length); // numeric JSON, ASCII only
+      packet.push(now - origin);
+      if (echo) packet.push(echo.seq, now - echo.at);
+      let text = JSON.stringify(packet);
+      if (text.length > limit) {
+        // Free padding space without changing the existing motion row layout.
+        packet[3] = JSON.stringify(JSON.parse(packet[3]), (_, n) =>
+          typeof n === 'number' && !Number.isInteger(n) ? +n.toFixed(6) : n);
+        text = JSON.stringify(packet);
+      }
+      if (text.length > limit) text = JSON.stringify(packet.slice(0, 5));
+      if (text.length > limit) return original;
+      outstanding.set(packet[2], now);
+      if (outstanding.size > 64) outstanding.delete(outstanding.keys().next().value);
+      return text;
+    }
+
+    function timing(packet) {
+      const [, , seq, , stamp, ack, held] = packet;
+      if (!Number.isSafeInteger(stamp) || stamp < 0) return;
+      const now = Math.round(performance.now());
+      echo = { seq, at: now };
+      const start = outstanding.get(ack);
+      if (start !== undefined && Number.isSafeInteger(held) && held >= 0) {
+        outstanding.delete(ack);
+        const sample = now - start - held;
+        if (sample >= 0 && sample <= 5000) {
+          rtt = rtt === undefined ? sample : rtt + (sample - rtt) * 0.2;
+          measuredAt = now;
+        }
+      }
+      return stamp;
+    }
     function send(type, raw) {
       if (closed || !subscribed || !links.has(pub)) return;
       if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > 65536) return fail('relay');
       try {
-        const content = nip44.encrypt(JSON.stringify([room.secret, type, ++sent[type], raw]), key);
+        const packet = [room.secret, type, ++sent[type], raw];
+        const original = JSON.stringify(packet);
+        const content = nip44.encrypt(type === 1 ? motionPacket(packet, original) : original, key);
         const event = finalizeEvent({ kind, tags: [['p', pub]], created_at: seconds(), content }, room.key);
         probe?.sending(event.id);
         socket.send(JSON.stringify(['EVENT', event]));
@@ -32,6 +75,7 @@ function nostrData(room, fail, accept, probe = null) {
     }
     function channel(type) {
       return {
+        get rtt() { return performance.now() - measuredAt < 3000 ? rtt : undefined; },
         get readyState() { return subscribed && links.has(pub) ? 'open' : 'connecting'; },
         // Drop stale motion under pressure, but let send() fail closed for combat.
         get bufferedAmount() { return type === 1 ? socket?.bufferedAmount || 0 : 0; },
@@ -39,7 +83,7 @@ function nostrData(room, fail, accept, probe = null) {
       };
     }
     const link = {
-      key, seen, last: performance.now(), flight: channel(1), combat: channel(2),
+      key, seen, timing, last: performance.now(), flight: channel(1), combat: channel(2),
       knock() { send(0, 'join'); },
       close() {
         key.fill(0);
@@ -144,7 +188,8 @@ function nostrData(room, fail, accept, probe = null) {
       clearInterval(retry);
       link.combat.onopen?.();
     }
-    (type === 1 ? link.flight : link.combat).onmessage?.({ data: body });
+    if (type === 1) link.flight.onmessage?.({ data: body, stamp: link.timing(packet) });
+    else link.combat.onmessage?.({ data: body });
   }
   try {
     socket = new WebSocket(room.dataUrl);

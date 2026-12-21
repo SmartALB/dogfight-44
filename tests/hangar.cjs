@@ -110,6 +110,40 @@ const { pathToFileURL } = require('node:url');
       })()`);
       assert.doesNotMatch(gpu, /swiftshader|llvmpipe|software/i);
       console.log(gpu);
+      const motion = await evaluate(`(() => {
+        const buf = new ArenaMotion();
+        const pose = () => ({pos: new THREE.Vector3(), vel: new THREE.Vector3(140,0,0), quat: new THREE.Quaternion()});
+        const peer = pose(), plane = pose();
+        let next = 0, maxBuffer = 0, backwards = 0, maxStep = 0;
+        const delays = [0,80,5,85,0,10,75,5];
+        for (let now = 0; now <= 12000; now += 10) {
+          while (next * 100 + (next < 50 ? delays[next % delays.length] : 0) <= now) {
+            peer.time = now;
+            peer.pos.x = next * 14;
+            buf.push(peer, next, next * 100);
+            maxBuffer = Math.max(maxBuffer, buf.buffer);
+            next++;
+          }
+          const x = plane.pos.x;
+          buf.render(plane, now, .01);
+          if (plane.pos.x < x - .001) backwards++;
+          maxStep = Math.max(maxStep, plane.pos.x - x);
+        }
+        const settled = buf.buffer;
+        for (let now = 12010; now <= 15000; now += 10) buf.render(plane, now, .01);
+        if (Math.abs(plane.pos.x - (peer.pos.x + 21)) > .01 || buf.rate(15000) !== 0) throw Error('Unbounded extrapolation');
+        if (buf.samples.length > 16) throw Error('Unbounded snapshot queue');
+        for (let i=0; i<30; i++) {
+          peer.time = 16000 + 200*i;
+          buf.push(peer, next++, peer.time);
+        }
+        if (buf.rate(peer.time) !== 5 || buf.buffer < 140) throw Error('5 Hz cadence not detected');
+        return { backwards, maxStep, maxBuffer, settled };
+      })()`);
+      console.log('Nostr synthetic 140 m/s, 10 ms frames:', motion);
+      assert.equal(motion.backwards, 0);
+      assert.ok(motion.maxStep < 1.7 && motion.maxStep > 1);
+      assert.ok(motion.maxBuffer > 130 && motion.maxBuffer <= 260 && motion.settled < 90);
       let events = 0;
       relay.on('connection', client => client.on('message', raw => {
         if (JSON.parse(raw)[0] === 'EVENT') events++;
@@ -191,6 +225,7 @@ const { pathToFileURL } = require('node:url');
         guest.eval('playerPlane.pos.x = -145');
         await wait(() => planes[1].pos.x < -100 && guest.eval('planes[1].pos.x') > 100);
         if (!id('arena-route').textContent.startsWith('NOSTR')) throw Error('Wrong route');
+        await wait(() => [window, guest].every(w => /RTT \\d+ ms .* Hz\\s+Jitter \\d+ .* Buf \\d+ ms/.test(id('arena-route', w).textContent)));
         playerPlane.spawn(new THREE.Vector3(0, 700, 100), 0);
         guest.eval('playerPlane.spawn(new THREE.Vector3(0, 700, -100), Math.PI); playerPlane.hp = 1');
         await wait(() => Math.abs(guest.eval('planes[1].pos.x')) < 10 && planes[1].hp === 1);

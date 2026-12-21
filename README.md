@@ -90,6 +90,20 @@ does not guarantee deletion. Motion runs at 10 Hz (5 Hz under backpressure
 or with more than three remote planes). Missing combat sequence numbers or
 relay failure can disconnect pilots. This is not a VPN routing test.
 
+**In-flight Nostr diagnostics:** The radar shows the measured incoming update
+rate (Hz), jitter (smoothed difference between send and arrival intervals),
+and target playback buffer (Buf, 65–260 ms). The buffer adds display latency
+in exchange for smoother motion. Each remote aircraft keeps up to 16 snapshots,
+interpolates position and orientation, and coasts for at most 150 ms beyond
+the latest snapshot. Respawning resets the history. WebRTC is unchanged.
+
+RTT estimates a round trip to the other pilot through the relay, subtracting
+the time spent waiting for the next outgoing snapshot. Guests measure the
+host link; hosts see each guest separately. Timing is optional inside the
+existing encrypted motion packets, with no extra events or larger padded
+payloads. Older clients still work; missing or stale RTT is shown as a dash.
+This is different from the two-connection relay test below.
+
 **Test Nostr relay** opens two temporary connections on explicit click.
 Each answers an initial [NIP-42](https://github.com/nostr-protocol/nips/blob/master/42.md)
 challenge with a fresh pilot key, never a personal key. The test exchanges

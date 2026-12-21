@@ -27,8 +27,19 @@ const arenaFlight = (() => {
 
   async function updateRoute(s) {
     if (s.data) {
-      route.textContent = s.data;
+      const lines = [s.data], now = performance.now();
+      const peers = s.isHost ? [...s.peers.values()] : [s.peers.get(0)];
+      for (const peer of peers) {
+        const motion = peer?.motion;
+        if (!motion?.samples.length) continue;
+        const rtt = (s.isHost ? peer.flight : s.hostFlight).rtt;
+        const prefix = peers.length > 1 ? `P${peer.id + 1} ` : '';
+        lines.push(`${prefix}RTT ${rtt === undefined ? '–' : Math.round(rtt) + ' ms'} · ${motion.rate(now).toFixed(1)} Hz`,
+          `Jitter ${Math.round(motion.jitter)} ms · Buf ${Math.round(motion.buffer)} ms`);
+      }
+      route.textContent = lines.join('\n');
       route.hidden = false;
+      s.routeTimer = setTimeout(() => updateRoute(s), 1000);
       return;
     }
     const links = s.isHost ? [...s.peers.values()].filter(p => p.plane) : [{ pc: s.hostPc }];
@@ -181,6 +192,7 @@ const arenaFlight = (() => {
     peer.plane = plane;
     peer.team = team;
     peer.life = life || 0;
+    if (s.data) peer.motion = new ArenaMotion();
     peer.pos.copy(plane.pos);
     peer.vel.copy(plane.vel);
     peer.quat.copy(plane.quat);
@@ -241,6 +253,7 @@ const arenaFlight = (() => {
       return;
     }
     spawnAtSlot(peer.plane, peerId, s.mode, peer.team);
+    if (s.data) peer.motion = new ArenaMotion();
     peer.pos.copy(peer.plane.pos);
     peer.vel.copy(peer.plane.vel);
     peer.quat.copy(peer.plane.quat);
@@ -363,7 +376,7 @@ const arenaFlight = (() => {
     }
   }
 
-  function applyMotionRow(s, row) {
+  function applyMotionRow(s, row, seq, stamp) {
     if (!Array.isArray(row) || row.length !== 15) return;
     const [peerId, life, hp, ...values] = row;
     const peer = s.peers.get(peerId);
@@ -374,13 +387,14 @@ const arenaFlight = (() => {
     peer.pos.fromArray(values);
     peer.vel.fromArray(values, 3);
     peer.quat.fromArray(values, 6).normalize();
+    peer.motion?.push(peer, seq, stamp);
     peer.plane.onGround = values[10] === 1;
     peer.plane.gearDown = values[11] === 1;
     if (peer.plane.gearGroup) peer.plane.gearGroup.visible = peer.plane.gearDown;
     peer.plane.hp = Math.max(0, Math.min(hp, peer.plane.spec.hp));
   }
 
-  function handleMotion(s, fromId, raw) {
+  function handleMotion(s, fromId, raw, stamp) {
     if (typeof raw !== 'string' || raw.length > 4096) return;
     let pkt;
     try { pkt = JSON.parse(raw); } catch { return; }
@@ -391,11 +405,11 @@ const arenaFlight = (() => {
       const peer = s.peers.get(fromId);
       if (!peer || seq <= peer.received) return;
       peer.received = seq;
-      applyMotionRow(s, [fromId, ...pkt.slice(1)]);
+      applyMotionRow(s, [fromId, ...pkt.slice(1)], seq, stamp);
     } else {
       if (seq <= s.received || !Array.isArray(pkt[1])) return;
       s.received = seq;
-      for (const row of pkt[1]) applyMotionRow(s, row);
+      for (const row of pkt[1]) applyMotionRow(s, row, seq, stamp);
     }
   }
 
@@ -473,7 +487,7 @@ const arenaFlight = (() => {
           }
         };
         combatCh.onmessage = e => { if (session === s) handleCombat(s, id, e.data); };
-        flightCh.onmessage = e => { if (session === s) handleMotion(s, id, e.data); };
+        flightCh.onmessage = e => { if (session === s) handleMotion(s, id, e.data, e.stamp); };
         if (link) return;
         pc.onicecandidate = e => {
           if (!e.candidate && session === s && pc.localDescription) {
@@ -514,7 +528,7 @@ const arenaFlight = (() => {
     flightCh.onclose = combatCh.onclose = flightCh.onerror = combatCh.onerror = closing;
     combatCh.onopen = () => { if (session === s) sendChannel(combatCh, ['hello', playerPlane.spec.id]); };
     combatCh.onmessage = e => { if (session === s) handleCombat(s, 0, e.data); };
-    flightCh.onmessage = e => { if (session === s) handleMotion(s, 0, e.data); };
+    flightCh.onmessage = e => { if (session === s) handleMotion(s, 0, e.data, e.stamp); };
     if (s.data) return;
 
     pc.onicecandidate = e => {
@@ -678,14 +692,18 @@ const arenaFlight = (() => {
       if (age > 12 && s.isHost) { removePeer(s, peer.id); continue; }
       const dt = Math.max(0, (now - peer.renderTime) / 1000);
       peer.renderTime = now;
-      const coast = Math.max(0, dt - Math.max(0, age - 0.15));
-      r.pos.addScaledVector(r.vel, coast);
-      peer.target.copy(peer.pos).addScaledVector(peer.vel, Math.min(0.15, age));
-      const snap = r.pos.distanceToSquared(peer.target) > 100 * 100;
-      const blend = snap ? 1 : 1 - Math.exp(-25 * dt);
-      r.pos.lerp(peer.target, blend);
-      r.quat.slerp(peer.quat, blend);
-      r.vel.copy(peer.vel);
+      if (peer.motion) {
+        peer.motion.render(r, now, dt);
+      } else {
+        const coast = Math.max(0, dt - Math.max(0, age - 0.15));
+        r.pos.addScaledVector(r.vel, coast);
+        peer.target.copy(peer.pos).addScaledVector(peer.vel, Math.min(0.15, age));
+        const snap = r.pos.distanceToSquared(peer.target) > 100 * 100;
+        const blend = snap ? 1 : 1 - Math.exp(-25 * dt);
+        r.pos.lerp(peer.target, blend);
+        r.quat.slerp(peer.quat, blend);
+        r.vel.copy(peer.vel);
+      }
       r.speed = r.vel.length();
       const twins = r.propGroup.userData.twinProps;
       if (twins) {
