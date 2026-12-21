@@ -4,10 +4,11 @@
 // host/guest pair. Never send these high-rate events to the lobby relays.
 function nostrData(room, fail, accept, probe = null) {
   const { nip44, finalizeEvent, verifyEvent } = DuelCrypto;
-  const kind = 24446, links = new Map(), retired = new Set();
+  const kind = 24446, links = new Map(), retired = new Set(), motionIds = new Set();
   const seconds = () => Math.floor(Date.now() / 1000);
   let socket, closed = false, locked = false, subscribed = false;
   let authId, authenticated = false, eose = false, retryRead = false;
+  let rateLimitedUntil = 0;
   const requireAuth = new URL(room.dataUrl).hostname === 'relay.openagents.com';
   let retry, budget = 256, windowStart = performance.now();
   const timeout = setTimeout(() => fail(authId || requireAuth ? 'dataAuth' : 'relay'), 12000);
@@ -69,6 +70,10 @@ function nostrData(room, fail, accept, probe = null) {
         const original = JSON.stringify(packet);
         const content = nip44.encrypt(type === 1 ? motionPacket(packet, original) : original, key);
         const event = finalizeEvent({ kind, tags: [['p', pub]], created_at: seconds(), content }, room.key);
+        if (type === 1) {
+          if (motionIds.size >= 64) motionIds.delete(motionIds.values().next().value);
+          motionIds.add(event.id);
+        }
         probe?.sending(event.id);
         socket.send(JSON.stringify(['EVENT', event]));
       } catch { fail('relay'); }
@@ -139,8 +144,18 @@ function nostrData(room, fail, accept, probe = null) {
         if (retryRead) subscribe();
         return ready();
       }
-      if (e === false) return fail(/^auth-required:|^restricted:/.test(reason) ? 'dataAuth' : 'dataWrite');
-      if (e === true) probe?.ack(sub);
+      if (e === false) {
+        if (typeof reason === 'string' && /^rate-limited:/i.test(reason) && motionIds.delete(sub)) {
+          rateLimitedUntil = performance.now() + 8000;
+          return;
+        }
+        motionIds.delete(sub);
+        return fail(/^auth-required:|^restricted:/.test(reason) ? 'dataAuth' : 'dataWrite');
+      }
+      if (e === true) {
+        motionIds.delete(sub);
+        probe?.ack(sub);
+      }
       return;
     }
     if (sub !== 'flight') return;
@@ -201,7 +216,7 @@ function nostrData(room, fail, accept, probe = null) {
   } catch { queueMicrotask(() => fail('relay')); }
   return {
     hostLink,
-    get congested() { return socket?.bufferedAmount > 2048; },
+    get congested() { return socket?.bufferedAmount > 2048 || performance.now() < rateLimitedUntil; },
     setLocked(flag) { locked = flag; },
     setPlayers() {}, clearPending() {},
     close() {
