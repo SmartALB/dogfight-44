@@ -292,18 +292,16 @@
                 <img id="pilot-qr" hidden alt="Amber · Nostr Connect">
                 <p id="pilot-state" role="status" aria-live="polite"></p>
                 <p id="pilot-diagnosis"></p>
-                <div id="pilot-storage" hidden>
-                  <label><span data-hangar-text="pilotPassword"></span>
-                    <input id="pilot-password" type="password" autocomplete="off" maxlength="256">
-                  </label>
-                  <div class="nostr-actions">
-                    <button type="button" id="pilot-save" data-hangar-text="pilotSave"></button>
-                    <button type="button" id="pilot-unlock" data-hangar-text="pilotUnlock"></button>
-                    <button type="button" id="pilot-forget" data-hangar-text="pilotForget"></button>
-                  </div>
-                </div>
+                <label id="pilot-storage" class="opt-label" hidden>
+                  <input id="pilot-remember" type="checkbox" autocomplete="off">
+                  <span data-hangar-text="pilotRemember"></span>
+                </label>
+                <p id="pilot-legacy" hidden data-hangar-text="pilotLegacy"></p>
                 <div class="nostr-actions">
                   <button type="button" id="pilot-logout" hidden data-hangar-text="pilotLogout"></button>
+                  <button type="button" id="pilot-retry" hidden data-hangar-text="pilotRetry"></button>
+                  <button type="button" id="pilot-forget" hidden data-hangar-text="pilotForget"></button>
+                  <button type="button" id="pilot-clear-old" hidden data-hangar-text="pilotClearOld"></button>
                 </div>
               </section>
             </div>

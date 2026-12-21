@@ -97,6 +97,7 @@ const nostrArena = (() => {
   let pending = null, message = '', browser = null, selectedLobby = null;
 
   function updatePanel() {
+    if (dataMode() && !panel.hidden) pilotID.resume();
     const invited = pending && !hosting && !pending.isPublic;
     document.getElementById('arena-host').setAttribute('aria-pressed', String(hosting));
     document.getElementById('arena-join').setAttribute('aria-pressed', String(!hosting));
@@ -413,6 +414,12 @@ const nostrArena = (() => {
     const login = !!document.getElementById('arena-login')?.checked;
     if (login && !window.nostr?.signEvent) { show('signer'); return null; }
     if (!!pending.data !== dataMode()) { show('dataRequired'); return null; }
+    if (dataMode() && pilotID.checking) {
+      const request = pending;
+      // Never silently launch as a guest after a failed automatic restore.
+      return pilotID.checking.then(restored => !restored && pending === request &&
+        dataMode() && !panel.hidden ? take() : null);
+    }
     if (relayMismatch()) { show('dataMismatch'); return null; }
     const url = dataMode() && dataEndpoint();
     const config = connectionConfig();

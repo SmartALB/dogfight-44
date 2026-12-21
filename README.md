@@ -119,12 +119,16 @@ lobby. A check mark means the account signed the binding, not that the name is
 unique or a real-world identity. The host still controls the roster. Gameplay
 and respawns require no further phone signatures.
 
-By default the pairing lasts only in the open page. To reuse it, choose a
-separate local password (12+ characters) and save the encrypted pairing.
-This stores the delegated client credential in browser storage, never the
-account secret. Unlock explicitly on later visits. Disconnect returns to guest;
-use **Forget local pairing** to erase the local copy and revoke access in
-Amber to invalidate the delegation. Do not save pairings on shared computers.
+By default the pairing lasts only in the open page. After pairing, optionally
+check **Stay signed in on this device**. Opening Nostr gameplay in the same
+browser profile will reconnect to Amber automatically, not during solo play.
+IndexedDB stores the encrypted client credential and a non-exportable Web Crypto
+key, never the account secret. This does not protect against scripts running
+on the same origin or another person using the browser. Use private devices only.
+Uncheck to forget the pairing but stay connected for this tab. Sign out to
+disconnect and remove the saved pairing. Revoke access in Amber to invalidate
+the delegation. Earlier password-protected pairings require a new QR scan;
+their old encrypted copy can be removed separately.
 Run `node tests/hangar.cjs --nostr-data --identity` to test with a simulated
 phone and extension, including signed names, rejection and respawn.
 

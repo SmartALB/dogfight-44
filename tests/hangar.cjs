@@ -235,15 +235,31 @@ const { pathToFileURL } = require('node:url');
           respond = true;
           await run('amber');
           if (!id('state').textContent.includes('AmberTest') || !id('qr').hidden) throw Error('Amber pairing failed: '+id('state').textContent);
-          id('password').value = 'local-test-only';
-          await id('save').onclick();
-          id('logout').click();
-          id('password').value = 'wrong-password';
-          await run('unlock');
-          if (pilotID.selected) throw Error('Unlocked with wrong password');
-          id('password').value = 'local-test-only';
-          await run('unlock');
-          if (!id('state').textContent.includes('AmberTest')) throw Error('Amber restore failed');
+          const record = () => new Promise((resolve,reject) => {
+            const open = indexedDB.open('dogfight44-amber');
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => {
+              const db = open.result;
+              const req = db.transaction('pairings').objectStore('pairings').get('amber');
+              req.onsuccess = () => { resolve(req.result); db.close(); };
+              req.onerror = () => reject(req.error);
+            };
+          });
+          window.readPairing = record;
+          if (id('password') || id('remember').checked || await record()) throw Error('Storage not opt-in');
+          id('remember').checked = true;
+          await id('remember').onchange();
+          const stored = await record();
+          if (!stored || stored.key.extractable || stored.key.algorithm.name !== 'AES-GCM' ||
+              !(stored.cipher instanceof ArrayBuffer) || stored.iv.length !== 12) throw Error('Unprotected pairing');
+          window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}));
+          if (pilotID.selected) throw Error('Session not closed on pagehide');
+          window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+          await pilotID.checking;
+          if (!id('state').textContent.includes('AmberTest') || !id('remember').checked) throw Error('Amber restore failed');
+          id('remember').checked = false;
+          await id('remember').onchange();
+          if (await record() || !pilotID.selected) throw Error('Opt-out should retain only this session');
           const host = getPublicKey(generateSecretKey()), expires = Math.floor(Date.now()/1000)+7200;
           const proof = await pilotID.sign({host,expires,pub:client});
           if (!pilotID.verified(proof,host,expires,client) || pilotID.verified(proof,client,expires,client) ||
@@ -253,7 +269,7 @@ const { pathToFileURL } = require('node:url');
           if (pilotID.verified(fake,host,expires,client)) throw Error('Accepted tampered name');
           signatures = 0;
         })()`);
-        console.log('PASS: simulated Amber, QR, encrypted local pairing, wrong password and tamper rejection');
+        console.log('PASS: simulated Amber, QR, opt-in non-exportable key, auto-restore, opt-out and tamper rejection');
       }
       await evaluate(`(async () => {
         const id = (name, w = window) => w.document.getElementById(name);
@@ -347,9 +363,11 @@ const { pathToFileURL } = require('node:url');
           if (signatures !== 1 || !planes[1].callsign.startsWith('✓ GuestTest') ||
               !guest.eval('planes[1].callsign').startsWith('✓ AmberTest') ||
               !guest.eval('playerPlane.callsign').startsWith('✓ GuestTest')) throw Error('Identity mismatch after respawn');
-          id('pilot-logout').click();
-          id('pilot-forget').click();
-          if (localStorage.getItem('dogfight44_amber_v1')) throw Error('Pairing not forgotten');
+          id('pilot-remember').checked = true;
+          await id('pilot-remember').onchange();
+          if (!await readPairing()) throw Error('Pairing not stored');
+          await id('pilot-logout').onclick();
+          if (await readPairing() || pilotID.selected) throw Error('Pairing not forgotten');
         }
       })()`);
       assert.equal(relay.clients.size, 2);

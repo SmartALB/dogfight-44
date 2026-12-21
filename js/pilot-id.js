@@ -6,10 +6,12 @@ const pilotID = (() => {
   const { SimplePool, BunkerSigner, createNostrConnectURI, generateSecretKey,
     getPublicKey, verifyEvent, npubEncode, qrcode } = DuelCrypto;
   const relays = ['wss://relay.primal.net', 'wss://relay.damus.io'];
-  const storage = 'dogfight44_amber_v1';
+  const legacy = 'dogfight44_amber_v1';
   const hex = /^[a-f0-9]{64}$/;
   const el = name => document.getElementById('pilot-' + name);
   const qr = el('qr');
+  const remember = el('remember');
+  let checked = false, checking, stored = false, changing = false;
   let active, state = 'pilotGuest';
   // Observe only the initial NIP-46 subscription. Leave matching the QR
   // secret and validating the connection response to nostr-tools.
@@ -31,18 +33,19 @@ const pilotID = (() => {
     const left = Math.max(0, Math.ceil((a.deadline - Date.now()) / 1000));
     el('diagnosis').textContent = [...lines, `${L().hangar[a.received ? 'pilotUnmatched' : 'pilotWaiting']} · ${left} s`].join('\n');
   }
-  function saved() {
-    try { return localStorage.getItem(storage); } catch { return null; }
+  function hasLegacy() {
+    try { return !!localStorage.getItem(legacy); } catch { return false; }
   }
   function render(next = state) {
     state = next;
-    const stored = !!saved();
-    const canSave = active?.key && active.pub && !active.saved && !active.busy;
-    el('connect').hidden = !!active;
+    el('connect').hidden = !!active || !!checking || changing;
     el('logout').hidden = !active;
-    el('storage').hidden = !canSave && !(stored && !active);
-    el('save').hidden = !canSave;
-    el('unlock').hidden = el('forget').hidden = !!active;
+    el('logout').disabled = changing;
+    el('storage').hidden = !active?.key || !active.pub;
+    remember.checked = !!active?.saved;
+    remember.disabled = changing || !!active?.busy;
+    el('retry').hidden = el('forget').hidden = !!active || !stored || !!checking || changing;
+    el('legacy').hidden = el('clear-old').hidden = !hasLegacy();
     const name = active?.pub ? `${active.name || 'Nostr'}\n${npubEncode(active.pub)}` : '';
     el('state').textContent = [name, L().hangar[state]].filter(Boolean).join('\n');
   }
@@ -54,7 +57,6 @@ const pilotID = (() => {
     const old = active;
     active = null;
     hideQR();
-    el('password').value = '';
     if (old) {
       clearTimeout(old.timer);
       clearInterval(old.ticker);
@@ -81,37 +83,67 @@ const pilotID = (() => {
     } catch { /* Optional metadata. No external images or NIP-05 fetch. */ }
     return '';
   }
-  function password() {
-    const value = el('password').value;
-    el('password').value = '';
-    if (value.length < 12 || /^nsec1/i.test(value)) throw Error('password');
-    return value;
-  }
-  async function storageKey(pass, salt) {
-    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
-    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' },
-      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-  }
-  async function save() {
-    const a = active;
-    if (!a?.key || !a.pub || a.busy) return;
+  // Store the non-exportable CryptoKey and sealed credential atomically.
+  // Never fall back to plaintext if CryptoKey structured cloning is unavailable.
+  async function pairing(action, value) {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('dogfight44-amber', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('pairings');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
     try {
-      const salt = crypto.getRandomValues(new Uint8Array(16));
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const key = await storageKey(password(), salt);
-      if (a !== active) return;
-      const bytes = new TextEncoder().encode(JSON.stringify([[...a.key], a.signer.bp.pubkey, a.pub]));
-      const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes);
-      bytes.fill(0);
-      if (a !== active) return;
-      localStorage.setItem(storage, JSON.stringify([[...salt], [...iv], [...new Uint8Array(cipher)]]));
-      a.saved = true;
-      render('pilotSaved');
-    } catch { if (a === active) render('pilotStorageError'); }
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction('pairings', action === 'get' ? 'readonly' : 'readwrite');
+        const store = tx.objectStore('pairings');
+        const request = action === 'put' ? store.put(value, 'amber') : store[action]('amber');
+        tx.oncomplete = () => resolve(request.result);
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally { db.close(); }
+  }
+  async function persist(enable) {
+    const a = active;
+    if (changing || (enable && (!a?.key || !a.pub || a.busy))) return;
+    changing = true;
+    render();
+    try {
+      if (enable) {
+        const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+        if (a !== active) return;
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const bytes = new TextEncoder().encode(JSON.stringify([[...a.key], a.signer.bp.pubkey, a.pub]));
+        const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes);
+        bytes.fill(0);
+        if (a !== active) return;
+        await pairing('put', { key, iv, cipher });
+      } else await pairing('delete');
+      stored = enable;
+      if (a === active) {
+        if (a) a.saved = enable;
+        state = enable ? 'pilotSaved' : a ? '' : 'pilotGuest';
+      }
+    } catch { state = 'pilotStorageError'; }
+    finally { changing = false; render(); }
+  }
+  function resume() {
+    if (checked || active || changing) return checking;
+    checked = true;
+    checking = pairing('get').then(async record => {
+      if (!record || active || !checked) return false;
+      stored = true;
+      await connect('restore', record);
+      return true;
+    }).catch(() => render('pilotStorageError')).finally(() => {
+      checking = null;
+      render();
+    });
+    render();
+    return checking;
   }
 
-  async function connect(mode) {
-    if (active) return;
+  async function connect(mode, record) {
+    if (active || changing) return;
     const a = active = { pool: new PairingPool(), abort: new AbortController(), busy: true };
     el('diagnosis').textContent = '';
     const params = { pool: a.pool, skipSwitchRelays: true, timeout: 90000 };
@@ -120,12 +152,14 @@ const pilotID = (() => {
       if (mode === 'extension') {
         if (!window.nostr?.signEvent) throw Error('extension');
         a.signer = window.nostr;
-      } else if (mode === 'unlock') {
-        const [salt, iv, cipher] = JSON.parse(saved()).map(x => Uint8Array.from(x));
-        const key = await storageKey(password(), salt);
+      } else if (mode === 'restore') {
+        render('pilotRestore');
+        const { key, iv, cipher } = record;
         const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher);
         if (a !== active) return;
         const [client, pubkey, user] = JSON.parse(new TextDecoder().decode(plain));
+        new Uint8Array(plain).fill(0);
+        if (client.length !== 32 || !hex.test(pubkey) || !hex.test(user)) throw Error('pairing');
         a.key = Uint8Array.from(client);
         a.expected = user;
         a.saved = true;
@@ -179,7 +213,7 @@ const pilotID = (() => {
       if (a === active) {
         if (state === 'pilotScan') el('diagnosis').textContent = '';
         disconnect(state === 'pilotScan' ? 'pilotOffline' :
-          mode === 'unlock' && !a.saved ? 'pilotStorageError' : 'pilotError');
+          mode === 'restore' && !a.saved ? 'pilotStorageError' : 'pilotError');
       }
     }
   }
@@ -202,8 +236,7 @@ const pilotID = (() => {
   }
   async function sign(room) {
     const a = active;
-    if (!a?.pub || a.busy) return false;
-    el('password').value = '';
+    if (!a?.pub || a.busy || changing) return false;
     a.busy = true;
     render('pilotSigning');
     try {
@@ -221,14 +254,22 @@ const pilotID = (() => {
   }
   el('amber').onclick = () => connect('amber');
   el('extension').onclick = () => connect('extension');
-  el('unlock').onclick = () => connect('unlock');
-  el('save').onclick = save;
-  el('forget').onclick = () => {
-    try { localStorage.removeItem(storage); render('pilotGuest'); } catch { render('pilotStorageError'); }
-    el('password').value = '';
+  remember.onchange = () => persist(remember.checked);
+  el('retry').onclick = () => { checked = false; return resume(); };
+  el('forget').onclick = () => persist(false);
+  el('clear-old').onclick = () => {
+    try { localStorage.removeItem(legacy); render(); } catch { render('pilotStorageError'); }
   };
-  el('logout').onclick = () => disconnect();
-  window.addEventListener('pagehide', () => disconnect());
+  el('logout').onclick = () => {
+    const remove = active?.saved || (checking && stored);
+    disconnect();
+    if (remove) return persist(false);
+  };
+  window.addEventListener('pagehide', () => { checked = false; disconnect(); });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && !document.getElementById('arena-panel').hidden &&
+        !document.getElementById('arena-data').hidden) resume();
+  });
   render();
-  return { sign, verified, render, get selected() { return !!active; } };
+  return { sign, verified, render, resume, get checking() { return checking; }, get selected() { return !!active; } };
 })();

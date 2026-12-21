@@ -93,6 +93,8 @@
 #arena-panel #arena-message { color: var(--hangar-accent); }
 #pilot-id { border-top: 1px solid var(--hangar-line); padding-top: 10px; }
 #pilot-id .nostr-actions { margin-top: 8px; }
+#pilot-id #pilot-storage { flex-direction: row; align-items: center; gap: 8px; font-size: 13px; }
+#pilot-remember { min-height: 0; width: 18px; height: 18px; }
 #pilot-id #pilot-amber { color: var(--hangar-accent); }
 #pilot-id #pilot-state { overflow-wrap: anywhere; white-space: pre-line; color: var(--hangar-ink); }
 #pilot-diagnosis { white-space: pre-line; }
