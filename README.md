@@ -1,7 +1,7 @@
 # Dogfight '44
 
 Fly WWII aircraft in your browser. Challenge an AI or local LLM pilot to a duel,
-join a large team battle, or invite friends to a private Nostr multiplayer arena.
+join a large team battle, or fly in public or private WebRTC and Nostr multiplayer arenas.
 
 **[Play Dogfight '44](https://smartalb.github.io/dogfight-44/)** · No installation or account required. Switch between English and German in the hangar.
 
@@ -39,8 +39,8 @@ own machine via any OpenAI-compatible endpoint (such as **LM Studio** or **Ollam
 Use the same game version on HTTPS or localhost. No account is required — guest mode is the default.
 
 1. Switch to **Multiplayer** in the hangar (**Online Arena (2–6 pilots)** is selected by default).
-2. **Join arena:** Pick a public arena from the lobby, or open a private invitation and select **Join arena**. Listed Nostr relays are selected automatically. For a custom relay, enter the address supplied by the host.
-3. **Create arena:** Choose the mode and pilot limit. Select **Create invitation**, then **Copy link** and share it privately before launching — or enable **List publicly in the lobby** so anyone can join.
+2. **Join arena:** Pick a public WebRTC or Nostr arena from the shared lobby (each entry is labeled with its connection type and relay), or open a private invitation and select **Join arena**. Preset Nostr relays are selected automatically. For a private custom relay, enter the address supplied by the host.
+3. **Create arena:** Choose the connection type (WebRTC or Nostr relay), mode, and pilot limit. Select **Create invitation**, then **Copy link** and share it privately before launching — or enable **List publicly in the lobby** (available for WebRTC and preset Nostr relays) so anyone can join. Public Nostr arenas let you play with unknown pilots worldwide without exposing your IP address to other players or running your own game server (the Nostr relays themselves still see your IP).
 
 You start on the runway at idle. Increase throttle with `R` or `Shift` to take off.
 After being shot down, you can switch aircraft and press `Enter` to respawn.
@@ -70,7 +70,7 @@ Select **Nostr login** in the hangar header or the multiplayer panel. Guest play
 <details>
 <summary><strong>Experimental Nostr-relay gameplay (no WebRTC) &amp; local testing</strong></summary>
 
-Select **Create arena → Game connection → Nostr relay (experimental)** before creating a private invite. **All pilots must use the same relay** (pick a preset before creating the invite, or share a custom `wss://` address separately). Traffic is signed and NIP-44 encrypted per host/guest pair over ephemeral `kind: 24446` events (with NIP-42 auth when required); no WebRTC or public lobby is used.
+Select **Create arena → Game connection → Nostr relay (experimental)** to host either a **public** arena (using a preset relay) or a **private** invite (preset or custom `wss://` relay). **All pilots use the same relay** — for public arenas and preset invites, the host's relay is selected automatically; share custom `wss://` addresses separately. High-rate gameplay traffic is signed and NIP-44 encrypted per host/guest pair over ephemeral `kind: 24446` events (with NIP-42 auth when required) on the data relay only, never on the lobby relays. Public Nostr arenas appear alongside WebRTC arenas in the shared `kind: 30078` lobby with connection badges, strict validation against manipulated announcements and spam (only whitelisted preset relay IDs are accepted), automatic removal of expired or closed arenas, and full support for guest play or Amber/NIP-07 sign-in.
 
 - **Test Nostr relay:** Explicitly checks NIP-42 authentication, encrypted round-trip delivery, and RTT using temporary keys.
 - **In-flight diagnostics:** The radar displays live RTT, incoming rate (Hz), jitter, and adaptive playback buffer (`Buf`).
@@ -79,7 +79,7 @@ Select **Create arena → Game connection → Nostr relay (experimental)** befor
 - **OpenAgents only:** The HUD shows this pilot's publish attempts over the last 60 seconds against the advertised 3,000/key budget. At 2,100 / 2,400 / 2,700 / 2,850 attempts, motion is capped at 8 / 5 / 3 / 2 Hz. Each cap lifts 100 events below its threshold. Combat is not throttled by this policy, so this is not a hard limit or a guarantee against relay rejection.
 - **Shots:** ↑ and ↓ count outgoing and incoming shot copies, ✗ counts local queue, packet and backpressure drops. A host may send one shot to several guests. The JSON `shots` section separates relay acknowledgements, deliveries by shooter and shots actually simulated (`applied`, not hits). Compare reports from all pilots to check delivery. Shots share motion packets; older clients retain their original 16/24-shot limits.
 - **Local test:** With dependencies from `tools/nostr/package-lock.json` installed, run `node server/local.cjs` and `node tools/nostr/local-relay.cjs`, then open `http://127.0.0.1:8045/` with relay `ws://127.0.0.1:8046`.
-- **Automated tests:** Stop manual servers and run `node tests/hangar.cjs --nostr-data --identity` (or `node tools/nostr/transport-test.cjs` for the synthetic transport benchmark).
+- **Automated tests:** Stop manual servers and run `node tests/nostr-lobby.cjs`, `node tests/nostr-limits.cjs`, `node tests/hangar.cjs --nostr-data --identity` (or `node tools/nostr/transport-test.cjs` for the synthetic transport benchmark).
 - **Shot delivery:** `node tests/hangar.cjs --nostr-data --shots=4` or `--shots=6` runs sustained parallel fire in Chromium against the local relay. `node tests/shot-budget.cjs` checks fairness under overload without a browser.
 
 </details>
