@@ -191,6 +191,23 @@ const nostrArena = (() => {
     catch { return null; }
   }
 
+  function isPublicIP(ip) {
+    if (!ip.includes(':')) {
+      const [a, b, c] = ip.split('.').map(Number);
+      return !(a === 0 || a === 10 || a === 127 || a >= 224 ||
+        (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
+        (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+        (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+        (a === 198 && (b === 18 || b === 19)) ||
+        (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113));
+    }
+    const parts = ip.split(':');
+    if (!parts[0]) return false;
+    const first = parseInt(parts[0], 16);
+    const second = parts[1] ? parseInt(parts[1], 16) : 0;
+    return first >= 0x2000 && first <= 0x3fff && !(first === 0x2001 && second === 0x0db8);
+  }
+
   async function compareFamily(family, addresses, signal) {
     if (!addresses.size) return 'ipNoStun';
     const url = family === 4 ? 'https://api.ipify.org/' : 'https://api6.ipify.org/';
@@ -249,7 +266,7 @@ const nostrArena = (() => {
         ipResult.classList.toggle('warning', ipMismatch);
         const lines = [`IPv4: ${tr[results[0]]}`, `IPv6: ${tr[results[1]]}`];
         if (timeout) lines.push(tr.testTimeout);
-        if (!counts.srflx) lines.push(counts.host ? tr.testLocal : tr.testNone);
+        if (!counts.srflx && !addresses[4].size && !addresses[6].size) lines.push(counts.host ? tr.testLocal : tr.testNone);
         if (ipMismatch) lines.push(tr.ipWarning);
         finish([...lines, tr.ipCaution].join('\n'));
         return;
@@ -275,9 +292,9 @@ const nostrArena = (() => {
         if (!candidate) return report(false);
         if (!candidate.candidate) return;
         if (relay && candidate.type !== 'relay') return finish(L().hangar.testNoRelay);
-        if (compareIP && candidate.type === 'srflx') {
+        if (compareIP && (candidate.type === 'srflx' || candidate.type === 'host')) {
           const ip = normalizeIP(candidate.address);
-          if (ip) addresses[ip.includes(':') ? 6 : 4].add(ip);
+          if (ip && (candidate.type === 'srflx' || isPublicIP(ip))) addresses[ip.includes(':') ? 6 : 4].add(ip);
         }
         if (Object.hasOwn(counts, candidate.type)) counts[candidate.type]++;
         const protocol = relay ? candidate.relayProtocol : candidate.protocol;
