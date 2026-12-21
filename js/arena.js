@@ -413,7 +413,7 @@ const arenaFlight = (() => {
   }
 
   function handleMotion(s, fromId, raw, stamp) {
-    if (typeof raw !== 'string' || raw.length > 4096) return;
+    if (typeof raw !== 'string' || raw.length > 8192) return;
     let pkt;
     try { pkt = JSON.parse(raw); } catch { return; }
     if (!Array.isArray(pkt) || pkt.length < 2) return;
@@ -423,11 +423,26 @@ const arenaFlight = (() => {
       const peer = s.peers.get(fromId);
       if (!peer || seq <= peer.received) return;
       peer.received = seq;
-      applyMotionRow(s, [fromId, ...pkt.slice(1)], seq, stamp);
+      applyMotionRow(s, [fromId, ...pkt.slice(1, 15)], seq, stamp);
+      if (Array.isArray(pkt[15])) {
+        for (const sh of pkt[15].slice(0, 16)) {
+          if (!Array.isArray(sh) || sh.length !== 8) continue;
+          const [, cannon, ...coords] = sh;
+          applyShot(s, fromId, cannon, coords);
+          if (s.peers.size > 1 && s.shots.length < 24) s.shots.push([fromId, cannon, ...coords]);
+        }
+      }
     } else {
       if (seq <= s.received || !Array.isArray(pkt[1])) return;
       s.received = seq;
       for (const row of pkt[1]) applyMotionRow(s, row, seq, stamp);
+      if (Array.isArray(pkt[2])) {
+        for (const sh of pkt[2].slice(0, 24)) {
+          if (!Array.isArray(sh) || sh.length !== 8) continue;
+          const [shooterId, cannon, ...coords] = sh;
+          if (shooterId !== s.myId) applyShot(s, shooterId, cannon, coords);
+        }
+      }
     }
   }
 
@@ -587,6 +602,7 @@ const arenaFlight = (() => {
       received: -1,
       next: 0,
       ready: false,
+      shots: [],
       peers: new Map(),
       byPub: new Map()
     };
@@ -688,6 +704,7 @@ const arenaFlight = (() => {
         else sendChannel(s.hostCombat, ['wings', s.life, p.wingMarks]);
       }
       const vel = paused ? [0, 0, 0] : p.vel.toArray();
+      const batch = s.shots.length ? s.shots.splice(0) : null;
       if (s.isHost) {
         const all = [[0, s.life, p.hp, ...p.pos.toArray(), ...vel, ...p.quat.toArray(), +p.onGround, +p.gearDown]];
         for (const peer of s.peers.values()) {
@@ -699,10 +716,13 @@ const arenaFlight = (() => {
         for (const peer of s.peers.values()) {
           if (peer.flight?.readyState !== 'open' || peer.flight.bufferedAmount >= 8192) continue;
           const rows = all.filter(r => r[0] !== peer.id);
-          peer.flight.send(JSON.stringify([seq, rows]));
+          const peerShots = batch ? batch.filter(sh => sh[0] !== peer.id) : null;
+          peer.flight.send(JSON.stringify(peerShots?.length ? [seq, rows, peerShots] : [seq, rows]));
         }
       } else if (s.hostFlight?.readyState === 'open' && s.hostFlight.bufferedAmount < 4096) {
-        s.hostFlight.send(JSON.stringify([s.seq++, s.life, p.hp, ...p.pos.toArray(), ...vel, ...p.quat.toArray(), +p.onGround, +p.gearDown]));
+        const msg = [s.seq++, s.life, p.hp, ...p.pos.toArray(), ...vel, ...p.quat.toArray(), +p.onGround, +p.gearDown];
+        if (batch) msg.push(batch);
+        s.hostFlight.send(JSON.stringify(msg));
       }
     }
 
@@ -738,6 +758,10 @@ const arenaFlight = (() => {
   function shot(pos, vel, cannon) {
     const s = session;
     if (!s || !s.ready) return;
+    if (s.data) {
+      if (s.shots.length < 16) s.shots.push([s.myId, cannon, ...pos.toArray(), ...vel.toArray()]);
+      return;
+    }
     if (s.isHost) broadcastCombat(s, ['shot', 0, cannon, ...pos.toArray(), ...vel.toArray()]);
     else sendChannel(s.hostCombat, ['shot', cannon, ...pos.toArray(), ...vel.toArray()]);
   }
@@ -745,6 +769,11 @@ const arenaFlight = (() => {
   function hit(zone, attacker) {
     const s = session;
     if (!s || !s.ready) return;
+    if (s.data) {
+      const now = performance.now();
+      if (now - (s.lastHit || 0) < 150) return;
+      s.lastHit = now;
+    }
     const attackerId = findPeerByPlane(s, attacker);
     if (attackerId < 0) return;
     if (s.isHost) {
