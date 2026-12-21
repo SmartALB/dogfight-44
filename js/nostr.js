@@ -21,6 +21,39 @@ const nostrArena = (() => {
   const connection = document.getElementById('arena-connection');
   const dataMode = () => connection.value === 'nostr';
   const endpoint = document.getElementById('arena-endpoint');
+  const dataButton = document.getElementById('arena-data-test');
+  const dataResult = document.getElementById('arena-data-result');
+  let dataProbe;
+
+  function cancelDataTest() {
+    dataProbe?.abort();
+    dataProbe = null;
+    dataButton.disabled = false;
+    dataResult.textContent = '';
+  }
+
+  async function testData() {
+    if (!dataMode() || dataProbe) return;
+    const url = dataEndpoint();
+    if (!url) {
+      dataResult.textContent = L().arena.dataInvalid;
+      endpoint.focus();
+      return;
+    }
+    const run = dataProbe = new AbortController();
+    dataButton.disabled = true;
+    dataResult.textContent = L().hangar.dataTesting;
+    try {
+      const { error, auth, rtt } = await testNostrData(url, run.signal);
+      if (run.signal.aborted) return;
+      dataResult.textContent = error ? L().networkStatus[error] || L().networkStatus.relay :
+        `${L().hangar.dataPassed} · RTT ${rtt} ms · NIP-42: ${auth}/2`;
+    } catch {
+      if (!run.signal.aborted) dataResult.textContent = L().networkStatus.relay;
+    } finally {
+      if (dataProbe === run) { dataProbe = null; dataButton.disabled = false; }
+    }
+  }
   const turnPassword = document.getElementById('turn-password');
   const testButton = document.getElementById('arena-test');
   const testResult = document.getElementById('arena-test-result');
@@ -149,6 +182,7 @@ const nostrArena = (() => {
   }
 
   function syncConnection() {
+    cancelDataTest();
     cancelProbe();
     const direct = connection.value === 'direct';
     const data = dataMode();
@@ -328,6 +362,7 @@ const nostrArena = (() => {
   }
 
   function take() {
+    cancelDataTest();
     if (activeProbe?.compareIP || (ipMismatch && connection.value === 'direct' && !window.confirm(L().hangar.ipConfirm))) {
       document.getElementById('arena-advanced').open = true;
       connection.focus();
@@ -731,6 +766,9 @@ const nostrArena = (() => {
       try { localStorage.setItem(policyKey, connection.value); } catch { /* Tab only. */ }
     };
     syncConnection();
+    dataButton.onclick = testData;
+    endpoint.addEventListener('input', cancelDataTest);
+    window.addEventListener('pagehide', cancelDataTest);
     testButton.onclick = () => testConnection();
     ipButton.onclick = () => testConnection(true);
     document.getElementById('arena-turn').addEventListener('input', cancelProbe);
@@ -758,6 +796,7 @@ const nostrArena = (() => {
         show(message);
         updatePanel();
       } else {
+        cancelDataTest();
         cancelProbe();
         stopBrowse();
         reset();

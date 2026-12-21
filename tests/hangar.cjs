@@ -61,7 +61,7 @@ const { pathToFileURL } = require('node:url');
     await send('Network.enable');
     const flightTest = dataTest || process.argv.includes('--flight');
     if (dataTest) {
-      relay = require('../tools/nostr/local-relay.cjs')();
+      relay = require('../tools/nostr/local-relay.cjs')(0, true);
       await require('node:events').once(relay, 'listening');
       await send('Page.addScriptToEvaluateOnNewDocument', { source: `
         // Host has no API, guest has a blocked API and must honor the invite.
@@ -76,13 +76,13 @@ const { pathToFileURL } = require('node:url');
         };
       ` });
     }
-    if (flightTest) {
+    if (flightTest && !(dataTest && process.argv.includes('--existing-local'))) {
       server = require('../server/local.cjs');
       server.logDirectory = path.join(profile, 'telemetry');
       await new Promise((resolve, reject) => {
         server.once('error', reject).listen(8045, '127.0.0.1', resolve);
       });
-    } else await send('Network.setBlockedURLs', { urls: ['http://*', 'https://*'] });
+    } else if (!flightTest) await send('Network.setBlockedURLs', { urls: ['http://*', 'https://*'] });
     const evaluate = async expression => {
       const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || 'Evaluation failed');
@@ -110,6 +110,28 @@ const { pathToFileURL } = require('node:url');
       })()`);
       assert.doesNotMatch(gpu, /swiftshader|llvmpipe|software/i);
       console.log(gpu);
+      let events = 0;
+      relay.on('connection', client => client.on('message', raw => {
+        if (JSON.parse(raw)[0] === 'EVENT') events++;
+      }));
+      relay.rejectAuth = true;
+      await evaluate(`(async () => {
+        const id = name => document.getElementById(name);
+        id('opt-mode').value = 'arena';
+        syncModeOptionVisibility();
+        id('arena-endpoint').value = 'ws://127.0.0.1:${relay.address().port}';
+        await id('arena-data-test').onclick();
+        if (id('arena-data-result').textContent !== L().networkStatus.dataAuth) throw Error('Missing AUTH error');
+      })()`);
+      assert.equal(events, 0);
+      relay.rejectAuth = false;
+      await evaluate(`(async () => {
+        await document.getElementById('arena-data-test').onclick();
+        const result = document.getElementById('arena-data-result').textContent;
+        if (!result.includes('NIP-42: 2/2') || !result.includes('RTT')) throw Error(result);
+      })()`);
+      assert.equal(events, 2);
+      console.log('PASS: rejected AUTH blocks publishing, accepted NIP-42 probe sends exactly two events');
       await evaluate(`(async () => {
         const id = (name, w = window) => w.document.getElementById(name);
         const endpoint = 'ws://127.0.0.1:${relay.address().port}';

@@ -74,7 +74,7 @@ were hidden. Only TURN-only mode restricts the WebRTC candidates signaled.
 Select **Advanced → Your connection → Nostr relay (experimental)** before
 creating a private invite. Each pilot enters the same trusted `wss://` relay
 manually. The `dn1` invite selects this mode but never supplies a server.
-There is no public listing, signer, ICE gathering or WebRTC fallback. Opening
+There is no public listing, extension signer, ICE gathering or WebRTC fallback. Opening
 the normal lobby before selecting this mode can still contact public relays.
 
 Use only a relay you operate or have permission to use for game traffic.
@@ -84,6 +84,15 @@ source addresses, ephemeral public keys, timing and message sizes. Ephemeral
 does not guarantee deletion. Motion runs at 10 Hz (5 Hz under backpressure
 or with more than three remote planes). Missing combat sequence numbers or
 relay failure can disconnect pilots. This is not a VPN routing test.
+
+**Test Nostr relay** opens two temporary connections on explicit click.
+Each answers an initial [NIP-42](https://github.com/nostr-protocol/nips/blob/master/42.md)
+challenge with a fresh pilot key, never a personal key. The test exchanges
+two encrypted kind 24446 events and checks both delivery and acknowledgement.
+RTT measures one encrypted round trip after setup, not sustained performance.
+`NIP-42: 0/2` means neither connection authenticated (e.g. the local relay);
+`2/2` means both did. Rejected authentication stops the connection. A successful
+test is not permission to run sustained traffic.
 
 **Local test:** With the dependencies from `tools/nostr/package-lock.json`
 installed, run these from the repository root in separate terminals:
