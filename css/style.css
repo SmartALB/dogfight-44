@@ -86,6 +86,11 @@
     letter-spacing: 1px; text-transform: uppercase;
   }
 
+  #arena-route {
+    top: calc(100% + 24px); white-space: pre-line; font-size: 10px;
+    letter-spacing: 0; width: max-content; max-width: 100%; line-height: 1.4;
+  }
+
   /* Bottom-Left Flight Data */
   #flight-panel {
     position: absolute; bottom: 16px; left: 16px;

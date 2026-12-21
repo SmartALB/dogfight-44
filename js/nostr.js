@@ -20,6 +20,9 @@ const nostrArena = (() => {
   const publicBox = document.getElementById('arena-public');
   const connection = document.getElementById('arena-connection');
   const turnPassword = document.getElementById('turn-password');
+  const testButton = document.getElementById('arena-test');
+  const testResult = document.getElementById('arena-test-result');
+  let activeProbe = null;
   const launch = document.getElementById('btn-launch');
   let hosting = false;
   let pending = null, message = '', browser = null, selectedLobby = null;
@@ -135,6 +138,7 @@ const nostrArena = (() => {
   }
 
   function syncConnection() {
+    cancelProbe();
     const direct = connection.value === 'direct';
     document.getElementById('arena-turn').hidden = direct;
     document.getElementById('arena-direct-note').hidden = !direct;
@@ -162,7 +166,69 @@ const nostrArena = (() => {
     } catch { return null; }
   }
 
+  function cancelProbe() {
+    activeProbe?.finish('');
+    testResult.textContent = '';
+  }
+
+  // Gather locally only. Never send a description or consume a pending invite.
+  async function testConnection() {
+    cancelProbe();
+    const config = connectionConfig();
+    if (!config) {
+      testResult.textContent = L().arena.turnInvalid;
+      return;
+    }
+    const relay = config.iceTransportPolicy === 'relay';
+    const counts = { host: 0, srflx: 0, relay: 0 };
+    const protocols = new Set();
+    const run = { finish };
+    activeProbe = run;
+    let pc, timer;
+    function finish(text) {
+      if (activeProbe !== run) return;
+      activeProbe = null;
+      clearTimeout(timer);
+      pc?.close();
+      testButton.disabled = false;
+      testResult.textContent = text;
+    }
+    function report(timeout) {
+      const tr = L().hangar;
+      const lines = [];
+      if (timeout) lines.push(tr.testTimeout);
+      if (relay) {
+        lines.push(counts.relay && !counts.host && !counts.srflx ? tr.testRelay : tr.testNoRelay);
+      } else {
+        lines.push(`${tr.testDirect}: host ${counts.host} · srflx ${counts.srflx}`);
+        lines.push(counts.srflx ? tr.testPublic : counts.host ? tr.testLocal : tr.testNone);
+      }
+      if (protocols.size) lines.push(`${relay ? tr.turnTransport : 'ICE'}: ${[...protocols].join(' / ')}`);
+      finish([...lines, tr.testScope].join('\n'));
+    }
+    testButton.disabled = true;
+    testResult.textContent = L().hangar.testing;
+    try {
+      pc = new RTCPeerConnection(config);
+      if (relay && pc.getConfiguration().iceTransportPolicy !== 'relay') return finish(L().hangar.testNoRelay);
+      pc.onicecandidate = ({ candidate }) => {
+        if (!candidate) return report(false);
+        if (!candidate.candidate) return;
+        if (relay && candidate.type !== 'relay') return finish(L().hangar.testNoRelay);
+        if (Object.hasOwn(counts, candidate.type)) counts[candidate.type]++;
+        const protocol = relay ? candidate.relayProtocol : candidate.protocol;
+        if (protocol) protocols.add(protocol.toUpperCase());
+      };
+      timer = setTimeout(() => report(true), 10000);
+      pc.createDataChannel('diagnostic');
+      await pc.setLocalDescription();
+    } catch {
+      finish(relay ? L().hangar.testNoRelay : L().hangar.testFailed);
+    }
+  }
+
   function take() {
+    cancelProbe();
     if (!pending && hosting && publicBox.checked) createHostRoom();
     if (!pending) return null;
     if (pending.expires <= now()) { reset(); updatePanel(); show('invalid'); return null; }
@@ -518,6 +584,7 @@ const nostrArena = (() => {
     return { close, publish };
   }
 
+  document.getElementById('arena-unavailable').hidden = !!window.RTCPeerConnection;
   if (supported && panel) {
     modeEl.add(new Option(L().modeArena, 'arena'));
     window.addEventListener('hashchange', readInvite);
@@ -531,7 +598,9 @@ const nostrArena = (() => {
       try { localStorage.setItem(policyKey, connection.value); } catch { /* Tab only. */ }
     };
     syncConnection();
-    window.addEventListener('pagehide', () => { turnPassword.value = ''; reset(); stopBrowse(); });
+    testButton.onclick = testConnection;
+    document.getElementById('arena-turn').addEventListener('input', cancelProbe);
+    window.addEventListener('pagehide', () => { cancelProbe(); turnPassword.value = ''; reset(); stopBrowse(); });
     document.getElementById('arena-host').onclick = () => chooseRole(true);
     document.getElementById('arena-join').onclick = () => chooseRole(false);
     document.getElementById('arena-settings').oninput = () => { reset(); updatePanel(); };
@@ -555,6 +624,7 @@ const nostrArena = (() => {
         show(message);
         updatePanel();
       } else {
+        cancelProbe();
         stopBrowse();
         reset();
         hosting = false;

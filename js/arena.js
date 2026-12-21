@@ -6,6 +6,36 @@ const arenaFlight = (() => {
   let session = null;
   let status = 'waiting';
   const notices = document.getElementById('arena-notices');
+  const route = document.getElementById('arena-route');
+
+  // Only the local side of the selected pair describes our own route.
+  async function localRoute(pc) {
+    if (pc.connectionState !== 'connected') return '';
+    try {
+      const stats = await pc.getStats();
+      const transport = [...stats.values()].find(item => item.type === 'transport' && item.selectedCandidatePairId);
+      const pair = stats.get(transport?.selectedCandidatePairId);
+      const local = stats.get(pair?.localCandidateId);
+      if (!local?.candidateType) return '';
+      const relay = local.candidateType === 'relay';
+      const protocol = relay ? local.relayProtocol : local.protocol;
+      const label = relay ? 'TURN' : local.candidateType.toUpperCase();
+      const rtt = Number.isFinite(pair.currentRoundTripTime) ? `${Math.round(pair.currentRoundTripTime * 1000)} ms` : '';
+      return [label, protocol?.toUpperCase(), rtt].filter(Boolean).join(' ');
+    } catch { return ''; } // Statistics are optional, not part of gameplay.
+  }
+
+  async function updateRoute(s) {
+    const links = s.isHost ? [...s.peers.values()].filter(p => p.plane) : [{ pc: s.hostPc }];
+    const lines = await Promise.all(links.map(async p => {
+      const label = await localRoute(p.pc);
+      return label && links.length > 1 ? `P${p.id + 1}: ${label}` : label;
+    }));
+    if (session !== s) return;
+    route.textContent = lines.filter(Boolean).join('\n');
+    route.hidden = !route.textContent;
+    s.routeTimer = setTimeout(() => updateRoute(s), 3000);
+  }
 
   function notify(key, callsign = '') {
     const item = document.createElement('div');
@@ -494,12 +524,16 @@ const arenaFlight = (() => {
     display();
     if (s.isHost) startHost(s, room);
     else startGuest(s, room);
+    if (session === s) updateRoute(s);
   }
 
   function stop(reason) {
     if (!session) return;
     const old = session;
     session = null;
+    clearTimeout(old.routeTimer);
+    route.hidden = true;
+    route.textContent = '';
     notices.replaceChildren();
     if (reason === 'left' && old.ready && !old.isHost) notify('hostLeft');
     clearTimeout(old.timeout);

@@ -44,6 +44,21 @@ If TURN fails, the game won't switch to a direct connection. The browser remembe
 your mode when local storage is available, but not your server or credentials.
 Check the mode before joining from a different browser or device.
 
+**WebRTC connection test:** In the arena's advanced settings, click **Test WebRTC
+connection** before launching. The test only gathers ICE candidates for your
+selected mode. It contacts Cloudflare STUN in Direct mode or your configured
+TURN service in relay-only mode, without sending an offer to another player.
+It does not display IP addresses, join a match or consume your invitation.
+`host` means a local candidate; `srflx` means a mapped address found via STUN.
+Neither tells you whether a VPN is routing all traffic. If UDP is blocked, try
+a provider-supported `turns:` URL with `?transport=tcp`. A browser that disables
+WebRTC entirely cannot use TURN either.
+
+During play, the radar shows the selected local candidate type or TURN, transport
+and round-trip time when available. Hosts see one entry per connection; guests
+connect only to the host. A selected HOST route does not mean other candidates
+were hidden. Only relay-only mode restricts what the game signals.
+
 ## Controls
 
 Press `M` to switch between keyboard, mouse stick, mouse aim, touch, tilt, and gamepad.

@@ -87,6 +87,59 @@ const { pathToFileURL } = require('node:url');
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
     if (flightTest) {
+      // Exercise the real hangar controls without contacting a public STUN/TURN service.
+      await evaluate(`(async () => {
+        const byId = id => document.getElementById(id);
+        const mode = byId('arena-connection'), button = byId('arena-test');
+        const result = () => byId('arena-test-result').textContent;
+        const original = window.RTCPeerConnection;
+        const created = [];
+        let types = ['host', 'srflx'];
+        window.RTCPeerConnection = class {
+          constructor(config) { this.config = config; created.push(this); }
+          getConfiguration() { return this.config; }
+          createDataChannel() {}
+          close() { this.closed = true; }
+          async setLocalDescription() {
+            if (!types) return;
+            for (const type of types) this.onicecandidate({ candidate: {
+              type, candidate: 'fixture', address: '192.0.2.1', protocol: 'udp',
+              relayProtocol: type === 'relay' ? 'tls' : undefined
+            } });
+            this.onicecandidate({ candidate: null });
+          }
+        };
+        try {
+          button.click();
+          if (!result().includes(L().hangar.testPublic) || result().includes('192.0.2.1')) throw Error('STUN result');
+          types = [];
+          button.click();
+          if (!result().includes(L().hangar.testNone)) throw Error('No candidates');
+          mode.value = 'relay';
+          mode.onchange();
+          const before = created.length;
+          button.click();
+          if (created.length !== before || result() !== L().arena.turnInvalid) throw Error('Invalid TURN');
+          byId('turn-url').value = 'turns:example.invalid:443?transport=tcp';
+          byId('turn-user').value = 'fixture';
+          byId('turn-password').value = 'fixture-password';
+          types = ['relay'];
+          button.click();
+          if (!result().includes(L().hangar.testRelay) || !result().includes('TLS') ||
+              result().includes('fixture')) throw Error('Relay diagnostics');
+          types = ['relay', 'host'];
+          button.click();
+          if (result() !== L().hangar.testNoRelay) throw Error('Mixed candidates');
+          types = null;
+          button.click();
+          if (!button.disabled) throw Error('Probe not running');
+          mode.value = 'direct';
+          mode.onchange();
+          if (result() || button.disabled || created.some(pc => !pc.closed) ||
+              created.slice(before).some(pc => pc.config.iceTransportPolicy !== 'relay')) throw Error('Cleanup or direct fallback');
+        } finally { window.RTCPeerConnection = original; }
+      })()`);
+      console.log('PASS: WebRTC diagnostics, relay isolation, redaction and cancellation');
       const logging = process.argv.includes('--telemetry');
       await evaluate(`(async () => {
         const second = document.createElement('iframe');
@@ -159,6 +212,35 @@ const { pathToFileURL } = require('node:url');
         startArena();
         if (planes.length !== 2 || gameMode !== 'duel') throw Error('Duel failed');
         openHangar();
+
+        // Use real WebRTC between the two frames, with in-memory signaling only.
+        const room = { arena: true, mode: 'ffa', max: 2, name: 'Local',
+          rtcConfig: { iceTransportPolicy: 'all', iceServers: [] } };
+        let host, receiveOffer;
+        nostrArena.take = () => ({ ...room, slot: 0 });
+        nostrArena.host = (_, callbacks) => {
+          host = callbacks;
+          return { close() {}, clearPending() {}, setPlayers() {},
+            sendOffer: (_, sdp) => receiveOffer({ type: 'offer', sdp }) };
+        };
+        const guest = wing.eval('nostrArena');
+        guest.take = () => ({ ...room, slot: 1 });
+        guest.join = (_, receive) => {
+          receiveOffer = receive;
+          return { close() {}, publish: (type, sdp) => host.onAnswer('guest', { type, sdp }) };
+        };
+        for (const w of [window, wing]) {
+          w.document.getElementById('opt-mode').value = 'arena';
+          w.startArena();
+        }
+        await host.onHello('guest');
+        const route = w => w.document.getElementById('arena-route');
+        await wait(() => [window, wing].every(w => !route(w).hidden && route(w).textContent.startsWith('HOST ')));
+        for (const w of [wing, window]) {
+          w.document.getElementById('opt-mode').value = 'duel';
+          w.openHangar();
+          if (!route(w).hidden || route(w).textContent) throw Error('Stale network route');
+        }
       })()`);
       assert.deepEqual(exceptions, []);
       if (logging) {

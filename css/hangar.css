@@ -91,6 +91,7 @@
 #arena-panel { min-width: 0; border: 1px solid var(--hangar-line); padding: 12px; border-radius: 6px; }
 #arena-panel p { margin: 8px 0; font-size: 12px; line-height: 1.5; color: var(--hangar-muted); }
 #arena-panel #arena-message { color: var(--hangar-accent); }
+#arena-panel #arena-test-result { white-space: pre-line; color: var(--hangar-ink); }
 .nostr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .nostr-actions button, #arena-link, #arena-refresh { background: #14221f; border: 1px solid var(--hangar-line); border-radius: 4px; color: var(--hangar-ink); padding: 9px; font-size: 13px; }
 .nostr-actions button:not(:disabled), #arena-refresh { cursor: pointer; border-color: var(--hangar-accent); }

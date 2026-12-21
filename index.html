@@ -41,6 +41,7 @@
     </div>
     <canvas id="radar-canvas" width="400" height="400"></canvas>
     <div class="radar-label"><b id="radar-course"></b> · <span id="radar-range"></span></div>
+    <div class="radar-label" id="arena-route" hidden></div>
   </div>
 
   <div id="warnings">
@@ -209,6 +210,7 @@
           </select>
         </label>
         <p id="mission-brief" class="mission-brief field-wide"></p>
+        <p id="arena-unavailable" class="mission-brief field-wide" data-hangar-text="noWebRTC" hidden></p>
         <div id="arena-panel" class="field-wide" hidden>
           <div class="nostr-actions arena-choice">
             <button type="button" id="arena-join" aria-controls="arena-guest" aria-pressed="true" data-hangar-text="arenaJoin"></button>
@@ -277,6 +279,11 @@
               </label>
               <p class="field-wide" data-hangar-text="turnHint"></p>
             </div>
+            <div class="nostr-actions">
+              <button type="button" id="arena-test" data-hangar-text="testConnection"></button>
+            </div>
+            <p data-hangar-text="testPrivacy"></p>
+            <p id="arena-test-result" role="status" aria-live="polite"></p>
             <label class="opt-label"><input id="arena-login" type="checkbox" autocomplete="off">
               <span data-hangar-text="nostrLogin"></span></label>
             <p data-hangar-text="nostrPrivacy"></p>
