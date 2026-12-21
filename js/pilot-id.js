@@ -12,6 +12,7 @@ const pilotID = (() => {
   const el = name => document.getElementById('pilot-' + name);
   const qr = el('qr');
   const uriField = el('uri');
+  const openAmber = el('open-amber');
   const bunkerField = el('bunker-url');
   const bunkerError = el('bunker-error');
   const copyStatus = el('copy-status');
@@ -126,6 +127,8 @@ const pilotID = (() => {
   };
   function hideQR() {
     el('pairing').hidden = true;
+    openAmber.hidden = true;
+    openAmber.removeAttribute('href');
     uriField.value = '';
     copyStatus.textContent = '';
     qr.hidden = true;
@@ -366,6 +369,10 @@ const pilotID = (() => {
         const pairing = BunkerSigner.fromURI(a.key, uri, params, a.abort.signal);
         render('pilotScan');
         uriField.value = uri;
+        if (/Android/i.test(navigator.userAgent)) {
+          openAmber.href = uri;
+          openAmber.hidden = false;
+        }
         el('pairing').hidden = false;
         qr.hidden = false;
         el('qr-wrap').hidden = false;

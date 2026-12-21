@@ -281,8 +281,13 @@ const { pathToFileURL } = require('node:url');
           if (!id('qr').hidden || id('state').textContent !== L().hangar.pilotOffline) throw Error('Offline QR shown');
           offline = false;
           id('open').click();
+          Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (Linux; Android 14)' });
           const pending = id('amber').onclick();
           await new Promise(resolve => setTimeout(resolve,1300));
+          delete navigator.userAgent;
+          const amberLink = id('open-amber');
+          if (amberLink.hidden || amberLink.getAttribute('href') !== pairingUri ||
+              amberLink.textContent !== L().hangar.pilotOpenAmber) throw Error('Missing Android Amber link');
           if (id('qr').hidden || !id('diagnosis').textContent.includes('relay.primal.net: ✓') ||
               !id('diagnosis').textContent.includes(L().hangar.pilotUnmatched)) throw Error('Missing pairing diagnostics');
           const field = id('uri');
@@ -303,6 +308,7 @@ const { pathToFileURL } = require('node:url');
           } finally { delete navigator.clipboard; }
           id('close').click();
           await Promise.race([pending,new Promise((_,reject) => setTimeout(() => reject(Error('Cancellation timeout')),2000))]);
+          if (!amberLink.hidden || amberLink.hasAttribute('href')) throw Error('Amber link retained after cancellation');
           if (pilotID.selected || !id('qr').hidden || field.value || !id('pairing').hidden ||
               id('copy-status').textContent) throw Error('Closing dialog left pairing active');
           respond = true;
