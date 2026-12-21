@@ -367,7 +367,10 @@ const { pathToFileURL } = require('node:url');
         await wait(() => Math.abs(guest.eval('planes[1].pos.x')) < 10 && planes[1].hp === 1);
         fireProjectile(playerPlane, false, 2);
         await wait(() => playerPlane.kills === 1 && !planes[1].alive);
-        id('respawn-plane', guest).value = 'me262';
+        const respawnPicker = id('respawn-plane', guest);
+        if (!respawnPicker.options.length || [...respawnPicker.options].some(o => o.textContent.includes('undefined')))
+          throw Error('Malformed respawn aircraft option');
+        respawnPicker.value = 'me262';
         id('btn-respawn', guest).click();
         await wait(() => planes[1].alive && planes[1].spec.id === 'me262');
         if (window.signatures !== undefined) {

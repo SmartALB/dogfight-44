@@ -311,12 +311,14 @@ function syncRespawnPlanePicker(show) {
   wrap.hidden = !show;
   if (!show || !playerPlane) return;
   if (label) label.textContent = L().respawnPlane;
-  if (!select.options.length) {
-    for (const s of Object.values(nationalFleets).flat()) {
-      select.add(new Option(`${s.flag} ${s.name}`, s.id));
-    }
-    select.onchange = () => select.blur();
-  }
+  const nations = L().nations;
+  select.replaceChildren(...Object.entries(nationalFleets).map(([key, fleet]) => {
+    const group = document.createElement('optgroup');
+    group.label = nations[key];
+    group.append(...fleet.map(s => new Option(s.name, s.id)));
+    return group;
+  }));
+  select.onchange = () => select.blur();
   select.value = playerPlane.spec.id;
 }
 
