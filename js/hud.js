@@ -269,6 +269,24 @@ function updateMarkers() {
     markersLayer.appendChild(div);
   }
 
+  // 3a. Render player's own callsign above the aircraft in external (chase) view
+  if (inputOpts.cameraMode === 'chase' && playerPlane.alive && playerPlane.callsign) {
+    _v1.copy(playerPlane.pos).project(camera);
+    if (_v1.z <= 1) {
+      const sx = (_v1.x * 0.5 + 0.5) * w;
+      const sy = (-_v1.y * 0.5 + 0.5) * h;
+      const div = document.createElement('div');
+      div.className = 'tgt-marker self ' + playerPlane.side;
+      div.style.left = sx + 'px';
+      div.style.top = Math.max(24, sy - 46) + 'px';
+      const pill = document.createElement('div');
+      pill.className = 'tgt-pill';
+      pill.textContent = playerPlane.callsign;
+      div.appendChild(pill);
+      markersLayer.appendChild(div);
+    }
+  }
+
   // 3b. Render Airfield AA Flak markers + live health bars when Flak is enabled & within attack range
   if (inputOpts.flakEnabled && typeof flakBatteries !== 'undefined') {
     for (let f = 0; f < flakBatteries.length; f++) {

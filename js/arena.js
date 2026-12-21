@@ -480,7 +480,7 @@ const arenaFlight = (() => {
         const flightCh = link?.flight || pc.createDataChannel('flight', { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
         const combatCh = link?.combat || pc.createDataChannel('combat', { negotiated: true, id: 1 });
         const team = pickTeam(s);
-        const callsign = identity ? `Nostr ${identity.slice(0, 10)}` : `Pilot ${id + 1}`;
+        const callsign = identity ? `${DuelCrypto.npubEncode(identity).slice(0, 14)}…` : `Pilot ${id + 1}`;
         const peer = {
           id, pub: guestPub, pc, flight: flightCh, combat: combatCh, team, callsign,
           plane: null, life: 0, received: -1, time: performance.now(), renderTime: performance.now(),

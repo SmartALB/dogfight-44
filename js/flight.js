@@ -215,7 +215,7 @@ const flight = (() => {
     channel.onmessage = e => { if (session === s) receive(s, e.data); };
     async function negotiate(description, identity) {
       if (session !== s) return;
-      if (identity) s.callsign = `Nostr ${identity.slice(0, 10)}`;
+      if (identity) s.callsign = `${DuelCrypto.npubEncode(identity).slice(0, 14)}…`;
       clearTimeout(s.timeout);
       s.timeout = setTimeout(() => fail('ice'), 30000);
       try {

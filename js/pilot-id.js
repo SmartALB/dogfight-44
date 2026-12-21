@@ -233,7 +233,7 @@ const pilotID = (() => {
           proof.content !== expected.content || !Number.isInteger(proof.created_at) ||
           proof.created_at > now + 60 || proof.created_at < expires - 7260 || expires < now ||
           JSON.stringify(proof.tags) !== JSON.stringify(expected.tags) || !verifyEvent(proof)) return null;
-      return name ? `✓ ${name}` : `✓ Nostr · ${proof.pubkey.slice(0, 10)}`;
+      return name ? `✓ ${name}` : `✓ ${npubEncode(proof.pubkey).slice(0, 14)}…`;
     } catch { return null; }
   }
   async function sign(room) {

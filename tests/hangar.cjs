@@ -273,8 +273,8 @@ const { pathToFileURL } = require('node:url');
           const nameless = finalizeEvent({ kind:24445, content:'Dogfight 44: pilot identity',
             created_at:Math.floor(Date.now()/1000),
             tags:[['arena',host],['p',client],['expiration',String(expires)],['name','']] },user);
-          if (pilotID.verified(nameless,host,expires,client) !== '✓ Nostr · ' + pub.slice(0,10))
-            throw Error('Missing pubkey fallback for nameless profile');
+          if (pilotID.verified(nameless,host,expires,client) !== '✓ ' + DuelCrypto.npubEncode(pub).slice(0,14) + '…')
+            throw Error('Missing npub fallback for nameless profile');
           const fake = JSON.parse(JSON.stringify(proof));
           fake.tags[3][1] = 'FakeName';
           if (pilotID.verified(fake,host,expires,client)) throw Error('Accepted tampered name');
@@ -374,6 +374,15 @@ const { pathToFileURL } = require('node:url');
           if (signatures !== 1 || planes[1].callsign !== '✓ GuestTest' ||
               guest.eval('planes[1].callsign') !== '✓ AmberTest' ||
               guest.eval('playerPlane.callsign') !== '✓ GuestTest') throw Error('Identity mismatch after respawn');
+          const prevCam = inputOpts.cameraMode;
+          inputOpts.cameraMode = 'chase';
+          updateMarkers();
+          const selfLabel = document.querySelector('#markers-layer .tgt-marker.self .tgt-pill')?.textContent;
+          inputOpts.cameraMode = 'cockpit';
+          updateMarkers();
+          const cockpitSelf = document.querySelector('#markers-layer .tgt-marker.self');
+          inputOpts.cameraMode = prevCam;
+          if (selfLabel !== '✓ AmberTest' || cockpitSelf) throw Error('Chase self label mismatch: ' + selfLabel);
           id('pilot-remember').checked = true;
           await id('pilot-remember').onchange();
           if (!await readPairing()) throw Error('Pairing not stored');
