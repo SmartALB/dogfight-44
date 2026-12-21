@@ -141,8 +141,14 @@ const { pathToFileURL } = require('node:url');
         if (!wing.eval('!gameActive && !matchEnded && planes[1].kills === 1 && !playerPlane.alive')) {
           throw Error('Kill not mirrored');
         }
+        wing.document.getElementById('respawn-plane').value = 'me262';
         wing.document.getElementById('btn-respawn').click();
         await wait(() => planes[1].alive && planes[1].hp === planes[1].spec.hp);
+        if (planes[1].spec.id !== 'me262' ||
+            wing.document.getElementById('hud-plane-name').textContent !== planes[1].spec.name.toUpperCase() ||
+            wing.eval('playerPlane.callsign') !== wing.eval('L().you') + ' (' + planes[1].spec.name + ')') {
+          throw Error('Respawn aircraft, HUD or callsign mismatch');
+        }
         if (!wing.eval('gameActive && playerPlane.alive && planes[1].kills === 1') ||
             playerPlane.kills !== 1 || !flight.ready) throw Error('Respawn lost score or session');
         wing.openHangar();

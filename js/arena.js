@@ -134,7 +134,10 @@ const arenaFlight = (() => {
       const idx = planes.indexOf(peer.plane);
       if (idx >= 0) planes.splice(idx, 1);
     }
-    const plane = new Aircraft(id + 10, AIRCRAFT_SPECS[specId], false, callsign || `Pilot ${id + 1}`);
+    // Slot 0 is the host. Its local "YOU (...)" is not a guest-facing identity.
+    const spec = AIRCRAFT_SPECS[specId];
+    const name = id === 0 ? `Pilot 1 (${spec.name})` : callsign || `Pilot ${id + 1}`;
+    const plane = new Aircraft(id + 10, spec, false, name);
     plane.side = s.mode === 'team' ? team : (team === 'axis' ? 'axis' : 'allied');
     plane.kills = kills || 0;
     spawnAtSlot(plane, id, s.mode, team);
@@ -655,9 +658,9 @@ const arenaFlight = (() => {
     s.credit = 0;
     s.collideCooldown = 0;
     if (typeof specId === 'string' && Object.hasOwn(AIRCRAFT_SPECS, specId) && specId !== playerPlane.spec.id) {
-      const { kills, callsign } = playerPlane;
+      const { kills } = playerPlane;
       scene.remove(playerPlane.mesh);
-      playerPlane = planes[0] = new Aircraft(0, AIRCRAFT_SPECS[specId], true, callsign);
+      playerPlane = planes[0] = createPlayerAircraft(AIRCRAFT_SPECS[specId]);
       playerPlane.side = s.mode === 'team' ? s.team : playerPlane.spec.side;
       playerPlane.kills = kills;
     }

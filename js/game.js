@@ -146,6 +146,13 @@ function teamRoster(pool, count) {
     i < count - slots ? fighters[(i + fighterOffset) % fighters.length] : strike[(i + offset) % strike.length]);
 }
 
+function createPlayerAircraft(spec) {
+  const plane = new Aircraft(0, spec, true, `${L().you} (${spec.name})`);
+  document.getElementById('hud-plane-name').textContent = spec.name.toUpperCase();
+  sound.setAircraft(spec.id);
+  return plane;
+}
+
 function startArena() {
   const mode = document.getElementById('opt-mode').value;
   const invite = mode === 'arena' ? nostrArena.take() : null;
@@ -204,8 +211,7 @@ function startArena() {
     [pSpec.side]: getAircraftNation(selectedSpecId),
     [opposite]: document.getElementById('opt-nation').value
   } : null;
-  sound.setAircraft(pSpec.id);
-  playerPlane = new Aircraft(0, pSpec, true, L().you + ' (' + pSpec.name.split(' ')[0] + ')');
+  playerPlane = createPlayerAircraft(pSpec);
   spawnPlaneInArena(playerPlane);
   planes.push(playerPlane);
 
@@ -266,7 +272,6 @@ function startArena() {
   }
   updateScoreUI();
 
-  document.getElementById('hud-plane-name').textContent = pSpec.name.toUpperCase();
   document.getElementById('menu-overlay').style.display = 'none';
   document.getElementById('death-overlay').style.display = 'none';
   document.getElementById('pause-overlay').style.display = 'none';

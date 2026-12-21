@@ -69,9 +69,9 @@ const flight = (() => {
     s.credit = 0;
     s.collideCooldown = 0;
     if (typeof specId === 'string' && Object.hasOwn(AIRCRAFT_SPECS, specId) && specId !== playerPlane.spec.id) {
-      const { kills, callsign } = playerPlane;
+      const { kills } = playerPlane;
       scene.remove(playerPlane.mesh);
-      playerPlane = planes[0] = new Aircraft(0, AIRCRAFT_SPECS[specId], true, callsign);
+      playerPlane = planes[0] = createPlayerAircraft(AIRCRAFT_SPECS[specId]);
       playerPlane.kills = kills;
     }
     spawnAtSeat(playerPlane, s.slot);
