@@ -91,10 +91,50 @@
 #arena-panel { min-width: 0; border: 1px solid var(--hangar-line); padding: 12px; border-radius: 6px; }
 #arena-panel p { margin: 8px 0; font-size: 12px; line-height: 1.5; color: var(--hangar-muted); }
 #arena-panel #arena-message { color: var(--hangar-accent); }
-.pilot-card {
-  margin-bottom: 12px; padding: 12px; border: 1px solid var(--hangar-line);
-  border-radius: 8px; background: #101917;
+.menu-header .lang-switch { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; gap: 6px; }
+.pilot-trigger {
+  display: inline-flex; gap: 9px; align-items: center; padding: 5px 12px 5px 6px;
+  min-width: 0; max-width: 100%; border: 1px solid #a68e60; border-radius: 20px;
+  color: var(--hangar-accent); background: #242d23; font-weight: 600; font-size: 13px; cursor: pointer;
 }
+.pilot-trigger:hover { border-color: var(--hangar-accent); background: #344135; }
+.pilot-trigger.connected { border-color: #698f73; color: #b7ecbe; }
+.pilot-avatar {
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  background: #475743; color: #fff3cd; overflow: hidden; flex: none;
+}
+#pilot-photo { width: 26px; height: 26px; object-fit: cover; }
+#pilot-label-top { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 20ch; }
+.pilot-card {
+  margin: auto; padding: 20px; width: min(390px, 92vw); max-height: 90dvh; overflow: auto;
+  border: 1px solid #637760; border-radius: 12px; background: #101917; color: var(--hangar-ink);
+  box-shadow: 0 24px 80px #0009; overscroll-behavior: contain;
+}
+.pilot-card::backdrop { background: #030908c9; }
+#pilot-id [hidden], #menu-overlay .mission-fields > [hidden], #menu-overlay .opt-label[hidden], .pilot-avatar [hidden] { display: none; }
+#pilot-id p { font-size: 12px; line-height: 1.55; }
+#pilot-title { font-size: 17px; }
+#pilot-close { margin-left: auto; font-size: 24px; width: 36px; height: 36px; color: var(--hangar-muted); background: none; border: none; cursor: pointer; }
+#pilot-connect { flex-direction: column; }
+#pilot-id #pilot-connect button { flex: auto; min-height: 44px; font-size: 14px; }
+#pilot-id #pilot-done { border-color: var(--hangar-line); min-height: 40px; }
+#pilot-avatar-choice { margin-top: 12px; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.arena-pilot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-size: 12px; overflow-wrap: anywhere; }
+#arena-pilot-open, #arena-change-plane, #arena-back {
+  background: none; border: none; cursor: pointer; color: var(--hangar-accent);
+  padding: 7px 0; font-size: 12px; font-weight: 600; flex: none;
+}
+#arena-invite { border-bottom: 1px solid var(--hangar-line); margin-bottom: 8px; padding-bottom: 6px; }
+#arena-invite strong { color: var(--hangar-accent); font-size: 15px; }
+#arena-invite .arena-pilot { margin: 0; }
+#arena-back { font-weight: 400; color: var(--hangar-muted); }
+#arena-panel #arena-summary { white-space: pre-line; font-size: 13px; overflow-wrap: anywhere; }
+#arena-panel #arena-message:empty { display: none; }
+#arena-panel #arena-data-hint { margin: 0; }
+#arena-panel #arena-data-result:empty { display: none; }
+#arena-panel #arena-data { padding-block: 6px; }
+#arena-panel .arena-grid :is(input, select) { min-width: 0; width: 100%; }
+#arena-panel #arena-data-test { width: 100%; }
 .pilot-card.connected { border-color: #5d7f5f; background: #12201b; }
 .pilot-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .pilot-head strong { font-size: 12px; letter-spacing: 0.4px; color: var(--hangar-ink); }
@@ -208,7 +248,11 @@
 @media (max-width: 580px) {
   #menu-overlay { padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
   .menu-header { gap: 14px; margin-bottom: 18px; }
-  .menu-header .lang-switch { margin-left: auto; }
+  .menu-header .lang-switch { width: 100%; }
+  .menu-header .pilot-trigger { order: -1; margin-right: auto; }
+  .menu-header :is(.lang-btn, .donate-btn) { padding-inline: 8px; }
+  .menu-header .donate-btn { margin-right: 0; }
+  #btn-launch { max-width: 55%; white-space: normal; }
   .menu-title { font-size: 36px; }
   .hangar-section-head { flex-wrap: wrap; gap: 8px; }
   .fleet-stepper { margin-left: auto; }

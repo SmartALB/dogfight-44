@@ -12,6 +12,10 @@ const pilotID = (() => {
   const el = name => document.getElementById('pilot-' + name);
   const qr = el('qr');
   const remember = el('remember');
+  const dialog = el('id');
+  const photo = el('photo');
+  const avatar = el('avatar-opt');
+  const arenaLogin = document.getElementById('arena-pilot-open');
   let checked = false, checking, stored = false, changing = false;
   let active, state = 'pilotGuest';
   // Observe only the initial NIP-46 subscription. Leave matching the QR
@@ -46,10 +50,24 @@ const pilotID = (() => {
     state = next;
     const connected = !!active?.pub;
     const tr = L().hangar;
-    el('id').classList.toggle('connected', connected);
+    const name = connected ? active.name || shortNpub(active.pub) : tr.pilotGuest;
+    const busy = active?.busy;
+    const status = busy && tr[state] ? tr[state] : state === 'pilotDenied' ? tr.pilotDenied : '';
+    dialog.classList.toggle('connected', connected);
+    el('open').classList.toggle('connected', connected);
+    el('label-top').textContent = connected ? `✓ ${name}` : `${name} · ${tr.pilotLogin}`;
+    el('initial').textContent = connected ? Array.from(name)[0].toUpperCase() : '✈︎';
+    el('close').setAttribute('aria-label', tr.pilotClose);
+    el('done').textContent = connected || checking ? tr.pilotDone : busy ? tr.pilotCancel : tr.pilotContinue;
+    arenaLogin.textContent = connected ? tr.pilotManage : tr.pilotLogin;
+    document.getElementById('arena-pilot-state').textContent = status || (connected ? `✓ ${name}` : name);
+    el('avatar-choice').hidden = !connected || !active.picture;
+    if (connected && active.picture) {
+      el('avatar-hint').textContent = tr.pilotPicture.replace('{host}', active.picture.hostname);
+    }
     el('badge').textContent = connected ? `✓ ${tr.pilotSignedIn}` : tr.pilotGuest;
     el('connect').hidden = !!active || !!checking || changing;
-    el('logout').hidden = !active;
+    el('logout').hidden = !connected;
     el('logout').disabled = changing;
     el('storage').hidden = !active?.key || !active.pub;
     remember.checked = !!active?.saved;
@@ -58,7 +76,7 @@ const pilotID = (() => {
     el('retry').hidden = el('forget').hidden = !showRetry;
     const legacyFound = hasLegacy();
     el('legacy').hidden = el('clear-old').hidden = !legacyFound;
-    el('manage').hidden = !active && !showRetry && !legacyFound;
+    el('manage').hidden = !connected && !showRetry && !legacyFound;
     el('privacy').hidden = connected;
     el('qr-wrap').hidden = qr.hidden && !el('diagnosis').textContent;
     const box = el('state');
@@ -95,6 +113,7 @@ const pilotID = (() => {
   function disconnect(status = 'pilotGuest') {
     const old = active;
     active = null;
+    clearPhoto();
     hideQR();
     if (old) {
       clearTimeout(old.timer);
@@ -112,14 +131,37 @@ const pilotID = (() => {
     return Array.from(value.normalize('NFKC').replace(/[^\p{L}\p{N} ._@-]/gu, '')
       .replace(/\s+/g, ' ').trim()).slice(0, 20).join('');
   }
-  async function profile(pool, pub) {
+  function clearPhoto() {
+    avatar.checked = false;
+    photo.hidden = true;
+    photo.removeAttribute('src');
+    el('initial').hidden = false;
+  }
+  avatar.onchange = () => {
+    if (!avatar.checked || !active?.picture) return clearPhoto();
+    photo.src = active.picture.href;
+  };
+  photo.onload = () => {
+    if (!avatar.checked || photo.src !== active?.picture?.href) return;
+    el('initial').hidden = true;
+    photo.hidden = false;
+  };
+  photo.onerror = clearPhoto;
+  async function profile(pool, pub, pilot) {
     try {
       const event = await pool.get(profileRelays, { kinds: [0], authors: [pub], limit: 1 }, { maxWait: 4000 });
       if (event?.kind === 0 && event.pubkey === pub && event.content.length <= 32768 && verifyEvent(event)) {
         const info = JSON.parse(event.content);
+        // Never contact a profile's image host on sign-in or restore.
+        if (typeof info.picture === 'string' && info.picture.length <= 2048) {
+          try {
+            const url = new URL(info.picture);
+            if (url.protocol === 'https:' && !url.username && !url.password) pilot.picture = url;
+          } catch { /* Invalid image metadata must not hide a valid callsign. */ }
+        }
         return clean(info.display_name) || clean(info.name);
       }
-    } catch { /* Optional metadata. No external images or NIP-05 fetch. */ }
+    } catch { /* Optional metadata. */ }
     finally { pool.close(profileRelays.slice(relays.length)); }
     return '';
   }
@@ -245,11 +287,12 @@ const pilotID = (() => {
       if (a !== active) return;
       if (!hex.test(pub) || (a.saved && pub !== a.expected)) throw Error('identity');
       render('pilotProfile');
-      a.name = await profile(a.pool, pub);
+      a.name = await profile(a.pool, pub, a);
       if (a !== active) return;
       a.pub = pub;
       a.busy = false;
       render('');
+      if (dialog.open && mode === 'extension') dialog.close();
     } catch {
       if (a === active) {
         if (state === 'pilotScan') el('diagnosis').textContent = '';
@@ -293,8 +336,26 @@ const pilotID = (() => {
     } catch { if (a === active) state = 'pilotDenied'; return false; }
     finally { if (a === active) { a.busy = false; render(state === 'pilotSigning' ? '' : state); } }
   }
+  function openDialog() {
+    const extension = !!window.nostr?.signEvent && !!window.nostr?.getPublicKey;
+    const primary = el(extension ? 'extension' : 'amber');
+    el('connect').prepend(primary);
+    el('extension').classList.toggle('pilot-primary', extension);
+    el('amber').classList.toggle('pilot-primary', !extension);
+    resume();
+    render();
+    dialog.showModal();
+    if (!el('connect').hidden) primary.focus();
+  }
+  el('open').onclick = arenaLogin.onclick = openDialog;
+  el('close').onclick = el('done').onclick = () => dialog.close();
+  dialog.addEventListener('close', () => {
+    // Cancel an unfinished interactive pairing; never sign out a connected pilot.
+    if (!dialog.open && active && !active.pub && !checking) disconnect();
+  });
   el('amber').onclick = () => connect('amber');
-  el('extension').onclick = () => connect('extension');
+  el('extension').onclick = () => window.nostr?.signEvent && window.nostr?.getPublicKey
+    ? connect('extension') : render('pilotMissing');
   remember.onchange = () => persist(remember.checked);
   el('retry').onclick = () => { checked = false; return resume(); };
   el('forget').onclick = () => persist(false);

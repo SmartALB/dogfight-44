@@ -119,10 +119,10 @@ async function pilot() {
   const historyOf = p => p.evaluate(() => noticeHistory);
 
   // Host creates a public 4-player FFA arena
-  await host.selectOption('#opt-mode', 'arena');
+  await host.click('#mode-tab-multi');
   assert.ok(await host.isVisible('#arena-lobby-list'));
   assert.ok(await host.isDisabled('#btn-launch'));
-  assert.ok(await host.isHidden('#arena-connection'));
+  assert.ok(await host.isVisible('#arena-connection'));
   await host.click('#arena-host');
   assert.ok(await host.isHidden('#arena-lobby-list'));
   await host.click('#arena-advanced summary');
@@ -144,7 +144,7 @@ async function pilot() {
 
   // Guest 1 & Guest 2 discover the public arena in the lobby and join
   for (const g of [g1, g2]) {
-    await g.selectOption('#opt-mode', 'arena');
+    await g.click('#mode-tab-multi');
     await g.selectOption('#opt-control', 'keyboard');
     await g.waitForFunction(() => document.getElementById('arena-lobby-list').textContent.includes('Test Arena 44'));
     await g.click('.arena-join-btn');
@@ -213,7 +213,7 @@ async function pilot() {
   assert.equal(finalLobby.players, 0);
 
   // Private 1v1 link test (#arena=df2... with max=2, not listed in public lobby)
-  await host.selectOption('#opt-mode', 'arena');
+  await host.click('#mode-tab-multi');
   await host.uncheck('#arena-public');
   await host.click('#arena-create');
   await host.selectOption('#arena-max', '2');

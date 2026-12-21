@@ -135,6 +135,25 @@ const { pathToFileURL } = require('node:url');
       })()`);
       assert.doesNotMatch(gpu, /swiftshader|llvmpipe|software/i);
       console.log(gpu);
+      await evaluate(`(async () => {
+        const id = name => document.getElementById(name);
+        id('pilot-open').click();
+        await pilotID.checking;
+        if (!id('pilot-id').open || id('pilot-connect').hidden || !id('arena-panel').hidden)
+          throw Error('Global guest login unavailable');
+        id('pilot-extension').click();
+        if (!window.nostr && id('pilot-state').textContent !== L().hangar.pilotMissing)
+          throw Error('No guidance for missing extension');
+        id('pilot-done').click();
+        if (id('pilot-id').open || pilotID.selected) throw Error('Guest exit failed');
+        id('mode-tab-multi').click();
+        if (id('arena-panel').hidden || !id('arena-connection').offsetWidth || !id('opt-mode').closest('label').hidden)
+          throw Error('Multiplayer connection not directly accessible');
+        id('arena-pilot-open').click();
+        if (!id('pilot-id').open) throw Error('Missing arena login');
+        id('pilot-close').click();
+      })()`);
+      console.log('PASS: hangar and arena login, guest exit, visible connection selector');
       const motion = await evaluate(`(() => {
         const buf = new ArenaMotion();
         const pose = () => ({pos: new THREE.Vector3(), vel: new THREE.Vector3(140,0,0), quat: new THREE.Quaternion()});
@@ -253,12 +272,14 @@ const { pathToFileURL } = require('node:url');
           await run('amber');
           if (!id('qr').hidden || id('state').textContent !== L().hangar.pilotOffline) throw Error('Offline QR shown');
           offline = false;
+          id('open').click();
           const pending = id('amber').onclick();
           await new Promise(resolve => setTimeout(resolve,1300));
           if (id('qr').hidden || !id('diagnosis').textContent.includes('relay.primal.net: ✓') ||
               !id('diagnosis').textContent.includes(L().hangar.pilotUnmatched)) throw Error('Missing pairing diagnostics');
-          id('logout').click();
+          id('close').click();
           await Promise.race([pending,new Promise((_,reject) => setTimeout(() => reject(Error('Cancellation timeout')),2000))]);
+          if (pilotID.selected || !id('qr').hidden) throw Error('Closing dialog left pairing active');
           respond = true;
           await run('amber');
           if (!queriedRelays.includes('wss://purplepag.es') || !queriedRelays.includes('wss://nos.lol'))
@@ -328,10 +349,18 @@ const { pathToFileURL } = require('node:url');
         await ready;
         const invited = check.contentWindow;
         if (id('arena-preset', invited).value !== 'oa' || !id('arena-endpoint', invited).readOnly) throw Error('Preset not applied');
+        if (id('arena-invite', invited).hidden || !id('arena-roles', invited).hidden ||
+            !id('arena-transport', invited).hidden || !id('arena-preset-label', invited).hidden ||
+            !id('arena-summary', invited).textContent.includes('relay.openagents.com') ||
+            id('btn-launch', invited).textContent !== invited.eval('L().hangar.arenaJoin'))
+          throw Error('Preset invitation not simplified');
         select('ditto', invited);
         if (!id('btn-launch', invited).disabled || !id('arena-message', invited).textContent.includes('openagents')) throw Error('Mismatch not blocked');
         select('oa', invited);
         if (id('btn-launch', invited).disabled) throw Error('Matching relay blocked');
+        id('arena-back', invited).click();
+        if (!id('arena-invite', invited).hidden || id('arena-roles', invited).hidden ||
+            !id('btn-launch', invited).disabled) throw Error('Invitation not dismissed');
         check.remove();
         select('');
         if (id('arena-link').value || id('arena-endpoint').value !== endpoint) throw Error('Stale invite or lost custom address');
@@ -350,6 +379,7 @@ const { pathToFileURL } = require('node:url');
         await loaded;
         const guest = frame.contentWindow;
         if (id('arena-connection', guest).value !== 'nostr') throw Error('Guest mode mismatch');
+        if (id('arena-address', guest).hidden) throw Error('Missing custom relay address');
         id('arena-endpoint', guest).value = endpoint;
         if (window.signatures !== undefined) {
           await guest.eval(\`(async () => {
@@ -363,9 +393,16 @@ const { pathToFileURL } = require('node:url');
               }
             };
             DuelCrypto.SimplePool.prototype.get = async () => DuelCrypto.finalizeEvent({
-              kind:0,tags:[],created_at:Math.floor(Date.now()/1000),content:JSON.stringify({name:'GuestTest'})
+              kind:0,tags:[],created_at:Math.floor(Date.now()/1000),content:JSON.stringify({name:'GuestTest',picture:'https://example.invalid/pilot.png'})
             },key);
+            document.getElementById('pilot-open').click();
+            if (document.getElementById('pilot-connect').firstElementChild.id !== 'pilot-extension')
+              throw Error('Browser signer not preferred');
             await document.getElementById('pilot-extension').onclick();
+            if (!document.getElementById('pilot-label-top').textContent.includes('GuestTest') ||
+                document.getElementById('pilot-avatar-choice').hidden || document.getElementById('pilot-photo').hasAttribute('src'))
+              throw Error('Profile display or image consent failed');
+            document.getElementById('pilot-done').click();
             await startArena();
             if (arenaFlight.active || !document.getElementById('pilot-state').textContent.includes(L().hangar.pilotDenied))
               throw Error('Denied login did not block launch');
@@ -761,6 +798,16 @@ const { pathToFileURL } = require('node:url');
       })()`);
       assert.ok(layout.overflow <= 1, `horizontal overflow at ${width}: ${JSON.stringify(layout)}`);
       assert.ok(layout.buttonVisible, `launch button clipped at ${width}`);
+      assert.ok(await evaluate(`(async () => {
+        const dialog = document.getElementById('pilot-id');
+        document.getElementById('pilot-open').click();
+        await pilotID.checking;
+        const rect = dialog.getBoundingClientRect();
+        const fits = dialog.open && rect.left >= 0 && rect.right <= innerWidth &&
+          rect.top >= 0 && rect.bottom <= innerHeight && dialog.scrollWidth <= dialog.clientWidth + 1;
+        document.getElementById('pilot-close').click();
+        return fits;
+      })()`), `login dialog clipped at ${width}`);
       if (process.env.SCREENSHOT && width === 390) {
         await evaluate(`document.getElementById('menu-overlay').scrollTop=0`);
         const shot = await send('Page.captureScreenshot', { format: 'png' });

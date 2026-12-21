@@ -167,6 +167,10 @@
         <a class="donate-btn" id="btn-donate" href="https://njump.me/npub1lg7fsn24xm47yx7yr7xl2wgwjw2wcn06daxtverq068dtgwkd98sf6ge63" target="_blank" rel="noopener noreferrer">⚡ Spenden</a>
         <button class="lang-btn" id="lang-de">DE</button>
         <button class="lang-btn" id="lang-en">EN</button>
+        <button type="button" class="pilot-trigger" id="pilot-open" aria-haspopup="dialog" aria-controls="pilot-id">
+          <span class="pilot-avatar" aria-hidden="true"><span id="pilot-initial">✈︎</span><img id="pilot-photo" alt="" crossorigin="anonymous" referrerpolicy="no-referrer" hidden></span>
+          <span id="pilot-label-top"></span>
+        </button>
       </div>
     </div>
     <div class="hangar-layout">
@@ -215,21 +219,26 @@
         </label>
         <p id="mission-brief" class="mission-brief field-wide"></p>
         <p id="arena-unavailable" class="mission-brief field-wide" data-hangar-text="noWebRTC" hidden></p>
-        <div id="arena-panel" class="field-wide" hidden>
-          <section id="pilot-id" class="pilot-card">
+          <dialog id="pilot-id" class="pilot-card" aria-labelledby="pilot-title" aria-describedby="pilot-privacy">
             <div class="pilot-head">
-              <strong data-hangar-text="pilotTitle"></strong>
+              <strong id="pilot-title" data-hangar-text="pilotTitle"></strong>
               <span id="pilot-badge" class="pilot-badge"></span>
+              <button type="button" id="pilot-close">×</button>
             </div>
             <div id="pilot-state" role="status" aria-live="polite"></div>
+            <p id="pilot-privacy" class="pilot-privacy" data-hangar-text="pilotPrivacy"></p>
             <div id="pilot-qr-wrap" class="pilot-qr-wrap" hidden>
               <img id="pilot-qr" hidden alt="Amber · Nostr Connect">
               <p id="pilot-diagnosis"></p>
             </div>
             <div class="nostr-actions" id="pilot-connect">
-              <button type="button" id="pilot-amber" class="pilot-primary" data-hangar-text="pilotAmber"></button>
               <button type="button" id="pilot-extension" data-hangar-text="pilotExtension"></button>
+              <button type="button" id="pilot-amber" data-hangar-text="pilotAmber"></button>
             </div>
+            <label id="pilot-avatar-choice" class="opt-label" hidden>
+              <input type="checkbox" id="pilot-avatar-opt" autocomplete="off">
+              <span id="pilot-avatar-hint"></span>
+            </label>
             <label id="pilot-storage" class="opt-label pilot-storage" hidden>
               <input id="pilot-remember" type="checkbox" autocomplete="off">
               <span data-hangar-text="pilotRemember"></span>
@@ -241,14 +250,49 @@
               <button type="button" id="pilot-forget" class="pilot-subtle" hidden data-hangar-text="pilotForget"></button>
               <button type="button" id="pilot-clear-old" class="pilot-subtle" hidden data-hangar-text="pilotClearOld"></button>
             </div>
-            <p id="pilot-privacy" class="pilot-privacy" data-hangar-text="pilotPrivacy"></p>
-          </section>
-          <div class="nostr-actions arena-choice">
+            <div class="nostr-actions"><button type="button" id="pilot-done"></button></div>
+          </dialog>
+        <div id="arena-panel" class="field-wide" hidden>
+          <div id="arena-invite" hidden>
+            <strong data-hangar-text="invited"></strong>
+            <p id="arena-summary"></p>
+            <div class="arena-pilot">
+              <span id="arena-aircraft"></span>
+              <button type="button" id="arena-change-plane" data-hangar-text="changePlane"></button>
+            </div>
+            <button type="button" id="arena-back" data-hangar-text="arenaBack"></button>
+          </div>
+          <div class="nostr-actions arena-choice" id="arena-roles">
             <button type="button" id="arena-join" aria-controls="arena-guest" aria-pressed="true" data-hangar-text="arenaJoin"></button>
             <button type="button" id="arena-host" aria-controls="arena-settings" aria-pressed="false" data-hangar-text="arenaHost"></button>
           </div>
+          <div class="arena-pilot">
+            <span id="arena-pilot-state" role="status"></span>
+            <button type="button" id="arena-pilot-open" aria-haspopup="dialog" aria-controls="pilot-id"></button>
+          </div>
+          <div class="arena-grid" id="arena-transport">
+            <label><span data-hangar-text="arenaConnection"></span>
+              <select id="arena-connection" autocomplete="off">
+                <option value="direct" data-hangar-text="arenaDirect"></option>
+                <option value="nostr" data-hangar-text="arenaNostr"></option>
+                <option value="relay" data-hangar-text="arenaRelay"></option>
+              </select>
+            </label>
+          </div>
           <p id="arena-direct-note" data-hangar-text="arenaDirectNote"></p>
           <p id="arena-relay-note" data-hangar-text="arenaRelayNote" hidden></p>
+          <p id="arena-data-wait" data-hangar-text="dataWait" hidden></p>
+          <div id="arena-data" class="arena-grid" hidden>
+            <label class="field-wide" id="arena-preset-label"><span data-hangar-text="dataPreset"></span>
+              <select id="arena-preset" autocomplete="off">
+                <option value="" data-hangar-text="dataCustom"></option>
+              </select>
+            </label>
+            <label class="field-wide" id="arena-address"><span data-hangar-text="dataAddress"></span>
+              <input id="arena-endpoint" type="url" autocomplete="off" spellcheck="false" placeholder="wss://…">
+            </label>
+            <p class="field-wide" id="arena-data-hint"></p>
+          </div>
           <div id="arena-settings" hidden>
           <div class="arena-grid">
             <label><span data-hangar-text="arenaName"></span>
@@ -268,7 +312,7 @@
               </select>
             </label>
           </div>
-          <label class="opt-label"><input id="arena-public" type="checkbox" autocomplete="off">
+          <label class="opt-label" id="arena-public-option"><input id="arena-public" type="checkbox" autocomplete="off">
             <span data-hangar-text="arenaPublic"></span></label>
           <p id="arena-public-hint" hidden data-hangar-text="arenaPublicHint"></p>
           <div class="nostr-actions" id="arena-private">
@@ -290,29 +334,12 @@
           </div>
           <details id="arena-advanced">
             <summary data-hangar-text="arenaAdvanced"></summary>
-            <div class="arena-grid">
-              <label><span data-hangar-text="arenaConnection"></span>
-                <select id="arena-connection" autocomplete="off">
-                  <option value="direct" data-hangar-text="arenaDirect"></option>
-                  <option value="relay" data-hangar-text="arenaRelay"></option>
-                  <option value="nostr" data-hangar-text="arenaNostr"></option>
-                </select>
-              </label>
-            </div>
-            <div id="arena-data" class="arena-grid" hidden>
-              <label><span data-hangar-text="dataPreset"></span>
-                <select id="arena-preset" autocomplete="off">
-                  <option value="" data-hangar-text="dataCustom"></option>
-                </select>
-              </label>
-              <label class="field-wide"><span data-hangar-text="dataAddress"></span>
-                <input id="arena-endpoint" type="url" autocomplete="off" spellcheck="false" placeholder="wss://…">
-              </label>
-              <p class="field-wide" data-hangar-text="dataHint"></p>
-              <div class="nostr-actions field-wide">
+            <div id="arena-relay-test" class="field-wide" hidden>
+              <div class="nostr-actions">
                 <button type="button" id="arena-data-test" data-hangar-text="dataTest"></button>
               </div>
-              <p class="field-wide" id="arena-data-result" role="status" aria-live="polite"></p>
+              <p data-hangar-text="dataTestHint"></p>
+              <p id="arena-data-result" role="status" aria-live="polite"></p>
             </div>
             <div id="arena-turn" class="arena-grid" hidden>
               <label><span data-hangar-text="turnUrl"></span>

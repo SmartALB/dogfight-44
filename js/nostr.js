@@ -36,6 +36,7 @@ const nostrArena = (() => {
     preset.value = id;
     endpoint.readOnly = !!id;
     endpoint.value = presets.get(id) || customAddress;
+    document.getElementById('arena-address').hidden = !!id;
   }
   function relayChanged() {
     cancelDataTest();
@@ -93,19 +94,46 @@ const nostrArena = (() => {
   let ipMismatch = false;
   let activeProbe = null;
   const launch = document.getElementById('btn-launch');
+  const inviteCard = document.getElementById('arena-invite');
+  const dataPanel = document.getElementById('arena-data');
+  const advanced = document.getElementById('arena-advanced');
+  const relayTest = document.getElementById('arena-relay-test');
   let hosting = false;
   let pending = null, message = '', browser = null, selectedLobby = null;
 
   function updatePanel() {
     if (!panel.hidden) pilotID.resume();
-    const invited = pending && !hosting && !pending.isPublic;
+    const invited = !!pending && !hosting && !pending.isPublic;
+    const tr = L().hangar;
+    const data = dataMode();
+    const mismatch = invited && !!pending.data !== data;
+    const fixedRelay = invited && pending.data && pending.preset && !relayMismatch();
+    inviteCard.hidden = !invited;
+    document.getElementById('arena-roles').hidden = invited;
+    document.getElementById('arena-transport').hidden = invited && pending.data && data;
+    document.getElementById('arena-preset-label').hidden = !!fixedRelay;
+    document.getElementById('arena-address').hidden = !!preset.value;
+    document.getElementById('arena-data-hint').textContent = fixedRelay ? tr.dataInviteHint : tr.dataHint;
+    const testContainer = fixedRelay ? advanced : dataPanel;
+    if (relayTest.parentNode !== testContainer) testContainer.append(relayTest);
+    advanced.hidden = data && !fixedRelay;
+    document.getElementById('arena-unavailable').hidden = !!window.RTCPeerConnection || invited;
+    document.getElementById('arena-data-wait').hidden = !data || invited || hosting;
+    document.getElementById('arena-public-option').hidden = data;
+    document.getElementById('mission-brief').hidden = invited;
+    if (invited) {
+      const mode = pending.mode === 'team' ? tr.inviteTeam : L().modeFfa;
+      const route = pending.data ? `Nostr · ${pending.preset ? new URL(presets.get(pending.preset)).host : tr.dataCustom}` : 'WebRTC';
+      document.getElementById('arena-summary').textContent = `${mode} · ${tr.arenaMax}: ${pending.max}\n${route}`;
+    }
+    launch.textContent = invited ? tr.arenaJoin : L().btnLaunch;
     document.getElementById('arena-host').setAttribute('aria-pressed', String(hosting));
     document.getElementById('arena-join').setAttribute('aria-pressed', String(!hosting));
     document.getElementById('arena-settings').hidden = !hosting;
     document.getElementById('arena-private').hidden = publicBox.checked;
     document.getElementById('arena-public-hint').hidden = !publicBox.checked;
     document.getElementById('arena-guest').hidden = hosting || !!invited || dataMode();
-    launch.disabled = (!pending && !(hosting && publicBox.checked)) || !!relayMismatch();
+    launch.disabled = (!pending && !(hosting && publicBox.checked)) || !!relayMismatch() || mismatch;
     if (hosting || invited || dataMode()) stopBrowse();
     else if (!browser) startBrowse();
     else {
@@ -119,6 +147,7 @@ const nostrArena = (() => {
     if (hosting === asHost) return;
     reset();
     hosting = asHost;
+    if (hosting && dataMode() && !endpoint.value) choosePreset('oa');
     updatePanel();
   }
 
@@ -139,6 +168,7 @@ const nostrArena = (() => {
     message = key;
     if (note) note.textContent = (L().arena?.[key] || L().invite?.[key] || '')
       .replace('{relay}', presets.get(pending?.preset) || '');
+    note.hidden = key === 'guestReady' && !!pending && !pending.isPublic;
   }
 
   function reset() {
@@ -187,6 +217,9 @@ const nostrArena = (() => {
       show(!!pending.data === dataMode() ? 'guestReady' : 'dataRequired');
     } else show('invalid');
     modeEl.dispatchEvent(new Event('change'));
+    if (pending) requestAnimationFrame(() => {
+      if (!inviteCard.hidden && !panel.hidden) inviteCard.scrollIntoView({ block: 'center' });
+    });
   }
 
   function createHostRoom() {
@@ -225,11 +258,11 @@ const nostrArena = (() => {
     const direct = connection.value === 'direct';
     const data = dataMode();
     publicBox.disabled = data;
-    if (data) {
-      publicBox.checked = false;
-      document.getElementById('arena-advanced').open = true;
-    }
-    document.getElementById('arena-data').hidden = !data;
+    if (data) publicBox.checked = false;
+    dataPanel.hidden = !data;
+    relayTest.hidden = !data;
+    advanced.hidden = data;
+    advanced.open = connection.value === 'relay';
     document.getElementById('arena-diagnostics').hidden = data;
     document.querySelector('[data-hangar-text="nostrPrivacy"]').hidden = data;
     document.getElementById('arena-ip-check').hidden = !direct;
@@ -795,7 +828,6 @@ const nostrArena = (() => {
     return { close, publish };
   }
 
-  document.getElementById('arena-unavailable').hidden = !!window.RTCPeerConnection;
   if (supported && panel) {
     for (const [id, url] of presets) preset.add(new Option(new URL(url).host, id));
     preset.onchange = () => { choosePreset(preset.value); relayChanged(); };
@@ -813,6 +845,7 @@ const nostrArena = (() => {
     }
     connection.onchange = () => {
       if (pending && !!pending.data !== dataMode() && (hosting || pending.isPublic)) reset();
+      if (hosting && dataMode() && !endpoint.value) choosePreset('oa');
       syncConnection();
       if (!panel.hidden) updatePanel();
       if (pending && !hosting) show(!!pending.data !== dataMode() ? 'dataRequired' : relayMismatch() ? 'dataMismatch' : 'guestReady');
@@ -828,6 +861,12 @@ const nostrArena = (() => {
     window.addEventListener('pagehide', () => { cancelProbe(); turnPassword.value = ''; reset(); stopBrowse(); });
     document.getElementById('arena-host').onclick = () => chooseRole(true);
     document.getElementById('arena-join').onclick = () => chooseRole(false);
+    document.getElementById('arena-back').onclick = () => {
+      reset();
+      cancelDataTest();
+      updatePanel();
+      document.getElementById('arena-join').focus();
+    };
     document.getElementById('arena-settings').oninput = () => { reset(); updatePanel(); };
     document.getElementById('arena-create').onclick = () => { createHostRoom(); updatePanel(); };
     document.getElementById('arena-refresh').onclick = () => startBrowse();
@@ -849,6 +888,9 @@ const nostrArena = (() => {
         show(message);
         updatePanel();
       } else {
+        document.getElementById('arena-unavailable').hidden = true;
+        document.getElementById('mission-brief').hidden = false;
+        launch.textContent = L().btnLaunch;
         cancelDataTest();
         cancelProbe();
         stopBrowse();

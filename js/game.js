@@ -615,6 +615,7 @@ function updateHangarBrief() {
   const mode = document.getElementById('opt-mode');
   document.getElementById('mission-brief').textContent = tr.briefs[mode.value] || '';
   document.getElementById('launch-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
+  document.getElementById('arena-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
   const runway = mode.value === 'arena' || (mode.value !== 'flight' && document.getElementById('opt-runway-start').checked);
   const start = runway ? tr.runwayStart : tr.airStart;
   const pilot = mode.value === 'arena' && typeof pilotID !== 'undefined' && pilotID.label ? ` · ${pilotID.label}` : '';
@@ -769,7 +770,6 @@ function applyLanguage(lang) {
   }
 
   document.getElementById('controls-summary').innerHTML = tr.controlsSummary;
-  document.getElementById('btn-launch').textContent = tr.btnLaunch;
   document.getElementById('btn-donate').textContent = tr.btnDonate;
   document.getElementById('pause-title').textContent = tr.pauseTitle;
   document.getElementById('pause-sub').innerHTML = tr.pauseSub;
@@ -870,6 +870,10 @@ function syncModeOptionVisibility() {
   for (const opt of modeSel.options) {
     opt.hidden = hasMulti && multiModes.has(opt.value) !== isMulti;
   }
+  modeSel.closest('label').hidden = isMulti && [...modeSel.options].filter(o => !o.hidden).length === 1;
+  document.querySelector('.mission-switches').hidden = isMulti;
+  document.getElementById('opt-flak').closest('label').hidden = isMulti;
+  document.getElementById('opt-friendly-fire').closest('label').hidden = isMulti;
   document.getElementById('opt-runway-start').closest('label').style.display = m === 'arena' ? 'none' : '';
   if (typeof nostrArena !== 'undefined') nostrArena.sync(m === 'arena');
   document.getElementById('wrap-flight-log').style.display = m === 'flight' && !sshFlightTest ? 'flex' : 'none';
@@ -1007,6 +1011,11 @@ if (botsInit) {
   });
 }
 document.getElementById('opt-mode').addEventListener('change', syncModeOptionVisibility);
+document.getElementById('arena-change-plane').onclick = () => {
+  const card = document.querySelector('#plane-grid .selected') || document.getElementById('plane-next');
+  card.focus({ preventScroll: true });
+  card.scrollIntoView({ block: 'center', inline: 'center' });
+};
 document.getElementById('mode-tab-solo').addEventListener('click', () => {
   const sel = document.getElementById('opt-mode');
   if (!multiModes.has(sel.value)) return;
