@@ -850,8 +850,26 @@ function updateRivalPreview() {
 }
 document.getElementById('opt-rival').addEventListener('change', updateRivalPreview);
 
+let lastSoloMode = 'team';
+let lastMultiMode = 'arena';
+const multiModes = new Set(['arena', 'flight']);
+
 function syncModeOptionVisibility() {
-  const m = document.getElementById('opt-mode').value;
+  const modeSel = document.getElementById('opt-mode');
+  const m = modeSel.value;
+  const isMulti = multiModes.has(m);
+  if (isMulti) lastMultiMode = m;
+  else lastSoloMode = m;
+  const hasMulti = [...modeSel.options].some(o => multiModes.has(o.value));
+  const tabs = document.getElementById('mode-group-tabs');
+  if (tabs) {
+    tabs.hidden = !hasMulti;
+    document.getElementById('mode-tab-solo').setAttribute('aria-pressed', String(!isMulti));
+    document.getElementById('mode-tab-multi').setAttribute('aria-pressed', String(isMulti));
+  }
+  for (const opt of modeSel.options) {
+    opt.hidden = hasMulti && multiModes.has(opt.value) !== isMulti;
+  }
   document.getElementById('opt-runway-start').closest('label').style.display = m === 'arena' ? 'none' : '';
   if (typeof nostrArena !== 'undefined') nostrArena.sync(m === 'arena');
   document.getElementById('wrap-flight-log').style.display = m === 'flight' && !sshFlightTest ? 'flex' : 'none';
@@ -989,6 +1007,22 @@ if (botsInit) {
   });
 }
 document.getElementById('opt-mode').addEventListener('change', syncModeOptionVisibility);
+document.getElementById('mode-tab-solo').addEventListener('click', () => {
+  const sel = document.getElementById('opt-mode');
+  if (!multiModes.has(sel.value)) return;
+  sel.value = lastSoloMode;
+  syncModeOptionVisibility();
+});
+document.getElementById('mode-tab-multi').addEventListener('click', () => {
+  const sel = document.getElementById('opt-mode');
+  if (multiModes.has(sel.value)) return;
+  const target = [...sel.options].find(o => o.value === lastMultiMode)
+    || [...sel.options].find(o => o.value === 'arena')
+    || [...sel.options].find(o => o.value === 'flight');
+  if (!target) return;
+  sel.value = target.value;
+  syncModeOptionVisibility();
+});
 document.getElementById('opt-runway-start').addEventListener('change', updateHangarBrief);
 applyLanguage(currentLang);
 syncModeOptionVisibility();

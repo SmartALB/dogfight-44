@@ -8,6 +8,7 @@ const I18N = {
     hangar: {
       eyebrow: 'FLUGBETRIEB / 1944',
       newInvite: 'Einladung erstellen', copyInvite: 'Link kopieren',
+      modeTabSolo: 'Einzelspieler', modeTabMulti: 'Multiplayer',
       arenaJoin: 'Arena beitreten', arenaHost: 'Arena erstellen',
       arenaPublic: 'Öffentlich in der Lobby anzeigen',
       arenaPublicHint: 'Beim Abheben öffnest du die Arena für alle.',
@@ -353,6 +354,7 @@ const I18N = {
     hangar: {
       eyebrow: 'FLIGHT OPERATIONS / 1944',
       newInvite: 'Create invitation', copyInvite: 'Copy link',
+      modeTabSolo: 'Singleplayer', modeTabMulti: 'Multiplayer',
       arenaJoin: 'Join arena', arenaHost: 'Create arena',
       arenaPublic: 'List publicly in the lobby',
       arenaPublicHint: 'Launch to open the arena to everyone.',

@@ -132,6 +132,7 @@
 .nostr-actions button:disabled { opacity: .5; }
 #arena-panel [hidden] { display: none; }
 .arena-choice { margin-bottom: 12px; }
+.mode-group-tabs { margin-bottom: 0; }
 .arena-choice button { flex: 1 1 110px; font-size: 12px; }
 .arena-choice button[aria-pressed=true] { background: var(--hangar-accent); color: #14221f; font-weight: 700; }
 #arena-panel .opt-label, #arena-advanced summary { font-size: 12px; padding: 8px 0; cursor: pointer; }
