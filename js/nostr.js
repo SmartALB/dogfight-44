@@ -97,7 +97,7 @@ const nostrArena = (() => {
   let pending = null, message = '', browser = null, selectedLobby = null;
 
   function updatePanel() {
-    if (dataMode() && !panel.hidden) pilotID.resume();
+    if (!panel.hidden) pilotID.resume();
     const invited = pending && !hosting && !pending.isPublic;
     document.getElementById('arena-host').setAttribute('aria-pressed', String(hosting));
     document.getElementById('arena-join').setAttribute('aria-pressed', String(!hosting));
@@ -224,11 +224,9 @@ const nostrArena = (() => {
     cancelProbe();
     const direct = connection.value === 'direct';
     const data = dataMode();
-    const login = document.getElementById('arena-login');
-    publicBox.disabled = login.disabled = data;
-    login.closest('label').hidden = data;
+    publicBox.disabled = data;
     if (data) {
-      publicBox.checked = login.checked = false;
+      publicBox.checked = false;
       document.getElementById('arena-advanced').open = true;
     }
     document.getElementById('arena-data').hidden = !data;
@@ -411,14 +409,12 @@ const nostrArena = (() => {
     if (!pending && hosting && publicBox.checked) createHostRoom();
     if (!pending) return null;
     if (pending.expires <= now()) { reset(); updatePanel(); show('invalid'); return null; }
-    const login = !!document.getElementById('arena-login')?.checked;
-    if (login && !window.nostr?.signEvent) { show('signer'); return null; }
     if (!!pending.data !== dataMode()) { show('dataRequired'); return null; }
-    if (dataMode() && pilotID.checking) {
+    if (pilotID.checking) {
       const request = pending;
       // Never silently launch as a guest after a failed automatic restore.
       return pilotID.checking.then(restored => !restored && pending === request &&
-        dataMode() && !panel.hidden ? take() : null);
+        !panel.hidden ? take() : null);
     }
     if (relayMismatch()) { show('dataMismatch'); return null; }
     const url = dataMode() && dataEndpoint();
@@ -434,11 +430,11 @@ const nostrArena = (() => {
       document.getElementById('turn-url').focus();
       return null;
     }
-    if (dataMode() && pilotID.selected && !approved) {
+    if (pilotID.selected && !approved) {
       const request = pending;
       return pilotID.sign(request).then(proof => {
-        if (!proof || pending !== request || !dataMode() || modeEl.value !== 'arena' ||
-            dataEndpoint() !== url || !pilotID.selected) return null;
+        if (!proof || pending !== request || modeEl.value !== 'arena' ||
+            (dataMode() && dataEndpoint() !== url) || !pilotID.selected) return null;
         return take(proof);
       });
     }
@@ -446,7 +442,7 @@ const nostrArena = (() => {
     pending = null;
     reset();
     stopBrowse();
-    room.login = login;
+    room.login = false;
     room.proof = approved;
     room.dataUrl = url;
     room.rtcConfig = config;

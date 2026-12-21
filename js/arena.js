@@ -287,7 +287,7 @@ const arenaFlight = (() => {
       const sender = s.peers.get(fromId);
       if (!sender) return;
       if (type === 'hello' && !sender.plane && typeof pkt[1] === 'string' && Object.hasOwn(AIRCRAFT_SPECS, pkt[1])) {
-        if (s.data && pkt[2] != null) {
+        if (pkt[2] != null) {
           const label = pilotID.verified(pkt[2], s.host, s.expires, sender.pub);
           if (!label) return removePeer(s, fromId);
           sender.proof = pkt[2];
@@ -356,12 +356,12 @@ const arenaFlight = (() => {
       if (s.data) {
         if (!Number.isInteger(peerId) || peerId < 0 || peerId >= s.max) return;
         label = `Pilot ${peerId + 1}`;
-        if (proof != null) {
-          label = pilotID.verified(proof, s.host, s.expires, peerId === 0 ? s.host : pub);
-          if (!label || (peerId !== 0 && pub === s.host)) return stop('signer');
-        }
       }
-      const peer = addRemotePlane(s, peerId, specId, label, team, kills, life, s.data && proof);
+      if (proof != null) {
+        label = pilotID.verified(proof, s.host, s.expires, peerId === 0 ? s.host : pub);
+        if (!label || (peerId !== 0 && pub === s.host)) return stop('signer');
+      }
+      const peer = addRemotePlane(s, peerId, specId, label, team, kills, life, proof);
       if (peer) {
         peer.plane.applyWingMarks(marks);
         if (down) {

@@ -212,6 +212,33 @@
         <p id="mission-brief" class="mission-brief field-wide"></p>
         <p id="arena-unavailable" class="mission-brief field-wide" data-hangar-text="noWebRTC" hidden></p>
         <div id="arena-panel" class="field-wide" hidden>
+          <section id="pilot-id" class="pilot-card">
+            <div class="pilot-head">
+              <strong data-hangar-text="pilotTitle"></strong>
+              <span id="pilot-badge" class="pilot-badge"></span>
+            </div>
+            <div id="pilot-state" role="status" aria-live="polite"></div>
+            <div id="pilot-qr-wrap" class="pilot-qr-wrap" hidden>
+              <img id="pilot-qr" hidden alt="Amber · Nostr Connect">
+              <p id="pilot-diagnosis"></p>
+            </div>
+            <div class="nostr-actions" id="pilot-connect">
+              <button type="button" id="pilot-amber" class="pilot-primary" data-hangar-text="pilotAmber"></button>
+              <button type="button" id="pilot-extension" data-hangar-text="pilotExtension"></button>
+            </div>
+            <label id="pilot-storage" class="opt-label pilot-storage" hidden>
+              <input id="pilot-remember" type="checkbox" autocomplete="off">
+              <span data-hangar-text="pilotRemember"></span>
+            </label>
+            <p id="pilot-legacy" hidden data-hangar-text="pilotLegacy"></p>
+            <div class="nostr-actions pilot-manage" id="pilot-manage" hidden>
+              <button type="button" id="pilot-retry" class="pilot-primary" hidden data-hangar-text="pilotRetry"></button>
+              <button type="button" id="pilot-logout" class="pilot-subtle" hidden data-hangar-text="pilotLogout"></button>
+              <button type="button" id="pilot-forget" class="pilot-subtle" hidden data-hangar-text="pilotForget"></button>
+              <button type="button" id="pilot-clear-old" class="pilot-subtle" hidden data-hangar-text="pilotClearOld"></button>
+            </div>
+            <p id="pilot-privacy" class="pilot-privacy" data-hangar-text="pilotPrivacy"></p>
+          </section>
           <div class="nostr-actions arena-choice">
             <button type="button" id="arena-join" aria-controls="arena-guest" aria-pressed="true" data-hangar-text="arenaJoin"></button>
             <button type="button" id="arena-host" aria-controls="arena-settings" aria-pressed="false" data-hangar-text="arenaHost"></button>
@@ -282,28 +309,6 @@
                 <button type="button" id="arena-data-test" data-hangar-text="dataTest"></button>
               </div>
               <p class="field-wide" id="arena-data-result" role="status" aria-live="polite"></p>
-              <section id="pilot-id" class="field-wide">
-                <strong data-hangar-text="pilotTitle"></strong>
-                <p data-hangar-text="pilotPrivacy"></p>
-                <div class="nostr-actions" id="pilot-connect">
-                  <button type="button" id="pilot-amber" data-hangar-text="pilotAmber"></button>
-                  <button type="button" id="pilot-extension" data-hangar-text="pilotExtension"></button>
-                </div>
-                <img id="pilot-qr" hidden alt="Amber · Nostr Connect">
-                <p id="pilot-state" role="status" aria-live="polite"></p>
-                <p id="pilot-diagnosis"></p>
-                <label id="pilot-storage" class="opt-label" hidden>
-                  <input id="pilot-remember" type="checkbox" autocomplete="off">
-                  <span data-hangar-text="pilotRemember"></span>
-                </label>
-                <p id="pilot-legacy" hidden data-hangar-text="pilotLegacy"></p>
-                <div class="nostr-actions">
-                  <button type="button" id="pilot-logout" hidden data-hangar-text="pilotLogout"></button>
-                  <button type="button" id="pilot-retry" hidden data-hangar-text="pilotRetry"></button>
-                  <button type="button" id="pilot-forget" hidden data-hangar-text="pilotForget"></button>
-                  <button type="button" id="pilot-clear-old" hidden data-hangar-text="pilotClearOld"></button>
-                </div>
-              </section>
             </div>
             <div id="arena-turn" class="arena-grid" hidden>
               <label><span data-hangar-text="turnUrl"></span>
@@ -331,8 +336,6 @@
               </div>
               <p id="arena-ip-result" role="status" aria-live="polite"></p>
             </div>
-            <label class="opt-label"><input id="arena-login" type="checkbox" autocomplete="off">
-              <span data-hangar-text="nostrLogin"></span></label>
             <p data-hangar-text="nostrPrivacy"></p>
           </details>
         </div>

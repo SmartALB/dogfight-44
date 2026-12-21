@@ -91,14 +91,39 @@
 #arena-panel { min-width: 0; border: 1px solid var(--hangar-line); padding: 12px; border-radius: 6px; }
 #arena-panel p { margin: 8px 0; font-size: 12px; line-height: 1.5; color: var(--hangar-muted); }
 #arena-panel #arena-message { color: var(--hangar-accent); }
-#pilot-id { border-top: 1px solid var(--hangar-line); padding-top: 10px; }
+.pilot-card {
+  margin-bottom: 12px; padding: 12px; border: 1px solid var(--hangar-line);
+  border-radius: 8px; background: #101917;
+}
+.pilot-card.connected { border-color: #5d7f5f; background: #12201b; }
+.pilot-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.pilot-head strong { font-size: 12px; letter-spacing: 0.4px; color: var(--hangar-ink); }
+.pilot-badge {
+  font: 600 10px/1 monospace; padding: 4px 8px; border-radius: 999px;
+  background: #1b2926; border: 1px solid var(--hangar-line); color: var(--hangar-muted);
+}
+.pilot-card.connected .pilot-badge {
+  background: #233b28; border-color: #6ea872; color: #b7f0ba;
+}
+#pilot-state { display: grid; gap: 3px; font-size: 12px; line-height: 1.45; color: var(--hangar-ink); overflow-wrap: anywhere; white-space: pre-line; }
+#pilot-state:empty { display: none; }
+.pilot-name { font-size: 14px; font-weight: 700; color: var(--hangar-accent); }
+.pilot-npub { font: 11px/1.4 monospace; color: var(--hangar-muted); }
+.pilot-note { font-size: 11px; color: var(--hangar-muted); margin-top: 2px; }
+.pilot-qr-wrap {
+  margin: 10px 0; padding: 12px; border-radius: 8px;
+  background: #0b1211; border: 1px solid var(--hangar-line); text-align: center;
+}
+#pilot-qr { display: block; width: min(100%, 240px); height: auto; margin: 0 auto 8px; padding: 8px; background: #fff; border-radius: 6px; image-rendering: pixelated; }
+#pilot-diagnosis { margin: 0; font: 11px/1.5 monospace; white-space: pre-line; color: var(--hangar-muted); }
 #pilot-id .nostr-actions { margin-top: 8px; }
-#pilot-id #pilot-storage { flex-direction: row; align-items: center; gap: 8px; font-size: 13px; }
-#pilot-remember { min-height: 0; width: 18px; height: 18px; }
-#pilot-id #pilot-amber { color: var(--hangar-accent); }
-#pilot-id #pilot-state { overflow-wrap: anywhere; white-space: pre-line; color: var(--hangar-ink); }
-#pilot-diagnosis { white-space: pre-line; }
-#pilot-qr { display: block; width: min(100%, 320px); height: auto; margin: 12px auto; image-rendering: pixelated; }
+#pilot-id .nostr-actions button { flex: 1 1 130px; font-size: 12px; padding: 8px 10px; }
+#pilot-id .pilot-primary { background: #263122; border-color: var(--hangar-accent); color: var(--hangar-accent); font-weight: 600; }
+#pilot-id .pilot-subtle { border-color: var(--hangar-line); color: var(--hangar-muted); font-size: 11px; padding: 7px 10px; }
+#pilot-id .pilot-subtle:hover:not(:disabled) { border-color: #7c8d84; color: var(--hangar-ink); }
+#pilot-id #pilot-storage { flex-direction: row; align-items: center; gap: 8px; font-size: 12px; margin-top: 8px; padding: 4px 0; color: var(--hangar-ink); }
+#pilot-remember { min-height: 0; width: 16px; height: 16px; }
+.pilot-privacy { margin: 8px 0 0 !important; font-size: 11px !important; line-height: 1.45 !important; color: var(--hangar-muted); }
 #arena-panel :is(#arena-test-result, #arena-ip-result) { white-space: pre-line; color: var(--hangar-ink); }
 #arena-panel #arena-ip-result.warning { color: #ffb18e; border-left: 2px solid currentColor; padding-left: 9px; }
 .nostr-actions { display: flex; gap: 8px; flex-wrap: wrap; }

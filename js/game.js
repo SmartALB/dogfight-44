@@ -617,7 +617,8 @@ function updateHangarBrief() {
   document.getElementById('launch-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
   const runway = mode.value === 'arena' || (mode.value !== 'flight' && document.getElementById('opt-runway-start').checked);
   const start = runway ? tr.runwayStart : tr.airStart;
-  document.getElementById('launch-mission').textContent = `${mode.selectedOptions[0].textContent} · ${start}`;
+  const pilot = mode.value === 'arena' && typeof pilotID !== 'undefined' && pilotID.label ? ` · ${pilotID.label}` : '';
+  document.getElementById('launch-mission').textContent = `${mode.selectedOptions[0].textContent} · ${start}${pilot}`;
 }
 
 function updateAircraftPreview() {

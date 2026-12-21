@@ -33,26 +33,64 @@ const pilotID = (() => {
     const lines = relays.map(url => `${new URL(url).hostname}: ${open.get(new URL(url).href) ? '✓' : '–'}`);
     const left = Math.max(0, Math.ceil((a.deadline - Date.now()) / 1000));
     el('diagnosis').textContent = [...lines, `${L().hangar[a.received ? 'pilotUnmatched' : 'pilotWaiting']} · ${left} s`].join('\n');
+    el('qr-wrap').hidden = false;
   }
   function hasLegacy() {
     try { return !!localStorage.getItem(legacy); } catch { return false; }
   }
+  function shortNpub(pub) {
+    const encoded = npubEncode(pub);
+    return `${encoded.slice(0, 14)}…${encoded.slice(-4)}`;
+  }
   function render(next = state) {
     state = next;
+    const connected = !!active?.pub;
+    const tr = L().hangar;
+    el('id').classList.toggle('connected', connected);
+    el('badge').textContent = connected ? `✓ ${tr.pilotSignedIn}` : tr.pilotGuest;
     el('connect').hidden = !!active || !!checking || changing;
     el('logout').hidden = !active;
     el('logout').disabled = changing;
     el('storage').hidden = !active?.key || !active.pub;
     remember.checked = !!active?.saved;
     remember.disabled = changing || !!active?.busy;
-    el('retry').hidden = el('forget').hidden = !!active || !stored || !!checking || changing;
-    el('legacy').hidden = el('clear-old').hidden = !hasLegacy();
-    const name = active?.pub ? `${active.name || 'Nostr'}\n${npubEncode(active.pub)}` : '';
-    el('state').textContent = [name, L().hangar[state]].filter(Boolean).join('\n');
+    const showRetry = !active && stored && !checking && !changing;
+    el('retry').hidden = el('forget').hidden = !showRetry;
+    const legacyFound = hasLegacy();
+    el('legacy').hidden = el('clear-old').hidden = !legacyFound;
+    el('manage').hidden = !active && !showRetry && !legacyFound;
+    el('privacy').hidden = connected;
+    el('qr-wrap').hidden = qr.hidden && !el('diagnosis').textContent;
+    const box = el('state');
+    if (connected) {
+      const full = npubEncode(active.pub);
+      const nameEl = document.createElement('span');
+      nameEl.className = 'pilot-name';
+      nameEl.textContent = active.name || shortNpub(active.pub);
+      const nodes = [nameEl];
+      if (active.name) {
+        const keyEl = document.createElement('code');
+        keyEl.className = 'pilot-npub';
+        keyEl.title = full;
+        keyEl.textContent = shortNpub(active.pub);
+        nodes.push(keyEl);
+      }
+      if (state && tr[state]) {
+        const noteEl = document.createElement('span');
+        noteEl.className = 'pilot-note';
+        noteEl.textContent = tr[state];
+        nodes.push(noteEl);
+      }
+      box.replaceChildren(...nodes);
+    } else {
+      box.textContent = state && state !== 'pilotGuest' ? (tr[state] || '') : '';
+    }
+    if (typeof updateHangarBrief === 'function') updateHangarBrief();
   }
   function hideQR() {
     qr.hidden = true;
     qr.removeAttribute('src');
+    el('qr-wrap').hidden = !el('diagnosis').textContent;
   }
   function disconnect(status = 'pilotGuest') {
     const old = active;
@@ -186,6 +224,7 @@ const pilotID = (() => {
         const pairing = BunkerSigner.fromURI(a.key, uri, params, a.abort.signal);
         render('pilotScan');
         qr.hidden = false;
+        el('qr-wrap').hidden = false;
         a.deadline = Date.now() + 120000;
         scanStatus(a);
         a.ticker = setInterval(() => scanStatus(a), 1000);
@@ -269,9 +308,13 @@ const pilotID = (() => {
   };
   window.addEventListener('pagehide', () => { checked = false; disconnect(); });
   window.addEventListener('pageshow', event => {
-    if (event.persisted && !document.getElementById('arena-panel').hidden &&
-        !document.getElementById('arena-data').hidden) resume();
+    if (event.persisted && !document.getElementById('arena-panel').hidden) resume();
   });
   render();
-  return { sign, verified, render, resume, get checking() { return checking; }, get selected() { return !!active; } };
+  return {
+    sign, verified, render, resume,
+    get checking() { return checking; },
+    get selected() { return !!active; },
+    get label() { return active?.pub ? `✓ ${active.name || npubEncode(active.pub).slice(0, 14) + '…'}` : ''; }
+  };
 })();
