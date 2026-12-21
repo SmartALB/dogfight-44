@@ -51,7 +51,7 @@ Select **Nostr login** in the hangar header or the multiplayer panel. Guest play
 
 ![Verified Nostr callsign above the aircraft in chase view](screenshots/nostr-chase-callsign.webp)
 
-- **Amber (Android, NIP-46) or Browser Signer (NIP-07):** Scan the local QR code in Amber (expires in 2 minutes) or connect via a NIP-07 browser extension. Dogfight '44 only requests `get_public_key` and `sign_event:24445` — **never enter your `nsec`**.
+- **Amber (Android, NIP-46) or Browser Signer (NIP-07):** On the same device, choose **Copy Nostr Connect URL** and paste it into Amber. On another device, scan the QR code. Both contain the same private pairing URL and expire after 2 minutes. Do not share it. Alternatively, connect via a NIP-07 browser extension. Dogfight '44 only requests `get_public_key` and `sign_event:24445` — **never enter your `nsec`**.
 - **Avatar:** The hangar shows an initial by default. Loading your HTTPS profile picture is optional for the current session and reveals your IP to the image host. If the host blocks cross-origin images, the initial remains.
 - **Display name & fallback:** Your signed public `kind: 0` profile name is loaded from public Nostr relays (`relay.primal.net`, `relay.damus.io`, `purplepag.es`, `nos.lol`) and shown as `✓ <Name>` in the scoreboard, HUD markers, kill feed, and above your plane in **chase view** (`C`). If no public `kind: 0` profile exists yet (Amber's local account label is not published), the game falls back to a shortened `npub` (`✓ npub1…`).
 - **One signature per arena:** At launch, you approve a single `kind: 24445` proof binding your callsign and temporary session key to the arena. Respawns and gameplay need no further signatures, and proofs are never shared in the public lobby.

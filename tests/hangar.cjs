@@ -218,9 +218,10 @@ const { pathToFileURL } = require('node:url');
           const remote = generateSecretKey(), user = generateSecretKey();
           const pub = getPublicKey(user);
           const fromURI = BunkerSigner.fromURI;
-          let secret, listener, client;
+          let secret, listener, client, pairingUri;
           window.signatures = 0;
           BunkerSigner.fromURI = function(key, uri, ...args) {
+            pairingUri = uri;
             const u = new URL(uri);
             if (u.searchParams.get('perms') !== 'get_public_key,sign_event:24445' ||
                 u.hostname !== getPublicKey(key) || !id('qr').src.startsWith('data:image/')) throw Error('QR');
@@ -277,11 +278,29 @@ const { pathToFileURL } = require('node:url');
           await new Promise(resolve => setTimeout(resolve,1300));
           if (id('qr').hidden || !id('diagnosis').textContent.includes('relay.primal.net: ✓') ||
               !id('diagnosis').textContent.includes(L().hangar.pilotUnmatched)) throw Error('Missing pairing diagnostics');
+          const field = id('uri');
+          if (id('pairing').hidden || !field.readOnly || field.value !== pairingUri ||
+              !field.value.startsWith('nostrconnect://')) throw Error('Missing pairing URL');
+          let copied;
+          Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+            writeText: async value => { copied = value; }
+          }});
+          try {
+            await run('copy');
+            if (copied !== pairingUri || id('copy-status').textContent !== L().hangar.pilotCopied)
+              throw Error('Pairing copy failed');
+            navigator.clipboard.writeText = async () => { throw Error('Denied'); };
+            await run('copy');
+            if (field.selectionStart !== 0 || field.selectionEnd !== pairingUri.length ||
+                id('copy-status').textContent !== L().hangar.pilotManual) throw Error('Manual copy failed');
+          } finally { delete navigator.clipboard; }
           id('close').click();
           await Promise.race([pending,new Promise((_,reject) => setTimeout(() => reject(Error('Cancellation timeout')),2000))]);
-          if (pilotID.selected || !id('qr').hidden) throw Error('Closing dialog left pairing active');
+          if (pilotID.selected || !id('qr').hidden || field.value || !id('pairing').hidden ||
+              id('copy-status').textContent) throw Error('Closing dialog left pairing active');
           respond = true;
           await run('amber');
+          if (field.value || !id('pairing').hidden) throw Error('Pairing URL retained after sign-in');
           if (!queriedRelays.includes('wss://purplepag.es') || !queriedRelays.includes('wss://nos.lol'))
             throw Error('Missing extra profile relays');
           if (!id('state').textContent.includes('AmberTest') || !id('qr').hidden) throw Error('Amber pairing failed: '+id('state').textContent);

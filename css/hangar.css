@@ -154,6 +154,14 @@
   margin: 10px 0; padding: 12px; border-radius: 8px;
   background: #0b1211; border: 1px solid var(--hangar-line); text-align: center;
 }
+#pilot-uri {
+  width: 100%; padding: 8px; border: 1px solid var(--hangar-line); border-radius: 4px;
+  background: #101917; color: var(--hangar-ink); font: 16px monospace;
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
+#pilot-pairing { margin-bottom: 12px; }
+#pilot-copy { min-height: 44px; }
+#pilot-copy-status:not(:empty) { margin-top: 6px; color: var(--hangar-accent); }
 #pilot-qr { display: block; width: min(100%, 240px); height: auto; margin: 0 auto 8px; padding: 8px; background: #fff; border-radius: 6px; image-rendering: pixelated; }
 #pilot-diagnosis { margin: 0; font: 11px/1.5 monospace; white-space: pre-line; color: var(--hangar-muted); }
 #pilot-id .nostr-actions { margin-top: 8px; }

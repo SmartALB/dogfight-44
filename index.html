@@ -228,6 +228,13 @@
             <div id="pilot-state" role="status" aria-live="polite"></div>
             <p id="pilot-privacy" class="pilot-privacy" data-hangar-text="pilotPrivacy"></p>
             <div id="pilot-qr-wrap" class="pilot-qr-wrap" hidden>
+              <div id="pilot-pairing" hidden>
+                <input id="pilot-uri" aria-label="Nostr Connect URL" readonly autocomplete="off" spellcheck="false">
+                <div class="nostr-actions">
+                  <button type="button" class="pilot-primary" id="pilot-copy" data-hangar-text="pilotCopy"></button>
+                </div>
+                <p id="pilot-copy-status" role="status"></p>
+              </div>
               <img id="pilot-qr" hidden alt="Amber · Nostr Connect">
               <p id="pilot-diagnosis"></p>
             </div>

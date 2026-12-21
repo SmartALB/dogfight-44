@@ -11,6 +11,8 @@ const pilotID = (() => {
   const hex = /^[a-f0-9]{64}$/;
   const el = name => document.getElementById('pilot-' + name);
   const qr = el('qr');
+  const uriField = el('uri');
+  const copyStatus = el('copy-status');
   const remember = el('remember');
   const dialog = el('id');
   const photo = el('photo');
@@ -105,7 +107,24 @@ const pilotID = (() => {
     }
     if (typeof updateHangarBrief === 'function') updateHangarBrief();
   }
+  uriField.onclick = () => uriField.select();
+  el('copy').onclick = async () => {
+    const uri = uriField.value;
+    if (!uri) return;
+    try {
+      await navigator.clipboard.writeText(uri);
+      if (uriField.value === uri) copyStatus.textContent = L().hangar.pilotCopied;
+    } catch {
+      if (uriField.value !== uri) return;
+      uriField.focus();
+      uriField.select();
+      copyStatus.textContent = L().hangar.pilotManual;
+    }
+  };
   function hideQR() {
+    el('pairing').hidden = true;
+    uriField.value = '';
+    copyStatus.textContent = '';
     qr.hidden = true;
     qr.removeAttribute('src');
     el('qr-wrap').hidden = !el('diagnosis').textContent;
@@ -265,6 +284,8 @@ const pilotID = (() => {
         qr.src = code.createDataURL(5, 20);
         const pairing = BunkerSigner.fromURI(a.key, uri, params, a.abort.signal);
         render('pilotScan');
+        uriField.value = uri;
+        el('pairing').hidden = false;
         qr.hidden = false;
         el('qr-wrap').hidden = false;
         a.deadline = Date.now() + 120000;
