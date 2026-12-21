@@ -2,20 +2,93 @@
 
 // Private arena only. One subscription per pilot, one NIP-44 session per
 // host/guest pair. Never send these high-rate events to the lobby relays.
-function nostrData(room, fail, accept, probe = null) {
+function nostrData(room, onFailure, accept, probe = null) {
   const { nip44, finalizeEvent, verifyEvent } = DuelCrypto;
-  const kind = 24446, links = new Map(), retired = new Set(), motionIds = new Set();
+  const kind = 24446, links = new Map(), retired = new Set(), pending = new Map();
   const seconds = () => Math.floor(Date.now() / 1000);
   let socket, closed = false, locked = false, subscribed = false;
   let authId, authenticated = false, eose = false, retryRead = false;
-  let rateLimitedUntil = 0;
+  const rates = [10, 8, 5, 3, 2];
   const requireAuth = new URL(room.dataUrl).hostname === 'relay.openagents.com';
+  // OpenAgents NIP-11: 3000 EVENTs/min per key. Each pilot uses one
+  // ephemeral key across all links. Do not assume this policy elsewhere.
+  const perKeyLimit = requireAuth ? 3000 : null;
+  const thresholds = [0.70, 0.80, 0.90, 0.95].map(f => Math.round(f * perKeyLimit));
+  const publishes = [];
+  let quotaLevel = 0;
+  function updateQuota(now) {
+    if (!perKeyLimit) return;
+    while (publishes.length && publishes[0] <= now - 60000) publishes.shift();
+    const previous = quotaLevel;
+    while (quotaLevel < thresholds.length && publishes.length >= thresholds[quotaLevel]) quotaLevel++;
+    // Leave 100 events of headroom before speeding up to avoid oscillation.
+    while (quotaLevel && publishes.length <= thresholds[quotaLevel - 1] - 100) quotaLevel--;
+    if (previous !== quotaLevel) record('quota', { events: publishes.length, hz: rates[quotaLevel] });
+  }
+  let level = 0, nextCut = 0, recoverAt = 0;
+  const started = performance.now();
+  const stats = {
+    role: accept ? 'host' : 'guest', started: new Date().toISOString(), perKeyLimit,
+    sent: 0, received: 0, txBytes: 0, rxBytes: 0, accepted: 0, rejected: 0, untracked: 0,
+    limits: { join: 0, motion: 0, combat: 0 }, events: [], samples: []
+  };
+  // Keep the report independent of the room, keys, payloads and untrusted relay text.
+  function record(event, detail) {
+    if (stats.events.length >= 100) stats.events.shift();
+    stats.events.push({ ms: Math.round(performance.now() - started), event, detail });
+  }
+  function fail(reason) {
+    if (closed) return;
+    record('failure', reason);
+    onFailure(reason);
+  }
+  function category(text) {
+    if (typeof text !== 'string') return 'unknown';
+    if (/\brate[-_ ]?limit(?:ed|ing)?\b|too many (?:events|requests)|slow down/i.test(text)) return 'rate-limited';
+    return /^(auth-required|restricted|blocked|invalid|duplicate|error|pow|unsupported):/i.exec(text)?.[1].toLowerCase() || 'unknown';
+  }
+  function reduceRate(channel) {
+    const now = performance.now();
+    stats.limits[channel]++;
+    recoverAt = now + 15000;
+    if (now < nextCut) return; // Several peers may be rejected in the same burst.
+    nextCut = now + 1000;
+    level = Math.min(Math.max(level, quotaLevel, links.size > 3 ? 2 : 0) + 1, rates.length - 1);
+    record('backoff', rates[level]);
+  }
+  function motionHz(peers) {
+    const now = performance.now();
+    updateQuota(now);
+    if (level && now >= recoverAt) {
+      record('recover', rates[--level]);
+      recoverAt = now + 15000;
+    }
+    return Math.min(rates[Math.max(level, quotaLevel)], peers > 3 || socket?.bufferedAmount > 2048 ? 5 : 10);
+  }
+  let baseline = { time: started, ...stats };
+  function sample(peers) {
+    const time = performance.now(), dt = (time - baseline.time) / 1000;
+    if (dt < 0.5) return stats.samples.at(-1);
+    const row = { ms: Math.round(time - started), hz: motionHz(peers), pending: pending.size,
+      accepted: stats.accepted, rejected: stats.rejected, peers: [] };
+    if (perKeyLimit) row.eventsLastMinute = publishes.length;
+    for (const key of ['sent', 'received', 'txBytes', 'rxBytes']) {
+      row[key + 'PerSec'] = +((stats[key] - baseline[key]) / dt).toFixed(1);
+    }
+    baseline = { time, ...stats };
+    if (stats.samples.length >= 600) stats.samples.shift();
+    stats.samples.push(row);
+    return row;
+  }
   let retry, budget = 256, windowStart = performance.now();
   const timeout = setTimeout(() => fail(authId || requireAuth ? 'dataAuth' : 'relay'), 12000);
   const expiry = setTimeout(() => fail('expired'), Math.max(0, room.expires * 1000 - Date.now()));
   const watchdog = setInterval(() => {
     for (const link of links.values()) {
-      if (performance.now() - link.last > 12000) link.combat.onclose?.();
+      if (performance.now() - link.last > 12000) {
+        record('peer-timeout', link.slot);
+        link.combat.onclose?.();
+      }
     }
   }, 1000);
 
@@ -62,20 +135,67 @@ function nostrData(room, fail, accept, probe = null) {
       }
       return stamp;
     }
-    function send(type, raw) {
+    let blocked = false, retryTimer;
+    const deferred = [];
+    function send(type, raw, retried = false) {
       if (closed || !subscribed || !links.has(pub)) return;
-      if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > 65536) return fail('relay');
+      if (type === 2 && blocked && !retried) {
+        if (deferred.length >= 32) {
+          record('combat-queue-full', link.slot);
+          return fail('dataWrite');
+        }
+        deferred.push(raw);
+        return;
+      }
+      if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > 65536) {
+        record('socket-unavailable', socket.bufferedAmount);
+        return fail('relay');
+      }
       try {
         const packet = [room.secret, type, ++sent[type], raw];
         const original = JSON.stringify(packet);
         const content = nip44.encrypt(type === 1 ? motionPacket(packet, original) : original, key);
         const event = finalizeEvent({ kind, tags: [['p', pub]], created_at: seconds(), content }, room.key);
-        if (type === 1) {
-          if (motionIds.size >= 64) motionIds.delete(motionIds.values().next().value);
-          motionIds.add(event.id);
+        const frame = JSON.stringify(['EVENT', event]);
+        if (pending.size >= 512) {
+          pending.delete(pending.keys().next().value);
+          stats.untracked++;
         }
+        const entry = { channel: ['join', 'motion', 'combat'][type], link };
+        // Only retry an explicitly refused, still-last combat sequence. Never
+        // replay an ambiguous write or allow later combat packets to overtake it.
+        if (type === 2 && !retried) entry.retry = () => {
+          if (blocked || sent[2] !== packet[2]) return false;
+          blocked = true;
+          retryTimer = setTimeout(() => {
+            sent[2]--;
+            send(2, raw, true);
+          }, 1000);
+          return true;
+        };
+        if (retried) {
+          retryTimer = setTimeout(() => {
+            record('combat-retry-timeout', link.slot);
+            fail('dataWrite');
+          }, 5000);
+          entry.resume = () => {
+            clearTimeout(retryTimer);
+            blocked = false;
+            for (const body of deferred.splice(0)) send(2, body);
+          };
+        }
+        pending.set(event.id, entry);
         probe?.sending(event.id);
-        socket.send(JSON.stringify(['EVENT', event]));
+        socket.send(frame);
+        // Count every publish attempt, including combat, joins and retries.
+        // Only motion scheduling is throttled; combat never waits for quota.
+        if (perKeyLimit) {
+          const now = performance.now();
+          publishes.push(now);
+          updateQuota(now);
+        }
+        stats.sent++;
+        stats.txBytes += frame.length; // ASCII signed envelope
       } catch { fail('relay'); }
     }
     function channel(type) {
@@ -91,6 +211,11 @@ function nostrData(room, fail, accept, probe = null) {
       key, seen, timing, last: performance.now(), flight: channel(1), combat: channel(2),
       knock() { send(0, 'join'); },
       close() {
+        clearTimeout(retryTimer);
+        deferred.length = 0;
+        for (const [id, entry] of pending) {
+          if (entry.link === link && pending.delete(id) && !closed) stats.untracked++;
+        }
         key.fill(0);
         links.delete(pub);
         retired.add(pub);
@@ -145,21 +270,30 @@ function nostrData(room, fail, accept, probe = null) {
         return ready();
       }
       if (e === false) {
-        if (typeof reason === 'string' && /^rate-limited:/i.test(reason) && motionIds.delete(sub)) {
-          rateLimitedUntil = performance.now() + 8000;
-          return;
+        const entry = pending.get(sub);
+        if (!entry) return;
+        pending.delete(sub);
+        stats.rejected++;
+        const cause = category(reason);
+        record(entry.channel + '-rejected', { slot: entry.link.slot, cause });
+        if (cause === 'rate-limited' && !probe) {
+          reduceRate(entry.channel);
+          if (entry.channel === 'motion' || entry.retry?.()) return;
         }
-        motionIds.delete(sub);
-        return fail(/^auth-required:|^restricted:/.test(reason) ? 'dataAuth' : 'dataWrite');
+        return fail(['auth-required', 'restricted'].includes(cause) ? 'dataAuth' : 'dataWrite');
       }
       if (e === true) {
-        motionIds.delete(sub);
+        const entry = pending.get(sub);
+        if (pending.delete(sub)) stats.accepted++;
+        entry?.resume?.();
         probe?.ack(sub);
       }
       return;
     }
+    if (op === 'NOTICE') return record('notice', category(sub));
     if (sub !== 'flight') return;
     if (op === 'CLOSED') {
+      record('subscription-closed', category(e));
       if (!subscribed && !retryRead && typeof e === 'string' && e.startsWith('auth-required:')) {
         retryRead = true;
         eose = false;
@@ -185,6 +319,8 @@ function nostrData(room, fail, accept, probe = null) {
     if (!Array.isArray(packet) || packet[0] !== room.secret) return;
     const [, type, seq, body] = packet;
     if (![0, 1, 2].includes(type) || typeof body !== 'string' || !Number.isSafeInteger(seq) || seq < 1) return;
+    stats.received++;
+    stats.rxBytes += raw.length;
     if (!link) {
       if (type !== 0 || body !== 'join') return;
       link = makeLink(pub, key);
@@ -196,7 +332,10 @@ function nostrData(room, fail, accept, probe = null) {
     if (!type || seq <= link.seen[type]) return;
     // Motion snapshots supersede one another. A missing combat event can
     // invalidate the roster or a respawn, so disconnect rather than desync.
-    if (type === 2 && seq !== link.seen[type] + 1) return link.combat.onclose?.();
+    if (type === 2 && seq !== link.seen[type] + 1) {
+      record('combat-gap', { slot: link.slot, expected: link.seen[type] + 1, got: seq });
+      return link.combat.onclose?.();
+    }
     link.last = performance.now();
     link.seen[type] = seq;
     if (hostLink && type === 2 && seq === 1) {
@@ -212,14 +351,21 @@ function nostrData(room, fail, accept, probe = null) {
       if (!closed) subscribe();
     };
     socket.onmessage = event => receive(event.data);
-    socket.onclose = () => { if (!closed) fail('relay'); };
+    socket.onclose = event => {
+      if (closed) return;
+      record('socket-closed', { code: event.code, reason: category(event.reason), clean: event.wasClean });
+      fail('relay');
+    };
   } catch { queueMicrotask(() => fail('relay')); }
   return {
     hostLink,
-    get congested() { return socket?.bufferedAmount > 2048 || performance.now() < rateLimitedUntil; },
+    motionHz, sample, stats,
     setLocked(flag) { locked = flag; },
     setPlayers() {}, clearPending() {},
-    close() {
+    close(reason) {
+      if (closed) return;
+      record('stop', reason || 'local');
+      stats.unconfirmed = pending.size;
       closed = true;
       clearInterval(retry);
       clearInterval(watchdog);

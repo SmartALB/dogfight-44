@@ -7,6 +7,21 @@ const arenaFlight = (() => {
   let status = 'waiting';
   const notices = document.getElementById('arena-notices');
   const route = document.getElementById('arena-route');
+  let diagnostics = false, report;
+  window.addEventListener('keydown', e => {
+    if (e.code !== 'KeyN' || e.repeat || e.altKey || e.ctrlKey || e.metaKey ||
+        e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
+    if (!e.shiftKey) {
+      if (session?.data) diagnostics = !diagnostics;
+      return;
+    }
+    if (!report) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
+    a.download = 'dogfight44-relay.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
 
   // Only the local side of the selected pair describes our own route.
   async function localRoute(pc) {
@@ -28,11 +43,22 @@ const arenaFlight = (() => {
   async function updateRoute(s) {
     if (s.data) {
       const lines = [s.data], now = performance.now();
+      const sample = s.signaling.sample(s.peers.size);
+      if (diagnostics && sample) {
+        const { accepted, rejected, limits, perKeyLimit } = s.signaling.stats;
+        if (perKeyLimit) lines.push(`↑ ${sample.eventsLastMinute}/${perKeyLimit} · 60 s`);
+        lines.push(`↑ ${sample.sentPerSec}/s · ↓ ${sample.receivedPerSec}/s`,
+          `↑ ${(sample.txBytesPerSec / 1000).toFixed(1)} · ↓ ${(sample.rxBytesPerSec / 1000).toFixed(1)} kB/s`,
+          `OK ${accepted} · ✗ ${rejected} · … ${sample.pending}`,
+          `${sample.hz} Hz · ${L().arena.limits} ${limits.motion}/${limits.combat}/${limits.join}`);
+      }
       const peers = s.isHost ? [...s.peers.values()] : [s.peers.get(0)];
       for (const peer of peers) {
         const motion = peer?.motion;
         if (!motion?.samples.length) continue;
         const rtt = (s.isHost ? peer.flight : s.hostFlight).rtt;
+        if (sample) sample.peers.push({ slot: peer.id, rttMs: rtt, incomingHz: motion.rate(now),
+          jitterMs: motion.jitter, bufferMs: motion.buffer });
         const prefix = peers.length > 1 ? `P${peer.id + 1} ` : '';
         lines.push(`${prefix}RTT ${rtt === undefined ? '–' : Math.round(rtt) + ' ms'} · ${motion.rate(now).toFixed(1)} Hz`,
           `Jitter ${Math.round(motion.jitter)} ms · Buf ${Math.round(motion.buffer)} ms`);
@@ -492,6 +518,7 @@ const arenaFlight = (() => {
         const id = nextFreeId(s);
         if (id < 0) return;
         const pc = link || new RTCPeerConnection(room.rtcConfig);
+        if (link) link.slot = id;
         const flightCh = link?.flight || pc.createDataChannel('flight', { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
         const combatCh = link?.combat || pc.createDataChannel('combat', { negotiated: true, id: 1 });
         const team = pickTeam(s);
@@ -550,6 +577,7 @@ const arenaFlight = (() => {
     const fail = (reason = 'error') => { if (session === s) stop(reason); };
     if (s.data) s.signaling = nostrData(room, fail);
     const link = s.signaling?.hostLink;
+    if (link) link.slot = 0;
     const pc = s.data ? link : new RTCPeerConnection(room.rtcConfig);
     const flightCh = link?.flight || pc.createDataChannel('flight', { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
     const combatCh = link?.combat || pc.createDataChannel('combat', { negotiated: true, id: 1 });
@@ -610,6 +638,7 @@ const arenaFlight = (() => {
     display();
     if (s.isHost) startHost(s, room);
     else startGuest(s, room);
+    if (s.data) report = s.signaling.stats;
     if (session === s) updateRoute(s);
   }
 
@@ -624,7 +653,8 @@ const arenaFlight = (() => {
     if (reason === 'left' && old.ready && !old.isHost) notify('hostLeft');
     clearTimeout(old.timeout);
     clearTimeout(old.closeTimer);
-    old.signaling?.close();
+    if (old.data) old.signaling?.close(reason);
+    else old.signaling?.close();
     try { old.hostPc?.close(); } catch { /* ignore */ }
     for (const p of old.peers.values()) {
       try { p.pc?.close(); } catch { /* ignore */ }
@@ -695,7 +725,7 @@ const arenaFlight = (() => {
     if (session !== s) return;
 
     if (now >= s.next) {
-      const interval = !s.data ? 50 : s.signaling.congested || s.peers.size > 3 ? 200 : 100;
+      const interval = s.data ? 1000 / s.signaling.motionHz(s.peers.size) : 50;
       s.next = now - s.next >= interval ? now + interval : s.next + interval;
       const p = playerPlane;
       if (p.alive && p.wingMarks !== s.sentMarks) {

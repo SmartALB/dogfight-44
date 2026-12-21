@@ -361,6 +361,19 @@ const { pathToFileURL } = require('node:url');
         guest.eval('playerPlane.pos.x = -145');
         await wait(() => planes[1].pos.x < -100 && guest.eval('planes[1].pos.x') > 100);
         if (!id('arena-route').textContent.startsWith('NOSTR')) throw Error('Wrong route');
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN' }));
+        await wait(() => id('arena-route').textContent.includes('kB/s'));
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN' }));
+        const click = HTMLAnchorElement.prototype.click;
+        let download;
+        try {
+          HTMLAnchorElement.prototype.click = function () { download = this.href; };
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN', shiftKey: true }));
+        } finally { HTMLAnchorElement.prototype.click = click; }
+        if (!download?.startsWith('blob:')) throw Error('Missing relay export');
+        const report = await (await fetch(download)).json();
+        if (report.role !== 'host' || !report.samples.length || !report.accepted || !report.received)
+          throw Error('Missing relay statistics');
         await wait(() => [window, guest].every(w => /RTT \\d+ ms .* Hz\\s+Jitter \\d+ .* Buf \\d+ ms/.test(id('arena-route', w).textContent)));
         playerPlane.spawn(new THREE.Vector3(0, 700, 100), 0);
         guest.eval('playerPlane.spawn(new THREE.Vector3(0, 700, -100), Math.PI); playerPlane.hp = 1');

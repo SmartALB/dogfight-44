@@ -74,6 +74,9 @@ Select **Advanced → Your connection → Nostr relay (experimental)** before cr
 
 - **Test Nostr relay:** Explicitly checks NIP-42 authentication, encrypted round-trip delivery, and RTT using temporary keys.
 - **In-flight diagnostics:** The radar displays live RTT, incoming rate (Hz), jitter, and adaptive playback buffer (`Buf`).
+- **N** toggles relay event rates and payload kB/s (out/in), accepted/rejected/pending writes, target motion Hz and rate-limit counts (motion/combat/join). **Shift+N** downloads the current or last relay session as JSON before reloading the page. The in-memory report retains 600 recent samples and 100 recent diagnostic events, not keys, messages or raw relay text. Relay acceptance is not proof of delivery.
+- Motion backs off from 10 → 8 → 5 → 3 → 2 Hz on rate limits, recovering one step per 15 quiet seconds. Stale motion is dropped. A refused combat packet is retried once only if still last in sequence; later combat waits for confirmation. Unsafe gaps or repeated refusal end the connection rather than silently desyncing.
+- **OpenAgents only:** The HUD shows this pilot's publish attempts over the last 60 seconds against the advertised 3,000/key budget. At 2,100 / 2,400 / 2,700 / 2,850 attempts, motion is capped at 8 / 5 / 3 / 2 Hz. Each cap lifts 100 events below its threshold. Combat is not throttled by this policy, so this is not a hard limit or a guarantee against relay rejection.
 - **Local test:** With dependencies from `tools/nostr/package-lock.json` installed, run `node server/local.cjs` and `node tools/nostr/local-relay.cjs`, then open `http://127.0.0.1:8045/` with relay `ws://127.0.0.1:8046`.
 - **Automated tests:** Stop manual servers and run `node tests/hangar.cjs --nostr-data --identity` (or `node tools/nostr/transport-test.cjs` for the synthetic transport benchmark).
 
