@@ -1,7 +1,8 @@
 'use strict';
 
-// Private arena only. One subscription per pilot, one NIP-44 session per
-// host/guest pair. Never send these high-rate events to the lobby relays.
+// Nostr data plane (private or public arena). One subscription per pilot,
+// one NIP-44 session per host/guest pair. Never send these high-rate events
+// to the lobby relays.
 function nostrData(room, onFailure, accept, probe = null) {
   const { nip44, finalizeEvent, verifyEvent } = DuelCrypto;
   const kind = 24446, links = new Map(), retired = new Set(), pending = new Map();
@@ -80,7 +81,7 @@ function nostrData(room, onFailure, accept, probe = null) {
     stats.samples.push(row);
     return row;
   }
-  let retry, budget = 256, windowStart = performance.now();
+  let retry, budget = 256, unknownBudget = 16, windowStart = performance.now();
   const timeout = setTimeout(() => fail(authId || requireAuth ? 'dataAuth' : 'relay'), 12000);
   const expiry = setTimeout(() => fail('expired'), Math.max(0, room.expires * 1000 - Date.now()));
   const watchdog = setInterval(() => {
@@ -245,6 +246,7 @@ function nostrData(room, onFailure, accept, probe = null) {
     if (performance.now() - windowStart >= 1000) {
       windowStart = performance.now();
       budget = 256;
+      unknownBudget = 16;
     }
     let frame;
     try { frame = JSON.parse(raw); } catch { return; }
@@ -306,10 +308,12 @@ function nostrData(room, onFailure, accept, probe = null) {
       return fail('relay');
     }
     if (op === 'EOSE') { eose = true; return ready(); }
-    if (!subscribed || op !== 'EVENT' || e?.kind !== kind || --budget < 0) return;
+    if (!subscribed || op !== 'EVENT' || e?.kind !== kind) return;
     const pub = e.pubkey;
     let link = links.get(pub);
-    if (!link && (!accept || locked || retired.has(pub) || links.size >= room.max - 1)) return;
+    if (!link) {
+      if (!accept || locked || retired.has(pub) || links.size >= room.max - 1 || --unknownBudget < 0) return;
+    } else if (--budget < 0) return;
     if (!/^[a-f0-9]{64}$/.test(pub) || pub === room.pub ||
         !Number.isInteger(e.created_at) || Math.abs(seconds() - e.created_at) > 60 ||
         JSON.stringify(e.tags) !== JSON.stringify([['p', room.pub]])) return;

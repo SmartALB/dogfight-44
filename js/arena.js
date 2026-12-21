@@ -1,6 +1,6 @@
 'use strict';
 
-// Host-star arena (2-6 pilots, FFA or Team) over WebRTC or private Nostr.
+// Host-star arena (2-6 pilots, FFA or Team) over WebRTC or Nostr.
 const arenaFlight = (() => {
   const step = 1 / 60;
   let session = null;
@@ -250,6 +250,7 @@ const arenaFlight = (() => {
     if (s.isHost) {
       broadcastCombat(s, ['leave', id]);
       s.signaling?.setPlayers(activeCount(s));
+      s.lobby?.setPlayers(activeCount(s));
     }
     display();
   }
@@ -345,6 +346,7 @@ const arenaFlight = (() => {
         broadcastCombat(s, ['join', fromId, pkt[1], sender.callsign, sender.team, 0, 0, true,
           0, false, sender.proof, sender.proof && sender.pub], fromId);
         s.signaling?.setPlayers(activeCount(s));
+        s.lobby?.setPlayers(activeCount(s));
         return;
       }
       if (!sender.plane) return;
@@ -590,9 +592,12 @@ const arenaFlight = (() => {
         try { await peer.pc.setRemoteDescription(desc); } catch { removePeer(s, peer.id); }
       }
     };
-    s.signaling = s.data
-      ? nostrData(room, fail, (pub, link) => callbacks.onHello(pub, null, link))
-      : nostrArena.host(room, callbacks);
+    if (s.data) {
+      s.signaling = nostrData(room, fail, (pub, link) => callbacks.onHello(pub, null, link));
+      if (room.isPublic) s.lobby = nostrArena.announce(room);
+    } else {
+      s.signaling = nostrArena.host(room, callbacks);
+    }
   }
 
   function startGuest(s, room) {
@@ -683,6 +688,7 @@ const arenaFlight = (() => {
     if (reason === 'left' && old.ready && !old.isHost) notify('hostLeft');
     clearTimeout(old.timeout);
     clearTimeout(old.closeTimer);
+    old.lobby?.close();
     if (old.data) old.signaling?.close(reason);
     else old.signaling?.close();
     try { old.hostPc?.close(); } catch { /* ignore */ }
@@ -894,6 +900,9 @@ const arenaFlight = (() => {
     get active() { return !!session; },
     get ready() { return !!session?.ready; },
     get isHostWithGuests() { return !!(session?.isHost && activeCount(session) > 1); },
-    setLocked(flag) { session?.signaling?.setLocked(flag); }
+    setLocked(flag) {
+      session?.signaling?.setLocked(flag);
+      session?.lobby?.setLocked(flag);
+    }
   };
 })();

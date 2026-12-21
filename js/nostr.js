@@ -30,6 +30,11 @@ const nostrArena = (() => {
   ]);
   if (location.origin === 'http://127.0.0.1:8045') presets.set('local', 'ws://127.0.0.1:8046');
   let customAddress = '';
+  function syncPublicOption() {
+    const blocked = dataMode() && !presets.has(preset.value);
+    publicBox.disabled = blocked;
+    if (blocked) publicBox.checked = false;
+  }
   function choosePreset(id) {
     cancelDataTest();
     if (!endpoint.readOnly) customAddress = endpoint.value;
@@ -37,6 +42,7 @@ const nostrArena = (() => {
     endpoint.readOnly = !!id;
     endpoint.value = presets.get(id) || customAddress;
     document.getElementById('arena-address').hidden = !!id;
+    syncPublicOption();
   }
   function relayChanged() {
     cancelDataTest();
@@ -118,8 +124,9 @@ const nostrArena = (() => {
     if (relayTest.parentNode !== testContainer) testContainer.append(relayTest);
     advanced.hidden = data && !fixedRelay;
     document.getElementById('arena-unavailable').hidden = !!window.RTCPeerConnection || invited;
-    document.getElementById('arena-data-wait').hidden = !data || invited || hosting;
-    document.getElementById('arena-public-option').hidden = data;
+    document.getElementById('arena-data-wait').hidden = true;
+    document.getElementById('arena-public-option').hidden = false;
+    syncPublicOption();
     document.getElementById('mission-brief').hidden = invited;
     if (invited) {
       const mode = pending.mode === 'team' ? tr.inviteTeam : L().modeFfa;
@@ -132,9 +139,9 @@ const nostrArena = (() => {
     document.getElementById('arena-settings').hidden = !hosting;
     document.getElementById('arena-private').hidden = publicBox.checked;
     document.getElementById('arena-public-hint').hidden = !publicBox.checked;
-    document.getElementById('arena-guest').hidden = hosting || !!invited || dataMode();
+    document.getElementById('arena-guest').hidden = hosting || !!invited;
     launch.disabled = (!pending && !(hosting && publicBox.checked)) || !!relayMismatch() || mismatch;
-    if (hosting || invited || dataMode()) stopBrowse();
+    if (hosting || invited) stopBrowse();
     else if (!browser) startBrowse();
     else {
       const empty = listEl.querySelector('.arena-lobby-empty');
@@ -224,7 +231,7 @@ const nostrArena = (() => {
 
   function createHostRoom() {
     reset();
-    const isPublic = !!document.getElementById('arena-public')?.checked;
+    const isPublic = !!document.getElementById('arena-public')?.checked && (!dataMode() || presets.has(preset.value));
     const secret = isPublic ? '' : Array.from(crypto.getRandomValues(new Uint8Array(16)),
       b => b.toString(16).padStart(2, '0')).join('');
     const mode = document.getElementById('arena-mode')?.value === 'team' ? 'team' : 'ffa';
@@ -245,9 +252,29 @@ const nostrArena = (() => {
   }
 
   function selectPublicRoom(entry) {
+    if (!entry) return;
+    if (entry.data && !presets.has(entry.relay)) return;
+    if (!entry.data && !window.RTCPeerConnection) return;
+    if (entry.expires !== null && entry.expires <= now()) {
+      reset();
+      updatePanel();
+      show('invalid');
+      return;
+    }
     reset();
     selectedLobby = entry;
-    pending = makeRoom({ host: entry.pub, secret: '', expires: now() + 7200, mode: entry.mode, max: entry.max, name: entry.name, isPublic: true });
+    const expires = Number.isInteger(entry.expires) ? entry.expires : now() + 7200;
+    pending = makeRoom({ host: entry.pub, secret: '', expires, mode: entry.mode, max: entry.max, name: entry.name, isPublic: true });
+    pending.data = !!entry.data;
+    pending.preset = entry.data ? entry.relay : '';
+    if (entry.data) {
+      connection.value = 'nostr';
+      choosePreset(entry.relay);
+      syncConnection();
+    } else if (dataMode()) {
+      connection.value = 'direct';
+      syncConnection();
+    }
     updatePanel();
     show('lobbySelected');
   }
@@ -257,8 +284,7 @@ const nostrArena = (() => {
     cancelProbe();
     const direct = connection.value === 'direct';
     const data = dataMode();
-    publicBox.disabled = data;
-    if (data) publicBox.checked = false;
+    syncPublicOption();
     dataPanel.hidden = !data;
     relayTest.hidden = !data;
     advanced.hidden = data;
@@ -495,8 +521,97 @@ const nostrArena = (() => {
     } catch { return null; }
   }
 
+  function relayHost(id) {
+    const url = presets.get(id);
+    return url ? new URL(url).host : '';
+  }
+
+  function makeLobbyEvent(room, players, locked, open) {
+    const { finalizeEvent } = DuelCrypto;
+    const isNostr = !!room.data;
+    if (isNostr && !presets.has(room.preset)) return null;
+    const payload = isNostr
+      ? {
+          v: 2, transport: 'nostr', relay: room.preset,
+          name: room.name, mode: room.mode,
+          players: open ? players : 0, max: room.max,
+          open: open && !locked && players < room.max,
+          expires: room.expires
+        }
+      : {
+          v: 1, transport: 'webrtc',
+          name: room.name, mode: room.mode,
+          players: open ? players : 0, max: room.max,
+          open: open && !locked && players < room.max,
+          expires: room.expires
+        };
+    return finalizeEvent({
+      kind: lobbyKind,
+      created_at: now(),
+      content: JSON.stringify(payload),
+      tags: [['d', room.pub], ['t', lobbyTag], ['expiration', String(now() + (open ? 90 : 5))]]
+    }, room.key);
+  }
+
+  function parseLobbyEvent(e, currentTime = now()) {
+    const { verifyEvent } = DuelCrypto;
+    if (!e || typeof e !== 'object' || e.kind !== lobbyKind || !hex.test(e.pubkey) || !hex.test(e.id) ||
+        !Number.isInteger(e.created_at) || e.created_at < currentTime - 120 || e.created_at > currentTime + 30 ||
+        typeof e.content !== 'string' || e.content.length > 512 ||
+        !Array.isArray(e.tags) || e.tags.length > 16 ||
+        !e.tags.every(t => Array.isArray(t) && t.length >= 2 && t.length <= 4 &&
+          t.every(s => typeof s === 'string' && s.length <= 128))) return null;
+    const dTags = e.tags.filter(t => t[0] === 'd');
+    if (dTags.length !== 1 || dTags[0][1] !== e.pubkey) return null;
+    if (!e.tags.some(t => t[0] === 't' && t[1] === lobbyTag)) return null;
+    const expTags = e.tags.filter(t => t[0] === 'expiration');
+    let lobbyExpires = null;
+    if (expTags.length > 1) return null;
+    if (expTags.length === 1) {
+      if (!/^\d{10}$/.test(expTags[0][1])) return null;
+      lobbyExpires = Number(expTags[0][1]);
+      if (lobbyExpires > currentTime + 7260) return null;
+    }
+    let data;
+    try { data = JSON.parse(e.content); } catch { return null; }
+    if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.name !== 'string' ||
+        typeof data.open !== 'boolean') return null;
+    let transport, relay = '';
+    if (data.v === 1) {
+      if (data.transport !== undefined && data.transport !== 'webrtc') return null;
+      if (data.relay !== undefined) return null;
+      transport = 'webrtc';
+    } else if (data.v === 2) {
+      if (data.transport !== 'webrtc' && data.transport !== 'nostr') return null;
+      transport = data.transport;
+      if (transport === 'nostr') {
+        if (typeof data.relay !== 'string' || !presets.has(data.relay)) return null;
+        relay = data.relay;
+      } else if (data.relay !== undefined) return null;
+    } else return null;
+    const mode = data.mode === 'team' ? 'team' : data.mode === 'ffa' ? 'ffa' : null;
+    const max = Number.isInteger(data.max) && data.max >= 2 && data.max <= 6 ? data.max : null;
+    const players = Number.isInteger(data.players) && data.players >= 0 && max !== null && data.players <= max ? data.players : null;
+    if (!mode || max === null || players === null) return null;
+    let expires = null;
+    if (data.expires !== undefined) {
+      if (!Number.isInteger(data.expires) || data.expires < e.created_at || data.expires > e.created_at + 7260) return null;
+      if (data.open && data.expires <= currentTime) return null;
+      expires = data.expires;
+    } else if (data.v === 2 || transport === 'nostr') {
+      return null;
+    }
+    if (!verifyEvent(e)) return null;
+    const name = data.name.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) || 'Arena \'44';
+    return {
+      pub: e.pubkey, name, mode, max, players, open: data.open,
+      data: transport === 'nostr', relay, expires, lobbyExpires, created_at: e.created_at
+    };
+  }
+
   function renderLobby(rooms) {
     if (!listEl) return;
+    if (selectedLobby && !rooms.some(r => r.pub === selectedLobby.pub)) selectedLobby = null;
     listEl.innerHTML = '';
     if (!rooms.length) {
       const empty = document.createElement('div');
@@ -508,12 +623,23 @@ const nostrArena = (() => {
     for (const r of rooms) {
       const row = document.createElement('div');
       row.className = 'arena-lobby-row' + (selectedLobby?.pub === r.pub ? ' selected' : '');
-      const info = document.createElement('span');
-      info.textContent = `${r.name} · ${r.mode.toUpperCase()} · ${r.players}/${r.max}`;
+      const info = document.createElement('div');
+      info.className = 'arena-lobby-info';
+      const meta = document.createElement('span');
+      meta.className = 'arena-lobby-meta';
+      meta.textContent = `${r.name} · ${r.mode.toUpperCase()} · ${r.players}/${r.max}`;
+      const badge = document.createElement('span');
+      badge.className = 'arena-lobby-badge ' + (r.data ? 'arena-badge-nostr' : 'arena-badge-webrtc');
+      badge.textContent = r.data ? `Nostr · ${relayHost(r.relay)}` : 'WebRTC';
+      info.append(meta, badge);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn-sec arena-join-btn';
       btn.textContent = L().arena?.join || 'Join';
+      if (!r.data && !window.RTCPeerConnection) {
+        btn.disabled = true;
+        btn.title = L().hangar.noWebRTC;
+      }
       btn.onclick = () => {
         selectPublicRoom(r);
         renderLobby(rooms);
@@ -525,26 +651,32 @@ const nostrArena = (() => {
   }
 
   function browse(onUpdate) {
-    const { verifyEvent } = DuelCrypto;
     const rooms = new Map();
+    const seen = new Set();
+    const perPubRate = new Map();
     const sockets = [];
-    let closed = false;
+    let closed = false, budget = 60, budgetWindow = now(), rateWindow = now();
+    const isExpired = (r, currentTime) =>
+      !r.open || r.players <= 0 || r.players >= r.max || r.created_at < currentTime - 120 ||
+      (r.expires !== null && r.expires <= currentTime) ||
+      (r.lobbyExpires !== null && r.lobbyExpires <= currentTime);
     const emit = () => {
       if (closed) return;
-      const cutoff = now() - 120;
+      const currentTime = now();
       const list = [];
       for (const [pub, r] of rooms) {
-        if (!r.open || r.players <= 0 || r.players >= r.max || r.created_at < cutoff) {
+        if (isExpired(r, currentTime)) {
           rooms.delete(pub);
           continue;
         }
         list.push(r);
       }
       list.sort((a, b) => b.created_at - a.created_at);
-      onUpdate(list);
+      onUpdate(list.slice(0, 30));
     };
     for (const url of relays) {
-      const ws = new WebSocket(url);
+      let ws;
+      try { ws = new WebSocket(url); } catch { continue; }
       sockets.push(ws);
       ws.onopen = () => {
         if (closed) return;
@@ -555,27 +687,39 @@ const nostrArena = (() => {
         try {
           const [op, sub, e] = JSON.parse(ev.data);
           if (op === 'CLOSED' && sub === 'df44-lobby') return ws.close();
-          if (op !== 'EVENT' || sub !== 'df44-lobby' || e.kind !== lobbyKind || !hex.test(e.pubkey) ||
-              !Number.isInteger(e.created_at) || e.created_at < now() - 120 || e.created_at > now() + 30) return;
-          const dTag = e.tags?.find(t => t[0] === 'd')?.[1];
-          if (dTag !== e.pubkey || !verifyEvent(e)) return;
+          if (op !== 'EVENT' || sub !== 'df44-lobby' || !e || !hex.test(e.id) || seen.has(e.id)) return;
+          const currentTime = now();
+          if (currentTime - budgetWindow >= 5) { budgetWindow = currentTime; budget = 60; }
+          if (currentTime - rateWindow >= 10) { rateWindow = currentTime; perPubRate.clear(); }
+          if (--budget < 0) return;
+          if (!hex.test(e.pubkey)) return;
+          const pubCount = (perPubRate.get(e.pubkey) || 0) + 1;
+          if (pubCount > 4) return;
+          perPubRate.set(e.pubkey, pubCount);
           const prev = rooms.get(e.pubkey);
-          if (prev && prev.created_at >= e.created_at) return;
-          const data = JSON.parse(e.content);
-          if (!data || data.v !== 1 || typeof data.name !== 'string') return;
-          const mode = data.mode === 'team' ? 'team' : data.mode === 'ffa' ? 'ffa' : null;
-          const max = Number.isInteger(data.max) && data.max >= 2 && data.max <= 6 ? data.max : null;
-          const players = Number.isInteger(data.players) && data.players >= 0 && data.players <= 6 ? data.players : null;
-          if (!mode || max === null || players === null || typeof data.open !== 'boolean') return;
-          rooms.set(e.pubkey, {
-            pub: e.pubkey, name: data.name.trim().slice(0, 24) || 'Arena \'44',
-            mode, max, players, open: data.open, created_at: e.created_at
-          });
+          if (prev && prev.created_at > e.created_at) return;
+          if (seen.size >= 256) seen.delete(seen.values().next().value);
+          seen.add(e.id);
+          const parsed = parseLobbyEvent(e, currentTime);
+          if (!parsed) return;
+          if (prev && prev.created_at === parsed.created_at && parsed.open) return;
+          if (!rooms.has(parsed.pub) && rooms.size >= 60) {
+            for (const [pub, r] of rooms) if (isExpired(r, currentTime)) rooms.delete(pub);
+            if (rooms.size >= 60) {
+              let oldestKey = null, oldestTime = Infinity;
+              for (const [pub, r] of rooms) {
+                if (r.created_at < oldestTime) { oldestTime = r.created_at; oldestKey = pub; }
+              }
+              if (oldestKey === null || parsed.created_at <= oldestTime) return;
+              rooms.delete(oldestKey);
+            }
+          }
+          rooms.set(parsed.pub, parsed);
           emit();
         } catch { /* ignore malformed lobby events */ }
       };
     }
-    const prune = setInterval(emit, 15000);
+    const prune = setInterval(emit, 10000);
     return {
       close() {
         if (closed) return;
@@ -586,9 +730,53 @@ const nostrArena = (() => {
     };
   }
 
+  function announce(room) {
+    if (!room.isPublic || !room.data || !presets.has(room.preset)) return null;
+    let closed = false, locked = false, players = 1, heartbeat;
+    const sockets = [];
+    function sendAll(frame) {
+      for (const ws of sockets) if (ws.readyState === WebSocket.OPEN) ws.send(frame);
+    }
+    function publishLobby(open = true) {
+      if (closed || (open && room.expires <= now())) return;
+      try {
+        const event = makeLobbyEvent(room, players, locked, open);
+        if (event) sendAll(JSON.stringify(['EVENT', event]));
+      } catch { /* non-fatal */ }
+    }
+    for (const url of relays) {
+      let ws;
+      try { ws = new WebSocket(url); } catch { continue; }
+      sockets.push(ws);
+      ws.onopen = () => {
+        if (closed) return ws.close();
+        publishLobby(true);
+        if (!heartbeat) heartbeat = setInterval(() => publishLobby(true), 35000);
+      };
+      ws.onmessage = ev => {
+        if (closed || typeof ev.data !== 'string' || ev.data.length > 4096) return;
+        try {
+          const [op, , ok] = JSON.parse(ev.data);
+          if (op === 'OK' && ok === false) ws.close();
+        } catch { /* ignore */ }
+      };
+    }
+    return {
+      setPlayers(n) { players = n; publishLobby(true); },
+      setLocked(flag) { locked = !!flag; publishLobby(true); },
+      close() {
+        if (closed) return;
+        publishLobby(false);
+        closed = true;
+        clearInterval(heartbeat);
+        for (const ws of sockets) ws.close();
+      }
+    };
+  }
+
   function startBrowse() {
     stopBrowse();
-    if (!supported || !listEl || dataMode()) return;
+    if (!supported || !listEl) return;
     renderLobby([]);
     browser = browse(renderLobby);
   }
@@ -613,17 +801,8 @@ const nostrArena = (() => {
     function publishLobby(open = true) {
       if (!room.isPublic || closed) return;
       try {
-        const event = finalizeEvent({
-          kind: lobbyKind,
-          created_at: now(),
-          content: JSON.stringify({
-            v: 1, name: room.name, mode: room.mode,
-            players: open ? players : 0, max: room.max,
-            open: open && !locked && players < room.max
-          }),
-          tags: [['d', room.pub], ['t', lobbyTag], ['expiration', String(now() + (open ? 90 : 5))]]
-        }, room.key);
-        sendAll(JSON.stringify(['EVENT', event]));
+        const event = makeLobbyEvent(room, players, locked, open);
+        if (event) sendAll(JSON.stringify(['EVENT', event]));
       } catch { /* non-fatal */ }
     }
 
@@ -880,7 +1059,7 @@ const nostrArena = (() => {
   }
 
   return {
-    take, host, join, browse, createHostRoom, selectPublicRoom,
+    take, host, join, browse, announce, parseLobbyEvent, createHostRoom, selectPublicRoom,
     sync(enabled) {
       if (!panel) return;
       panel.hidden = !enabled;

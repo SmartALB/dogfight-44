@@ -241,7 +241,7 @@ const { pathToFileURL } = require('node:url');
               readyState: 1, close() { this.readyState = 3; },
               send(raw) {
                 const [op, sub, filter] = JSON.parse(raw);
-                if (op !== 'REQ') return;
+                if (op !== 'REQ' || !filter['#p']) return;
                 client = filter['#p'][0];
                 listener = event => socket.onmessage({data:JSON.stringify(['EVENT',sub,event])});
                 if (!filter.authors) reply('connect',respond ? secret : 'wrong');

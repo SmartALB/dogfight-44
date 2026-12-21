@@ -207,6 +207,11 @@
 .arena-lobby-empty { font-size: 12px; color: var(--hangar-muted); padding: 6px 0; }
 .arena-lobby-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--hangar-line); border-radius: 4px; margin-bottom: 6px; font-size: 12px; background: #0e1716; }
 .arena-lobby-row.selected { border-color: var(--hangar-accent); }
+.arena-lobby-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.arena-lobby-meta { overflow-wrap: anywhere; }
+.arena-lobby-badge { display: inline-block; width: fit-content; padding: 1px 6px; border-radius: 3px; font-size: 10px; letter-spacing: .3px; line-height: 1.4; }
+.arena-badge-nostr { background: #1e2d24; color: #b7d7a8; border: 1px solid #41624c; }
+.arena-badge-webrtc { background: #1b252e; color: #b2cbe0; border: 1px solid #3c5368; }
 .arena-join-btn { padding: 5px 12px; font-size: 11px; }
 .arena-score-row { text-align: left; }
 .arena-score-row.me { color: #ffda92; font-weight: 700; }
