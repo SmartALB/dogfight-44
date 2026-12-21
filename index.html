@@ -247,7 +247,8 @@
               <details id="pilot-bunker">
                 <summary data-hangar-text="pilotBunker"></summary>
                 <p data-hangar-text="pilotBunkerHint"></p>
-                <input id="pilot-bunker-url" type="password" aria-label="Bunker URL" placeholder="bunker://…" maxlength="4096" autocomplete="off" spellcheck="false" autocapitalize="off">
+                <input id="pilot-bunker-url" type="password" aria-label="Bunker URL" aria-describedby="pilot-bunker-error" placeholder="bunker://…" autocomplete="off" spellcheck="false" autocapitalize="off">
+                <p id="pilot-bunker-error" role="alert"></p>
                 <div class="nostr-actions">
                   <button type="button" id="pilot-bunker-submit" data-hangar-text="pilotBunkerSubmit"></button>
                 </div>

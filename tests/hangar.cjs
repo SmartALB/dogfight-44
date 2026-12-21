@@ -358,13 +358,24 @@ const { pathToFileURL } = require('node:url');
           id('open').click();
           id('bunker').open = true;
           const bunker = id('bunker-url');
+          const error = id('bunker-error');
+          bunker.value = 'nostrconnect://invalid';
+          id('bunker-submit').click();
+          if (!error.offsetWidth || !bunker.value || error.textContent !== L().hangar.pilotBunkerScheme)
+            throw Error('Missing inline URL guidance');
           bunker.value = 'bunker://' + getPublicKey(remote) + '?relay=http://invalid.test';
           await run('bunker-submit');
-          if (pilotID.selected || bunker.value || id('state').textContent !== L().hangar.pilotBunkerInvalid)
+          if (pilotID.selected || !bunker.value || error.textContent !== L().hangar.pilotBunkerRelays)
             throw Error('Unsafe bunker URL accepted');
           bunker.value = 'bunker://' + getPublicKey(remote) + '?relay=wss%3A%2F%2Fsigner.invalid&secret=test-only';
+          bunker.dispatchEvent(new Event('input'));
+          offline = true;
           await run('bunker-submit');
-          if (bunker.value || !bunkerConnected || !pilotID.label) throw Error('Bunker connection failed');
+          if (!bunker.value || !error.offsetWidth || error.textContent !== L().hangar.pilotBunkerOffline || bunkerConnected)
+            throw Error('Missing offline feedback or retry');
+          offline = false;
+          await run('bunker-submit');
+          if (bunker.value || error.textContent || !bunkerConnected || !pilotID.label) throw Error('Bunker connection failed');
           id('close').click();
           id('remember').checked = true;
           await id('remember').onchange();

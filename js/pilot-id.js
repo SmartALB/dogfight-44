@@ -13,6 +13,7 @@ const pilotID = (() => {
   const qr = el('qr');
   const uriField = el('uri');
   const bunkerField = el('bunker-url');
+  const bunkerError = el('bunker-error');
   const copyStatus = el('copy-status');
   const remember = el('remember');
   const dialog = el('id');
@@ -268,25 +269,42 @@ const pilotID = (() => {
       return url.href;
     }))];
   }
-  function startBunker() {
-    const value = bunkerField.value.trim();
+  function resetBunker() {
     bunkerField.value = '';
+    bunkerField.removeAttribute('aria-invalid');
+    bunkerError.textContent = '';
+    el('bunker').open = false;
+  }
+  function showBunkerError(key, invalid = true) {
+    el('bunker').open = true;
+    bunkerError.textContent = L().hangar[key];
+    if (invalid) bunkerField.setAttribute('aria-invalid', 'true');
+    bunkerError.scrollIntoView({ block: 'nearest' });
+  }
+  bunkerField.oninput = () => {
+    bunkerField.removeAttribute('aria-invalid');
+    bunkerError.textContent = '';
+  };
+  function startBunker() {
+    const value = bunkerField.value.trim().replace(/^nostr:(?=bunker:\/\/)/i, '');
+    if (!/^bunker:\/\//i.test(value)) return showBunkerError('pilotBunkerScheme');
+    if (value.length > 8192) return showBunkerError('pilotBunkerInvalid');
+    let url;
     try {
-      const url = new URL(value);
-      const pubkey = url.hostname.toLowerCase();
-      if (url.protocol !== 'bunker:' || !hex.test(pubkey) || url.username || url.password ||
-          url.port || url.hash || (url.pathname && url.pathname !== '/')) throw Error('bunker');
-      const urls = signerRelays(url.searchParams.getAll('relay'));
-      return connect('bunker', { pubkey, relays: urls, secret: url.searchParams.get('secret') });
-    } catch {
-      render('pilotBunkerInvalid');
-      bunkerField.focus();
-    }
+      url = new URL(value);
+    } catch { return showBunkerError('pilotBunkerInvalid'); }
+    const pubkey = url.hostname.toLowerCase();
+    if (!hex.test(pubkey) || url.username || url.password || url.port || url.hash ||
+        (url.pathname && url.pathname !== '/')) return showBunkerError('pilotBunkerInvalid');
+    let urls;
+    try { urls = signerRelays(url.searchParams.getAll('relay')); }
+    catch { return showBunkerError('pilotBunkerRelays'); }
+    return connect('bunker', { pubkey, relays: urls, secret: url.searchParams.get('secret') });
   }
   async function connect(mode, record) {
     if (active || changing) return;
-    bunkerField.value = '';
-    el('bunker').open = false;
+    if (mode === 'bunker') el('bunker').open = false;
+    else resetBunker();
     const a = active = { pool: new PairingPool(), abort: new AbortController(), busy: true };
     el('diagnosis').textContent = '';
     const params = { pool: a.pool, skipSwitchRelays: true, timeout: 90000 };
@@ -313,13 +331,21 @@ const pilotID = (() => {
         a.signerRelays = signerRelays(urls);
         a.signer = BunkerSigner.fromBunker(a.key, { pubkey, relays: a.signerRelays, secret: null }, params);
       } else if (mode === 'bunker') {
-        render('pilotBunkerWait');
-        a.key = generateSecretKey();
+        render('pilotBunkerConnecting');
+        const connections = await Promise.allSettled(record.relays.map(url =>
+          a.pool.ensureRelay(url, { connectionTimeout: 8000, abort: a.abort.signal })));
+        if (active !== a) return;
         a.signerRelays = record.relays;
+        record.relays = record.relays.filter((_, i) => connections[i].status === 'fulfilled');
+        if (!record.relays.length) throw Error('offline');
+        a.key = generateSecretKey();
         a.signer = BunkerSigner.fromBunker(a.key, record, params);
+        render('pilotBunkerWait');
         try { await a.signer.connect({ name: "Dogfight '44", url: location.origin + location.pathname }); }
         finally { record.secret = null; }
         if (active !== a) return;
+        resetBunker();
+        render('pilotLoading');
       } else {
         // A kind-24133 response is ephemeral. Do not offer a scannable code
         // until the browser has a connection to at least one signing relay.
@@ -373,6 +399,14 @@ const pilotID = (() => {
       if (dialog.open && mode === 'extension') dialog.close();
     } catch {
       if (a === active) {
+        if (mode === 'bunker') {
+          const error = state === 'pilotBunkerConnecting'
+            ? (record.relays.length ? 'pilotBunkerInvalid' : 'pilotBunkerOffline')
+            : state === 'pilotBunkerWait' ? 'pilotBunkerFailed' : 'pilotError';
+          disconnect();
+          showBunkerError(error, error === 'pilotBunkerInvalid');
+          return;
+        }
         if (state === 'pilotScan') el('diagnosis').textContent = '';
         disconnect(state === 'pilotScan' ? 'pilotOffline' :
           mode === 'restore' && !a.saved ? 'pilotStorageError' : 'pilotError');
@@ -428,8 +462,7 @@ const pilotID = (() => {
   el('open').onclick = arenaLogin.onclick = openDialog;
   el('close').onclick = el('done').onclick = () => dialog.close();
   dialog.addEventListener('close', () => {
-    bunkerField.value = '';
-    el('bunker').open = false;
+    resetBunker();
     // Cancel an unfinished interactive pairing; never sign out a connected pilot.
     if (!dialog.open && active && !active.pub && !checking) disconnect();
   });
@@ -452,7 +485,7 @@ const pilotID = (() => {
     disconnect();
     if (remove) return persist(false);
   };
-  window.addEventListener('pagehide', () => { bunkerField.value = ''; checked = false; checking = null; disconnect(); });
+  window.addEventListener('pagehide', () => { resetBunker(); checked = false; checking = null; disconnect(); });
   window.addEventListener('pageshow', event => {
     if (event.persisted && !document.getElementById('arena-panel').hidden) resume();
   });

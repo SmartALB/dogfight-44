@@ -156,6 +156,9 @@
 }
 #pilot-bunker summary { padding: 10px 0; cursor: pointer; color: var(--hangar-accent); font-size: 14px; }
 #pilot-bunker p { margin-bottom: 8px; }
+#pilot-bunker-error:empty { display: none; }
+#pilot-bunker-error { color: #ffb18e; margin-top: 6px; }
+#pilot-bunker-url[aria-invalid="true"] { border-color: #ffb18e; }
 #pilot-uri, #pilot-bunker-url {
   width: 100%; padding: 8px; border: 1px solid var(--hangar-line); border-radius: 4px;
   background: #101917; color: var(--hangar-ink); font: 16px monospace;
