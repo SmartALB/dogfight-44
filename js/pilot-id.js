@@ -6,6 +6,7 @@ const pilotID = (() => {
   const { SimplePool, BunkerSigner, createNostrConnectURI, generateSecretKey,
     getPublicKey, verifyEvent, npubEncode, qrcode } = DuelCrypto;
   const relays = ['wss://relay.primal.net', 'wss://relay.damus.io'];
+  const profileRelays = [...relays, 'wss://purplepag.es', 'wss://nos.lol'];
   const legacy = 'dogfight44_amber_v1';
   const hex = /^[a-f0-9]{64}$/;
   const el = name => document.getElementById('pilot-' + name);
@@ -75,12 +76,13 @@ const pilotID = (() => {
   }
   async function profile(pool, pub) {
     try {
-      const event = await pool.get(relays, { kinds: [0], authors: [pub], limit: 1 }, { maxWait: 4000 });
+      const event = await pool.get(profileRelays, { kinds: [0], authors: [pub], limit: 1 }, { maxWait: 4000 });
       if (event?.kind === 0 && event.pubkey === pub && event.content.length <= 32768 && verifyEvent(event)) {
         const info = JSON.parse(event.content);
         return clean(info.display_name) || clean(info.name);
       }
     } catch { /* Optional metadata. No external images or NIP-05 fetch. */ }
+    finally { pool.close(profileRelays.slice(relays.length)); }
     return '';
   }
   // Store the non-exportable CryptoKey and sealed credential atomically.
@@ -231,7 +233,7 @@ const pilotID = (() => {
           proof.content !== expected.content || !Number.isInteger(proof.created_at) ||
           proof.created_at > now + 60 || proof.created_at < expires - 7260 || expires < now ||
           JSON.stringify(proof.tags) !== JSON.stringify(expected.tags) || !verifyEvent(proof)) return null;
-      return `✓ ${name || 'Nostr'} · ${proof.pubkey.slice(0, 10)}`;
+      return name ? `✓ ${name}` : `✓ Nostr · ${proof.pubkey.slice(0, 10)}`;
     } catch { return null; }
   }
   async function sign(room) {

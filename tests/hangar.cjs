@@ -219,8 +219,12 @@ const { pathToFileURL } = require('node:url');
             } else throw Error('Unknown signer method');
             return [Promise.resolve('')];
           };
-          SimplePool.prototype.get = async () => finalizeEvent({ kind:0, tags:[], created_at:Math.floor(Date.now()/1000),
-            content: JSON.stringify({display_name:'AmberTest'}) },user);
+          let queriedRelays = [];
+          SimplePool.prototype.get = async (urls) => {
+            queriedRelays = urls;
+            return finalizeEvent({ kind:0, tags:[], created_at:Math.floor(Date.now()/1000),
+              content: JSON.stringify({display_name:'AmberTest'}) },user);
+          };
           const run = button => Promise.race([id(button).onclick(), new Promise((_,reject) =>
             setTimeout(() => reject(Error('Signer timeout: '+button+' '+id('state').textContent)),4000))]);
           await run('amber');
@@ -234,6 +238,8 @@ const { pathToFileURL } = require('node:url');
           await Promise.race([pending,new Promise((_,reject) => setTimeout(() => reject(Error('Cancellation timeout')),2000))]);
           respond = true;
           await run('amber');
+          if (!queriedRelays.includes('wss://purplepag.es') || !queriedRelays.includes('wss://nos.lol'))
+            throw Error('Missing extra profile relays');
           if (!id('state').textContent.includes('AmberTest') || !id('qr').hidden) throw Error('Amber pairing failed: '+id('state').textContent);
           const record = () => new Promise((resolve,reject) => {
             const open = indexedDB.open('dogfight44-amber');
@@ -262,8 +268,13 @@ const { pathToFileURL } = require('node:url');
           if (await record() || !pilotID.selected) throw Error('Opt-out should retain only this session');
           const host = getPublicKey(generateSecretKey()), expires = Math.floor(Date.now()/1000)+7200;
           const proof = await pilotID.sign({host,expires,pub:client});
-          if (!pilotID.verified(proof,host,expires,client) || pilotID.verified(proof,client,expires,client) ||
+          if (pilotID.verified(proof,host,expires,client) !== '✓ AmberTest' || pilotID.verified(proof,client,expires,client) ||
               pilotID.verified(proof,host,expires,host)) throw Error('Invalid host or session binding');
+          const nameless = finalizeEvent({ kind:24445, content:'Dogfight 44: pilot identity',
+            created_at:Math.floor(Date.now()/1000),
+            tags:[['arena',host],['p',client],['expiration',String(expires)],['name','']] },user);
+          if (pilotID.verified(nameless,host,expires,client) !== '✓ Nostr · ' + pub.slice(0,10))
+            throw Error('Missing pubkey fallback for nameless profile');
           const fake = JSON.parse(JSON.stringify(proof));
           fake.tags[3][1] = 'FakeName';
           if (pilotID.verified(fake,host,expires,client)) throw Error('Accepted tampered name');
@@ -360,9 +371,9 @@ const { pathToFileURL } = require('node:url');
         id('btn-respawn', guest).click();
         await wait(() => planes[1].alive && planes[1].spec.id === 'me262');
         if (window.signatures !== undefined) {
-          if (signatures !== 1 || !planes[1].callsign.startsWith('✓ GuestTest') ||
-              !guest.eval('planes[1].callsign').startsWith('✓ AmberTest') ||
-              !guest.eval('playerPlane.callsign').startsWith('✓ GuestTest')) throw Error('Identity mismatch after respawn');
+          if (signatures !== 1 || planes[1].callsign !== '✓ GuestTest' ||
+              guest.eval('planes[1].callsign') !== '✓ AmberTest' ||
+              guest.eval('playerPlane.callsign') !== '✓ GuestTest') throw Error('Identity mismatch after respawn');
           id('pilot-remember').checked = true;
           await id('pilot-remember').onchange();
           if (!await readPairing()) throw Error('Pairing not stored');
