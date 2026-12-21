@@ -174,8 +174,8 @@ const I18N = {
     modeDuel: '1 gegen 1 (Duell)',
     modeFfa: 'Jeder gegen Jeden (FFA)',
     modePractice: 'Übungsmodus (Zieltraining)',
-    modeFlight: 'Multiplayer · Duell (lokal)',
-    modeArena: 'Nostr · Multiplayer (2–6 Piloten)',
+    modeFlight: 'Lokales Duell (2 Browserfenster)',
+    modeArena: 'Online-Arena (2–6 Piloten)',
     arena: {
       dataInvalid: 'Eigenes wss://-Relay oder lokales ws://127.0.0.1:PORT eintragen.',
       dataRequired: 'Einladung und Verbindung müssen denselben Modus verwenden (Nostr oder WebRTC).',
@@ -520,8 +520,8 @@ const I18N = {
     modeDuel: '1 vs 1 (Duel)',
     modeFfa: 'Free-for-All (FFA)',
     modePractice: 'Practice Mode (Target Range)',
-    modeFlight: 'Multiplayer · Duel (local)',
-    modeArena: 'Nostr · Multiplayer (2–6 pilots)',
+    modeFlight: 'Local Duel (2 browser windows)',
+    modeArena: 'Online Arena (2–6 pilots)',
     arena: {
       dataInvalid: 'Enter your own wss:// relay or local ws://127.0.0.1:PORT.',
       dataRequired: 'Invitation and connection must match (Nostr or WebRTC).',

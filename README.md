@@ -38,7 +38,7 @@ own machine via any OpenAI-compatible endpoint (such as **LM Studio** or **Ollam
 
 Use the same game version on HTTPS or localhost. No account is required — guest mode is the default.
 
-1. Select **Nostr · Multiplayer** in the hangar.
+1. Switch to **Multiplayer** in the hangar (**Online Arena (2–6 pilots)** is selected by default).
 2. **Join arena:** Pick a public arena from the lobby, or open a private invitation link and launch.
 3. **Create arena:** Choose the mode and pilot limit. Select **Create invitation**, then **Copy link** and share it privately before launching — or enable **List publicly in the lobby** so anyone can join.
 
@@ -107,7 +107,7 @@ Open `index.html` in a modern browser for solo play. No build step is required.
 
 For multiplayer, run `node server/local.cjs` from the project root with Node.js 22+
 and open [localhost:8045](http://127.0.0.1:8045/). To try the experimental local
-duel, open two windows on the same computer and select **Multiplayer · Duel (local)** in both.
+duel, open two windows on the same computer and select **Multiplayer → Local Duel** in both.
 
 Optional self-hosted features include a local LLM opponent and Bitcoin kill-mining.
 Mining is disabled in multiplayer. Keep the mining bridge on a trusted network:
