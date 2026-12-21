@@ -1,7 +1,7 @@
 # Dogfight '44
 
-Fly WWII aircraft in your browser. Challenge an AI pilot to a duel, join a large
-team battle, or invite friends to a private multiplayer arena.
+Fly WWII aircraft in your browser. Challenge an AI or local LLM pilot to a duel,
+join a large team battle, or invite friends to a private Nostr multiplayer arena.
 
 **[Play Dogfight '44](https://smartalb.github.io/dogfight-44/)** · No installation or account required. Switch between English and German in the hangar.
 
@@ -20,6 +20,19 @@ and a lead indicator.
 | Hangar | Chase camera |
 | :---: | :---: |
 | ![Aircraft selection in the hangar](screenshots/hangar.webp) | ![Fighter descending over a river](screenshots/chase-view.webp) |
+
+### Local LLM opponent (LM Studio & Ollama)
+
+In **1v1 Duel** mode, you can pit yourself against a **local LLM** running on your
+own machine via any OpenAI-compatible endpoint (such as **LM Studio** or **Ollama**):
+
+| Hangar setup & benchmark | Live LLM tactical telemetry |
+| :---: | :---: |
+| ![Local LLM pilot configuration in the hangar](screenshots/llm-pilot-hangar.webp) | ![In-flight LLM tactical maneuver telemetry](screenshots/llm-pilot-live.webp) |
+
+- **Setup:** Expand **Local AI pilot** in the hangar, enable CORS in LM Studio (`http://127.0.0.1:1234/v1`) or Ollama (`http://127.0.0.1:11434/v1`), and select your model.
+- **How it flies:** The LLM chooses tactical flight plans and maneuvers in real time based on the combat situation; the built-in AI takes over seamlessly whenever a response arrives late.
+- **Benchmark:** Run the built-in hangar benchmark to measure response latency, valid command rate, and reference maneuver matches across models.
 
 ## Multiplayer
 
