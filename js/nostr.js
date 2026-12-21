@@ -25,11 +25,8 @@ const nostrArena = (() => {
   // Stable invitation IDs only. Never accept a URL supplied by an invite.
   const presets = new Map([
     ['oa', 'wss://relay.openagents.com'],
-    ['ditto', 'wss://relay.ditto.pub'],
-    ['net', 'wss://relay.nostr.net'],
-    ['mom', 'wss://nostr.mom'],
-    ['haus', 'wss://nostr.data.haus'],
-    ['sigit', 'wss://relay.sigit.io']
+    ['sigit', 'wss://relay.sigit.io'],
+    ['ditto', 'wss://relay.ditto.pub']
   ]);
   if (location.origin === 'http://127.0.0.1:8045') presets.set('local', 'ws://127.0.0.1:8046');
   let customAddress = '';
