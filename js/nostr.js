@@ -10,7 +10,7 @@ const nostrArena = (() => {
   const now = () => Math.floor(Date.now() / 1000);
   const hex = /^[a-f0-9]{64}$/;
   const supported = window.isSecureContext && /^https?:$/.test(location.protocol) &&
-    window.RTCPeerConnection && window.WebSocket && window.DuelCrypto;
+    window.WebSocket && window.DuelCrypto;
   const modeEl = document.getElementById('opt-mode');
   const panel = document.getElementById('arena-panel');
   const link = document.getElementById('arena-link');
@@ -19,6 +19,8 @@ const nostrArena = (() => {
   const listEl = document.getElementById('arena-lobby-list');
   const publicBox = document.getElementById('arena-public');
   const connection = document.getElementById('arena-connection');
+  const dataMode = () => connection.value === 'nostr';
+  const endpoint = document.getElementById('arena-endpoint');
   const turnPassword = document.getElementById('turn-password');
   const testButton = document.getElementById('arena-test');
   const testResult = document.getElementById('arena-test-result');
@@ -37,9 +39,9 @@ const nostrArena = (() => {
     document.getElementById('arena-settings').hidden = !hosting;
     document.getElementById('arena-private').hidden = publicBox.checked;
     document.getElementById('arena-public-hint').hidden = !publicBox.checked;
-    document.getElementById('arena-guest').hidden = hosting || !!invited;
+    document.getElementById('arena-guest').hidden = hosting || !!invited || dataMode();
     launch.disabled = !pending && !(hosting && publicBox.checked);
-    if (hosting || invited) stopBrowse();
+    if (hosting || invited || dataMode()) stopBrowse();
     else if (!browser) startBrowse();
     else {
       const empty = listEl.querySelector('.arena-lobby-empty');
@@ -100,7 +102,7 @@ const nostrArena = (() => {
 
   function readInvite() {
     if (!supported || !panel || !location.hash.startsWith('#arena=')) return;
-    const match = /^#arena=df2\.([a-f0-9]{64})\.([a-f0-9]{32})\.(\d{10})\.(ffa|team)\.([2-6])$/.exec(location.hash);
+    const match = /^#arena=(?:df2|dn1)\.([a-f0-9]{64})\.([a-f0-9]{32})\.(\d{10})\.(ffa|team)\.([2-6])$/.exec(location.hash);
     history.replaceState(null, '', location.pathname + location.search);
     if (typeof gameActive !== 'undefined' && gameActive) return;
     reset();
@@ -108,7 +110,12 @@ const nostrArena = (() => {
     modeEl.value = 'arena';
     if (match && +match[3] > now() && +match[3] <= now() + 7260) {
       pending = makeRoom({ host: match[1], secret: match[2], expires: +match[3], mode: match[4], max: +match[5], isPublic: false });
-      show('guestReady');
+      pending.data = match[0].startsWith('#arena=dn1.');
+      if (pending.data) {
+        connection.value = 'nostr';
+        syncConnection();
+      }
+      show(!!pending.data === dataMode() ? 'guestReady' : 'dataRequired');
     } else show('invalid');
     modeEl.dispatchEvent(new Event('change'));
   }
@@ -122,8 +129,9 @@ const nostrArena = (() => {
     const max = Math.max(2, Math.min(6, parseInt(document.getElementById('arena-max')?.value, 10) || 6));
     const name = document.getElementById('arena-name')?.value || 'Arena \'44';
     pending = makeRoom({ secret, expires: now() + 7200, mode, max, name, isPublic });
+    pending.data = dataMode();
     if (!isPublic && link && copy) {
-      link.value = `${location.origin}${location.pathname}#arena=df2.${pending.pub}.${secret}.${pending.expires}.${mode}.${max}`;
+      link.value = `${location.origin}${location.pathname}#arena=${pending.data ? 'dn1' : 'df2'}.${pending.pub}.${secret}.${pending.expires}.${mode}.${max}`;
       link.hidden = copy.disabled = false;
       show('hostPrivate');
     } else {
@@ -143,15 +151,26 @@ const nostrArena = (() => {
   function syncConnection() {
     cancelProbe();
     const direct = connection.value === 'direct';
+    const data = dataMode();
+    const login = document.getElementById('arena-login');
+    publicBox.disabled = login.disabled = data;
+    if (data) {
+      publicBox.checked = login.checked = false;
+      document.getElementById('arena-advanced').open = true;
+    }
+    document.getElementById('arena-data').hidden = !data;
+    document.getElementById('arena-diagnostics').hidden = data;
+    document.querySelector('[data-hangar-text="nostrPrivacy"]').hidden = data;
     document.getElementById('arena-ip-check').hidden = !direct;
-    document.getElementById('arena-turn').hidden = direct;
+    document.getElementById('arena-turn').hidden = direct || data;
     document.getElementById('arena-direct-note').hidden = !direct;
-    document.getElementById('arena-relay-note').hidden = direct;
-    if (direct) turnPassword.value = '';
+    document.getElementById('arena-relay-note').hidden = direct || data;
+    if (direct || data) turnPassword.value = '';
     if (message === 'turnInvalid') show('');
   }
 
   function connectionConfig() {
+    if (dataMode() || !window.RTCPeerConnection) return null;
     if (connection.value === 'direct') {
       return { iceTransportPolicy: 'all', iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] };
     }
@@ -320,8 +339,15 @@ const nostrArena = (() => {
     if (pending.expires <= now()) { reset(); updatePanel(); show('invalid'); return null; }
     const login = !!document.getElementById('arena-login')?.checked;
     if (login && !window.nostr?.signEvent) { show('signer'); return null; }
+    if (!!pending.data !== dataMode()) { show('dataRequired'); return null; }
+    const url = dataMode() && dataEndpoint();
     const config = connectionConfig();
-    if (!config) {
+    if (dataMode() && !url) {
+      show('dataInvalid');
+      endpoint.focus();
+      return null;
+    }
+    if (!dataMode() && !config) {
       document.getElementById('arena-advanced').open = true;
       show('turnInvalid');
       document.getElementById('turn-url').focus();
@@ -332,10 +358,22 @@ const nostrArena = (() => {
     reset();
     stopBrowse();
     room.login = login;
+    room.dataUrl = url;
     room.rtcConfig = config;
     cancelProbe();
     turnPassword.value = '';
     return room;
+  }
+
+  function dataEndpoint() {
+    try {
+      const u = new URL(endpoint.value.trim());
+      const local = ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
+      if (u.protocol !== 'wss:' && !(local && u.protocol === 'ws:')) return null;
+      if (u.username || u.password || u.hash || u.search ||
+          relays.some(r => new URL(r).hostname === u.hostname.replace(/\.$/, ''))) return null;
+      return u.href;
+    } catch { return null; }
   }
 
   function renderLobby(rooms) {
@@ -431,7 +469,7 @@ const nostrArena = (() => {
 
   function startBrowse() {
     stopBrowse();
-    if (!supported || !listEl) return;
+    if (!supported || !listEl || dataMode()) return;
     renderLobby([]);
     browser = browse(renderLobby);
   }
@@ -678,10 +716,18 @@ const nostrArena = (() => {
     // Remember only the policy so opening an invitation does not silently opt out.
     const policyKey = 'dogfight44_arena_connection';
     try {
-      if (localStorage.getItem(policyKey) === 'relay') connection.value = 'relay';
+      const saved = localStorage.getItem(policyKey);
+      if (['relay', 'nostr'].includes(saved)) connection.value = saved;
     } catch { /* Storage may be disabled. */ }
+    if (!window.RTCPeerConnection) {
+      connection.value = 'nostr';
+      for (const opt of connection.options) opt.disabled = opt.value !== 'nostr';
+    }
     connection.onchange = () => {
+      if (pending && !!pending.data !== dataMode() && (hosting || pending.isPublic)) reset();
       syncConnection();
+      if (!panel.hidden) updatePanel();
+      if (pending && !hosting) show(!!pending.data === dataMode() ? 'guestReady' : 'dataRequired');
       try { localStorage.setItem(policyKey, connection.value); } catch { /* Tab only. */ }
     };
     syncConnection();

@@ -1,6 +1,6 @@
 'use strict';
 
-// Host-Star multi-pilot WebRTC arena (2-6 pilots, FFA or Team) over Nostr.
+// Host-star arena (2-6 pilots, FFA or Team) over WebRTC or private Nostr.
 const arenaFlight = (() => {
   const step = 1 / 60;
   let session = null;
@@ -26,6 +26,11 @@ const arenaFlight = (() => {
   }
 
   async function updateRoute(s) {
+    if (s.data) {
+      route.textContent = s.data;
+      route.hidden = false;
+      return;
+    }
     const links = s.isHost ? [...s.peers.values()].filter(p => p.plane) : [{ pc: s.hostPc }];
     const lines = await Promise.all(links.map(async p => {
       const label = await localRoute(p.pc);
@@ -316,7 +321,7 @@ const arenaFlight = (() => {
       s.name = name || s.name;
       playerPlane.side = s.mode === 'team' ? team : playerPlane.spec.side;
       spawnAtSlot(playerPlane, myId, s.mode, team);
-      s.signaling?.close();
+      if (!s.data) s.signaling?.close();
       clearTimeout(s.timeout);
       s.ready = true;
       status = 'live';
@@ -428,20 +433,20 @@ const arenaFlight = (() => {
 
     const fail = (reason = 'error') => { if (session === s) stop(reason); };
 
-    s.signaling = nostrArena.host(room, {
+    const callbacks = {
       hasPeer: pub => s.byPub.has(pub),
       onFail: fail,
       onTimeout: pub => {
         const peer = s.byPub.get(pub);
         if (peer && !peer.plane) removePeer(s, peer.id);
       },
-      onHello: async (guestPub, identity) => {
+      onHello: async (guestPub, identity, link) => {
         if (session !== s || s.byPub.has(guestPub)) return;
         const id = nextFreeId(s);
         if (id < 0) return;
-        const pc = new RTCPeerConnection(room.rtcConfig);
-        const flightCh = pc.createDataChannel('flight', { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
-        const combatCh = pc.createDataChannel('combat', { negotiated: true, id: 1 });
+        const pc = link || new RTCPeerConnection(room.rtcConfig);
+        const flightCh = link?.flight || pc.createDataChannel('flight', { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
+        const combatCh = link?.combat || pc.createDataChannel('combat', { negotiated: true, id: 1 });
         const team = pickTeam(s);
         const callsign = identity ? `Nostr ${identity.slice(0, 10)}` : `Pilot ${id + 1}`;
         const peer = {
@@ -469,6 +474,7 @@ const arenaFlight = (() => {
         };
         combatCh.onmessage = e => { if (session === s) handleCombat(s, id, e.data); };
         flightCh.onmessage = e => { if (session === s) handleMotion(s, id, e.data); };
+        if (link) return;
         pc.onicecandidate = e => {
           if (!e.candidate && session === s && pc.localDescription) {
             if (!canSignal(pc, room.rtcConfig)) {
@@ -487,23 +493,29 @@ const arenaFlight = (() => {
         if (!peer || session !== s) return;
         try { await peer.pc.setRemoteDescription(desc); } catch { removePeer(s, peer.id); }
       }
-    });
+    };
+    s.signaling = s.data
+      ? nostrData(room, fail, (pub, link) => callbacks.onHello(pub, null, link))
+      : nostrArena.host(room, callbacks);
   }
 
   function startGuest(s, room) {
-    const pc = new RTCPeerConnection(room.rtcConfig);
-    const flightCh = pc.createDataChannel('flight', { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
-    const combatCh = pc.createDataChannel('combat', { negotiated: true, id: 1 });
+    const fail = (reason = 'error') => { if (session === s) stop(reason); };
+    if (s.data) s.signaling = nostrData(room, fail);
+    const link = s.signaling?.hostLink;
+    const pc = s.data ? link : new RTCPeerConnection(room.rtcConfig);
+    const flightCh = link?.flight || pc.createDataChannel('flight', { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
+    const combatCh = link?.combat || pc.createDataChannel('combat', { negotiated: true, id: 1 });
     s.hostPc = pc;
     s.hostFlight = flightCh;
     s.hostCombat = combatCh;
 
-    const fail = (reason = 'error') => { if (session === s) stop(reason); };
     const closing = () => { if (session === s && !s.closeTimer) s.closeTimer = setTimeout(() => fail('left'), 1200); };
     flightCh.onclose = combatCh.onclose = flightCh.onerror = combatCh.onerror = closing;
     combatCh.onopen = () => { if (session === s) sendChannel(combatCh, ['hello', playerPlane.spec.id]); };
     combatCh.onmessage = e => { if (session === s) handleCombat(s, 0, e.data); };
     flightCh.onmessage = e => { if (session === s) handleMotion(s, 0, e.data); };
+    if (s.data) return;
 
     pc.onicecandidate = e => {
       if (!e.candidate && session === s && pc.localDescription) {
@@ -528,6 +540,7 @@ const arenaFlight = (() => {
     status = 'waiting';
     const s = session = {
       isHost: room.slot === 0,
+      data: room.dataUrl && (room.dataUrl.startsWith('wss:') ? 'NOSTR · WSS' : 'NOSTR · WS'),
       mode: room.mode,
       max: room.max,
       name: room.name,
@@ -631,7 +644,8 @@ const arenaFlight = (() => {
     if (session !== s) return;
 
     if (now >= s.next) {
-      s.next = now - s.next >= 50 ? now + 50 : s.next + 50;
+      const interval = !s.data ? 50 : s.signaling.congested || s.peers.size > 3 ? 200 : 100;
+      s.next = now - s.next >= interval ? now + interval : s.next + interval;
       const p = playerPlane;
       if (p.alive && p.wingMarks !== s.sentMarks) {
         s.sentMarks = p.wingMarks;

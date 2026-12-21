@@ -264,8 +264,15 @@
                 <select id="arena-connection" autocomplete="off">
                   <option value="direct" data-hangar-text="arenaDirect"></option>
                   <option value="relay" data-hangar-text="arenaRelay"></option>
+                  <option value="nostr" data-hangar-text="arenaNostr"></option>
                 </select>
               </label>
+            </div>
+            <div id="arena-data" class="arena-grid" hidden>
+              <label>Nostr Relay
+                <input id="arena-endpoint" type="url" autocomplete="off" spellcheck="false" placeholder="wss://…">
+              </label>
+              <p class="field-wide" data-hangar-text="dataHint"></p>
             </div>
             <div id="arena-turn" class="arena-grid" hidden>
               <label><span data-hangar-text="turnUrl"></span>
@@ -279,11 +286,13 @@
               </label>
               <p class="field-wide" data-hangar-text="turnHint"></p>
             </div>
+            <div id="arena-diagnostics">
             <div class="nostr-actions">
               <button type="button" id="arena-test" data-hangar-text="testConnection"></button>
             </div>
             <p data-hangar-text="testPrivacy"></p>
             <p id="arena-test-result" role="status" aria-live="polite"></p>
+            </div>
             <div id="arena-ip-check" hidden>
               <p id="arena-ip-notice" data-hangar-text="ipNotice"></p>
               <div class="nostr-actions">
@@ -462,6 +471,7 @@
 <script src="./js/flight-log.js"></script>
 <script src="./js/nostr-vendor.js"></script>
 <script src="./js/nostr.js"></script>
+<script src="./js/nostr-data.js"></script>
 <script src="./js/arena.js"></script>
 <script src="./js/flight.js"></script>
 <script src="./js/game.js"></script>

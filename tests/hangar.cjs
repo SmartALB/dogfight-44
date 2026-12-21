@@ -10,11 +10,12 @@ const { pathToFileURL } = require('node:url');
 (async () => {
   const tmpRoot = process.env.TEST_TMPDIR || os.tmpdir();
   const profile = fs.mkdtempSync(path.join(tmpRoot, 'dogfight-hangar-'));
+  const dataTest = process.argv.includes('--nostr-data');
   const browser = spawn(process.env.CHROMIUM || '/usr/bin/chromium', [
     '--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-    '--no-first-run', '--no-default-browser-check', '--enable-unsafe-swiftshader', 'about:blank'
+    '--no-first-run', '--no-default-browser-check', '--enable-gpu', '--disable-software-rasterizer', 'about:blank'
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
-  let socket, server;
+  let socket, server, relay;
   const timeout = setTimeout(() => { console.error('Chromium test timeout'); browser.kill(); }, 60000);
   try {
     const url = await new Promise((resolve, reject) => {
@@ -58,7 +59,23 @@ const { pathToFileURL } = require('node:url');
     await send('Page.enable');
     await send('Runtime.enable');
     await send('Network.enable');
-    const flightTest = process.argv.includes('--flight');
+    const flightTest = dataTest || process.argv.includes('--flight');
+    if (dataTest) {
+      relay = require('../tools/nostr/local-relay.cjs')();
+      await require('node:events').once(relay, 'listening');
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        // Host has no API, guest has a blocked API and must honor the invite.
+        window.RTCPeerConnection = window === top ? undefined : class {
+          constructor() { throw Error('Unexpected WebRTC attempt'); }
+        };
+        window.WebSocket = class extends WebSocket {
+          constructor(url) {
+            if (url !== 'ws://127.0.0.1:${relay.address().port}/') throw Error('Unexpected relay');
+            super(url);
+          }
+        };
+      ` });
+    }
     if (flightTest) {
       server = require('../server/local.cjs');
       server.logDirectory = path.join(profile, 'telemetry');
@@ -86,6 +103,65 @@ const { pathToFileURL } = require('node:url');
     await send('Page.navigate', { url: flightTest ? 'http://127.0.0.1:8045/' : pathToFileURL(path.resolve(__dirname, '../index.html')).href });
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
+    if (dataTest) {
+      const gpu = await evaluate(`(() => {
+        const gl = document.createElement('canvas').getContext('webgl2');
+        return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
+      })()`);
+      assert.doesNotMatch(gpu, /swiftshader|llvmpipe|software/i);
+      console.log(gpu);
+      await evaluate(`(async () => {
+        const id = (name, w = window) => w.document.getElementById(name);
+        const endpoint = 'ws://127.0.0.1:${relay.address().port}';
+        id('opt-mode').value = 'arena';
+        syncModeOptionVisibility();
+        id('arena-host').click();
+        id('arena-create').click();
+        const invite = id('arena-link').value;
+        if (!invite.includes('#arena=dn1.') || invite.includes(endpoint)) throw Error('Invalid invitation');
+        id('arena-endpoint').value = 'wss://nos.lol';
+        id('btn-launch').click();
+        if (arenaFlight.active || id('arena-message').textContent !== L().arena.dataInvalid) throw Error('Public relay accepted');
+        id('arena-endpoint').value = endpoint;
+        id('btn-launch').click();
+        const frame = document.createElement('iframe');
+        const loaded = new Promise(resolve => frame.onload = resolve);
+        frame.src = invite;
+        document.body.appendChild(frame);
+        await loaded;
+        const guest = frame.contentWindow;
+        if (id('arena-connection', guest).value !== 'nostr') throw Error('Guest mode mismatch');
+        id('arena-endpoint', guest).value = endpoint;
+        id('btn-launch', guest).click();
+        const wait = async fn => {
+          const end = performance.now() + 10000;
+          while (!fn()) {
+            if (performance.now() > end) throw Error('Nostr timeout: ' + fn + ' ' + id('hud-score-right').textContent + ' / ' + id('hud-score-right', guest).textContent);
+            await new Promise(resolve => setTimeout(resolve, 50));
+          }
+        };
+        await wait(() => arenaFlight.isHostWithGuests && guest.eval('arenaFlight.ready && planes.length === 2'));
+        playerPlane.pos.x = 130;
+        guest.eval('playerPlane.pos.x = -145');
+        await wait(() => planes[1].pos.x < -100 && guest.eval('planes[1].pos.x') > 100);
+        if (!id('arena-route').textContent.startsWith('NOSTR')) throw Error('Wrong route');
+        playerPlane.spawn(new THREE.Vector3(0, 700, 100), 0);
+        guest.eval('playerPlane.spawn(new THREE.Vector3(0, 700, -100), Math.PI); playerPlane.hp = 1');
+        await wait(() => Math.abs(guest.eval('planes[1].pos.x')) < 10 && planes[1].hp === 1);
+        fireProjectile(playerPlane, false, 2);
+        await wait(() => playerPlane.kills === 1 && !planes[1].alive);
+        id('respawn-plane', guest).value = 'me262';
+        id('btn-respawn', guest).click();
+        await wait(() => planes[1].alive && planes[1].spec.id === 'me262');
+      })()`);
+      assert.equal(relay.clients.size, 2);
+      for (const client of relay.clients) client.terminate();
+      await evaluate(`new Promise(resolve => setTimeout(resolve, 300))`);
+      assert.equal(await evaluate(`arenaFlight.active || document.querySelector('iframe').contentWindow.eval('arenaFlight.active')`), false);
+      assert.deepEqual(exceptions, []);
+      console.log('PASS: private Nostr invite, motion, kill, respawn, relay shutdown without WebRTC');
+      return;
+    }
     if (flightTest) {
       // Exercise the real hangar controls without contacting a public STUN/TURN service.
       await evaluate(`(async () => {
@@ -902,6 +978,10 @@ const { pathToFileURL } = require('node:url');
     assert.deepEqual(exceptions, [], 'runtime errors during interactions');
     console.log('PASS: hangar DE/EN, filters, modes, integrations, six viewports, launch and return');
   } finally {
+    if (relay) {
+      for (const client of relay.clients) client.terminate();
+      relay.close();
+    }
     socket?.close();
     server?.close();
     server?.closeAllConnections();

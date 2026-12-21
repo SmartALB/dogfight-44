@@ -64,10 +64,48 @@ triggers a warning before direct launch. Missing results are inconclusive.
 Multiple routes or VPN exits can cause differences; matching results do not prove
 VPN protection. Re-run after changing networks. TURN-only mode disables this test.
 
-During play, the radar shows the selected local candidate type or TURN, transport
+During WebRTC play, the radar shows the selected local candidate type or TURN, transport
 and round-trip time when available. Hosts see one entry per connection; guests
 connect only to the host. A selected HOST route does not mean other candidates
-were hidden. Only relay-only mode restricts what the game signals.
+were hidden. Only TURN-only mode restricts the WebRTC candidates signaled.
+
+### Experimental Nostr gameplay (no WebRTC)
+
+Select **Advanced → Your connection → Nostr relay (experimental)** before
+creating a private invite. Each pilot enters the same trusted `wss://` relay
+manually. The `dn1` invite selects this mode but never supplies a server.
+There is no public listing, signer, ICE gathering or WebRTC fallback. Opening
+the normal lobby before selecting this mode can still contact public relays.
+
+Use only a relay you operate or have permission to use for game traffic.
+It must accept ephemeral kind 24446, `#p` subscriptions and EOSE. The game
+signs and NIP-44 encrypts traffic per host/guest pair. The operator can see
+source addresses, ephemeral public keys, timing and message sizes. Ephemeral
+does not guarantee deletion. Motion runs at 10 Hz (5 Hz under backpressure
+or with more than three remote planes). Missing combat sequence numbers or
+relay failure can disconnect pilots. This is not a VPN routing test.
+
+**Local test:** With the dependencies from `tools/nostr/package-lock.json`
+installed, run these from the repository root in separate terminals:
+
+```sh
+node server/local.cjs
+node tools/nostr/local-relay.cjs
+```
+
+Open `http://127.0.0.1:8045/` and use `ws://127.0.0.1:8046` for the relay.
+Launch the host first, then open its invite in another window. Both services
+are loopback-only. For a second computer with existing SSH access, forward
+both ports from that computer (replace `user@desktop`):
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8045:127.0.0.1:8045 -L 127.0.0.1:8046:127.0.0.1:8046 user@desktop
+```
+
+The test relay accepts only the local game origin, not GitHub Pages.
+Stop the manual servers before running `node tests/hangar.cjs --nostr-data`;
+it launches its own servers and tests two game instances with WebRTC absent.
+`node tools/nostr/transport-test.cjs` is a separate synthetic 20 Hz benchmark.
 
 ## Controls
 
