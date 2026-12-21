@@ -282,6 +282,29 @@
                 <button type="button" id="arena-data-test" data-hangar-text="dataTest"></button>
               </div>
               <p class="field-wide" id="arena-data-result" role="status" aria-live="polite"></p>
+              <section id="pilot-id" class="field-wide">
+                <strong data-hangar-text="pilotTitle"></strong>
+                <p data-hangar-text="pilotPrivacy"></p>
+                <div class="nostr-actions" id="pilot-connect">
+                  <button type="button" id="pilot-amber" data-hangar-text="pilotAmber"></button>
+                  <button type="button" id="pilot-extension" data-hangar-text="pilotExtension"></button>
+                </div>
+                <img id="pilot-qr" hidden alt="Amber · Nostr Connect">
+                <p id="pilot-state" role="status" aria-live="polite"></p>
+                <div id="pilot-storage" hidden>
+                  <label><span data-hangar-text="pilotPassword"></span>
+                    <input id="pilot-password" type="password" autocomplete="off" maxlength="256">
+                  </label>
+                  <div class="nostr-actions">
+                    <button type="button" id="pilot-save" data-hangar-text="pilotSave"></button>
+                    <button type="button" id="pilot-unlock" data-hangar-text="pilotUnlock"></button>
+                    <button type="button" id="pilot-forget" data-hangar-text="pilotForget"></button>
+                  </div>
+                </div>
+                <div class="nostr-actions">
+                  <button type="button" id="pilot-logout" hidden data-hangar-text="pilotLogout"></button>
+                </div>
+              </section>
             </div>
             <div id="arena-turn" class="arena-grid" hidden>
               <label><span data-hangar-text="turnUrl"></span>
@@ -479,6 +502,7 @@
 <script src="./js/input.js"></script>
 <script src="./js/flight-log.js"></script>
 <script src="./js/nostr-vendor.js"></script>
+<script src="./js/pilot-id.js"></script>
 <script src="./js/nostr.js"></script>
 <script src="./js/nostr-data.js"></script>
 <script src="./js/arena-motion.js"></script>

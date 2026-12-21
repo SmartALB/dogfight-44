@@ -91,6 +91,11 @@
 #arena-panel { min-width: 0; border: 1px solid var(--hangar-line); padding: 12px; border-radius: 6px; }
 #arena-panel p { margin: 8px 0; font-size: 12px; line-height: 1.5; color: var(--hangar-muted); }
 #arena-panel #arena-message { color: var(--hangar-accent); }
+#pilot-id { border-top: 1px solid var(--hangar-line); padding-top: 10px; }
+#pilot-id .nostr-actions { margin-top: 8px; }
+#pilot-id #pilot-amber { color: var(--hangar-accent); }
+#pilot-id #pilot-state { overflow-wrap: anywhere; white-space: pre-line; color: var(--hangar-ink); }
+#pilot-qr { display: block; width: min(100%, 320px); height: auto; margin: 12px auto; image-rendering: pixelated; }
 #arena-panel :is(#arena-test-result, #arena-ip-result) { white-space: pre-line; color: var(--hangar-ink); }
 #arena-panel #arena-ip-result.warning { color: #ffb18e; border-left: 2px solid currentColor; padding-left: 9px; }
 .nostr-actions { display: flex; gap: 8px; flex-wrap: wrap; }

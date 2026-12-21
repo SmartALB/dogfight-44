@@ -225,6 +225,7 @@ const nostrArena = (() => {
     const data = dataMode();
     const login = document.getElementById('arena-login');
     publicBox.disabled = login.disabled = data;
+    login.closest('label').hidden = data;
     if (data) {
       publicBox.checked = login.checked = false;
       document.getElementById('arena-advanced').open = true;
@@ -398,7 +399,7 @@ const nostrArena = (() => {
     }
   }
 
-  function take() {
+  function take(approved = null) {
     cancelDataTest();
     if (activeProbe?.compareIP || (ipMismatch && connection.value === 'direct' && !window.confirm(L().hangar.ipConfirm))) {
       document.getElementById('arena-advanced').open = true;
@@ -426,11 +427,20 @@ const nostrArena = (() => {
       document.getElementById('turn-url').focus();
       return null;
     }
+    if (dataMode() && pilotID.selected && !approved) {
+      const request = pending;
+      return pilotID.sign(request).then(proof => {
+        if (!proof || pending !== request || !dataMode() || modeEl.value !== 'arena' ||
+            dataEndpoint() !== url || !pilotID.selected) return null;
+        return take(proof);
+      });
+    }
     const room = pending;
     pending = null;
     reset();
     stopBrowse();
     room.login = login;
+    room.proof = approved;
     room.dataUrl = url;
     room.rtcConfig = config;
     cancelProbe();

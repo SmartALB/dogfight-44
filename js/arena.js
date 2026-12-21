@@ -166,7 +166,7 @@ const arenaFlight = (() => {
     return -1;
   }
 
-  function addRemotePlane(s, id, specId, callsign, team, kills, life) {
+  function addRemotePlane(s, id, specId, callsign, team, kills, life, proof) {
     if (!Object.hasOwn(AIRCRAFT_SPECS, specId)) return null;
     let peer = s.peers.get(id);
     if (!peer) {
@@ -181,10 +181,12 @@ const arenaFlight = (() => {
       const idx = planes.indexOf(peer.plane);
       if (idx >= 0) planes.splice(idx, 1);
     }
+    if (proof) peer.proof = proof;
     // Slot 0 is the host. Its local "YOU (...)" is not a guest-facing identity.
     const spec = AIRCRAFT_SPECS[specId];
-    const name = id === 0 ? `Pilot 1 (${spec.name})` : callsign || `Pilot ${id + 1}`;
+    const name = id === 0 && !peer.proof ? `Pilot 1 (${spec.name})` : callsign || `Pilot ${id + 1}`;
     const plane = new Aircraft(id + 10, spec, false, name);
+    plane.verifiedPilot = !!peer.proof;
     if (peer.plane) playerPlane.replaceWingAttacker(peer.plane, plane);
     plane.side = s.mode === 'team' ? team : (team === 'axis' ? 'axis' : 'allied');
     plane.kills = kills || 0;
@@ -285,10 +287,17 @@ const arenaFlight = (() => {
       const sender = s.peers.get(fromId);
       if (!sender) return;
       if (type === 'hello' && !sender.plane && typeof pkt[1] === 'string' && Object.hasOwn(AIRCRAFT_SPECS, pkt[1])) {
+        if (s.data && pkt[2] != null) {
+          const label = pilotID.verified(pkt[2], s.host, s.expires, sender.pub);
+          if (!label) return removePeer(s, fromId);
+          sender.proof = pkt[2];
+          sender.callsign = label;
+        }
         addRemotePlane(s, fromId, pkt[1], sender.callsign, sender.team, 0, 0);
         notify('joined', sender.callsign);
         // Only live arrivals carry this flag, not the initial roster sent on welcome.
-        broadcastCombat(s, ['join', fromId, pkt[1], sender.callsign, sender.team, 0, 0, true], fromId);
+        broadcastCombat(s, ['join', fromId, pkt[1], sender.callsign, sender.team, 0, 0, true,
+          0, false, sender.proof, sender.proof && sender.pub], fromId);
         s.signaling?.setPlayers(activeCount(s));
         return;
       }
@@ -341,9 +350,18 @@ const arenaFlight = (() => {
       notify('selfJoined');
       display();
     } else if (type === 'join') {
-      const [, peerId, specId, callsign, team, kills, life, live, marks, down] = pkt;
+      const [, peerId, specId, callsign, team, kills, life, live, marks, down, proof, pub] = pkt;
       if (peerId === s.myId || s.peers.has(peerId)) return;
-      const peer = addRemotePlane(s, peerId, specId, callsign, team, kills, life);
+      let label = callsign;
+      if (s.data) {
+        if (!Number.isInteger(peerId) || peerId < 0 || peerId >= s.max) return;
+        label = `Pilot ${peerId + 1}`;
+        if (proof != null) {
+          label = pilotID.verified(proof, s.host, s.expires, peerId === 0 ? s.host : pub);
+          if (!label || (peerId !== 0 && pub === s.host)) return stop('signer');
+        }
+      }
+      const peer = addRemotePlane(s, peerId, specId, label, team, kills, life, s.data && proof);
       if (peer) {
         peer.plane.applyWingMarks(marks);
         if (down) {
@@ -478,11 +496,11 @@ const arenaFlight = (() => {
           s.signaling.clearPending(guestPub);
           sendChannel(combatCh, ['welcome', id, s.mode, team, s.max, s.name]);
           sendChannel(combatCh, ['join', 0, playerPlane.spec.id, playerPlane.callsign, s.team, playerPlane.kills, s.life,
-            false, playerPlane.wingMarks, !playerPlane.alive]);
+            false, playerPlane.wingMarks, !playerPlane.alive, s.proof, s.proof && room.pub]);
           for (const other of s.peers.values()) {
             if (other.id !== id && other.plane) {
               sendChannel(combatCh, ['join', other.id, other.plane.spec.id, other.plane.callsign, other.team, other.plane.kills, other.life,
-                false, other.plane.wingMarks, !other.plane.alive]);
+                false, other.plane.wingMarks, !other.plane.alive, other.proof, other.proof && other.pub]);
             }
           }
         };
@@ -526,7 +544,7 @@ const arenaFlight = (() => {
 
     const closing = () => { if (session === s && !s.closeTimer) s.closeTimer = setTimeout(() => fail('left'), 1200); };
     flightCh.onclose = combatCh.onclose = flightCh.onerror = combatCh.onerror = closing;
-    combatCh.onopen = () => { if (session === s) sendChannel(combatCh, ['hello', playerPlane.spec.id]); };
+    combatCh.onopen = () => { if (session === s) sendChannel(combatCh, ['hello', playerPlane.spec.id, s.proof]); };
     combatCh.onmessage = e => { if (session === s) handleCombat(s, 0, e.data); };
     flightCh.onmessage = e => { if (session === s) handleMotion(s, 0, e.data, e.stamp); };
     if (s.data) return;
@@ -554,6 +572,8 @@ const arenaFlight = (() => {
     status = 'waiting';
     const s = session = {
       isHost: room.slot === 0,
+      host: room.host, expires: room.expires, proof: room.proof,
+      identity: room.proof && pilotID.verified(room.proof, room.host, room.expires, room.pub),
       data: room.dataUrl && (room.dataUrl.startsWith('wss:') ? 'NOSTR · WSS' : 'NOSTR · WS'),
       mode: room.mode,
       max: room.max,
@@ -570,6 +590,7 @@ const arenaFlight = (() => {
       peers: new Map(),
       byPub: new Map()
     };
+    if (s.identity) playerPlane.callsign = s.identity;
     display();
     if (s.isHost) startHost(s, room);
     else startGuest(s, room);
@@ -757,6 +778,7 @@ const arenaFlight = (() => {
       playerPlane.side = s.mode === 'team' ? s.team : playerPlane.spec.side;
       playerPlane.kills = kills;
     }
+    if (s.identity) playerPlane.callsign = s.identity;
     spawnAtSlot(playerPlane, s.myId, s.mode, s.team);
     s.life++;
     s.sentMarks = 0;

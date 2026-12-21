@@ -79,7 +79,7 @@ a different endpoint blocks launch. Create a fresh invitation after changing
 presets. For a custom relay or older link, share the exact address separately.
 The loopback preset is only available on the local test site. Listing a
 relay is not an endorsement or a guarantee of VPN or gameplay compatibility.
-There is no public listing, extension signer, ICE gathering or WebRTC fallback. Opening
+There is no public listing, ICE gathering or WebRTC fallback. Opening
 the normal lobby before selecting this mode can still contact public relays.
 
 Use only a relay you operate or have permission to use for game traffic.
@@ -103,6 +103,30 @@ host link; hosts see each guest separately. Timing is optional inside the
 existing encrypted motion packets, with no extra events or larger padded
 payloads. Older clients still work; missing or stale RTT is shown as a dash.
 This is different from the two-connection relay test below.
+
+**Optional pilot identity (Nostr gameplay):** Guest is the default. Under
+Advanced → Nostr relay, choose **Connect Amber** and scan the locally generated
+QR with Amber on Android. Keep it private; it expires in two minutes. Alternatively
+use a NIP-07 browser signer. The game requests `get_public_key` and
+`sign_event:24445` only. Never enter your Nostr secret key. Primal and Damus
+carry the encrypted NIP-46 requests and see the public profile lookup.
+Only signed kind-0 display names are loaded, not images or external links.
+
+Approve the proof at launch. It binds the pilot name and temporary transport
+key to this host and invitation expiry. The game shares the proof (including
+the public account key) with pilots inside the encrypted arena, not the public
+lobby. A check mark means the account signed the binding, not that the name is
+unique or a real-world identity. The host still controls the roster. Gameplay
+and respawns require no further phone signatures.
+
+By default the pairing lasts only in the open page. To reuse it, choose a
+separate local password (12+ characters) and save the encrypted pairing.
+This stores the delegated client credential in browser storage, never the
+account secret. Unlock explicitly on later visits. Disconnect returns to guest;
+use **Forget local pairing** to erase the local copy and revoke access in
+Amber to invalidate the delegation. Do not save pairings on shared computers.
+Run `node tests/hangar.cjs --nostr-data --identity` to test with a simulated
+phone and extension, including signed names, rejection and respawn.
 
 **Test Nostr relay** opens two temporary connections on explicit click.
 Each answers an initial [NIP-42](https://github.com/nostr-protocol/nips/blob/master/42.md)

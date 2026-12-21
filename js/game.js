@@ -153,9 +153,10 @@ function createPlayerAircraft(spec) {
   return plane;
 }
 
-function startArena() {
+async function startArena() {
   const mode = document.getElementById('opt-mode').value;
-  const invite = mode === 'arena' ? nostrArena.take() : null;
+  let invite = mode === 'arena' ? nostrArena.take() : null;
+  if (invite instanceof Promise) invite = await invite;
   if (mode === 'arena' && !invite) return;
   if (gameMode === 'flight') flight.stop();
   llmPilot.benchmark?.abort();
@@ -668,6 +669,7 @@ function applyLanguage(lang) {
   for (const element of document.querySelectorAll('[data-hangar-text]')) {
     element.textContent = tr.hangar[element.dataset.hangarText];
   }
+  pilotID.render();
   document.getElementById('opt-llm-model').setAttribute('aria-label', tr.hangar.model);
   document.getElementById('plane-prev').setAttribute('aria-label', tr.hangar.previous);
   document.getElementById('plane-next').setAttribute('aria-label', tr.hangar.next);

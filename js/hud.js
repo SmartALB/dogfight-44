@@ -259,10 +259,12 @@ function updateMarkers() {
         div.innerHTML += `<div class="tgt-range">${Math.round(e.dist)} m${hpHtml}</div>`;
       }
     } else if (e.hostile) {
-      const prefix = isTracked ? L().markerTarget : L().markerEnemy;
-      div.innerHTML = `<div class="tgt-icon-enemy"></div><div class="tgt-pill">${prefix} · ${e.other.spec.name.split(' ')[0]} · ${Math.round(e.dist)}m</div>${hpHtml}`;
+      const prefix = e.other.verifiedPilot ? e.other.callsign : isTracked ? L().markerTarget : L().markerEnemy;
+      div.innerHTML = `<div class="tgt-icon-enemy"></div><div class="tgt-pill"></div>${hpHtml}`;
+      div.children[1].textContent = `${prefix} · ${e.other.spec.name.split(' ')[0]} · ${Math.round(e.dist)}m`;
     } else {
-      div.innerHTML = `<div class="tgt-icon-friendly"></div><div class="tgt-pill">${L().markerAlly} · ${e.other.callsign} · ${Math.round(e.dist)}m</div>`;
+      div.innerHTML = '<div class="tgt-icon-friendly"></div><div class="tgt-pill"></div>';
+      div.lastElementChild.textContent = `${L().markerAlly} · ${e.other.callsign} · ${Math.round(e.dist)}m`;
     }
     markersLayer.appendChild(div);
   }

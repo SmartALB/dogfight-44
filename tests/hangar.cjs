@@ -166,6 +166,72 @@ const { pathToFileURL } = require('node:url');
       })()`);
       assert.equal(events, 2);
       console.log('PASS: rejected AUTH blocks publishing, accepted NIP-42 probe sends exactly two events');
+      if (process.argv.includes('--identity')) {
+        await evaluate(`(async () => {
+          // Use real NIP-46 client code and NIP-44 messages. Only the pool
+          // boundary and the phone are simulated; no public relay access.
+          const id = name => document.getElementById('pilot-' + name);
+          const { SimplePool, BunkerSigner, generateSecretKey, getPublicKey, finalizeEvent, nip44 } = DuelCrypto;
+          const remote = generateSecretKey(), user = generateSecretKey();
+          const pub = getPublicKey(user);
+          const fromURI = BunkerSigner.fromURI;
+          let secret, listener, client;
+          window.signatures = 0;
+          BunkerSigner.fromURI = function(key, uri, ...args) {
+            const u = new URL(uri);
+            if (u.searchParams.get('perms') !== 'get_public_key,sign_event:24445' ||
+                u.hostname !== getPublicKey(key) || !id('qr').src.startsWith('data:image/')) throw Error('QR');
+            secret = u.searchParams.get('secret');
+            return fromURI.call(this, key, uri, ...args);
+          };
+          function reply(id, result) {
+            const key = nip44.utils.getConversationKey(remote, client);
+            const content = nip44.encrypt(JSON.stringify({id, result}), key);
+            const event = finalizeEvent({kind:24133, tags:[['p',client]], created_at:Math.floor(Date.now()/1000), content}, remote);
+            queueMicrotask(() => listener(event));
+          }
+          SimplePool.prototype.subscribe = (_, filter, opts) => {
+            client = filter['#p'][0];
+            listener = opts.onevent;
+            if (!filter.authors) reply('connect',secret);
+            return { close() {} };
+          };
+          SimplePool.prototype.publish = (_, event) => {
+            const key = nip44.utils.getConversationKey(remote, client);
+            const req = JSON.parse(nip44.decrypt(event.content,key));
+            if (req.method === 'get_public_key') reply(req.id,pub);
+            else if (req.method === 'sign_event') {
+              const template = JSON.parse(req.params[0]);
+              if (template.kind !== 24445) throw Error('Unexpected permission');
+              signatures++;
+              reply(req.id, JSON.stringify(finalizeEvent(template,user)));
+            } else throw Error('Unknown signer method');
+            return [Promise.resolve('')];
+          };
+          SimplePool.prototype.get = async () => finalizeEvent({ kind:0, tags:[], created_at:Math.floor(Date.now()/1000),
+            content: JSON.stringify({display_name:'AmberTest'}) },user);
+          await id('amber').onclick();
+          if (!id('state').textContent.includes('AmberTest') || !id('qr').hidden) throw Error('Amber pairing failed: '+id('state').textContent);
+          id('password').value = 'local-test-only';
+          await id('save').onclick();
+          id('logout').click();
+          id('password').value = 'wrong-password';
+          await id('unlock').onclick();
+          if (pilotID.selected) throw Error('Unlocked with wrong password');
+          id('password').value = 'local-test-only';
+          await id('unlock').onclick();
+          if (!id('state').textContent.includes('AmberTest')) throw Error('Amber restore failed');
+          const host = getPublicKey(generateSecretKey()), expires = Math.floor(Date.now()/1000)+7200;
+          const proof = await pilotID.sign({host,expires,pub:client});
+          if (!pilotID.verified(proof,host,expires,client) || pilotID.verified(proof,client,expires,client) ||
+              pilotID.verified(proof,host,expires,host)) throw Error('Invalid host or session binding');
+          const fake = JSON.parse(JSON.stringify(proof));
+          fake.tags[3][1] = 'FakeName';
+          if (pilotID.verified(fake,host,expires,client)) throw Error('Accepted tampered name');
+          signatures = 0;
+        })()`);
+        console.log('PASS: simulated Amber, QR, encrypted local pairing, wrong password and tamper rejection');
+      }
       await evaluate(`(async () => {
         const id = (name, w = window) => w.document.getElementById(name);
         const endpoint = 'ws://127.0.0.1:${relay.address().port}';
@@ -212,6 +278,26 @@ const { pathToFileURL } = require('node:url');
         const guest = frame.contentWindow;
         if (id('arena-connection', guest).value !== 'nostr') throw Error('Guest mode mismatch');
         id('arena-endpoint', guest).value = endpoint;
+        if (window.signatures !== undefined) {
+          await guest.eval(\`(async () => {
+            const key = DuelCrypto.generateSecretKey();
+            let deny = true;
+            window.nostr = {
+              getPublicKey: async () => DuelCrypto.getPublicKey(key),
+              signEvent: async event => {
+                if (deny) { deny = false; throw Error('Denied'); }
+                return DuelCrypto.finalizeEvent(event,key);
+              }
+            };
+            DuelCrypto.SimplePool.prototype.get = async () => DuelCrypto.finalizeEvent({
+              kind:0,tags:[],created_at:Math.floor(Date.now()/1000),content:JSON.stringify({name:'GuestTest'})
+            },key);
+            await document.getElementById('pilot-extension').onclick();
+            await startArena();
+            if (arenaFlight.active || !document.getElementById('pilot-state').textContent.includes(L().hangar.pilotDenied))
+              throw Error('Denied login did not block launch');
+          })()\`);
+        }
         id('btn-launch', guest).click();
         const wait = async fn => {
           const end = performance.now() + 10000;
@@ -234,6 +320,14 @@ const { pathToFileURL } = require('node:url');
         id('respawn-plane', guest).value = 'me262';
         id('btn-respawn', guest).click();
         await wait(() => planes[1].alive && planes[1].spec.id === 'me262');
+        if (window.signatures !== undefined) {
+          if (signatures !== 1 || !planes[1].callsign.startsWith('✓ GuestTest') ||
+              !guest.eval('planes[1].callsign').startsWith('✓ AmberTest') ||
+              !guest.eval('playerPlane.callsign').startsWith('✓ GuestTest')) throw Error('Identity mismatch after respawn');
+          id('pilot-logout').click();
+          id('pilot-forget').click();
+          if (localStorage.getItem('dogfight44_amber_v1')) throw Error('Pairing not forgotten');
+        }
       })()`);
       assert.equal(relay.clients.size, 2);
       for (const client of relay.clients) client.terminate();
