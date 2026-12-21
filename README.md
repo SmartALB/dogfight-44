@@ -23,160 +23,48 @@ and a lead indicator.
 
 ## Multiplayer
 
-Use the same game version on HTTPS or localhost. You can fly as a guest without a Nostr account.
+Use the same game version on HTTPS or localhost. No account is required — guest mode is the default.
 
 1. Select **Nostr · Multiplayer** in the hangar.
 2. **Join arena:** Pick a public arena from the lobby, or open a private invitation link and launch.
-3. **Create arena:** Choose the mode and pilot limit. Select **Create invitation**, then **Copy link** and share it privately before launching. To let anyone join, select **List publicly in the lobby** instead.
+3. **Create arena:** Choose the mode and pilot limit. Select **Create invitation**, then **Copy link** and share it privately before launching — or enable **List publicly in the lobby** so anyone can join.
 
-You start on the runway with the engine at idle. Increase throttle with `R` or `Shift` to take off.
-After being shot down, you can switch aircraft and press `Enter` to return to the runway.
+You start on the runway at idle. Increase throttle with `R` or `Shift` to take off.
+After being shot down, you can switch aircraft and press `Enter` to respawn.
 
 ### Pilot sign-in (Nostr · Amber & NIP-07)
 
-Flying as a **guest** is the default — no Nostr account is required. When you select
-**Nostr · Multiplayer** in the hangar, the **Pilot sign-in** card appears at the top
-of the arena panel and works with both WebRTC and experimental Nostr-relay arenas.
+The **Pilot sign-in** card at the top of the arena panel lets you fly with a verified Nostr identity in any multiplayer arena (WebRTC or Nostr relay):
 
 | Pilot sign-in in the hangar | Verified callsign in chase view |
 | :---: | :---: |
 | ![Signed-in Nostr pilot card in the hangar mission panel](screenshots/nostr-pilot-signin.webp) | ![Verified Nostr callsign above the aircraft in chase view](screenshots/nostr-chase-callsign.webp) |
 
-- **Connect with Amber (Android, NIP-46):** Click **Connect Amber** to generate a local
-  QR code once at least one NIP-46 relay (`relay.primal.net`, `relay.damus.io`) is reachable.
-  Scan and approve in Amber. Keep the QR code private; it expires after two minutes.
-- **Connect with a browser signer (NIP-07):** Click **Browser signer (NIP-07)** to use
-  an installed Nostr extension.
-- **Minimal permissions:** Dogfight '44 only requests `get_public_key` and `sign_event:24445`.
-  **Never enter your Nostr secret key (`nsec`).**
-- **Display names & `npub` fallback:** After connecting, the game queries your signed
-  public `kind: 0` profile (`display_name` or `name`) on `relay.primal.net`, `relay.damus.io`,
-  `purplepag.es`, and `nos.lol` (no external images or links are loaded). Verified pilots
-  appear as `✓ <Name>` in the scoreboard, HUD markers, kill feed, and above your own aircraft
-  in **chase view** (`C`). If no public `kind: 0` profile name exists for the key (Amber's
-  local account nickname stays inside Amber and is not published to relays), the game falls
-  back to a shortened `npub` (`✓ npub1…`). Publishing a profile once in any Nostr client lets
-  Dogfight '44 pick up your name automatically.
-- **One signature per arena:** At launch, you approve a single `kind: 24445` proof that binds
-  your display name and ephemeral session key to the arena host and invitation expiry. The
-  proof is shared only inside the encrypted arena, never in the public lobby. Gameplay and
-  respawns require no further signatures. A `✓` confirms the Nostr account signed the binding,
-  not that a display name is unique or a real-world identity. The host still controls the roster.
-- **Stay signed in on this device (optional):** By default, an Amber pairing lasts only for
-  the open tab. Optionally check **Stay signed in on this device** to store the delegated
-  client credential encrypted in IndexedDB with a non-exportable Web Crypto `AES-GCM` key
-  (never your account secret). Opening the arena panel in the same browser profile reconnects
-  automatically (never during solo play). Use on private devices only — this does not protect
-  against scripts on the same origin or another person using the browser. Uncheck to forget
-  the saved pairing while staying connected for the current tab, sign out to disconnect and
-  delete it, or revoke access in Amber to invalidate the delegation. Earlier password-protected
-  pairings require a new QR scan and can be cleared separately.
+- **Amber (Android, NIP-46) or Browser Signer (NIP-07):** Scan the local QR code in Amber (expires in 2 minutes) or connect via a NIP-07 browser extension. Dogfight '44 only requests `get_public_key` and `sign_event:24445` — **never enter your `nsec`**.
+- **Display name & fallback:** Your signed public `kind: 0` profile name is loaded from public Nostr relays (`relay.primal.net`, `relay.damus.io`, `purplepag.es`, `nos.lol`) and shown as `✓ <Name>` in the scoreboard, HUD markers, kill feed, and above your plane in **chase view** (`C`). If no public `kind: 0` profile exists yet (Amber's local account label is not published), the game falls back to a shortened `npub` (`✓ npub1…`).
+- **One signature per arena:** At launch, you approve a single `kind: 24445` proof binding your callsign and temporary session key to the arena. Respawns and gameplay need no further signatures, and proofs are never shared in the public lobby.
+- **Stay signed in (optional):** By default, Amber pairings stay in the current tab only. Checking **Stay signed in on this device** stores the delegated credential encrypted in IndexedDB (non-exportable Web Crypto `AES-GCM` key) for automatic reconnect on private devices. Sign out or revoke access in Amber anytime.
 
-Run `node tests/hangar.cjs --nostr-data --identity` to test the full Amber QR, NIP-07,
-signed callsign, chase-view label, tamper rejection, and respawn flow locally.
+<details>
+<summary><strong>Connection privacy, TURN &amp; WebRTC diagnostics</strong></summary>
 
-**Privacy:** Anyone with the invitation link can join. Nostr relays see your IP
-when you browse the lobby. Direct play uses Cloudflare STUN and may expose your
-public IP to other pilots. Consider a VPN that also routes WebRTC traffic.
+- **Direct WebRTC (default):** Uses Cloudflare STUN and may expose your public IP to other pilots. Nostr relays also see your IP when browsing the lobby. Use a VPN that covers WebRTC, or switch to TURN-only mode.
+- **TURN-only mode:** Under **Advanced → Your connection → Your TURN server only**, enter your own TURN server (`turns:…`), username, and temporary password. No server is included, and there is no fallback to direct connections.
+- **Diagnostics:** Use **Test WebRTC connection** to inspect local ICE candidates (`host`, `srflx`, `relay`) without joining a match, or **Run IP leak test** (Direct mode) to compare STUN addresses against [ipify](https://www.ipify.org/) in memory. In flight, the radar shows the active route and RTT.
 
-To hide your IP from other pilots, select **Advanced → Your connection → Your TURN server only**.
-Enter a trusted provider's TURN address (e.g. `turns:relay.example.org:5349`),
-username and temporary password. No server is included. This setting protects
-your own WebRTC connection, not the whole arena. The TURN provider sees your IP.
-If TURN fails, the game won't switch to a direct connection. The browser remembers
-your mode when local storage is available, but not your server or credentials.
-Check the mode before joining from a different browser or device.
+</details>
 
-**WebRTC connection test:** In the arena's advanced settings, click **Test WebRTC
-connection** before launching. The test only gathers ICE candidates for your
-selected mode. It contacts Cloudflare STUN in Direct mode or your configured
-TURN service in relay-only mode, without sending an offer to another player.
-It does not display IP addresses, join a match or consume your invitation.
-`host` means a local candidate; `srflx` means a mapped address found via STUN.
-Neither tells you whether a VPN is routing all traffic. If UDP is blocked, try
-a provider-supported `turns:` URL with `?transport=tcp`. A browser that disables
-WebRTC entirely cannot use TURN either.
+<details>
+<summary><strong>Experimental Nostr-relay gameplay (no WebRTC) &amp; local testing</strong></summary>
 
-**Optional IP leak test (Direct only):** Click **Run IP leak test** to compare
-the STUN addresses with HTTPS results from [ipify](https://www.ipify.org/).
-For each family with a usable STUN address, the browser contacts `api.ipify.org`
-(IPv4) or `api6.ipify.org` (IPv6). Each service sees your outgoing IP for that
-request. The comparison runs in memory; the game neither displays nor stores
-the addresses nor sends them to peers as part of this test. Any differing address
-triggers a warning before direct launch. Missing results are inconclusive.
-Multiple routes or VPN exits can cause differences; matching results do not prove
-VPN protection. Re-run after changing networks. TURN-only mode disables this test.
+Select **Advanced → Your connection → Nostr relay (experimental)** before creating a private invite. **All pilots must use the same relay** (pick a preset before creating the invite, or share a custom `wss://` address separately). Traffic is signed and NIP-44 encrypted per host/guest pair over ephemeral `kind: 24446` events (with NIP-42 auth when required); no WebRTC or public lobby is used.
 
-During WebRTC play, the radar shows the selected local candidate type or TURN, transport
-and round-trip time when available. Hosts see one entry per connection; guests
-connect only to the host. A selected HOST route does not mean other candidates
-were hidden. Only TURN-only mode restricts the WebRTC candidates signaled.
+- **Test Nostr relay:** Explicitly checks NIP-42 authentication, encrypted round-trip delivery, and RTT using temporary keys.
+- **In-flight diagnostics:** The radar displays live RTT, incoming rate (Hz), jitter, and adaptive playback buffer (`Buf`).
+- **Local test:** With dependencies from `tools/nostr/package-lock.json` installed, run `node server/local.cjs` and `node tools/nostr/local-relay.cjs`, then open `http://127.0.0.1:8045/` with relay `ws://127.0.0.1:8046`.
+- **Automated tests:** Stop manual servers and run `node tests/hangar.cjs --nostr-data --identity` (or `node tools/nostr/transport-test.cjs` for the synthetic transport benchmark).
 
-### Experimental Nostr gameplay (no WebRTC)
-
-Select **Advanced → Your connection → Nostr relay (experimental)** before
-creating a private invite. **All pilots must use the same relay.** Pick a
-listed relay before creating the invitation. A `dn1` link can include a
-short preset ID, never a URL. It preselects the relay without contacting it;
-a different endpoint blocks launch. Create a fresh invitation after changing
-presets. For a custom relay or older link, share the exact address separately.
-The loopback preset is only available on the local test site. Listing a
-relay is not an endorsement or a guarantee of VPN or gameplay compatibility.
-There is no public listing, ICE gathering or WebRTC fallback. Opening
-the normal lobby before selecting this mode can still contact public relays.
-
-Use only a relay you operate or have permission to use for game traffic.
-It must accept ephemeral kind 24446, `#p` subscriptions and EOSE. The game
-signs and NIP-44 encrypts traffic per host/guest pair. The operator can see
-source addresses, ephemeral public keys, timing and message sizes. Ephemeral
-does not guarantee deletion. Motion runs at 10 Hz (5 Hz under backpressure
-or with more than three remote planes). Missing combat sequence numbers or
-relay failure can disconnect pilots. This is not a VPN routing test.
-
-**In-flight Nostr diagnostics:** The radar shows the measured incoming update
-rate (Hz), jitter (smoothed difference between send and arrival intervals),
-and target playback buffer (Buf, 65–260 ms). The buffer adds display latency
-in exchange for smoother motion. Each remote aircraft keeps up to 16 snapshots,
-interpolates position and orientation, and coasts for at most 150 ms beyond
-the latest snapshot. Respawning resets the history. WebRTC is unchanged.
-
-RTT estimates a round trip to the other pilot through the relay, subtracting
-the time spent waiting for the next outgoing snapshot. Guests measure the
-host link; hosts see each guest separately. Timing is optional inside the
-existing encrypted motion packets, with no extra events or larger padded
-payloads. Older clients still work; missing or stale RTT is shown as a dash.
-This is different from the two-connection relay test below.
-
-**Test Nostr relay** opens two temporary connections on explicit click.
-Each answers an initial [NIP-42](https://github.com/nostr-protocol/nips/blob/master/42.md)
-challenge with a fresh pilot key, never a personal key. The test exchanges
-two encrypted kind 24446 events and checks both delivery and acknowledgement.
-RTT measures one encrypted round trip after setup, not sustained performance.
-`NIP-42: 0/2` means neither connection authenticated (e.g. the local relay);
-`2/2` means both did. Rejected authentication stops the connection. A successful
-test is not permission to run sustained traffic.
-
-**Local test:** With the dependencies from `tools/nostr/package-lock.json`
-installed, run these from the repository root in separate terminals:
-
-```sh
-node server/local.cjs
-node tools/nostr/local-relay.cjs
-```
-
-Open `http://127.0.0.1:8045/` and use `ws://127.0.0.1:8046` for the relay.
-Launch the host first, then open its invite in another window. Both services
-are loopback-only. For a second computer with existing SSH access, forward
-both ports from that computer (replace `user@desktop`):
-
-```sh
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8045:127.0.0.1:8045 -L 127.0.0.1:8046:127.0.0.1:8046 user@desktop
-```
-
-The test relay accepts only the local game origin, not GitHub Pages.
-Stop the manual servers before running `node tests/hangar.cjs --nostr-data`;
-it launches its own servers and tests two game instances with WebRTC absent.
-`node tools/nostr/transport-test.cjs` is a separate synthetic 20 Hz benchmark.
+</details>
 
 ## Controls
 
