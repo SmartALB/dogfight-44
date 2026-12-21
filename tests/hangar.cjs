@@ -420,7 +420,7 @@ const { pathToFileURL } = require('node:url');
         if (!${logging}) {
           wing.eval("playerPlane.takeDamage(40, planes[1], true, 'wingL')");
           await wait(() => planes[1].wingMarks > 0);
-          wing.eval("playerPlane.takeDamage(200, planes[1], true, 'wingL')");
+          wing.eval("playerPlane.parts.wingL = 10; playerPlane.takeDamage(80, planes[1], true, 'wingL')");
           await wait(() => planes[1].brokenWing === 'wingL' && playerPlane.kills === 2);
           if (planes[1].parts.engineL || !planes[1].parts.engineR) throw Error('Detached engine mismatch');
           wing.respawnPlayer();
@@ -466,9 +466,9 @@ const { pathToFileURL } = require('node:url');
           await wait(() => shooter.eval('planes[1].wingMarks') > 0);
           if (key === 'wingL') {
             // A later fuselage hit must not steal credit for an overload break.
-            victim.eval("playerPlane.parts.wingL = 1; playerPlane.takeDamage(1, null); playerPlane.gForce = 8; playerPlane.stressWings(0.1)");
+            victim.eval("playerPlane.parts.wingL = 1; playerPlane.takeDamage(1, null); playerPlane.gForce = 8; playerPlane.stressWings(0.25)");
           } else {
-            victim.eval("playerPlane.takeDamage(180, planes[1], true, 'wingR')");
+            victim.eval("playerPlane.parts.wingR = 10; playerPlane.takeDamage(80, planes[1], true, 'wingR')");
           }
           await wait(() => shooter.eval('planes[1].brokenWing') === key && shooter.eval('planes[1].dyingTimer') > 0);
           if (!victim.eval("!playerPlane.alive && playerPlane.hp > 0 && planes[1].kills === 1") ||
@@ -670,7 +670,7 @@ const { pathToFileURL } = require('node:url');
             p.updateWingDamage(key);
             if (panel.stage !== stage || !panel.scars.every(m => m.visible)) throw Error('Damage stage');
           }
-          p.parts[key] = 1;
+          p.parts[key] = 0.5;
           p.hp = spec.hp * 0.04 + 2;
           p.takeDamage(2 / (0.65 * (1 - spec.armor)), null, false, key);
           if (p.alive || p.brokenWing !== key || p.dyingMode !== 'wing_loss' ||
@@ -689,7 +689,7 @@ const { pathToFileURL } = require('node:url');
         p.stressWings(1);
         if (!p.alive) throw Error('Failed in level flight');
         p.gForce = 8;
-        p.stressWings(0.1);
+        p.stressWings(0.25);
         if (p.brokenWing !== 'wingR') throw Error('Overload failure');
         scene.remove(p.mesh);
         if (p.wingSides.wingR.parent === scene) throw Error('Leaked debris');

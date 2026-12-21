@@ -294,8 +294,8 @@ class Aircraft {
     const excess = Math.abs(this.gForce) - this.wingGLimit;
     if (excess <= 0) return;
     for (const key of wingKeys) {
-      if (this.parts[key] > 25) continue;
-      this.parts[key] = Math.max(0, this.parts[key] - excess * 3 * dt);
+      if (this.parts[key] > 12) continue;
+      this.parts[key] = Math.max(0, this.parts[key] - excess * 1.5 * dt);
       if (this.parts[key] === 0) {
         this.breakWing(key, this.wingAttackers[key]);
         return;
@@ -354,7 +354,7 @@ class Aircraft {
 
   get wingGLimit() {
     // Soft control limit, not an instantaneous structural failure.
-    return 3 + 4.5 * Math.min(this.parts.wingL, this.parts.wingR) / 100;
+    return 4 + 3.5 * Math.min(this.parts.wingL, this.parts.wingR) / 100;
   }
 
   // Use the weaker wing as the reference for rotation and approach speeds.
@@ -1025,12 +1025,12 @@ class Aircraft {
       effDmg *= 1.65;
     } else if (zone === 'wingL' || zone === 'wingR') {
       effDmg *= 0.65; // wing hits are less immediately fatal than engine/cockpit
-      this.parts[zone] = Math.max(0, this.parts[zone] - effDmg * 1.15);
+      this.parts[zone] = Math.max(0, this.parts[zone] - (effDmg / this.spec.hp) * 145);
       this.wingAttackers[zone] = attacker;
       this.updateWingDamage(zone);
     } else if (zone === 'tail') {
       effDmg *= 0.90;
-      this.parts.tail = Math.max(0, this.parts.tail - effDmg * 1.25);
+      this.parts.tail = Math.max(0, this.parts.tail - (effDmg / this.spec.hp) * 175);
     }
 
     this.hp -= effDmg;
