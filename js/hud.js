@@ -514,7 +514,8 @@ function updateHUD(dt) {
   document.getElementById('fp-thr').textContent = `${p.wep ? 'WEP ' : ''}${output}%`;
   document.getElementById('fp-power').style.width = `${Math.min(100, output)}%`;
   document.getElementById('fp-thr').className = 'fp-v' + (engineOut ? ' crit' : p.wep ? ' warn' : '');
-  document.getElementById('fp-g').textContent = `${p.gForce.toFixed(1)} G · ${aoaDeg}°`;
+  const wingLimit = Math.min(p.parts.wingL, p.parts.wingR) <= 25 ? `/${p.wingGLimit.toFixed(1)}` : '';
+  document.getElementById('fp-g').textContent = `${p.gForce.toFixed(1)}${wingLimit} G · ${aoaDeg}°`;
   document.getElementById('fp-g').className = 'fp-v' + (Math.abs(p.gForce) > Math.min(5.5, p.wingGLimit) ? ' warn' : '');
   document.getElementById('fp-temp').textContent = `${Math.round(p.engineTemp)}°C`;
   document.getElementById('fp-temp').className = 'fp-v' + (p.engineTemp > 105 ? ' crit' : '');
@@ -548,7 +549,8 @@ function updateHUD(dt) {
     if (!el) continue;
     // Twins show both engines; the badge colour follows the weaker one.
     const twin = key === 'engine' && p.isTwin;
-    const val = twin ? Math.round(Math.min(p.parts.engineL, p.parts.engineR)) : Math.round(p.parts[key]);
+    const val = twin ? Math.round(Math.min(p.parts.engineL, p.parts.engineR))
+      : wingKeys.includes(key) && p.parts[key] > 0 ? Math.max(1, Math.round(p.parts[key])) : Math.round(p.parts[key]);
     if (val < 35) critical = true;
     const label = twin
       ? `${L().parts.engine} L·R\n${Math.round(p.parts.engineL)}·${Math.round(p.parts.engineR)}%`

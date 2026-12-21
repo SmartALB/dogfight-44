@@ -144,7 +144,8 @@ const arenaFlight = (() => {
   }
 
   function findPeerByPlane(s, plane) {
-    if (!plane || plane === playerPlane) return s.myId;
+    if (!plane) return -1;
+    if (plane === playerPlane) return s.myId;
     for (const p of s.peers.values()) if (p.plane === plane) return p.id;
     return -1;
   }
@@ -168,6 +169,7 @@ const arenaFlight = (() => {
     const spec = AIRCRAFT_SPECS[specId];
     const name = id === 0 ? `Pilot 1 (${spec.name})` : callsign || `Pilot ${id + 1}`;
     const plane = new Aircraft(id + 10, spec, false, name);
+    if (peer.plane) playerPlane.replaceWingAttacker(peer.plane, plane);
     plane.side = s.mode === 'team' ? team : (team === 'axis' ? 'axis' : 'allied');
     plane.kills = kills || 0;
     spawnAtSlot(plane, id, s.mode, team);
@@ -191,6 +193,7 @@ const arenaFlight = (() => {
     try { peer.pc?.close(); } catch { /* ignore */ }
     if (peer.plane) {
       notify('left', peer.plane.callsign);
+      playerPlane.replaceWingAttacker(peer.plane, null);
       scene.remove(peer.plane.mesh);
       const idx = planes.indexOf(peer.plane);
       if (idx >= 0) planes.splice(idx, 1);
@@ -212,7 +215,8 @@ const arenaFlight = (() => {
     const text = midair
       ? `${L().causes.midair} ${attacker ? attacker.callsign : ''}`.trim()
       : attacker ? L().causes.structural : L().causes.ground;
-    victim.kill(attacker, text);
+    if (wingKeys.includes(cause)) victim.breakWing(cause, attacker);
+    else victim.kill(attacker, text);
     if (lockedTargetId === victim.id) lockedTargetId = null;
     if (midair && attacker === playerPlane && playerPlane.alive && playerPlane.pos.distanceTo(victim.pos) < 120) {
       const mid = playerPlane.pos.clone().add(victim.pos).multiplyScalar(0.5);
@@ -271,7 +275,12 @@ const arenaFlight = (() => {
         return;
       }
       if (!sender.plane) return;
-      if (type === 'shot') {
+      if (type === 'wings') {
+        const [, life, marks] = pkt;
+        if (life === sender.life && sender.plane.applyWingMarks(marks)) {
+          broadcastCombat(s, ['wings', fromId, life, marks], fromId);
+        }
+      } else if (type === 'shot') {
         const [, cannon, ...coords] = pkt;
         applyShot(s, fromId, cannon, coords);
         broadcastCombat(s, ['shot', fromId, cannon, ...coords], fromId);
@@ -314,10 +323,21 @@ const arenaFlight = (() => {
       notify('selfJoined');
       display();
     } else if (type === 'join') {
-      const [, peerId, specId, callsign, team, kills, life, live] = pkt;
+      const [, peerId, specId, callsign, team, kills, life, live, marks, down] = pkt;
       if (peerId === s.myId || s.peers.has(peerId)) return;
       const peer = addRemotePlane(s, peerId, specId, callsign, team, kills, life);
+      if (peer) {
+        peer.plane.applyWingMarks(marks);
+        if (down) {
+          peer.plane.alive = false;
+          peer.plane.mesh.visible = false;
+        }
+      }
       if (peer && live === true) notify('joined', peer.plane.callsign);
+    } else if (type === 'wings') {
+      const [, id, life, marks] = pkt;
+      const peer = s.peers.get(id);
+      if (peer && life === peer.life) peer.plane?.applyWingMarks(marks);
     } else if (type === 'leave') {
       removePeer(s, pkt[1]);
     } else if (type === 'shot') {
@@ -438,10 +458,12 @@ const arenaFlight = (() => {
           if (session !== s) return;
           s.signaling.clearPending(guestPub);
           sendChannel(combatCh, ['welcome', id, s.mode, team, s.max, s.name]);
-          sendChannel(combatCh, ['join', 0, playerPlane.spec.id, playerPlane.callsign, s.team, playerPlane.kills, s.life]);
+          sendChannel(combatCh, ['join', 0, playerPlane.spec.id, playerPlane.callsign, s.team, playerPlane.kills, s.life,
+            false, playerPlane.wingMarks, !playerPlane.alive]);
           for (const other of s.peers.values()) {
             if (other.id !== id && other.plane) {
-              sendChannel(combatCh, ['join', other.id, other.plane.spec.id, other.plane.callsign, other.team, other.plane.kills, other.life]);
+              sendChannel(combatCh, ['join', other.id, other.plane.spec.id, other.plane.callsign, other.team, other.plane.kills, other.life,
+                false, other.plane.wingMarks, !other.plane.alive]);
             }
           }
         };
@@ -611,6 +633,11 @@ const arenaFlight = (() => {
     if (now >= s.next) {
       s.next = now - s.next >= 50 ? now + 50 : s.next + 50;
       const p = playerPlane;
+      if (p.alive && p.wingMarks !== s.sentMarks) {
+        s.sentMarks = p.wingMarks;
+        if (s.isHost) broadcastCombat(s, ['wings', 0, s.life, p.wingMarks]);
+        else sendChannel(s.hostCombat, ['wings', s.life, p.wingMarks]);
+      }
       const vel = paused ? [0, 0, 0] : p.vel.toArray();
       if (s.isHost) {
         const all = [[0, s.life, p.hp, ...p.pos.toArray(), ...vel, ...p.quat.toArray(), +p.onGround, +p.gearDown]];
@@ -679,7 +706,7 @@ const arenaFlight = (() => {
     const s = session;
     if (!s || !s.ready) return;
     const attackerId = findPeerByPlane(s, attacker);
-    const cause = typeof reason === 'string' && reason.startsWith(L().causes.midair) ? 'midair' : '';
+    const cause = playerPlane.brokenWing || (typeof reason === 'string' && reason.startsWith(L().causes.midair) ? 'midair' : '');
     if (s.isHost) broadcastCombat(s, ['down', 0, s.life, attackerId, cause]);
     else sendChannel(s.hostCombat, ['down', s.life, attackerId, cause]);
     display();
@@ -700,6 +727,7 @@ const arenaFlight = (() => {
     }
     spawnAtSlot(playerPlane, s.myId, s.mode, s.team);
     s.life++;
+    s.sentMarks = 0;
     if (s.isHost) broadcastCombat(s, ['spawn', 0, s.life, playerPlane.spec.id]);
     else sendChannel(s.hostCombat, ['spawn', s.life, playerPlane.spec.id]);
     display();

@@ -14,7 +14,7 @@ in **Practice** mode against unarmed drones. Press `H` to show target markers
 and a lead indicator.
 
 - **Combat:** Fly a duel, enter a free-for-all, or join a team battle with up to 40 pilots. Adjust AI difficulty and flying style separately.
-- **Flight and damage:** Each aircraft handles differently. Watch your airspeed in tight turns and your engine temperature at full power. A damaged wing can make landing harder.
+- **Flight and damage:** Each aircraft handles differently. Watch your airspeed in tight turns and your engine temperature at full power. Damaged wings lose lift. At 25% wing health or below, exceeding the displayed G limit causes additional damage. At 0% the wing breaks off, even if the fuselage still has health left.
 - **Airfields:** Attack enemy flak positions or stop on a friendly runway to repair and reload.
 
 | Hangar | Chase camera |

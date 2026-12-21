@@ -12,6 +12,12 @@ const _right = new THREE.Vector3();
 const _qStep = new THREE.Quaternion();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
+const wingKeys = ['wingL', 'wingR'];
+function wingLift(health) {
+  const damage = 1 - health / 100;
+  return health <= 0 ? 0 : 1 - damage * (0.25 + 0.42 * damage);
+}
+
 class Aircraft {
   constructor(id, spec, isPlayer, callsign) {
     this.id = id;
@@ -25,6 +31,10 @@ class Aircraft {
     this.wingY = built.wingY;
     this.wingZ = built.wingZ;
     this.mesh = built.root;
+    this.wings = built.wings;
+    this.wingSides = built.wingSides;
+    this.wingAttackers = {};
+    this.mesh.addEventListener('removed', () => this.resetWings());
     this.propGroup = built.propGroup;
     this.canopyMesh = built.canopy;
     this.gearGroup = built.gearGroup;
@@ -106,6 +116,7 @@ class Aircraft {
   }
 
   spawn(pos, headingRad, onRunway = false) {
+    this.resetWings();
     this.crashScreamPlayed = false;
     this.flakContact = null;
     this.pos.copy(pos);
@@ -175,6 +186,123 @@ class Aircraft {
     for (const mount of this.rearMounts) mount.quaternion.identity();
   }
 
+  resetWings() {
+    if (this.brokenWing) {
+      const panel = this.wingSides[this.brokenWing];
+      this.wings.add(panel);
+      panel.position.set(0, 0, 0);
+      panel.quaternion.identity();
+      panel.visible = true;
+      this.gearGroup.add(panel.leg);
+      panel.leg.visible = true;
+    }
+    this.brokenWing = null;
+    this.debris = null;
+    this.wingAttackers = {};
+    this.setWingStage('wingL', 0);
+    this.setWingStage('wingR', 0);
+  }
+
+  setWingStage(key, stage) {
+    const panel = this.wingSides[key];
+    if (panel.stage === stage) return;
+    panel.stage = stage;
+    if (stage && !panel.scars) {
+      const [x, z, height] = panel.scarCenter;
+      const geometry = new THREE.PlaneGeometry(1.7, 0.85);
+      panel.scars = [-1, 1].map(side => {
+        const scar = new THREE.Mesh(geometry, wingScarMaterial(stage));
+        scar.rotation.x = -side * Math.PI / 2;
+        scar.position.set(x, side * height, z);
+        panel.skin.add(scar);
+        return scar;
+      });
+    }
+    for (const scar of panel.scars || []) {
+      scar.visible = stage > 0;
+      if (stage) scar.material = wingScarMaterial(stage);
+    }
+  }
+
+  updateWingDamage(key) {
+    const hp = this.parts[key];
+    this.setWingStage(key, hp <= 25 ? 3 : hp <= 50 ? 2 : hp < 100 ? 1 : 0);
+    if (hp === 100) this.wingAttackers[key] = null;
+  }
+
+  // A pilot can switch aircraft before an already weakened wing fails.
+  replaceWingAttacker(previous, replacement) {
+    for (const key of wingKeys) {
+      if (this.wingAttackers[key] === previous) this.wingAttackers[key] = replacement;
+    }
+  }
+
+  // Two bits per side for cosmetic damage. Only a reliable down event can kill.
+  get wingMarks() {
+    return this.wingSides.wingL.stage | (this.wingSides.wingR.stage << 2);
+  }
+
+  applyWingMarks(marks) {
+    if (!this.alive || !Number.isInteger(marks) || marks < 0 || marks > 15) return false;
+    this.setWingStage('wingL', marks & 3);
+    this.setWingStage('wingR', marks >> 2);
+    return true;
+  }
+
+  breakWing(key, attacker) {
+    if (!this.alive || !wingKeys.includes(key)) return;
+    this.parts[key] = 0;
+    this.updateWingDamage(key);
+    this.brokenWing = key;
+    this.dyingSpinDir = key === 'wingL' ? -1 : 1;
+    if (this.isTwin) {
+      this.parts[key === 'wingL' ? 'engineL' : 'engineR'] = 0;
+      this.syncEngineParts();
+    }
+    const panel = this.wingSides[key];
+    panel.leg.visible = this.gearDown;
+    panel.add(panel.leg);
+    scene.add(panel);
+    panel.position.copy(this.pos);
+    panel.quaternion.copy(this.quat);
+    // Integrate the detached assembly around its centre, not the fuselage axis.
+    const pivot = new THREE.Vector3(this.dyingSpinDir * this.halfSpan * 0.46, this.wingY, this.wingZ);
+    this.debris = {
+      panel, pivot, centre: pivot.clone().applyQuaternion(this.quat).add(this.pos),
+      velocity: new THREE.Vector3(12 * this.dyingSpinDir, 4, 0).applyQuaternion(this.quat).add(this.vel)
+    };
+    const cause = L().causes.wingLoss;
+    this.kill(attacker, attacker ? `${cause} (${attacker.callsign})` : cause, false, 'wing_loss');
+  }
+
+  stepWingDebris(dt) {
+    if (!this.debris) return;
+    const { panel, pivot, centre, velocity } = this.debris;
+    velocity.y -= 9.81 * dt;
+    velocity.multiplyScalar(Math.exp(-0.38 * dt));
+    centre.addScaledVector(velocity, dt);
+    panel.rotateX(2.4 * dt);
+    panel.rotateZ(this.dyingSpinDir * 3.2 * dt);
+    panel.position.copy(pivot).applyQuaternion(panel.quaternion).negate().add(centre);
+    if (centre.y <= Math.max(0, getTerrainHeight(centre.x, centre.z)) || this.dyingTimer > 8) {
+      scene.remove(panel);
+      this.debris = null;
+    }
+  }
+
+  stressWings(dt) {
+    const excess = Math.abs(this.gForce) - this.wingGLimit;
+    if (excess <= 0) return;
+    for (const key of wingKeys) {
+      if (this.parts[key] > 25) continue;
+      this.parts[key] = Math.max(0, this.parts[key] - excess * 3 * dt);
+      if (this.parts[key] === 0) {
+        this.breakWing(key, this.wingAttackers[key]);
+        return;
+      }
+    }
+  }
+
   get isTwin() {
     return !!(this.spec.twinEngine || this.spec.id === 'me262');
   }
@@ -236,7 +364,7 @@ class Aircraft {
   }
 
   get stallReference() {
-    const lift = 0.65 + 0.0035 * Math.min(this.parts.wingL, this.parts.wingR);
+    const lift = Math.max(0.01, wingLift(Math.min(this.parts.wingL, this.parts.wingR)));
     return this.spec.stallSpeed * (this.flaps ? 0.84 : 1) / Math.sqrt(lift);
   }
 
@@ -286,6 +414,7 @@ class Aircraft {
     for (const part of Object.keys(this.parts)) {
       this.parts[part] = Math.min(100, this.parts[part] + 4 * dt);
     }
+    for (const key of wingKeys) this.updateWingDamage(key);
     this.syncEngineParts();
     if (this.engineTemp > 68) this.engineTemp = Math.max(68, this.engineTemp - 4 * dt);
     this.mgCredit += this.spec.mgAmmo * dt / 12;
@@ -445,8 +574,8 @@ class Aircraft {
 
     // Stall evaluation (low speed OR excessive AoA)
     // Reduced lift capacity raises each wing's stall speed independently.
-    const leftLift = 1 - 0.35 * (1 - this.parts.wingL / 100);
-    const rightLift = 1 - 0.35 * (1 - this.parts.wingR / 100);
+    const leftLift = wingLift(this.parts.wingL);
+    const rightLift = wingLift(this.parts.wingR);
     const effectiveStallSpd = s.stallSpeed * (1 - 0.16 * flap);
     const leftStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(leftLift) - vFwd) / 14));
     const rightStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(rightLift) - vFwd) / 14));
@@ -611,6 +740,8 @@ class Aircraft {
     const pitchG = 1 + (pRate * this.speed) / 9.81;
     const targetG = Math.max(-4, Math.min(10, normalAcc * 0.4 + pitchG * 0.6));
     this.gForce += (targetG - this.gForce) * Math.min(1, dt * 8);
+    this.stressWings(dt);
+    if (!this.alive) return;
 
     // Gentle flare only during a gear-down approach. Pushing forward overrides it.
     if (cushion > 0 && this.gearDown && this.vel.y < -2 && this.vel.y >= -22
@@ -815,6 +946,7 @@ class Aircraft {
   stepDying(dt) {
     if (this.alive || !this.dyingMode) return;
     this.dyingTimer += dt;
+    this.stepWingDebris(dt);
 
     // Uncontrolled crash physics depending on failure mode
     this.vel.y -= 13.5 * dt;
@@ -855,6 +987,8 @@ class Aircraft {
     // Impact terrain or timeout -> final crash explosion!
     const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
     if (this.pos.y <= groundH + 3.0 || this.dyingTimer > 18.0) {
+      if (this.debris) scene.remove(this.debris.panel);
+      this.debris = null;
       this.dyingMode = null;
       this.mesh.visible = false;
       for (let i = 0; i < 20; i++) spawnParticle(this.pos, i < 11 ? 'fire' : 'smoke', true);
@@ -892,6 +1026,8 @@ class Aircraft {
     } else if (zone === 'wingL' || zone === 'wingR') {
       effDmg *= 0.65; // wing hits are less immediately fatal than engine/cockpit
       this.parts[zone] = Math.max(0, this.parts[zone] - effDmg * 1.15);
+      this.wingAttackers[zone] = attacker;
+      this.updateWingDamage(zone);
     } else if (zone === 'tail') {
       effDmg *= 0.90;
       this.parts.tail = Math.max(0, this.parts.tail - effDmg * 1.25);
@@ -915,6 +1051,10 @@ class Aircraft {
       sound.playHit(ffHit);
       showHitMarker(ffHit ? 'friendlyFire' : zone);
     }
+    if (wingKeys.includes(zone) && this.parts[zone] === 0) {
+      this.breakWing(zone, attacker);
+      return;
+    }
     if (this.hp <= 0) {
       // Choose realistic death cause & crash behavior based on fatal hit zone & weapon
       const c = L().causes;
@@ -928,10 +1068,6 @@ class Aircraft {
       } else if (zone === 'engine' || this.engineFire > 0 || this.enginePower === 0) {
         causeLabel = c.engineFire;
         mode = 'engine_fire';
-      } else if (zone === 'wingL' || zone === 'wingR' || this.parts.wingL <= 0 || this.parts.wingR <= 0) {
-        causeLabel = c.wingLoss;
-        mode = 'wing_loss';
-        this.dyingSpinDir = (zone === 'wingL' || this.parts.wingL <= this.parts.wingR) ? -1 : 1;
       } else if (zone === 'cockpit') {
         causeLabel = c.pilotKo;
         mode = 'control_loss';
@@ -963,6 +1099,8 @@ class Aircraft {
     if (!this.alive) return;
     if (['return','hold','final','goAround'].includes(this.airfieldPlan?.phase)) airfieldEvent(this, 'lost');
     this.alive = false;
+    if (this.cockpit) this.cockpit.group.visible = false;
+    this.canopyMesh.visible = true;
     this.respawnTimer = gameMode === 'practice' ? 3.5 : 6.5;
 
     if (explodeNow) {

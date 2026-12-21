@@ -71,15 +71,14 @@ function animate(now) {
       updateCockpitInstruments(playerPlane.cockpit, playerPlane);
     }
 
-    // Update AI planes (including visibly spiraling/burning downed planes!)
-    for (let i = 1; !testFlight && i < planes.length; i++) {
-      if (planes[i].alive) {
-        updateAI(planes[i], dt);
-        planes[i].stepPhysics(dt);
-      } else if (planes[i].dyingMode) {
-        planes[i].stepDying(dt);
-      } else {
-        updateAI(planes[i], dt); // handles respawn timer
+    // Animate wrecks on every client, but never run AI for a network peer.
+    for (let i = 1; i < planes.length; i++) {
+      const p = planes[i];
+      if (p.dyingMode) p.stepDying(dt);
+      else if (!testFlight) {
+        const flying = p.alive;
+        updateAI(p, dt); // also handles respawn timers
+        if (flying) p.stepPhysics(dt);
       }
     }
 

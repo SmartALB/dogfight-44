@@ -170,6 +170,9 @@ const { pathToFileURL } = require('node:url');
         wing.document.getElementById('plane-next').click();
         launch(wing);
         await wait(() => flight.ready && wing.eval('flight.ready'));
+        // Separate the head-on spawn lanes before waiting for telemetry samples.
+        playerPlane.pos.x = 130;
+        wing.eval('playerPlane.pos.x = -145');
         if (${logging}) await new Promise(resolve => setTimeout(resolve, 5200));
         const third = new EventSource('/api/flight');
         const response = await new Promise((resolve, reject) => {
@@ -180,8 +183,6 @@ const { pathToFileURL } = require('node:url');
         if (response.type !== 'full') throw Error('Arena capacity exceeded');
         if (planes.length !== 2 || planes[1].spec.id !== wing.eval('playerPlane.spec.id') ||
             wing.eval('planes[1].spec.id') !== playerPlane.spec.id) throw Error('Aircraft mismatch');
-        playerPlane.pos.x = 130;
-        wing.eval('playerPlane.pos.x = -145');
         await wait(() => planes[1].pos.x < -100 && wing.eval('planes[1].pos.x') > 100);
         if (matchEnded || projectiles.length) throw Error('Unexpected combat');
         // Put both aircraft on a short head-on pass. Use the real weapon,
@@ -204,6 +205,15 @@ const { pathToFileURL } = require('node:url');
         }
         if (!wing.eval('gameActive && playerPlane.alive && planes[1].kills === 1') ||
             playerPlane.kills !== 1 || !flight.ready) throw Error('Respawn lost score or session');
+        if (!${logging}) {
+          wing.eval("playerPlane.takeDamage(40, planes[1], true, 'wingL')");
+          await wait(() => planes[1].wingMarks > 0);
+          wing.eval("playerPlane.takeDamage(200, planes[1], true, 'wingL')");
+          await wait(() => planes[1].brokenWing === 'wingL' && playerPlane.kills === 2);
+          if (planes[1].parts.engineL || !planes[1].parts.engineR) throw Error('Detached engine mismatch');
+          wing.respawnPlayer();
+          await wait(() => planes[1].alive && !planes[1].wingMarks && !planes[1].brokenWing);
+        }
         wing.openHangar();
         await wait(() => planes.length === 1 && !flight.ready);
         openHangar();
@@ -236,6 +246,24 @@ const { pathToFileURL } = require('node:url');
         await host.onHello('guest');
         const route = w => w.document.getElementById('arena-route');
         await wait(() => [window, wing].every(w => !route(w).hidden && route(w).textContent.startsWith('HOST ')));
+        await wait(() => planes.length === 2 && wing.eval('planes.length === 2'));
+        for (const [victim, shooter, key] of [[wing, window, 'wingR'], [window, wing, 'wingL']]) {
+          victim.eval('playerPlane.spawn(new THREE.Vector3(0, 1300, 0), 0)');
+          await wait(() => shooter.eval('planes[1].pos.y > 1000'));
+          victim.eval("playerPlane.takeDamage(40, planes[1], true, '" + key + "')");
+          await wait(() => shooter.eval('planes[1].wingMarks') > 0);
+          if (key === 'wingL') {
+            // A later fuselage hit must not steal credit for an overload break.
+            victim.eval("playerPlane.parts.wingL = 1; playerPlane.takeDamage(1, null); playerPlane.gForce = 8; playerPlane.stressWings(0.1)");
+          } else {
+            victim.eval("playerPlane.takeDamage(180, planes[1], true, 'wingR')");
+          }
+          await wait(() => shooter.eval('planes[1].brokenWing') === key && shooter.eval('planes[1].dyingTimer') > 0);
+          if (!victim.eval("!playerPlane.alive && playerPlane.hp > 0 && planes[1].kills === 1") ||
+              shooter.eval('playerPlane.kills') !== 1) throw Error('Arena wing kill credit');
+          victim.respawnPlayer();
+          await wait(() => shooter.eval('planes[1].alive && !planes[1].wingMarks && !planes[1].brokenWing'));
+        }
         for (const w of [wing, window]) {
           w.document.getElementById('opt-mode').value = 'duel';
           w.openHangar();
@@ -268,7 +296,7 @@ const { pathToFileURL } = require('node:url');
         assert.match(summarize([target, { ...shooter, kills: 2 }]), /score mismatch/);
         console.log('PASS: local telemetry', final());
       } else assert.equal(fs.existsSync(server.logDirectory), false);
-      console.log('PASS: WebRTC pairing, capacity, aircraft, movement, shot, kill, respawn, disconnect, single player');
+      console.log('PASS: WebRTC pairing, capacity, movement, wing damage, overload credit, kill, respawn, disconnect, single player');
       return;
     }
     assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 30);
@@ -418,6 +446,44 @@ const { pathToFileURL } = require('node:url');
     })()`);
     assert.ok(Object.values(contact).every(Boolean), JSON.stringify(contact));
     console.log('PASS: flak contacts', contact);
+    await evaluate(`(() => {
+      const start = new THREE.Vector3(0, 1300, 0);
+      for (const spec of Object.values(AIRCRAFT_SPECS)) {
+        const p = new Aircraft(900, spec, false, 'Wing test');
+        for (const key of ['wingL', 'wingR']) {
+          p.spawn(start, 0);
+          const panel = p.wingSides[key], right = key === 'wingR';
+          for (const [hp, stage] of [[85, 1], [49, 2], [12, 3]]) {
+            p.parts[key] = hp;
+            p.updateWingDamage(key);
+            if (panel.stage !== stage || !panel.scars.every(m => m.visible)) throw Error('Damage stage');
+          }
+          p.parts[key] = 1;
+          p.hp = spec.hp * 0.04 + 2;
+          p.takeDamage(2 / (0.65 * (1 - spec.armor)), null, false, key);
+          if (p.alive || p.brokenWing !== key || p.dyingMode !== 'wing_loss' ||
+              Math.round(100 * p.hp / spec.hp) !== 4 || p.dyingSpinDir !== (right ? 1 : -1) ||
+              panel.parent !== scene || panel.leg.parent !== panel || p.wings.children.length !== 1 ||
+              (p.isTwin && p.parts[right ? 'engineR' : 'engineL'] !== 0)) throw Error(spec.id + ' ' + key);
+          p.stepDying(0.05);
+          if (panel.position.distanceTo(p.pos) < 0.1 || !panel.quaternion.angleTo(p.quat)) throw Error('Debris motion');
+          p.spawn(start, 0);
+          if (p.brokenWing || !p.alive || p.wingMarks || panel.parent !== p.wings ||
+              panel.leg.parent !== p.gearGroup || p.parts[key] !== 100 || p.enginePower !== 1 ||
+              panel.scars.some(m => m.visible)) throw Error('Respawn: ' + spec.id);
+        }
+        p.parts.wingR = 1;
+        p.gForce = 1;
+        p.stressWings(1);
+        if (!p.alive) throw Error('Failed in level flight');
+        p.gForce = 8;
+        p.stressWings(0.1);
+        if (p.brokenWing !== 'wingR') throw Error('Overload failure');
+        scene.remove(p.mesh);
+        if (p.wingSides.wingR.parent === scene) throw Error('Leaked debris');
+      }
+    })()`);
+    console.log('PASS: both wings, damage stages, 4% hull, debris, overload and respawn for all aircraft');
     assert.equal(await evaluate(`(() => {
       const previous = planes;
       planes = [];

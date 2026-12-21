@@ -75,6 +75,7 @@ const flight = (() => {
       playerPlane.kills = kills;
     }
     spawnAtSeat(playerPlane, s.slot);
+    s.sentMarks = 0;
     send(['spawn', ++s.life, playerPlane.spec.id]);
     return true;
   }
@@ -109,6 +110,7 @@ const flight = (() => {
         const { kills, callsign } = r;
         scene.remove(r.mesh);
         s.remote = planes[1] = new Aircraft(1, AIRCRAFT_SPECS[value], false, callsign);
+        playerPlane.replaceWingAttacker(r, s.remote);
         s.remote.kills = kills;
       }
       const rival = s.remote;
@@ -124,7 +126,8 @@ const flight = (() => {
         const cause = midair
           ? `${L().causes.midair} ${playerPlane.callsign}`
           : value ? L().causes.structural : L().causes.ground;
-        r.kill(value ? playerPlane : null, cause);
+        if (wingKeys.includes(coords[0])) r.breakWing(coords[0], value ? playerPlane : null);
+        else r.kill(value ? playerPlane : null, cause);
         lockedTargetId = null;
         // Mirror a fatal mid-air collision even when latency/interpolation puts
         // the two aircraft slightly further apart on the receiving peer.
@@ -134,6 +137,8 @@ const flight = (() => {
           playerPlane.kill(r, `${L().causes.midair} ${r.callsign}`, true, 'wing_loss');
           playerPlane.playCrashScream();
         }
+      } else if (type === 'wings') {
+        r.applyWingMarks(value);
       } else if (type === 'hit' && ['fuselage','wingL','wingR','tail','engine','engineL','engineR','cockpit'].includes(value)) {
         if (s.log) s.log.stats.hits++;
         sound.playHit(false);
@@ -309,6 +314,10 @@ const flight = (() => {
     if (session !== s) return;
     if (now >= s.next && s.channel.bufferedAmount < 4096) {
       const p = playerPlane;
+      if (s.remote && p.alive && p.wingMarks !== s.sentMarks) {
+        s.sentMarks = p.wingMarks;
+        send(['wings', s.life, p.wingMarks]);
+      }
       const velocity = paused ? [0, 0, 0] : p.vel.toArray();
       const data = JSON.stringify([s.seq++, p.spec.id, s.life, p.hp, ...p.pos.toArray(), ...velocity, ...p.quat.toArray()]);
       s.channel.send(data);
@@ -381,8 +390,7 @@ const flight = (() => {
       session?.log?.death(reason);
       if (!session) return;
       const midair = typeof reason === 'string' && reason.startsWith(L().causes.midair);
-      send(midair ? ['down', session.life, attacker === session.remote, 'midair']
-        : ['down', session.life, attacker === session.remote]);
+      send(['down', session.life, attacker === session.remote, playerPlane.brokenWing || (midair ? 'midair' : '')]);
     },
     isHostile(a, b) {
       if (arenaFlight.active) return arenaFlight.isHostile(a, b);
