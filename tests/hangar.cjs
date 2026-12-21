@@ -70,6 +70,8 @@ const { pathToFileURL } = require('node:url');
         };
         window.WebSocket = class extends WebSocket {
           constructor(url) {
+            if (window.mockSignerSocket && ['relay.primal.net', 'relay.damus.io'].includes(new URL(url).hostname))
+              return window.mockSignerSocket(url);
             if (url !== 'ws://127.0.0.1:${relay.address().port}/') throw Error('Unexpected relay');
             super(url);
           }
@@ -168,8 +170,7 @@ const { pathToFileURL } = require('node:url');
       console.log('PASS: rejected AUTH blocks publishing, accepted NIP-42 probe sends exactly two events');
       if (process.argv.includes('--identity')) {
         await evaluate(`(async () => {
-          // Use real NIP-46 client code and NIP-44 messages. Only the pool
-          // boundary and the phone are simulated; no public relay access.
+          // Run the real NIP-46 subscription over simulated relay sockets.
           const id = name => document.getElementById('pilot-' + name);
           const { SimplePool, BunkerSigner, generateSecretKey, getPublicKey, finalizeEvent, nip44 } = DuelCrypto;
           const remote = generateSecretKey(), user = generateSecretKey();
@@ -188,13 +189,23 @@ const { pathToFileURL } = require('node:url');
             const key = nip44.utils.getConversationKey(remote, client);
             const content = nip44.encrypt(JSON.stringify({id, result}), key);
             const event = finalizeEvent({kind:24133, tags:[['p',client]], created_at:Math.floor(Date.now()/1000), content}, remote);
-            queueMicrotask(() => listener(event));
+            // Socket delivery is a task, after the new subscription has opened.
+            setTimeout(() => listener(event), 15);
           }
-          SimplePool.prototype.subscribe = (_, filter, opts) => {
-            client = filter['#p'][0];
-            listener = opts.onevent;
-            if (!filter.authors) reply('connect',secret);
-            return { close() {} };
+          let offline = true, respond = false;
+          window.mockSignerSocket = url => {
+            const socket = {
+              readyState: 1, close() { this.readyState = 3; },
+              send(raw) {
+                const [op, sub, filter] = JSON.parse(raw);
+                if (op !== 'REQ') return;
+                client = filter['#p'][0];
+                listener = event => socket.onmessage({data:JSON.stringify(['EVENT',sub,event])});
+                if (!filter.authors) reply('connect',respond ? secret : 'wrong');
+              }
+            };
+            queueMicrotask(() => offline || url.includes('damus') ? socket.onerror() : socket.onopen());
+            return socket;
           };
           SimplePool.prototype.publish = (_, event) => {
             const key = nip44.utils.getConversationKey(remote, client);
@@ -210,16 +221,28 @@ const { pathToFileURL } = require('node:url');
           };
           SimplePool.prototype.get = async () => finalizeEvent({ kind:0, tags:[], created_at:Math.floor(Date.now()/1000),
             content: JSON.stringify({display_name:'AmberTest'}) },user);
-          await id('amber').onclick();
+          const run = button => Promise.race([id(button).onclick(), new Promise((_,reject) =>
+            setTimeout(() => reject(Error('Signer timeout: '+button+' '+id('state').textContent)),4000))]);
+          await run('amber');
+          if (!id('qr').hidden || id('state').textContent !== L().hangar.pilotOffline) throw Error('Offline QR shown');
+          offline = false;
+          const pending = id('amber').onclick();
+          await new Promise(resolve => setTimeout(resolve,1300));
+          if (id('qr').hidden || !id('diagnosis').textContent.includes('relay.primal.net: ✓') ||
+              !id('diagnosis').textContent.includes(L().hangar.pilotUnmatched)) throw Error('Missing pairing diagnostics');
+          id('logout').click();
+          await Promise.race([pending,new Promise((_,reject) => setTimeout(() => reject(Error('Cancellation timeout')),2000))]);
+          respond = true;
+          await run('amber');
           if (!id('state').textContent.includes('AmberTest') || !id('qr').hidden) throw Error('Amber pairing failed: '+id('state').textContent);
           id('password').value = 'local-test-only';
           await id('save').onclick();
           id('logout').click();
           id('password').value = 'wrong-password';
-          await id('unlock').onclick();
+          await run('unlock');
           if (pilotID.selected) throw Error('Unlocked with wrong password');
           id('password').value = 'local-test-only';
-          await id('unlock').onclick();
+          await run('unlock');
           if (!id('state').textContent.includes('AmberTest')) throw Error('Amber restore failed');
           const host = getPublicKey(generateSecretKey()), expires = Math.floor(Date.now()/1000)+7200;
           const proof = await pilotID.sign({host,expires,pub:client});

@@ -11,6 +11,26 @@ const pilotID = (() => {
   const el = name => document.getElementById('pilot-' + name);
   const qr = el('qr');
   let active, state = 'pilotGuest';
+  // Observe only the initial NIP-46 subscription. Leave matching the QR
+  // secret and validating the connection response to nostr-tools.
+  class PairingPool extends SimplePool {
+    subscribe(urls, filter, opts) {
+      if (filter.authors || !filter.kinds?.includes(24133)) return super.subscribe(urls, filter, opts);
+      return super.subscribe(urls, filter, {
+        ...opts,
+        onevent: event => {
+          if (active?.pool === this) active.received = true;
+          return opts.onevent(event);
+        }
+      });
+    }
+  }
+  function scanStatus(a) {
+    const open = a.pool.listConnectionStatus();
+    const lines = relays.map(url => `${new URL(url).hostname}: ${open.get(new URL(url).href) ? '✓' : '–'}`);
+    const left = Math.max(0, Math.ceil((a.deadline - Date.now()) / 1000));
+    el('diagnosis').textContent = [...lines, `${L().hangar[a.received ? 'pilotUnmatched' : 'pilotWaiting']} · ${left} s`].join('\n');
+  }
   function saved() {
     try { return localStorage.getItem(storage); } catch { return null; }
   }
@@ -37,11 +57,13 @@ const pilotID = (() => {
     el('password').value = '';
     if (old) {
       clearTimeout(old.timer);
+      clearInterval(old.ticker);
       old.abort.abort();
       if (old.key) old.signer?.close().catch(() => {});
       old.pool.destroy();
       old.key?.fill(0);
     }
+    if (status === 'pilotGuest') el('diagnosis').textContent = '';
     render(status);
   }
   function clean(value) {
@@ -90,7 +112,8 @@ const pilotID = (() => {
 
   async function connect(mode) {
     if (active) return;
-    const a = active = { pool: new SimplePool(), abort: new AbortController(), busy: true };
+    const a = active = { pool: new PairingPool(), abort: new AbortController(), busy: true };
+    el('diagnosis').textContent = '';
     const params = { pool: a.pool, skipSwitchRelays: true, timeout: 90000 };
     render('pilotLoading');
     try {
@@ -108,33 +131,56 @@ const pilotID = (() => {
         a.saved = true;
         a.signer = BunkerSigner.fromBunker(a.key, { pubkey, relays, secret: null }, params);
       } else {
+        // A kind-24133 response is ephemeral. Do not offer a scannable code
+        // until the browser has a connection to at least one signing relay.
+        render('pilotConnecting');
+        const connections = await Promise.allSettled(relays.map(url =>
+          a.pool.ensureRelay(url, { connectionTimeout: 10000, abort: a.abort.signal })));
+        if (active !== a) return;
+        const reachable = relays.filter((_, i) => connections[i].status === 'fulfilled');
+        if (!reachable.length) return disconnect('pilotOffline');
         a.key = generateSecretKey();
-        const uri = createNostrConnectURI({ clientPubkey: getPublicKey(a.key), relays,
+        const uri = createNostrConnectURI({ clientPubkey: getPublicKey(a.key), relays: reachable,
           secret: crypto.randomUUID(), name: "Dogfight '44", url: location.origin + location.pathname,
           perms: ['get_public_key', 'sign_event:24445'] });
         const code = qrcode(0, 'M');
         code.addData(uri);
         code.make();
         qr.src = code.createDataURL(5, 20);
-        qr.hidden = false;
+        const pairing = BunkerSigner.fromURI(a.key, uri, params, a.abort.signal);
         render('pilotScan');
-        a.timer = setTimeout(() => { if (active === a) disconnect('pilotError'); }, 120000);
-        a.signer = await BunkerSigner.fromURI(a.key, uri, params, a.abort.signal);
+        qr.hidden = false;
+        a.deadline = Date.now() + 120000;
+        scanStatus(a);
+        a.ticker = setInterval(() => scanStatus(a), 1000);
+        a.timer = setTimeout(() => {
+          if (active !== a) return;
+          scanStatus(a);
+          disconnect(a.received ? 'pilotUnmatched' : 'pilotExpired');
+        }, 120000);
+        a.signer = await pairing;
         if (a !== active) { await a.signer.close(); return; }
         clearTimeout(a.timer);
+        clearInterval(a.ticker);
+        el('diagnosis').textContent = '';
         hideQR();
-        render('pilotLoading');
+        render('pilotAccepted');
       }
       const pub = await a.signer.getPublicKey();
       if (a !== active) return;
       if (!hex.test(pub) || (a.saved && pub !== a.expected)) throw Error('identity');
+      render('pilotProfile');
       a.name = await profile(a.pool, pub);
       if (a !== active) return;
       a.pub = pub;
       a.busy = false;
       render('');
     } catch {
-      if (a === active) disconnect(mode === 'unlock' && !a.saved ? 'pilotStorageError' : 'pilotError');
+      if (a === active) {
+        if (state === 'pilotScan') el('diagnosis').textContent = '';
+        disconnect(state === 'pilotScan' ? 'pilotOffline' :
+          mode === 'unlock' && !a.saved ? 'pilotStorageError' : 'pilotError');
+      }
     }
   }
 

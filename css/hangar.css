@@ -95,6 +95,7 @@
 #pilot-id .nostr-actions { margin-top: 8px; }
 #pilot-id #pilot-amber { color: var(--hangar-accent); }
 #pilot-id #pilot-state { overflow-wrap: anywhere; white-space: pre-line; color: var(--hangar-ink); }
+#pilot-diagnosis { white-space: pre-line; }
 #pilot-qr { display: block; width: min(100%, 320px); height: auto; margin: 12px auto; image-rendering: pixelated; }
 #arena-panel :is(#arena-test-result, #arena-ip-result) { white-space: pre-line; color: var(--hangar-ink); }
 #arena-panel #arena-ip-result.warning { color: #ffb18e; border-left: 2px solid currentColor; padding-left: 9px; }
