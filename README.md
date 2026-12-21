@@ -59,10 +59,10 @@ The **Pilot sign-in** card at the top of the arena panel lets you fly with a ver
 - **Stay signed in (optional):** By default, Amber pairings stay in the current tab only. Checking **Stay signed in on this device** stores the delegated credential encrypted in IndexedDB (non-exportable Web Crypto `AES-GCM` key) for automatic reconnect on private devices. Sign out or revoke access in Amber anytime.
 
 <details>
-<summary><strong>Connection privacy, TURN &amp; WebRTC diagnostics</strong></summary>
+<summary><strong>Connection privacy, VPNs, TURN &amp; WebRTC diagnostics</strong></summary>
 
-- **Direct WebRTC (default):** Uses Cloudflare STUN and may expose your public IP to other pilots. Nostr relays also see your IP when browsing the lobby. Use a VPN that covers WebRTC, or switch to TURN-only mode.
-- **TURN-only mode:** Under **Advanced → Your connection → Your TURN server only**, enter your own TURN server (`turns:…`), username, and temporary password. No server is included, and there is no fallback to direct connections.
+- **Direct WebRTC (default) &amp; VPNs:** Uses Cloudflare STUN and may expose your real IP to other pilots. Nostr relays also see your IP when browsing the lobby. **A VPN alone cannot reliably hide your IP** from WebRTC — and if your VPN or browser **blocks WebRTC / WebRTC leaks**, WebRTC multiplayer games will not connect. In that case, use **Nostr relay (experimental)** mode instead (which does not use WebRTC).
+- **TURN-only mode:** Under **Advanced → Your connection → Your TURN server only**, enter your own TURN server (`turns:…`), username, and temporary password. No server is included, and there is no fallback to direct connections. (Requires WebRTC to remain enabled in the browser.)
 - **Diagnostics:** Use **Test WebRTC connection** to inspect local ICE candidates (`host`, `srflx`, `relay`) without joining a match, or **Run IP leak test** (Direct mode) to compare STUN addresses against [ipify](https://www.ipify.org/) in memory. In flight, the radar shows the active route and RTT.
 
 </details>
