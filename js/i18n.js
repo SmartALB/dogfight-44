@@ -178,6 +178,7 @@ const I18N = {
     modeArena: 'Online-Arena (2–6 Piloten)',
     arena: {
       limits: 'Limits Flug/Kampf/Beitritt',
+      shots: 'Schüsse',
       dataInvalid: 'Eigenes wss://-Relay oder lokales ws://127.0.0.1:PORT eintragen.',
       dataRequired: 'Einladung und Verbindung müssen denselben Modus verwenden (Nostr oder WebRTC).',
       dataMismatch: 'Bitte das Relay der Einladung wählen: {relay}',
@@ -525,6 +526,7 @@ const I18N = {
     modeArena: 'Online Arena (2–6 pilots)',
     arena: {
       limits: 'Limits flight/combat/join',
+      shots: 'Shots',
       dataInvalid: 'Enter your own wss:// relay or local ws://127.0.0.1:PORT.',
       dataRequired: 'Invitation and connection must match (Nostr or WebRTC).',
       dataMismatch: 'Select the relay from the invitation: {relay}',

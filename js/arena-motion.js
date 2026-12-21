@@ -1,5 +1,81 @@
 'use strict';
 
+// Shots are part of a snapshot, never a backlog. Keep one bounded queue per
+// shooter and share each destination's packet fairly, excluding its own fire.
+class ArenaShots {
+  constructor() {
+    this.queues = new Map();
+    this.stats = {
+      fired: 0, queued: 0, queueDrops: 0, forwardedIn: 0, forwardDrops: 0,
+      sent: 0, relayAccepted: 0, relayRejected: 0, packetDrops: 0, pressureDrops: 0,
+      received: 0, applied: 0, skipped: {}, byShooter: {}, toSlot: {}, receivedFrom: {}
+    };
+  }
+
+  add(id, cannon, coords, local) {
+    const stats = this.stats;
+    if (local) stats.fired++;
+    else stats.forwardedIn++;
+    if (!this.queues.has(id)) this.queues.set(id, []);
+    const queue = this.queues.get(id);
+    if (queue.length >= 96) {
+      if (local) stats.queueDrops++;
+      else stats.forwardDrops++;
+      return;
+    }
+    // Same numeric wire format, centimetre and cm/s precision.
+    queue.push(JSON.stringify([id, cannon, ...coords.map(n => +n.toFixed(2))]));
+    if (local) stats.queued++;
+  }
+
+  send(channel, slot, base, limit, blocked) {
+    const stats = this.stats;
+    const sources = [];
+    let total = 0;
+    for (const [id, queue] of this.queues) {
+      if (id === slot) continue;
+      sources.push({ id, queue, used: 0 });
+      total += queue.length;
+    }
+    if (blocked || channel?.readyState !== 'open') {
+      stats.pressureDrops += total;
+      return;
+    }
+    const body = JSON.stringify(base);
+    if (!total) return channel.send(body);
+    // Rotate the first shooter when a packet can't fit an equal share.
+    sources.sort((a, b) => a.id - b.id);
+    const first = base[0] % sources.length;
+    const rows = [];
+    let bytes = body.length + 2;
+    // Leave room for NIP-44 padding, timing and event envelopes. At most
+    // five packets share a 64 KiB socket buffer on each host tick.
+    outer: while (rows.length < Math.min(total, limit)) {
+      for (let i = 0; i < sources.length; i++) {
+        const source = sources[(first + i) % sources.length];
+        const row = source.queue[source.used];
+        if (!row) continue;
+        bytes += row.length + 1;
+        if (bytes > 6000) break outer;
+        rows.push(row);
+        source.used++;
+        if (rows.length === limit) break outer;
+      }
+    }
+    const raw = rows.length ? `${body.slice(0, -1)},[${rows.join(',')}]]` : body;
+    if (!channel.send(raw, rows.length)) {
+      stats.pressureDrops += total;
+      return;
+    }
+    stats.sent += rows.length;
+    stats.packetDrops += total - rows.length;
+    stats.toSlot[slot] = (stats.toSlot[slot] || 0) + rows.length;
+    for (const { id, used } of sources) {
+      stats.byShooter[id] = (stats.byShooter[id] || 0) + used;
+    }
+  }
+}
+
 // Nostr only. Keep the latest network state separate from the displayed pose:
 // the host must never forward its own interpolated copy of a guest.
 class ArenaMotion {

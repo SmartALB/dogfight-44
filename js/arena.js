@@ -46,6 +46,8 @@ const arenaFlight = (() => {
       const sample = s.signaling.sample(s.peers.size);
       if (diagnostics && sample) {
         const { accepted, rejected, limits, perKeyLimit } = s.signaling.stats;
+        const shots = s.shots.stats;
+        lines.push(`${L().arena.shots} ↑${shots.sent} ↓${shots.received} ✗${shots.queueDrops + shots.forwardDrops + shots.packetDrops + shots.pressureDrops}`);
         if (perKeyLimit) lines.push(`↑ ${sample.eventsLastMinute}/${perKeyLimit} · 60 s`);
         lines.push(`↑ ${sample.sentPerSec}/s · ↓ ${sample.receivedPerSec}/s`,
           `↑ ${(sample.txBytesPerSec / 1000).toFixed(1)} · ↓ ${(sample.rxBytesPerSec / 1000).toFixed(1)} kB/s`,
@@ -234,6 +236,7 @@ const arenaFlight = (() => {
     const peer = s.peers.get(id);
     if (!peer) return;
     s.peers.delete(id);
+    s.shots?.queues.delete(id);
     if (peer.pub) s.byPub.delete(peer.pub);
     try { peer.pc?.close(); } catch { /* ignore */ }
     if (peer.plane) {
@@ -291,15 +294,31 @@ const arenaFlight = (() => {
   function applyShot(s, fromId, cannon, coords) {
     const peer = s.peers.get(fromId);
     const r = peer?.plane;
-    if (!r || !r.alive || !playerPlane.alive || typeof cannon !== 'boolean' ||
-        coords.length !== 6 || !coords.every(Number.isFinite) || projectiles.length >= 1000) return;
+    if (!r || !r.alive) return 'shooter';
+    if (!playerPlane.alive) return 'dead';
+    if (typeof cannon !== 'boolean' || coords.length !== 6 || !coords.every(Number.isFinite)) return 'invalid';
+    if (projectiles.length >= 1000) return 'capacity';
     const spec = r.spec;
-    if (!(cannon ? spec.cannonAmmo : spec.mgAmmo)) return;
+    if (!(cannon ? spec.cannonAmmo : spec.mgAmmo)) return 'weapon';
     const pos = new THREE.Vector3().fromArray(coords);
     const vel = new THREE.Vector3().fromArray(coords, 3);
-    if (pos.distanceTo(r.pos) > 300 || vel.length() > 2000) return;
+    if (pos.distanceTo(r.pos) > 300 || vel.length() > 2000) return 'range';
     const gravity = cannon ? (spec.cannonGravity ?? 1.15) : (spec.mgGravity ?? 1);
     launchRound(r, pos, vel, cannon, gravity, cannon ? spec.cannonDmg : spec.mgDmg);
+  }
+
+  function receiveShot(s, id, cannon, coords) {
+    if (!Number.isInteger(id) || id < 0 || id >= s.max) return;
+    const stats = s.shots.stats;
+    stats.received++;
+    stats.receivedFrom[id] = (stats.receivedFrom[id] || 0) + 1;
+    const reason = applyShot(s, id, cannon, coords);
+    if (reason) stats.skipped[reason] = (stats.skipped[reason] || 0) + 1;
+    else stats.applied++;
+    // The host can be dead or at its render cap while others still need fire.
+    if (s.isHost && s.peers.size > 1 && typeof cannon === 'boolean' && coords.every(Number.isFinite)) {
+      s.shots.add(id, cannon, coords, false);
+    }
   }
 
   function handleCombat(s, fromId, raw) {
@@ -319,6 +338,7 @@ const arenaFlight = (() => {
           sender.proof = pkt[2];
           sender.callsign = label;
         }
+        sender.wideShots = s.data && pkt[3] === 'shots96';
         addRemotePlane(s, fromId, pkt[1], sender.callsign, sender.team, 0, 0);
         notify('joined', sender.callsign);
         // Only live arrivals carry this flag, not the initial roster sent on welcome.
@@ -363,6 +383,7 @@ const arenaFlight = (() => {
     if (type === 'welcome' && !s.ready) {
       const [, myId, mode, team, max, name] = pkt;
       s.myId = myId;
+      s.wideShots = s.data && pkt[6] === 'shots96';
       s.mode = mode === 'team' ? 'team' : 'ffa';
       s.team = team;
       s.max = max;
@@ -450,23 +471,22 @@ const arenaFlight = (() => {
       if (!peer || seq <= peer.received) return;
       peer.received = seq;
       applyMotionRow(s, [fromId, ...pkt.slice(1, 15)], seq, stamp);
-      if (Array.isArray(pkt[15])) {
-        for (const sh of pkt[15].slice(0, 16)) {
+      if (s.data && Array.isArray(pkt[15])) {
+        for (const sh of pkt[15].slice(0, peer.wideShots ? 40 : 16)) {
           if (!Array.isArray(sh) || sh.length !== 8) continue;
           const [, cannon, ...coords] = sh;
-          applyShot(s, fromId, cannon, coords);
-          if (s.peers.size > 1 && s.shots.length < 24) s.shots.push([fromId, cannon, ...coords]);
+          receiveShot(s, fromId, cannon, coords);
         }
       }
     } else {
       if (seq <= s.received || !Array.isArray(pkt[1])) return;
       s.received = seq;
       for (const row of pkt[1]) applyMotionRow(s, row, seq, stamp);
-      if (Array.isArray(pkt[2])) {
-        for (const sh of pkt[2].slice(0, 24)) {
+      if (s.data && Array.isArray(pkt[2])) {
+        for (const sh of pkt[2].slice(0, s.wideShots ? 96 : 24)) {
           if (!Array.isArray(sh) || sh.length !== 8) continue;
           const [shooterId, cannon, ...coords] = sh;
-          if (shooterId !== s.myId) applyShot(s, shooterId, cannon, coords);
+          if (shooterId !== s.myId) receiveShot(s, shooterId, cannon, coords);
         }
       }
     }
@@ -536,7 +556,9 @@ const arenaFlight = (() => {
         combatCh.onopen = () => {
           if (session !== s) return;
           s.signaling.clearPending(guestPub);
-          sendChannel(combatCh, ['welcome', id, s.mode, team, s.max, s.name]);
+          const welcome = ['welcome', id, s.mode, team, s.max, s.name];
+          if (s.data) welcome.push('shots96');
+          sendChannel(combatCh, welcome);
           sendChannel(combatCh, ['join', 0, playerPlane.spec.id, playerPlane.callsign, s.team, playerPlane.kills, s.life,
             false, playerPlane.wingMarks, !playerPlane.alive, s.proof, s.proof && room.pub]);
           for (const other of s.peers.values()) {
@@ -587,7 +609,12 @@ const arenaFlight = (() => {
 
     const closing = () => { if (session === s && !s.closeTimer) s.closeTimer = setTimeout(() => fail('left'), 1200); };
     flightCh.onclose = combatCh.onclose = flightCh.onerror = combatCh.onerror = closing;
-    combatCh.onopen = () => { if (session === s) sendChannel(combatCh, ['hello', playerPlane.spec.id, s.proof]); };
+    combatCh.onopen = () => {
+      if (session !== s) return;
+      const hello = ['hello', playerPlane.spec.id, s.proof];
+      if (s.data) hello.push('shots96');
+      sendChannel(combatCh, hello);
+    };
     combatCh.onmessage = e => { if (session === s) handleCombat(s, 0, e.data); };
     flightCh.onmessage = e => { if (session === s) handleMotion(s, 0, e.data, e.stamp); };
     if (s.data) return;
@@ -630,7 +657,7 @@ const arenaFlight = (() => {
       received: -1,
       next: 0,
       ready: false,
-      shots: [],
+      shots: room.dataUrl ? new ArenaShots() : null,
       peers: new Map(),
       byPub: new Map()
     };
@@ -638,7 +665,10 @@ const arenaFlight = (() => {
     display();
     if (s.isHost) startHost(s, room);
     else startGuest(s, room);
-    if (s.data) report = s.signaling.stats;
+    if (s.data) {
+      report = s.signaling.stats;
+      report.shots = s.shots.stats;
+    }
     if (session === s) updateRoute(s);
   }
 
@@ -734,7 +764,6 @@ const arenaFlight = (() => {
         else sendChannel(s.hostCombat, ['wings', s.life, p.wingMarks]);
       }
       const vel = paused ? [0, 0, 0] : p.vel.toArray();
-      const batch = s.shots.length ? s.shots.splice(0) : null;
       if (s.isHost) {
         const all = [[0, s.life, p.hp, ...p.pos.toArray(), ...vel, ...p.quat.toArray(), +p.onGround, +p.gearDown]];
         for (const peer of s.peers.values()) {
@@ -743,17 +772,21 @@ const arenaFlight = (() => {
           all.push([peer.id, peer.life, rp.hp, ...peer.pos.toArray(), ...peer.vel.toArray(), ...peer.quat.toArray(), +rp.onGround, +rp.gearDown]);
         }
         const seq = s.seq++;
+        // All Nostr links share one WebSocket. Decide once before this tick's
+        // fan-out, or the first recipients can starve every subsequent slot.
+        const congested = s.data && s.signaling.bufferedAmount >= 8192;
         for (const peer of s.peers.values()) {
-          if (peer.flight?.readyState !== 'open' || peer.flight.bufferedAmount >= 8192) continue;
+          if (!s.data && (peer.flight?.readyState !== 'open' || peer.flight.bufferedAmount >= 8192)) continue;
           const rows = all.filter(r => r[0] !== peer.id);
-          const peerShots = batch ? batch.filter(sh => sh[0] !== peer.id) : null;
-          peer.flight.send(JSON.stringify(peerShots?.length ? [seq, rows, peerShots] : [seq, rows]));
+          if (s.data) s.shots.send(peer.flight, peer.id, [seq, rows], peer.wideShots ? 96 : 24, congested);
+          else peer.flight.send(JSON.stringify([seq, rows]));
         }
-      } else if (s.hostFlight?.readyState === 'open' && s.hostFlight.bufferedAmount < 4096) {
+      } else if (s.data || (s.hostFlight?.readyState === 'open' && s.hostFlight.bufferedAmount < 4096)) {
         const msg = [s.seq++, s.life, p.hp, ...p.pos.toArray(), ...vel, ...p.quat.toArray(), +p.onGround, +p.gearDown];
-        if (batch) msg.push(batch);
-        s.hostFlight.send(JSON.stringify(msg));
+        if (s.data) s.shots.send(s.hostFlight, 0, msg, s.wideShots ? 40 : 16, s.hostFlight.bufferedAmount >= 4096);
+        else s.hostFlight.send(JSON.stringify(msg));
       }
+      s.shots?.queues.clear();
     }
 
     for (const peer of s.peers.values()) {
@@ -789,7 +822,7 @@ const arenaFlight = (() => {
     const s = session;
     if (!s || !s.ready) return;
     if (s.data) {
-      if (s.shots.length < 16) s.shots.push([s.myId, cannon, ...pos.toArray(), ...vel.toArray()]);
+      s.shots.add(s.myId, cannon, [...pos.toArray(), ...vel.toArray()], true);
       return;
     }
     if (s.isHost) broadcastCombat(s, ['shot', 0, cannon, ...pos.toArray(), ...vel.toArray()]);

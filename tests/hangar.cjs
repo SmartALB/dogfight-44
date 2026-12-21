@@ -105,6 +105,29 @@ const { pathToFileURL } = require('node:url');
     await send('Page.navigate', { url: flightTest ? 'http://127.0.0.1:8045/' : pathToFileURL(path.resolve(__dirname, '../index.html')).href });
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
+    const shots = process.argv.find(arg => arg.startsWith('--shots='));
+    if (shots) {
+      const size = Number(shots.split('=')[1]);
+      assert.ok(dataTest && [4, 6].includes(size), 'Use --nostr-data --shots=4 or --shots=6');
+      const run = require('./nostr-shots.cjs');
+      const reports = await evaluate(`(${run.toString()})(${size}, ${relay.address().port})`);
+      assert.deepEqual(exceptions, []);
+      assert.equal(relay.clients.size, size);
+      const expected = reports.reduce((n, r) => n + r.fired, 0);
+      for (const [slot, r] of reports.entries()) {
+        console.log('Slot', slot, 'fired', r.fired, 'received', r.received, 'applied', r.applied, r.skipped);
+        assert.ok(r.fired > 0);
+        assert.equal(r.received, expected - r.fired);
+        for (const [source, other] of reports.entries()) {
+          if (source !== slot) assert.equal(r.receivedFrom[source], other.fired);
+        }
+        assert.equal(r.received, r.applied);
+        assert.equal(r.sent, r.relayAccepted);
+        assert.equal(r.queueDrops + r.forwardDrops + r.packetDrops + r.pressureDrops + r.relayRejected, 0);
+      }
+      console.log('PASS: all', expected * (size - 1), 'shot deliveries over loopback');
+      return;
+    }
     if (dataTest) {
       const gpu = await evaluate(`(() => {
         const gl = document.createElement('canvas').getContext('webgl2');

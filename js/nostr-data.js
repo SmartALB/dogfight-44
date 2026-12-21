@@ -137,7 +137,7 @@ function nostrData(room, onFailure, accept, probe = null) {
     }
     let blocked = false, retryTimer;
     const deferred = [];
-    function send(type, raw, retried = false) {
+    function send(type, raw, retried = false, shots = 0) {
       if (closed || !subscribed || !links.has(pub)) return;
       if (type === 2 && blocked && !retried) {
         if (deferred.length >= 32) {
@@ -161,7 +161,7 @@ function nostrData(room, onFailure, accept, probe = null) {
           pending.delete(pending.keys().next().value);
           stats.untracked++;
         }
-        const entry = { channel: ['join', 'motion', 'combat'][type], link };
+        const entry = { channel: ['join', 'motion', 'combat'][type], link, shots };
         // Only retry an explicitly refused, still-last combat sequence. Never
         // replay an ambiguous write or allow later combat packets to overtake it.
         if (type === 2 && !retried) entry.retry = () => {
@@ -196,6 +196,7 @@ function nostrData(room, onFailure, accept, probe = null) {
         }
         stats.sent++;
         stats.txBytes += frame.length; // ASCII signed envelope
+        return true;
       } catch { fail('relay'); }
     }
     function channel(type) {
@@ -204,7 +205,7 @@ function nostrData(room, onFailure, accept, probe = null) {
         get readyState() { return subscribed && links.has(pub) ? 'open' : 'connecting'; },
         // Drop stale motion under pressure, but let send() fail closed for combat.
         get bufferedAmount() { return type === 1 ? socket?.bufferedAmount || 0 : 0; },
-        send(raw) { send(type, raw); }
+        send(raw, shots = 0) { return send(type, raw, false, shots); }
       };
     }
     const link = {
@@ -274,6 +275,7 @@ function nostrData(room, onFailure, accept, probe = null) {
         if (!entry) return;
         pending.delete(sub);
         stats.rejected++;
+        if (entry.shots) stats.shots.relayRejected += entry.shots;
         const cause = category(reason);
         record(entry.channel + '-rejected', { slot: entry.link.slot, cause });
         if (cause === 'rate-limited' && !probe) {
@@ -285,6 +287,7 @@ function nostrData(room, onFailure, accept, probe = null) {
       if (e === true) {
         const entry = pending.get(sub);
         if (pending.delete(sub)) stats.accepted++;
+        if (entry?.shots) stats.shots.relayAccepted += entry.shots;
         entry?.resume?.();
         probe?.ack(sub);
       }
@@ -359,6 +362,7 @@ function nostrData(room, onFailure, accept, probe = null) {
   } catch { queueMicrotask(() => fail('relay')); }
   return {
     hostLink,
+    get bufferedAmount() { return socket?.bufferedAmount || 0; },
     motionHz, sample, stats,
     setLocked(flag) { locked = flag; },
     setPlayers() {}, clearPending() {},
