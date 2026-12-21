@@ -226,6 +226,9 @@
               <button type="button" id="pilot-close">×</button>
             </div>
             <div id="pilot-state" role="status" aria-live="polite"></div>
+            <div class="nostr-actions" id="pilot-restoring" hidden>
+              <button type="button" class="pilot-primary" id="pilot-stop" data-hangar-text="pilotStop"></button>
+            </div>
             <p id="pilot-privacy" class="pilot-privacy" data-hangar-text="pilotPrivacy"></p>
             <div id="pilot-qr-wrap" class="pilot-qr-wrap" hidden>
               <div id="pilot-pairing" hidden>
@@ -241,6 +244,14 @@
             <div class="nostr-actions" id="pilot-connect">
               <button type="button" id="pilot-extension" data-hangar-text="pilotExtension"></button>
               <button type="button" id="pilot-amber" data-hangar-text="pilotAmber"></button>
+              <details id="pilot-bunker">
+                <summary data-hangar-text="pilotBunker"></summary>
+                <p data-hangar-text="pilotBunkerHint"></p>
+                <input id="pilot-bunker-url" type="password" aria-label="Bunker URL" placeholder="bunker://…" maxlength="4096" autocomplete="off" spellcheck="false" autocapitalize="off">
+                <div class="nostr-actions">
+                  <button type="button" id="pilot-bunker-submit" data-hangar-text="pilotBunkerSubmit"></button>
+                </div>
+              </details>
             </div>
             <label id="pilot-avatar-choice" class="opt-label" hidden>
               <input type="checkbox" id="pilot-avatar-opt" autocomplete="off">

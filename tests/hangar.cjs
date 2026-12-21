@@ -70,7 +70,7 @@ const { pathToFileURL } = require('node:url');
         };
         window.WebSocket = class extends WebSocket {
           constructor(url) {
-            if (window.mockSignerSocket && ['relay.primal.net', 'relay.damus.io'].includes(new URL(url).hostname))
+            if (window.mockSignerSocket && ['relay.primal.net', 'relay.damus.io', 'signer.invalid'].includes(new URL(url).hostname))
               return window.mockSignerSocket(url);
             if (url !== 'ws://127.0.0.1:${relay.address().port}/') throw Error('Unexpected relay');
             super(url);
@@ -250,10 +250,17 @@ const { pathToFileURL } = require('node:url');
             queueMicrotask(() => offline || url.includes('damus') ? socket.onerror() : socket.onopen());
             return socket;
           };
-          SimplePool.prototype.publish = (_, event) => {
+          let bunkerConnected = false;
+          SimplePool.prototype.publish = (urls, event) => {
+            client = event.pubkey;
             const key = nip44.utils.getConversationKey(remote, client);
             const req = JSON.parse(nip44.decrypt(event.content,key));
-            if (req.method === 'get_public_key') reply(req.id,pub);
+            if (req.method === 'connect') {
+              if (req.params[0] !== getPublicKey(remote) || req.params[1] !== 'test-only' ||
+                  urls[0] !== 'wss://signer.invalid/') throw Error('Wrong bunker parameters');
+              bunkerConnected = true;
+              reply(req.id,'ack');
+            } else if (req.method === 'get_public_key') reply(req.id,pub);
             else if (req.method === 'sign_event') {
               const template = JSON.parse(req.params[0]);
               if (template.kind !== 24445) throw Error('Unexpected permission');
@@ -326,6 +333,45 @@ const { pathToFileURL } = require('node:url');
           window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
           await pilotID.checking;
           if (!id('state').textContent.includes('AmberTest') || !id('remember').checked) throw Error('Amber restore failed');
+          const getKey = BunkerSigner.prototype.getPublicKey;
+          let release, started;
+          const blocked = new Promise(resolve => { started = resolve; });
+          BunkerSigner.prototype.getPublicKey = () => new Promise(resolve => { release = resolve; started(); });
+          window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}));
+          id('open').click();
+          await blocked;
+          const restoring = pilotID.checking;
+          if (!id('stop').offsetWidth) throw Error('Restore cannot be cancelled');
+          id('stop').click();
+          if (id('connect').hidden || pilotID.selected || pilotID.checking) throw Error('Restore still blocking login');
+          BunkerSigner.prototype.getPublicKey = getKey;
+          respond = false;
+          const previous = pairingUri;
+          const fresh = id('amber').onclick();
+          await new Promise(resolve => setTimeout(resolve,150));
+          release(pub);
+          await restoring;
+          if (!id('qr').offsetWidth || !field.value || field.value === previous) throw Error('Missing fresh QR');
+          id('close').click();
+          await fresh;
+          await run('forget');
+          id('open').click();
+          id('bunker').open = true;
+          const bunker = id('bunker-url');
+          bunker.value = 'bunker://' + getPublicKey(remote) + '?relay=http://invalid.test';
+          await run('bunker-submit');
+          if (pilotID.selected || bunker.value || id('state').textContent !== L().hangar.pilotBunkerInvalid)
+            throw Error('Unsafe bunker URL accepted');
+          bunker.value = 'bunker://' + getPublicKey(remote) + '?relay=wss%3A%2F%2Fsigner.invalid&secret=test-only';
+          await run('bunker-submit');
+          if (bunker.value || !bunkerConnected || !pilotID.label) throw Error('Bunker connection failed');
+          id('close').click();
+          id('remember').checked = true;
+          await id('remember').onchange();
+          window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}));
+          window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+          await pilotID.checking;
+          if (!pilotID.label || !id('remember').checked) throw Error('Bunker restore failed');
           id('remember').checked = false;
           await id('remember').onchange();
           if (await record() || !pilotID.selected) throw Error('Opt-out should retain only this session');
@@ -343,7 +389,7 @@ const { pathToFileURL } = require('node:url');
           if (pilotID.verified(fake,host,expires,client)) throw Error('Accepted tampered name');
           signatures = 0;
         })()`);
-        console.log('PASS: simulated Amber, QR, opt-in non-exportable key, auto-restore, opt-out and tamper rejection');
+        console.log('PASS: simulated Amber, blocked restore cancellation, fresh QR, bunker login, encrypted restore, opt-out and tamper rejection');
       }
       await evaluate(`(async () => {
         const id = (name, w = window) => w.document.getElementById(name);
@@ -1329,6 +1375,6 @@ const { pathToFileURL } = require('node:url');
     const exited = new Promise(resolve => browser.once('exit', resolve));
     if (browser.exitCode === null) { browser.kill(); await exited; }
     clearTimeout(timeout);
-    fs.rmSync(profile, { recursive: true, force: true });
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });

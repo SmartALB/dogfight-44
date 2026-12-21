@@ -154,7 +154,9 @@
   margin: 10px 0; padding: 12px; border-radius: 8px;
   background: #0b1211; border: 1px solid var(--hangar-line); text-align: center;
 }
-#pilot-uri {
+#pilot-bunker summary { padding: 10px 0; cursor: pointer; color: var(--hangar-accent); font-size: 14px; }
+#pilot-bunker p { margin-bottom: 8px; }
+#pilot-uri, #pilot-bunker-url {
   width: 100%; padding: 8px; border: 1px solid var(--hangar-line); border-radius: 4px;
   background: #101917; color: var(--hangar-ink); font: 16px monospace;
   -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
