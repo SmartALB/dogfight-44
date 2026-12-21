@@ -32,6 +32,49 @@ Use the same game version on HTTPS or localhost. You can fly as a guest without 
 You start on the runway with the engine at idle. Increase throttle with `R` or `Shift` to take off.
 After being shot down, you can switch aircraft and press `Enter` to return to the runway.
 
+### Pilot sign-in (Nostr · Amber & NIP-07)
+
+Flying as a **guest** is the default — no Nostr account is required. When you select
+**Nostr · Multiplayer** in the hangar, the **Pilot sign-in** card appears at the top
+of the arena panel and works with both WebRTC and experimental Nostr-relay arenas.
+
+| Pilot sign-in in the hangar | Verified callsign in chase view |
+| :---: | :---: |
+| ![Signed-in Nostr pilot card in the hangar mission panel](screenshots/nostr-pilot-signin.webp) | ![Verified Nostr callsign above the aircraft in chase view](screenshots/nostr-chase-callsign.webp) |
+
+- **Connect with Amber (Android, NIP-46):** Click **Connect Amber** to generate a local
+  QR code once at least one NIP-46 relay (`relay.primal.net`, `relay.damus.io`) is reachable.
+  Scan and approve in Amber. Keep the QR code private; it expires after two minutes.
+- **Connect with a browser signer (NIP-07):** Click **Browser signer (NIP-07)** to use
+  an installed Nostr extension.
+- **Minimal permissions:** Dogfight '44 only requests `get_public_key` and `sign_event:24445`.
+  **Never enter your Nostr secret key (`nsec`).**
+- **Display names & `npub` fallback:** After connecting, the game queries your signed
+  public `kind: 0` profile (`display_name` or `name`) on `relay.primal.net`, `relay.damus.io`,
+  `purplepag.es`, and `nos.lol` (no external images or links are loaded). Verified pilots
+  appear as `✓ <Name>` in the scoreboard, HUD markers, kill feed, and above your own aircraft
+  in **chase view** (`C`). If no public `kind: 0` profile name exists for the key (Amber's
+  local account nickname stays inside Amber and is not published to relays), the game falls
+  back to a shortened `npub` (`✓ npub1…`). Publishing a profile once in any Nostr client lets
+  Dogfight '44 pick up your name automatically.
+- **One signature per arena:** At launch, you approve a single `kind: 24445` proof that binds
+  your display name and ephemeral session key to the arena host and invitation expiry. The
+  proof is shared only inside the encrypted arena, never in the public lobby. Gameplay and
+  respawns require no further signatures. A `✓` confirms the Nostr account signed the binding,
+  not that a display name is unique or a real-world identity. The host still controls the roster.
+- **Stay signed in on this device (optional):** By default, an Amber pairing lasts only for
+  the open tab. Optionally check **Stay signed in on this device** to store the delegated
+  client credential encrypted in IndexedDB with a non-exportable Web Crypto `AES-GCM` key
+  (never your account secret). Opening the arena panel in the same browser profile reconnects
+  automatically (never during solo play). Use on private devices only — this does not protect
+  against scripts on the same origin or another person using the browser. Uncheck to forget
+  the saved pairing while staying connected for the current tab, sign out to disconnect and
+  delete it, or revoke access in Amber to invalidate the delegation. Earlier password-protected
+  pairings require a new QR scan and can be cleared separately.
+
+Run `node tests/hangar.cjs --nostr-data --identity` to test the full Amber QR, NIP-07,
+signed callsign, chase-view label, tamper rejection, and respawn flow locally.
+
 **Privacy:** Anyone with the invitation link can join. Nostr relays see your IP
 when you browse the lobby. Direct play uses Cloudflare STUN and may expose your
 public IP to other pilots. Consider a VPN that also routes WebRTC traffic.
@@ -103,34 +146,6 @@ host link; hosts see each guest separately. Timing is optional inside the
 existing encrypted motion packets, with no extra events or larger padded
 payloads. Older clients still work; missing or stale RTT is shown as a dash.
 This is different from the two-connection relay test below.
-
-**Optional pilot identity (Nostr gameplay):** Guest is the default. Under
-Advanced → Nostr relay, choose **Connect Amber** and scan the locally generated
-QR with Amber on Android. Keep it private; it expires in two minutes. Alternatively
-use a NIP-07 browser signer. The game requests `get_public_key` and
-`sign_event:24445` only. Never enter your Nostr secret key. Primal and Damus
-carry the encrypted NIP-46 requests and see the public profile lookup.
-Only signed kind-0 display names are loaded, not images or external links.
-
-Approve the proof at launch. It binds the pilot name and temporary transport
-key to this host and invitation expiry. The game shares the proof (including
-the public account key) with pilots inside the encrypted arena, not the public
-lobby. A check mark means the account signed the binding, not that the name is
-unique or a real-world identity. The host still controls the roster. Gameplay
-and respawns require no further phone signatures.
-
-By default the pairing lasts only in the open page. After pairing, optionally
-check **Stay signed in on this device**. Opening Nostr gameplay in the same
-browser profile will reconnect to Amber automatically, not during solo play.
-IndexedDB stores the encrypted client credential and a non-exportable Web Crypto
-key, never the account secret. This does not protect against scripts running
-on the same origin or another person using the browser. Use private devices only.
-Uncheck to forget the pairing but stay connected for this tab. Sign out to
-disconnect and remove the saved pairing. Revoke access in Amber to invalidate
-the delegation. Earlier password-protected pairings require a new QR scan;
-their old encrypted copy can be removed separately.
-Run `node tests/hangar.cjs --nostr-data --identity` to test with a simulated
-phone and extension, including signed names, rejection and respawn.
 
 **Test Nostr relay** opens two temporary connections on explicit click.
 Each answers an initial [NIP-42](https://github.com/nostr-protocol/nips/blob/master/42.md)
