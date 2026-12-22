@@ -742,8 +742,8 @@ class Aircraft {
     // Stall behavior: nose drops naturally into the airflow; pushing nose down ALWAYS retains recovery authority!
     if (this.stallAmount > 0.25 || this.stallTipOver > 0) {
       const st = Math.max(0, (this.stallAmount - 0.25) / 0.75);
-      // Weathercock pitch restoring moment pulls nose toward velocity vector (prevents unrecoverable deep-stall lock)
-      const aoaRestore = Math.max(-1.1, Math.min(1.1, -this.aoa * 1.35)) * st;
+      // Weathercock pitch restoring moment pulls nose toward velocity vector (muted during vertical tip-over)
+      const aoaRestore = Math.max(-1.1, Math.min(1.1, -this.aoa * 1.35)) * st * (1 - this.stallTipOver);
       // Pulling back loses authority in a stall (and almost completely during a vertical tip-over)
       const pullFade = Math.min(0.95, Math.max(st * 0.55, this.stallTipOver * 0.92));
       if (tgtP > 0) tgtP *= (1 - pullFade);
@@ -828,7 +828,9 @@ class Aircraft {
     // boost builds above half the engine's rated altitude without raising its ceiling.
     if (handling.lowBoost) altPowerFactor *= 1 + handling.lowBoost * slow * Math.max(0, 1 - alt / optAlt);
     if (handling.highBoost) altPowerFactor *= 1 + handling.highBoost * Math.max(0, Math.min(1, 2 * alt / optAlt - 1));
-    const thrustAccel = this.effThrottle * s.thrust * altPowerFactor * power;
+    const rawThrust = this.effThrottle * s.thrust * altPowerFactor * power;
+    // During an active vertical stall tip-over, engine thrust cannot blast the plane out sideways mid-flip
+    const thrustAccel = rawThrust * (1 - 0.75 * this.stallTipOver);
 
     // Lift & Induced Drag (thinner air reduces lift smoothly while keeping high-altitude control flyable)
     const liftDensity = 0.36 + 0.64 * altDensity;
@@ -853,10 +855,11 @@ class Aircraft {
 
     // Combine accelerations (heavy aircraft like P-47 / Fw 190 accelerate noticeably faster in dives!)
     const diveBoost = _fwd.y < -0.1 ? (1 + (-_fwd.y) * ((s.diveFactor || 1.0) - 1.0) * 0.75) : 1.0;
-    // In steep/vertical climbs, cap effective vertical thrust strictly below 1G gravity (9.81 m/s²)
-    // so no WWII aircraft can hover or climb vertically forever even with WEP, while preserving type & WEP differences.
-    const maxVertThrust = Math.min(thrustAccel * 0.10, 6.2);
-    const climbGravity = (_fwd.y > 0 && vFwd > 0.5) ? _fwd.y * Math.max(0, thrustAccel - maxVertThrust) : 0;
+    // Above ~45° climb (_fwd.y >= 0.72), shed the arcade thrust excess completely and cap remaining
+    // climb thrust strictly below gravity so NO aircraft can sustain a 45°-90° climb even with WEP.
+    const steepFactor = _fwd.y > 0 ? Math.min(1, _fwd.y / 0.72) : 0;
+    const maxClimbThrust = Math.min(thrustAccel * 0.085, 4.8);
+    const climbGravity = (steepFactor > 0 && vFwd > 0.5) ? steepFactor * Math.max(0, thrustAccel - maxClimbThrust) : 0;
     const acc = _v1.set(0, -9.81 * diveBoost, 0); // Gravity (real energy trade: climb loses speed, dive gains speed!)
     acc.addScaledVector(_fwd, thrustAccel - dragAccel - climbGravity);
     acc.addScaledVector(_up, liftAccel);
