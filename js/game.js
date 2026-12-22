@@ -448,7 +448,7 @@ function updateScoreUI() {
     const myKills = playerPlane ? playerPlane.kills : 0;
     const rival = planes[1];
     const rivalKills = rival ? rival.kills : 0;
-    const rivalLbl = rival ? rival.spec.name.split(' ')[0].toUpperCase() : 'ACE';
+    const rivalLbl = rival ? shortAircraftType(rival.spec.name).toUpperCase() : 'ACE';
     left.innerHTML = `${tr.you} <span id="sc-allied">${myKills}</span>`;
     right.innerHTML = `${rivalLbl} <span id="sc-axis">${rivalKills}</span>`;
   } else if (gameMode === 'practice') {

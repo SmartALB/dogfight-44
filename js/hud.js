@@ -261,10 +261,10 @@ function updateMarkers() {
     } else if (e.hostile) {
       const prefix = e.other.verifiedPilot ? e.other.callsign : isTracked ? L().markerTarget : L().markerEnemy;
       div.innerHTML = `<div class="tgt-icon-enemy"></div><div class="tgt-pill"></div>${hpHtml}`;
-      div.children[1].textContent = `${prefix} · ${e.other.spec.name.split(' ')[0]} · ${Math.round(e.dist)}m`;
+      div.children[1].textContent = `${prefix} · ${shortAircraftType(e.other.spec.name)} · ${Math.round(e.dist)}m`;
     } else {
       div.innerHTML = '<div class="tgt-icon-friendly"></div><div class="tgt-pill"></div>';
-      div.lastElementChild.textContent = `${L().markerAlly} · ${e.other.callsign} · ${Math.round(e.dist)}m`;
+      div.lastElementChild.textContent = `${L().markerAlly} · ${e.other.callsign} · ${shortAircraftType(e.other.spec.name)} · ${Math.round(e.dist)}m`;
     }
     markersLayer.appendChild(div);
   }

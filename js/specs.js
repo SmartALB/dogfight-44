@@ -1007,3 +1007,8 @@ const CALLSIGNS_AXIS = [
   'Bussard-1', 'Greif-2', 'Pfeil-3', 'Donner-4', 'Luchs-5', 'Rabe-6', 'Tatsu-7', 'Hayabusa-8',
   'Kaze-9', 'Sperber-10', 'Würger-11', 'Schwalbe-12'
 ];
+
+function shortAircraftType(name) {
+  const parts = String(name || '').split(' ');
+  return (parts.length > 1 && /^\d/.test(parts[1])) ? `${parts[0]} ${parts[1]}` : parts[0];
+}
