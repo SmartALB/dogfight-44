@@ -114,19 +114,22 @@ const _aiTmp1 = new THREE.Vector3();
 const _aiTmp2 = new THREE.Vector3();
 const _aiEnemyFwd = new THREE.Vector3();
 
-function computeIterativeLead(ai, target, projSpeed, gravMult, leadMult, out) {
+function computeIterativeLead(ai, target, projSpeed, gravMult, leadMult, out, drag = 0) {
   const spd = Math.max(250, projSpeed);
+  const flightTime = (dist) => typeof ballisticFlightTime === 'function'
+    ? ballisticFlightTime(dist, spd, drag, 1.85)
+    : Math.min(1.85, dist / spd);
   const relVx = target.vel.x - ai.vel.x;
   const relVy = target.vel.y - ai.vel.y;
   const relVz = target.vel.z - ai.vel.z;
   const d0 = ai.pos.distanceTo(target.pos);
-  let t = Math.min(1.85, (d0 / spd) * leadMult);
+  let t = Math.min(1.85, flightTime(d0) * leadMult);
   for (let it = 0; it < 3; it++) {
     const px = target.pos.x + relVx * t;
     const py = target.pos.y + relVy * t + 0.5 * 9.81 * gravMult * t * t;
     const pz = target.pos.z + relVz * t;
     const dist = Math.hypot(px - ai.pos.x, py - ai.pos.y, pz - ai.pos.z);
-    t = Math.min(1.85, (dist / spd) * leadMult);
+    t = Math.min(1.85, flightTime(dist) * leadMult);
   }
   out.set(
     target.pos.x + relVx * t,
@@ -584,8 +587,11 @@ function updateAI(ai, dt) {
         (bestDist < prof.fireRangeCannon && ai.cannonAmmo > 0 && ai.spec.cannonSpeed > 0);
       const projSpeed = useCannonLead ? ai.spec.cannonSpeed : ai.spec.mgSpeed;
       const gravMult = useCannonLead ? (ai.spec.cannonGravity ?? 1.15) : (ai.spec.mgGravity ?? 1.0);
+      const drag = typeof getWeaponBallistics === 'function'
+        ? getWeaponBallistics(useCannonLead ? ai.spec.cannonDmg : ai.spec.mgDmg, projSpeed, useCannonLead).drag
+        : 0;
       const leadMult = 1.0 + Math.sin(ai.aiManeuverTimer * 1.9 + ai.id) * prof.leadError;
-      computeIterativeLead(ai, target, projSpeed, gravMult, leadMult, aimPoint);
+      computeIterativeLead(ai, target, projSpeed, gravMult, leadMult, aimPoint, drag);
     }
 
     // Subtle flak-jinking if pursuing closely over an active enemy airfield

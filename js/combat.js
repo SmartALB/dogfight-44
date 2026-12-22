@@ -67,15 +67,38 @@ function fireProjectile(owner, isCannon, rounds) {
   }
 }
 
-function launchRound(owner, pos, vel, isCannon, gravMult, dmg) {
+// Caliber-based aerodynamic drag (1/m), fuse/burnout lifetime (s), and kinetic
+// damage floor. Explosive cannon shells keep most of their damage to self-destruct;
+// rifle/heavy MG rounds decelerate and lose kinetic punch over distance.
+function getWeaponBallistics(dmg, speed, isCannon) {
+  if (!isCannon && dmg < 12) {
+    if (dmg <= 4.5) return { drag: 0.0012, life: 1.25, minDmgScale: 0.28 }; // 7.62 / 7.7 / 7.92 mm
+    return { drag: 0.00065, life: 1.75, minDmgScale: 0.42 };                // 12.7 / 13 mm
+  }
+  if (speed <= 580) return { drag: 0.00075, life: 1.65, minDmgScale: 0.9 }; // 30 mm MK 108
+  if (speed >= 850 && dmg >= 34) return { drag: 0.00036, life: 2.15, minDmgScale: 0.9 }; // 23 mm WJa / 30 mm MK 103 / 37 mm NS-37
+  return { drag: 0.0005, life: 1.95, minDmgScale: 0.85 };                   // 20 mm cannons
+}
+
+function ballisticFlightTime(dist, speed, drag = 0, maxTime = 2.35) {
+  const spd = Math.max(120, speed);
+  const t = drag > 0 ? (Math.exp(Math.min(2.5, drag * dist)) - 1) / (drag * spd) : dist / spd;
+  return Math.min(maxTime, t);
+}
+
+function launchRound(owner, pos, vel, isCannon, gravMult, dmg, muzzleSpeed) {
   if (gameMode === 'flight' && owner === playerPlane) flight.shot(pos, vel, isCannon);
+  const s = owner.spec;
+  const refSpeed = muzzleSpeed || (isCannon ? s?.cannonSpeed : s?.mgSpeed) || vel.length();
+  const bal = getWeaponBallistics(dmg, refSpeed, isCannon);
   const mesh = createTracerMesh(owner.side, isCannon);
   mesh.position.copy(pos);
   mesh.lookAt(pos.x + vel.x, pos.y + vel.y, pos.z + vel.z);
   scene.add(mesh);
   spawnParticle(pos, 'muzzle');
   projectiles.push({ mesh, pos, vel, owner, side: owner.side, isCannon, gravMult, dmg,
-    life: 2.4, smokeCd: isCannon ? 0.035 : 0.09 });
+    drag: bal.drag, initSpeed: Math.max(120, vel.length()), minDmgScale: bal.minDmgScale,
+    life: bal.life, maxLife: bal.life, smokeCd: isCannon ? 0.035 : 0.09 });
 }
 
 const rearInv = new THREE.Quaternion(), rearRotation = new THREE.Quaternion();
@@ -126,7 +149,8 @@ function updateRearGunner(p, dt) {
   if (distance > gun.range || distance < 25) return;
   rearAim.copy(target.pos).sub(p.pos).applyQuaternion(rearInv);
   if (!inRearArc(gun, rearAim)) return;
-  computeIterativeLead(p, target, gun.speed, 1, 1, rearAim);
+  const rearBal = getWeaponBallistics(gun.damage, gun.speed, false);
+  computeIterativeLead(p, target, gun.speed, 1, 1, rearAim, rearBal.drag);
   rearLine.copy(rearAim).sub(p.pos).normalize();
   rearAim.copy(rearLine).applyQuaternion(rearInv);
   if (!inRearArc(gun, rearAim)) return;
@@ -159,7 +183,7 @@ function updateRearGunner(p, dt) {
     dir.x += (Math.random() - 0.5) * 0.045;
     dir.y += (Math.random() - 0.5) * 0.045;
     dir.z += (Math.random() - 0.5) * 0.045;
-    launchRound(p, pos, dir.normalize().multiplyScalar(gun.speed).add(p.vel), false, 1, gun.damage);
+    launchRound(p, pos, dir.normalize().multiplyScalar(gun.speed).add(p.vel), false, 1, gun.damage, gun.speed);
     if (!inputOpts.infiniteAmmo) p.rearAmmo--;
     shots++;
   }
@@ -269,6 +293,10 @@ function updateProjectiles(dt) {
     const p = projectiles[i];
     p.life -= dt;
     _prevProjPos.copy(p.pos);
+    if (p.drag > 0) {
+      const spd = p.vel.length();
+      p.vel.multiplyScalar(1 / (1 + p.drag * spd * dt));
+    }
     p.vel.y -= 9.81 * (p.gravMult || 1.0) * dt; // realistic weapon-specific ballistic drop!
     p.pos.addScaledVector(p.vel, dt);
     p.mesh.position.copy(p.pos);
@@ -276,7 +304,7 @@ function updateProjectiles(dt) {
     p.mesh.lookAt(p.pos.x + p.vel.x, p.pos.y + p.vel.y, p.pos.z + p.vel.z);
 
     // Ballistic smoke trail (continuous on cannons, light trace on player MGs so you can visually walk shots onto target!)
-    if (p.isCannon || (p.owner.isPlayer && p.life > 1.7)) {
+    if (p.isCannon || (p.owner.isPlayer && (p.maxLife ? p.maxLife - p.life < 0.7 : p.life > 1.7))) {
       p.smokeCd -= dt;
       if (p.smokeCd <= 0) {
         p.smokeCd = p.isCannon ? 0.04 : 0.11;
@@ -326,7 +354,12 @@ function updateProjectiles(dt) {
           if (gameMode !== 'flight' || tgt.isPlayer) {
             if (gameMode === 'flight') flight.hit(zone, p.owner);
             const hpBefore = tgt.hp;
-            tgt.takeDamage(p.dmg, p.owner, p.isCannon, zone, true);
+            let impactDmg = p.dmg;
+            if (p.initSpeed > 0 && p.minDmgScale < 1) {
+              const vRatio = Math.min(1, p.vel.length() / p.initSpeed);
+              impactDmg *= p.minDmgScale + (1 - p.minDmgScale) * vRatio * vRatio;
+            }
+            tgt.takeDamage(impactDmg, p.owner, p.isCannon, zone, true);
             if (gameMode === 'flight') flight.damage(zone, hpBefore - Math.max(0, tgt.hp));
           }
           spawnParticle(p.pos, zone.startsWith('engine') || zone === 'cockpit' ? 'fire' : 'spark');

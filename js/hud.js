@@ -327,6 +327,8 @@ function updateMarkers() {
     const usePrimaryMG = hasMG || !hasCannon;
     const primSpd = usePrimaryMG ? (s.mgSpeed || s.cannonSpeed) : s.cannonSpeed;
     const primGrav = usePrimaryMG ? (s.mgGravity || 1.0) : (s.cannonGravity || 1.15);
+    const primBal = getWeaponBallistics(usePrimaryMG ? s.mgDmg : s.cannonDmg, primSpd, !usePrimaryMG);
+    const cannonBal = hasCannon ? getWeaponBallistics(s.cannonDmg, s.cannonSpeed, true) : null;
 
     _fwd.set(0, 0, -1).applyQuaternion(playerPlane.quat);
     const muzzleX = playerPlane.pos.x + _fwd.x * 3.6;
@@ -336,13 +338,13 @@ function updateMarkers() {
     const relVy = leadEntry.other.vel.y - playerPlane.vel.y;
     const relVz = leadEntry.other.vel.z - playerPlane.vel.z;
 
-    const solveLead = (spd, grav, out) => {
-      let t = leadEntry.dist / Math.max(120, spd);
+    const solveLead = (spd, grav, drag, maxLife, out) => {
+      let t = ballisticFlightTime(leadEntry.dist, spd, drag, maxLife);
       for (let it = 0; it < 3; it++) {
         const px = leadEntry.other.pos.x + relVx * t;
         const py = leadEntry.other.pos.y + relVy * t + 0.5 * 9.81 * grav * t * t;
         const pz = leadEntry.other.pos.z + relVz * t;
-        t = Math.min(2.35, Math.hypot(px - muzzleX, py - muzzleY, pz - muzzleZ) / Math.max(120, spd));
+        t = ballisticFlightTime(Math.hypot(px - muzzleX, py - muzzleY, pz - muzzleZ), spd, drag, maxLife);
       }
       out.set(
         leadEntry.other.pos.x + relVx * t,
@@ -352,7 +354,7 @@ function updateMarkers() {
       return out;
     };
 
-    solveLead(primSpd, primGrav, _v2);
+    solveLead(primSpd, primGrav, primBal.drag, primBal.life, _v2);
     _v2.project(camera);
     let svgLines = '';
     if (_v2.z <= 1) {
@@ -377,10 +379,11 @@ function updateMarkers() {
       // Secondary Cannon lead ring when both MG & Cannon are available with distinct ballistics
       const distinctCannon = hasMG && hasCannon && (
         Math.abs(s.mgSpeed - s.cannonSpeed) > 35 ||
-        Math.abs((s.mgGravity || 1.0) - (s.cannonGravity || 1.15)) > 0.10
+        Math.abs((s.mgGravity || 1.0) - (s.cannonGravity || 1.15)) > 0.10 ||
+        Math.abs(primBal.drag - cannonBal.drag) > 0.00025
       );
       if (distinctCannon) {
-        solveLead(s.cannonSpeed, s.cannonGravity || 1.15, _v3);
+        solveLead(s.cannonSpeed, s.cannonGravity || 1.15, cannonBal.drag, cannonBal.life, _v3);
         _v3.project(camera);
         if (_v3.z <= 1) {
           const cx = (_v3.x * 0.5 + 0.5) * w;
