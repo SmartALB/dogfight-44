@@ -48,10 +48,10 @@ jobs:
 
       - name: Push to itch.io (html5 channel)
         env:
-          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          BUTLER_API_KEY: ${{ secrets.ITCH_API_KEY || secrets.BUTLER_API_KEY }}
         run: |
           if [ -z "$BUTLER_API_KEY" ]; then
-            echo "::error::Secret BUTLER_API_KEY is not configured in GitHub repository settings."
+            echo "::error::Secret ITCH_API_KEY is not configured in GitHub repository settings."
             exit 1
           fi
           /tmp/butler/butler push dist/dogfight-44-itch.zip ometi/dogfight-44:html5 --if-changed
