@@ -243,8 +243,8 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'Tab') { e.preventDefault(); if (playerPlane) playerPlane.wep = !playerPlane.wep; }
-  if (e.code === 'KeyG' && playerPlane) { playerPlane.flaps = !playerPlane.flaps; }
-  if (e.code === 'KeyL' && playerPlane && !playerPlane.onGround && !playerPlane.spec.fixedGear) { playerPlane.gearDown = !playerPlane.gearDown; }
+  if (e.code === 'KeyF' && playerPlane) { playerPlane.flaps = !playerPlane.flaps; }
+  if (e.code === 'KeyG' && playerPlane && !playerPlane.onGround && !playerPlane.spec.fixedGear) { playerPlane.gearDown = !playerPlane.gearDown; }
   if (e.code === 'KeyC') {
     inputOpts.cameraMode = inputOpts.cameraMode === 'cockpit' ? 'chase' : 'cockpit';
     updateCameraVisibility();
@@ -354,8 +354,8 @@ function readPlayerControls(p, dt) {
   if (Math.abs(smoothYaw)   < 0.01 && targetYaw   === 0) smoothYaw   = 0;
 
   // Throttle
-  if (keys['KeyR'] || keys['ShiftLeft'] || keys['ShiftRight']) { p.throttle = Math.min(1, p.throttle + dt * 0.65); p.wep = false; }
-  if (keys['KeyF'] || keys['ControlLeft'] || keys['ControlRight']) { p.throttle = Math.max(0, p.throttle - dt * 0.65); p.wep = false; }
+  if (keys['ShiftLeft'] || keys['ShiftRight']) { p.throttle = Math.min(1, p.throttle + dt * 0.65); p.wep = false; }
+  if (keys['ControlLeft'] || keys['ControlRight']) { p.throttle = Math.max(0, p.throttle - dt * 0.65); p.wep = false; }
 
   const curve = (v) => Math.sign(v) * Math.pow(Math.abs(v), 1.22);
   let outPitch = curve(smoothPitch);

@@ -247,7 +247,7 @@ const I18N = {
     bots12: '24 Piloten (12v12 / FFA)',
     bots16: '32 Piloten (16v16 / FFA)',
     bots20: '40 Piloten (20v20 / FFA)',
-    controlsSummary: '<b>Flugphysik:</b> Geschwindigkeit = Energie. Zu enges Ziehen oder zu wenig Fahrt führt zum <b>Strömungsabriss</b> (Nase runter + Vollgas zum Abfangen!).<br><b>Steuerung:</b> <b>WASD</b>/Pfeiltasten o. Maus (<b>M</b>), <b>Q/E</b> Ruder, <b>R/F</b> o. <b>Mausrad</b> Schub, <b>Tab</b> WEP, <b>G</b> Klappen, <b>Leertaste/LMB</b> MG, <b>X/B/RMB</b> Kanone.',
+    controlsSummary: '<b>Flugphysik:</b> Geschwindigkeit = Energie. Zu enges Ziehen oder zu wenig Fahrt führt zum <b>Strömungsabriss</b> (Nase runter + Vollgas zum Abfangen!).<br><b>Steuerung:</b> <b>WASD</b>/Pfeiltasten o. Maus (<b>M</b>), <b>Q/E</b> Ruder, <b>Shift/Strg</b> o. <b>Mausrad</b> Schub, <b>Tab</b> WEP, <b>F</b> Klappen, <b>G</b> Fahrwerk, <b>Leertaste/LMB</b> MG, <b>X/B/RMB</b> Kanone.',
     btnLaunch: 'Abheben',
     btnDonate: '⚡ Spenden',
     pauseTitle: 'PAUSIERT',
@@ -366,7 +366,7 @@ const I18N = {
     practiceLabels: ['Ziel-1 (Leicht)', 'Ziel-2 (Acht)', 'Ziel-3 (Kurve)', 'Ziel-4 (Leicht)', 'Ziel-5 (Acht)', 'Ziel-6 (Kurve)'],
     controlsHint: (ctrl) =>
       `<b>W/S</b> o. <b>↑/↓</b> Nick · <b>A/D</b> o. <b>←/→</b> Roll · <b>Q/E</b> Seitenruder<br>` +
-      `<b>R/F</b> o. <b>Mausrad</b> Schub · <b>Tab</b> WEP · <b>G</b> Kampfklappen · <b>L</b> Fahrwerk<br>` +
+      `<b>Shift/Strg</b> o. <b>Mausrad</b> Schub · <b>Tab</b> WEP · <b>F</b> Kampfklappen · <b>G</b> Fahrwerk<br>` +
       `<b>Leertaste / LMB</b> MG · <b>X / B / RMB</b> Kanone<br>` +
       `<b>M</b> Steuerung (<span id="hud-ctrl-mode">${ctrl}</span>) · <b>T</b> Ziel · <b>C</b> Ansicht · <b>H</b> Marker · <b>U</b> Ton · <b>P / Esc</b> Pause`,
     controlsHintGamepad: () =>
@@ -617,7 +617,7 @@ const I18N = {
     bots12: '24 Pilots (12v12 / FFA)',
     bots16: '32 Pilots (16v16 / FFA)',
     bots20: '40 Pilots (20v20 / FFA)',
-    controlsSummary: '<b>Flight Model:</b> Speed is energy. Pulling too hard or flying too slow causes a <b>stall</b> (push nose down + full throttle to recover!).<br><b>Controls:</b> <b>WASD</b>/Arrows or Mouse (<b>M</b>), <b>Q/E</b> Rudder, <b>R/F</b> or <b>Scroll Wheel</b> Throttle, <b>Tab</b> WEP, <b>G</b> Flaps, <b>Space/LMB</b> MG, <b>X/B/RMB</b> Cannon.',
+    controlsSummary: '<b>Flight Model:</b> Speed is energy. Pulling too hard or flying too slow causes a <b>stall</b> (push nose down + full throttle to recover!).<br><b>Controls:</b> <b>WASD</b>/Arrows or Mouse (<b>M</b>), <b>Q/E</b> Rudder, <b>Shift/Ctrl</b> or <b>Scroll Wheel</b> Throttle, <b>Tab</b> WEP, <b>F</b> Flaps, <b>G</b> Gear, <b>Space/LMB</b> MG, <b>X/B/RMB</b> Cannon.',
     btnLaunch: 'Take Off',
     btnDonate: '⚡ Donate',
     pauseTitle: 'PAUSED',
@@ -736,7 +736,7 @@ const I18N = {
     practiceLabels: ['Target-1 (Easy)', 'Target-2 (Fig-8)', 'Target-3 (Turn)', 'Target-4 (Easy)', 'Target-5 (Fig-8)', 'Target-6 (Turn)'],
     controlsHint: (ctrl) =>
       `<b>W/S</b> or <b>↑/↓</b> Pitch · <b>A/D</b> or <b>←/→</b> Roll · <b>Q/E</b> Rudder<br>` +
-      `<b>R/F</b> or <b>Wheel</b> Throttle · <b>Tab</b> WEP · <b>G</b> Flaps · <b>L</b> Gear<br>` +
+      `<b>Shift/Ctrl</b> or <b>Wheel</b> Throttle · <b>Tab</b> WEP · <b>F</b> Flaps · <b>G</b> Gear<br>` +
       `<b>Space / LMB</b> MG · <b>X / B / RMB</b> Cannon<br>` +
       `<b>M</b> Controls (<span id="hud-ctrl-mode">${ctrl}</span>) · <b>T</b> Lock · <b>C</b> Cam · <b>H</b> HUD · <b>U</b> Mute · <b>P / Esc</b> Pause`,
     controlsHintGamepad: () =>
