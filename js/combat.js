@@ -288,6 +288,12 @@ function checkAircraftCollisions() {
   }
 }
 
+function projectileImpactDamage(p) {
+  if (!(p.initSpeed > 0) || !(p.minDmgScale < 1)) return p.dmg;
+  const vRatio = Math.min(1, p.vel.length() / p.initSpeed);
+  return p.dmg * (p.minDmgScale + (1 - p.minDmgScale) * vRatio * vRatio);
+}
+
 function updateProjectiles(dt) {
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
@@ -319,7 +325,7 @@ function updateProjectiles(dt) {
         const fb = flakBatteries[f];
         if (!fb.alive || !canDamageFlak(p.owner, fb)) continue;
         if (distSqPointToSegment(fb.pos, _prevProjPos, p.pos) < 85) {
-          damageFlakBattery(fb, p.dmg * (p.isCannon ? 1.5 : 0.9), p.owner);
+          damageFlakBattery(fb, projectileImpactDamage(p) * (p.isCannon ? 1.5 : 0.9), p.owner);
           spawnParticle(p.pos, p.isCannon ? 'fire' : 'spark');
           hit = true;
           break;
@@ -354,12 +360,7 @@ function updateProjectiles(dt) {
           if (gameMode !== 'flight' || tgt.isPlayer) {
             if (gameMode === 'flight') flight.hit(zone, p.owner);
             const hpBefore = tgt.hp;
-            let impactDmg = p.dmg;
-            if (p.initSpeed > 0 && p.minDmgScale < 1) {
-              const vRatio = Math.min(1, p.vel.length() / p.initSpeed);
-              impactDmg *= p.minDmgScale + (1 - p.minDmgScale) * vRatio * vRatio;
-            }
-            tgt.takeDamage(impactDmg, p.owner, p.isCannon, zone, true);
+            tgt.takeDamage(projectileImpactDamage(p), p.owner, p.isCannon, zone, true);
             if (gameMode === 'flight') flight.damage(zone, hpBefore - Math.max(0, tgt.hp));
           }
           spawnParticle(p.pos, zone.startsWith('engine') || zone === 'cockpit' ? 'fire' : 'spark');
