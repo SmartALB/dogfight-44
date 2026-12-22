@@ -735,7 +735,8 @@ function updateAI(ai, dt) {
   }
 
   // Energy-aware climb limiter: prevent AI from blindly pulling steep nose-high into a stall when low on speed
-  if (!evading && !headOnAvoid && ai.pitchAngle > 0.38 && cmdPitch > 0) {
+  // (do not interfere with intentional aerobatic plans like LOOP / IMMELMANN, which manage their own abort checks)
+  if (!evading && !headOnAvoid && !plan?.manual && ai.pitchAngle > 0.38 && cmdPitch > 0) {
     const safeSpeed = Math.max(ai.spec.cruiseSpeed * 0.85, ai.stallReference * 1.65);
     if (ai.speed < safeSpeed) {
       const margin = Math.max(0, (ai.speed - ai.stallReference * 1.35) / Math.max(10, safeSpeed - ai.stallReference * 1.35));
