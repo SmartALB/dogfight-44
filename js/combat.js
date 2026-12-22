@@ -611,7 +611,12 @@ function damageFlakBattery(fb, dmg, attacker, collision = false) {
     if (attacker) {
       const sideCls = gameMode === 'ffa' ? (attacker.isPlayer ? 'allied' : 'axis') : attacker.side;
       addKillFeed(`${attacker.callsign} 💥 ${fb.airfieldName} · ${L().flakDestroyed}`, sideCls);
-      if (attacker.isPlayer && (collision ? attacker.side !== fb.side : canDamageFlak(attacker, fb)) &&
+      const hostileFlak = collision ? attacker.side !== fb.side : canDamageFlak(attacker, fb);
+      if (attacker.isPlayer && hostileFlak && typeof showKillBanner === 'function') {
+        const dist = Math.round(attacker.pos.distanceTo(fb.pos));
+        showKillBanner(L().killBannerFlak, fb.airfieldName, `${L().flakDestroyed} · ${dist} m`);
+      }
+      if (attacker.isPlayer && hostileFlak &&
           typeof triggerKillMine === 'function') {
         triggerKillMine(attacker, fb, 'flak-destroyed', 'flak');
         attacker.shotsSinceLastKill = 0;

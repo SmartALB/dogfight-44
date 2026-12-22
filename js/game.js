@@ -204,6 +204,7 @@ async function startArena() {
   lockedTargetId = null;
   matchEnded = false;
   document.getElementById('killfeed').innerHTML = '';
+  clearKillBanner();
 
   const pSpec = AIRCRAFT_SPECS[selectedSpecId];
   // Keep the existing arena slots for bases, radar, AI and friendly fire.
@@ -353,6 +354,7 @@ function openHangar() {
   document.getElementById('death-overlay').style.display = 'none';
   document.getElementById('pause-overlay').style.display = 'none';
   document.getElementById('hud').style.display = 'none';
+  clearKillBanner();
   document.getElementById('menu-overlay').style.display = 'flex';
   if (document.getElementById('opt-mode').value === 'arena') nostrArena.sync(true);
   updateMouseJoyVisibility();
@@ -360,6 +362,7 @@ function openHangar() {
 
 function showDeathScreen(reason) {
   renderAirTraffic(true);
+  clearKillBanner();
   gameActive = false;
   resetTouchInputs();
   matchEnded = gameMode !== 'practice' && gameMode !== 'flight';
@@ -377,6 +380,7 @@ function showDeathScreen(reason) {
 
 function showVictoryScreen() {
   renderAirTraffic(true);
+  clearKillBanner();
   syncRespawnPlanePicker(false);
   gameActive = false;
   resetTouchInputs();
@@ -483,6 +487,22 @@ function addKillFeed(text, side) {
   kf.prepend(el);
   while (kf.children.length > 5) kf.removeChild(kf.lastChild);
   setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 8000);
+}
+
+let killBannerTimer = 0;
+function showKillBanner(title, target, detail) {
+  const el = document.getElementById('kill-banner');
+  if (!el) return;
+  document.getElementById('kb-title').textContent = title || '';
+  document.getElementById('kb-target').textContent = target || '';
+  document.getElementById('kb-detail').textContent = detail || '';
+  killBannerTimer = 3.8;
+  el.classList.add('visible');
+}
+function clearKillBanner() {
+  killBannerTimer = 0;
+  const el = document.getElementById('kill-banner');
+  if (el) el.classList.remove('visible');
 }
 
 let dmgTimer = 0;

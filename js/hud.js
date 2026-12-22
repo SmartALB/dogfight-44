@@ -689,6 +689,10 @@ function updateHUD(dt) {
     if (hitTimer <= 0.24) document.getElementById('hit-marker').style.opacity = '0';
     if (hitTimer <= 0) document.getElementById('hit-zone-toast').style.opacity = '0';
   }
+  if (killBannerTimer > 0) {
+    killBannerTimer -= dt;
+    if (killBannerTimer <= 0) clearKillBanner();
+  }
 
   updateRadar();
   updateMarkers();

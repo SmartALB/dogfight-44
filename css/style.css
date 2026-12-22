@@ -150,6 +150,28 @@
   .repair-bar-bg { height: 6px; background: rgba(255,255,255,0.14); border-radius: 3px; margin-top: 5px; overflow: hidden; }
   #repair-bar-fill { height: 100%; width: 0%; background: #5bd678; transition: width 0.15s linear; }
 
+  /* Subtle Center Kill Confirmation Banner */
+  #kill-banner {
+    position: absolute; top: 31%; left: 50%; transform: translateX(-50%);
+    pointer-events: none; text-align: center;
+    max-width: min(86vw, 390px); padding: 8px 18px; border-radius: 6px;
+    background: rgba(10, 15, 22, 0.42);
+    border: 1px solid rgba(245, 209, 66, 0.34);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+    opacity: 0; transition: opacity 0.45s ease;
+  }
+  #kill-banner.visible { opacity: 0.56; transition: opacity 0.18s ease-out; }
+  #kb-title {
+    font-size: 11px; font-weight: 800; letter-spacing: 2.2px;
+    text-transform: uppercase; color: #f5d142;
+  }
+  #kb-target {
+    font-size: 15px; font-weight: 700; color: #f4efe0; margin-top: 2px;
+  }
+  #kb-detail {
+    font-size: 12px; font-weight: 500; color: #d8d2be; margin-top: 2px;
+  }
+
   /* Virtual Mouse-Joy Reticle */
   #mousejoy-hud {
     position: absolute; inset: 0; pointer-events: none;

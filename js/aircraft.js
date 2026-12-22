@@ -264,7 +264,7 @@ class Aircraft {
     return true;
   }
 
-  breakWing(key, attacker) {
+  breakWing(key, attacker, causeOverride = null) {
     if (!this.alive || !wingKeys.includes(key)) return;
     this.parts[key] = 0;
     this.updateWingDamage(key);
@@ -274,20 +274,27 @@ class Aircraft {
       this.parts[key === 'wingL' ? 'engineL' : 'engineR'] = 0;
       this.syncEngineParts();
     }
-    const panel = this.wingSides[key];
-    panel.leg.visible = this.gearProgress > 0.01;
-    panel.add(panel.leg);
-    scene.add(panel);
-    panel.position.copy(this.pos);
-    panel.quaternion.copy(this.quat);
-    // Integrate the detached assembly around its centre, not the fuselage axis.
-    const pivot = new THREE.Vector3(this.dyingSpinDir * this.halfSpan * 0.46, this.wingY, this.wingZ);
-    this.debris = {
-      panel, pivot, centre: pivot.clone().applyQuaternion(this.quat).add(this.pos),
-      velocity: new THREE.Vector3(12 * this.dyingSpinDir, 4, 0).applyQuaternion(this.quat).add(this.vel)
-    };
-    const cause = L().causes.wingLoss;
-    this.kill(attacker, attacker ? `${cause} (${attacker.callsign})` : cause, false, 'wing_loss');
+    const onGround = this.onGround;
+    if (!onGround) {
+      const panel = this.wingSides[key];
+      panel.leg.visible = this.gearProgress > 0.01;
+      panel.add(panel.leg);
+      scene.add(panel);
+      panel.position.copy(this.pos);
+      panel.quaternion.copy(this.quat);
+      // Integrate the detached assembly around its centre, not the fuselage axis.
+      const pivot = new THREE.Vector3(this.dyingSpinDir * this.halfSpan * 0.46, this.wingY, this.wingZ);
+      this.debris = {
+        panel, pivot, centre: pivot.clone().applyQuaternion(this.quat).add(this.pos),
+        velocity: new THREE.Vector3(12 * this.dyingSpinDir, 4, 0).applyQuaternion(this.quat).add(this.vel)
+      };
+    }
+    const c = L().causes;
+    const cause = causeOverride || (onGround
+      ? (attacker ? (attacker.isFlak ? c.flak : c.groundKill) : c.ground)
+      : c.wingLoss);
+    this.kill(attacker, attacker ? `${cause} (${attacker.callsign})` : cause, onGround, 'wing_loss');
+    if (onGround) this.playCrashScream();
   }
 
   stepWingDebris(dt) {
@@ -312,7 +319,7 @@ class Aircraft {
       if (this.parts[key] > 12) continue;
       this.parts[key] = Math.max(0, this.parts[key] - excess * 1.5 * dt);
       if (this.parts[key] === 0) {
-        this.breakWing(key, this.wingAttackers[key]);
+        this.breakWing(key, this.wingAttackers[key], L().causes.wingOverload);
         return;
       }
     }
@@ -362,8 +369,13 @@ class Aircraft {
     this.hp -= this.spec.hp * 0.03 * dt;
     if (this.hp <= 0) {
       const attacker = this.lastAttacker;
-      const cause = L().causes.engineFire;
-      this.kill(attacker, attacker ? `${cause} (${attacker.callsign})` : cause, false, 'engine_fire');
+      const onGround = this.onGround;
+      const c = L().causes;
+      const cause = onGround
+        ? (attacker ? (attacker.isFlak ? c.flak : c.groundKillFire) : c.groundFire)
+        : c.engineFire;
+      this.kill(attacker, attacker ? `${cause} (${attacker.callsign})` : cause, onGround, 'engine_fire');
+      if (onGround) this.playCrashScream();
     }
   }
 
@@ -562,7 +574,7 @@ class Aircraft {
 
       // Crash if speeding off the airfield into rough terrain
       if (!af && this.speed > 36) {
-        this.kill(this.lastAttacker, L().causes.ground, true);
+        this.kill(this.lastAttacker, L().causes.runwayCrash, true);
         return;
       }
 
@@ -904,7 +916,13 @@ class Aircraft {
         this.throttle = 0;
         for (let k = 0; k < 5; k++) spawnParticle(this.pos, 'spark', false);
       } else {
-        this.kill(this.lastAttacker, L().causes.ground, true);
+        const c = L().causes;
+        const impactCause = getTerrainHeight(this.pos.x, this.pos.z) <= 0
+          ? c.waterCrash
+          : af ? c.hardLanding
+          : this.stallAmount > 0.55 ? c.stallCrash
+          : c.ground;
+        this.kill(this.lastAttacker, impactCause, true);
         return;
       }
     }
@@ -1161,24 +1179,49 @@ class Aircraft {
       return;
     }
     if (this.hp <= 0) {
-      // Choose realistic death cause & crash behavior based on fatal hit zone & weapon
+      // Choose realistic death cause & crash behavior based on flight state, fatal hit zone & weapon
       const c = L().causes;
       let causeLabel = c.structural;
       let mode = 'control_loss';
       let explodeNow = false;
 
-      if ((isCannon && (zone === 'engine' || zone === 'fuselage') && Math.random() < 0.55) || this.hp <= -32) {
+      if (this.onGround) {
+        explodeNow = true;
+        mode = 'engine_fire';
+        if (attacker) {
+          if (attacker.isFlak) {
+            causeLabel = c.flak;
+          } else if ((isCannon && (zone === 'engine' || zone === 'fuselage') && Math.random() < 0.55) || this.hp <= -32) {
+            causeLabel = c.groundKillExplosion;
+          } else if (zone === 'engine' || this.engineFire > 0) {
+            causeLabel = c.groundKillFire;
+          } else {
+            causeLabel = c.groundKill;
+          }
+        } else {
+          causeLabel = this.engineFire > 0 ? c.groundFire : c.ground;
+        }
+      } else if ((isCannon && (zone === 'engine' || zone === 'fuselage') && Math.random() < 0.55) || this.hp <= -32) {
         causeLabel = c.explosionAir;
         explodeNow = true;
-      } else if (zone === 'engine' || this.engineFire > 0 || this.enginePower === 0) {
+      } else if (this.engineFire > 0) {
         causeLabel = c.engineFire;
+        mode = 'engine_fire';
+      } else if (zone === 'engine' || this.enginePower === 0) {
+        causeLabel = c.engineDestroyed;
         mode = 'engine_fire';
       } else if (zone === 'cockpit') {
         causeLabel = c.pilotKo;
         mode = 'control_loss';
-      } else if (zone === 'tail' || this.parts.tail <= 0) {
+      } else if (zone === 'tail') {
+        causeLabel = c.tailDestroyed;
+        mode = 'control_loss';
+      } else if (this.parts.tail <= 0) {
         causeLabel = c.controlLoss;
         mode = 'control_loss';
+      } else if (!attacker && this.pos.y < groundSurfaceY(this.pos.x, this.pos.z) + 4) {
+        causeLabel = c.hardLanding;
+        explodeNow = true;
       } else {
         explodeNow = Math.random() < 0.4;
         causeLabel = explodeNow ? c.explosion : c.structural;
@@ -1233,9 +1276,14 @@ class Aircraft {
         if (attacker.side === 'allied') scores.allied++;
         else scores.axis++;
       }
-      addKillFeed(`${attacker.callsign} ✈ ${this.callsign} · ${reason.split(' (')[0]}`, gameMode === 'ffa' ? (attacker.isPlayer ? 'allied' : 'axis') : attacker.side);
+      const causeText = reason.split(' (')[0];
+      addKillFeed(`${attacker.callsign} ✈ ${this.callsign} · ${causeText}`, gameMode === 'ffa' ? (attacker.isPlayer ? 'allied' : 'axis') : attacker.side);
+      if (attacker.isPlayer && typeof showKillBanner === 'function') {
+        const dist = Math.round(attacker.pos.distanceTo(this.pos));
+        showKillBanner(L().killBannerTitle, `${this.callsign} · ${this.spec.name}`, `${causeText} · ${dist} m`);
+      }
       if (gameMode !== 'flight' && attacker.isPlayer && typeof triggerKillMine === 'function') {
-        triggerKillMine(attacker, this, reason.split(' (')[0]);
+        triggerKillMine(attacker, this, causeText);
         attacker.shotsSinceLastKill = 0;
       }
     } else {
