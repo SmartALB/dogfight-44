@@ -672,7 +672,7 @@ function updateAI(ai, dt) {
   const nearAim = !evading && pursuingTarget && target && toAim.z < -0.84 && bestDist < (groundAttack?.strike ? 1400 : 950);
   // Keep the wings upright for a controlled diving pass and subsequent pull-out.
   const rollInverted = !groundAttack && plan?.name !== 'BOOM_ZOOM' && agl > 430 && toAim.y < -0.15;
-  if (ai.stallAmount > 0.32 || ai.speed < ai.stallReference * 1.25) {
+  if (ai.stallAmount > 0.32 || ai.stallTipOver > 0 || ai.speed < ai.stallReference * 1.25) {
     // Stall recovery
     cmdPitch = -0.5;
     cmdRoll = 0;
@@ -690,16 +690,18 @@ function updateAI(ai, dt) {
     cmdRoll = plan.roll;
     cmdPitch = plan.pitch;
     cmdYaw = plan.yaw;
-  } else if (ai.aiZoomTimer > 0 && agl > 260) {
-    // Boom-and-Zoom climb recovery: wings level, steady zoom climb
-    cmdPitch = 0.34;
+  } else if (ai.aiZoomTimer > 0 && agl > 260 && ai.speed > Math.max(ai.spec.cruiseSpeed * 0.82, ai.stallReference * 1.6)) {
+    // Boom-and-Zoom climb recovery: target a sustainable climb angle (~20-26°) instead of blind pitch-up into a stall
+    const maxZoomPitch = Math.min(0.45, Math.max(0.22, (ai.speed / ai.spec.cruiseSpeed - 0.72) * 0.65));
+    cmdPitch = Math.max(-0.25, Math.min(0.42, (maxZoomPitch - ai.pitchAngle) * 1.5));
     cmdRoll = Math.max(-0.85, Math.min(0.85, ai.rollAngle * 1.2));
     cmdYaw = 0;
     ai.throttle = 1.0;
     ai.wep = ai.engineTemp < 104;
-  } else if (ai.aiExtendTimer > 0 && agl > 240) {
-    // Smooth climbing extension after a pass
-    cmdPitch = 0.24;
+  } else if (ai.aiExtendTimer > 0 && agl > 240 && ai.speed > ai.stallReference * 1.45) {
+    // Smooth shallow climbing extension (~14°) after a pass
+    const extPitch = ai.speed > ai.spec.cruiseSpeed * 0.85 ? 0.24 : 0.10;
+    cmdPitch = Math.max(-0.25, Math.min(0.32, (extPitch - ai.pitchAngle) * 1.4));
     cmdRoll = Math.max(-0.85, Math.min(0.85, ai.rollAngle * 1.1));
     cmdYaw = 0;
     ai.throttle = 0.96;
@@ -730,6 +732,15 @@ function updateAI(ai, dt) {
     const pullCap = (evading ? Math.min(1.0, prof.maxPitch + 0.08) : prof.maxPitch) * gEase;
     cmdPitch = Math.max(-0.35, Math.min(pullCap, localPitch * 1.85 * bankAlign));
     cmdYaw = Math.max(-0.55, Math.min(0.55, -toAim.x * 0.95));
+  }
+
+  // Energy-aware climb limiter: prevent AI from blindly pulling steep nose-high into a stall when low on speed
+  if (!evading && !headOnAvoid && ai.pitchAngle > 0.38 && cmdPitch > 0) {
+    const safeSpeed = Math.max(ai.spec.cruiseSpeed * 0.85, ai.stallReference * 1.65);
+    if (ai.speed < safeSpeed) {
+      const margin = Math.max(0, (ai.speed - ai.stallReference * 1.35) / Math.max(10, safeSpeed - ai.stallReference * 1.35));
+      cmdPitch = Math.min(cmdPitch, margin * 0.25 - (1 - margin) * 0.22);
+    }
   }
 
   // Gentle teammate collision avoidance in crowded furballs (<80m ahead)

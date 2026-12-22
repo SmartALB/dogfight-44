@@ -247,7 +247,7 @@ function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
   const now = ai.aiManeuverTimer;
   const unsafe = plan && (ACROBATIC.has(plan.name) || plan.name === 'TURN_REVERSAL') &&
     (agl < 290 || ai.wingGLimit < 5 || ai.parts.tail < 35 || ai.speed < ai.stallReference * 1.32);
-  if (unsafe || ai.stallAmount > 0.32 || ai.speed < ai.stallReference * 1.25) {
+  if (unsafe || ai.stallAmount > 0.32 || ai.stallTipOver > 0 || ai.speed < ai.stallReference * 1.25) {
     ai.pilotPlan = null;
     return null;
   }
@@ -411,15 +411,15 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
     complete = d.ahead > 0.62;
     duration = 10;
   } else if (step === 'gain') {
-    // Aim above the opponent, trading only spare speed for altitude.
+    // Aim above the opponent, trading only spare speed for a sustainable climb slope.
     const height = ATTACK_HEIGHT[ai.spec.id];
     const advantage = ai.pos.y - target.pos.y;
-    const slope = clamp((ai.speed / ai.spec.cruiseSpeed - 0.7) * 0.85, 0.08, 0.36);
+    const slope = clamp((ai.speed / ai.spec.cruiseSpeed - 0.74) * 0.72, 0.06, 0.28);
     aim.y = ai.pos.y + Math.min(distance * slope, Math.max(0, height - advantage) * 2);
     // Slower pitch response needs a longer run-in, especially on the P-47.
     const runIn = clamp(5.8 / ai.spec.pitchRate, 4.5, 6);
     complete = advantage >= height - 20 || distance < Math.max(1250, d.closing * runIn) ||
-      ai.speed < Math.max(ai.spec.cruiseSpeed * 0.8, ai.stallReference * 1.6) || ai.engineTemp >= 105;
+      ai.speed < Math.max(ai.spec.cruiseSpeed * 0.84, ai.stallReference * 1.65) || ai.engineTemp >= 105;
     duration = 12;
     if (d.ahead < 0.25 || agl < 300) plan.finished = true;
   } else if (plan.name === 'BOOM_ZOOM' && step === 'dive' &&
@@ -452,15 +452,16 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
     complete = step !== 'extend' && Math.abs(ai.rollAngle) < 0.15 && Math.abs(ai.pitchAngle) < 0.15;
     duration = step === 'extend' ? 1.65 : 2;
   } else if (step === 'zoom' && plan.name === 'BOOM_ZOOM') {
-    bank(0, (0.45 - ai.pitchAngle) * 1.55);
-    complete = ai.speed < Math.max(ai.spec.cruiseSpeed * 0.85, ai.stallReference * 1.65) ||
+    bank(0, (0.38 - ai.pitchAngle) * 1.55);
+    complete = ai.speed < Math.max(ai.spec.cruiseSpeed * 0.86, ai.stallReference * 1.7) ||
       ai.pos.y - target.pos.y >= ATTACK_HEIGHT[ai.spec.id];
     duration = 5;
   } else if (step === 'up' || step === 'down' || step === 'zoom' || step === 'vertical') {
-    const angle = { up: 0.48, down: -0.31, zoom: 0.64, vertical: 1.28 }[step];
+    const angle = { up: 0.42, down: -0.31, zoom: 0.46, vertical: 1.05 }[step];
     bank(0, (angle - ai.pitchAngle) * 1.55);
-    duration = step === 'vertical' ? 2.4 : 1.5;
-    complete = t > 0.5 && (Math.abs(ai.pitchAngle - angle) < 0.06 || (step === 'down' && agl < 350));
+    duration = step === 'vertical' ? 2.0 : 1.5;
+    const lowClimbSpd = step !== 'down' && ai.speed < Math.max(ai.spec.cruiseSpeed * 0.78, ai.stallReference * 1.55);
+    complete = lowClimbSpd || (t > 0.5 && (Math.abs(ai.pitchAngle - angle) < 0.06 || (step === 'down' && agl < 350)));
   } else if (step === 'pivot' || step === 'wingover') {
     bank(dir * (step === 'pivot' ? 0.35 : 1.28), step === 'pivot' ? 0 : 0.48, -dir);
     duration = 1.65;
