@@ -380,130 +380,207 @@ class SoundEngine {
     if (!this.started || !this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
     const pr = SOUND_PROFILES[specId] || this.profile || SOUND_PROFILES.spitfire;
+    const spec = (typeof AIRCRAFT_SPECS !== 'undefined' && AIRCRAFT_SPECS[specId]) || null;
+    const isTwin = !!(spec && (spec.twinEngine || specId === 'me262'));
+    const isRadial = !!(spec ? spec.radial : (pr.chugDepth >= 34 && pr.harmMult <= 1.6));
+    const isSabre = specId === 'tempest' || specId === 'typhoon';
+    const isGermanV12 = specId === 'bf109' || specId === 'ta152' || specId === 'me410';
+
+    const route = (pan) => {
+      if (pan && this.ctx.createStereoPanner) {
+        const p = this.ctx.createStereoPanner();
+        p.pan.value = pan;
+        p.connect(this.gunDrive);
+        return p;
+      }
+      return this.gunDrive;
+    };
 
     if (pr.jet) {
-      // Jet turbine startup: Riedel starter whine + accelerating compressor + ignition whoosh
-      const whine = this.ctx.createOscillator();
-      whine.type = 'sawtooth';
-      whine.frequency.setValueAtTime(110, now);
-      whine.frequency.exponentialRampToValueAtTime(520, now + 1.25);
-      whine.frequency.exponentialRampToValueAtTime(860, now + 2.0);
-      const wFilt = this.ctx.createBiquadFilter();
-      wFilt.type = 'bandpass';
-      wFilt.frequency.setValueAtTime(320, now);
-      wFilt.frequency.exponentialRampToValueAtTime(1200, now + 2.0);
-      wFilt.Q.value = 2.4;
-      const wGain = this.ctx.createGain();
-      wGain.gain.setValueAtTime(0.001, now);
-      wGain.gain.linearRampToValueAtTime(0.11, now + 0.25);
-      wGain.gain.linearRampToValueAtTime(0.08, now + 1.5);
-      wGain.gain.exponentialRampToValueAtTime(0.001, now + 2.1);
-      whine.connect(wFilt); wFilt.connect(wGain); wGain.connect(this.master);
-      whine.start(now); whine.stop(now + 2.15);
+      // WWII early jet startup: raw Riedel 2-stroke mini-piston putter -> deep compressor rush -> kerosene WOOMPH
+      const startTurbine = (delay, pan) => {
+        const t0 = now + delay;
+        const dest = route(pan);
 
-      const whoosh = this.ctx.createBufferSource();
-      whoosh.buffer = this.noiseBuf;
-      const nFilt = this.ctx.createBiquadFilter();
-      nFilt.type = 'lowpass';
-      nFilt.frequency.setValueAtTime(180, now + 0.75);
-      nFilt.frequency.exponentialRampToValueAtTime(950, now + 1.45);
-      nFilt.frequency.exponentialRampToValueAtTime(420, now + 2.05);
-      const nGain = this.ctx.createGain();
-      nGain.gain.setValueAtTime(0.001, now + 0.75);
-      nGain.gain.linearRampToValueAtTime(0.24, now + 1.25);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 2.1);
-      whoosh.connect(nFilt); nFilt.connect(nGain); nGain.connect(this.master);
-      whoosh.start(now + 0.75); whoosh.stop(now + 2.15);
+        // 1) Riedel 2-stroke starter putter (gritty low mechanical pops, no modern high jet whine)
+        for (let i = 0; i < 11; i++) {
+          const t = t0 + i * (0.085 - i * 0.0025);
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuf;
+          const f = this.ctx.createBiquadFilter();
+          f.type = 'bandpass';
+          f.frequency.value = 115 + i * 8;
+          f.Q.value = 1.4;
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.001, t);
+          g.gain.linearRampToValueAtTime(0.09, t + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+          src.connect(f); f.connect(g); g.connect(dest);
+          src.start(t); src.stop(t + 0.06);
+        }
+
+        // 2) Deep hollow air-intake rush & kerosene ignition "WOOMPH"
+        const rush = this.ctx.createBufferSource();
+        rush.buffer = this.noiseBuf;
+        const rf = this.ctx.createBiquadFilter();
+        rf.type = 'lowpass';
+        rf.frequency.setValueAtTime(110, t0 + 0.45);
+        rf.frequency.exponentialRampToValueAtTime(340, t0 + 1.25);
+        rf.frequency.exponentialRampToValueAtTime(240, t0 + 1.95);
+        rf.Q.value = 0.8;
+        const rg = this.ctx.createGain();
+        rg.gain.setValueAtTime(0.001, t0 + 0.45);
+        rg.gain.linearRampToValueAtTime(0.24, t0 + 1.05);
+        rg.gain.exponentialRampToValueAtTime(0.001, t0 + 2.0);
+        rush.connect(rf); rf.connect(rg); rg.connect(dest);
+        rush.start(t0 + 0.45); rush.stop(t0 + 2.05);
+
+        const ign = this.ctx.createOscillator();
+        ign.type = 'triangle';
+        ign.frequency.setValueAtTime(58, t0 + 0.88);
+        ign.frequency.exponentialRampToValueAtTime(26, t0 + 1.42);
+        const ig = this.ctx.createGain();
+        ig.gain.setValueAtTime(0.001, t0 + 0.88);
+        ig.gain.linearRampToValueAtTime(0.22, t0 + 0.96);
+        ig.gain.exponentialRampToValueAtTime(0.001, t0 + 1.45);
+        ign.connect(ig); ig.connect(dest);
+        ign.start(t0 + 0.88); ign.stop(t0 + 1.48);
+      };
+      if (isTwin) { startTurbine(0, -0.35); startTurbine(0.32, 0.35); }
+      else startTurbine(0, 0);
       return;
     }
 
-    // Piston WWII starter: inertia whine -> heavy compression chugs -> sputtering gurgle -> catch roar
-    const base = pr.engBase || 38;
-    const starter = this.ctx.createOscillator();
-    starter.type = 'triangle';
-    starter.frequency.setValueAtTime(145, now);
-    starter.frequency.exponentialRampToValueAtTime(290, now + 1.25);
-    const sGain = this.ctx.createGain();
-    sGain.gain.setValueAtTime(0.001, now);
-    sGain.gain.linearRampToValueAtTime(0.045, now + 0.14);
-    sGain.gain.linearRampToValueAtTime(0.03, now + 1.1);
-    sGain.gain.exponentialRampToValueAtTime(0.001, now + 1.38);
-    starter.connect(sGain); sGain.connect(this.master);
-    starter.start(now); starter.stop(now + 1.42);
+    // Raw 1940s piston aircraft startup: no clean synth tones — mechanical compression thuds,
+    // dry gear clacks, irregular open-exhaust gurgling coughs, and deep throaty catch.
+    const base = pr.engBase || 36;
+    const startPiston = (delay, pan, volScale) => {
+      const t0 = now + delay;
+      const dest = route(pan);
 
-    // 1) Slow heavy compression chugs ("chug... chug... chug-chug...")
-    const chugTimes = [0.06, 0.36, 0.62, 0.84, 1.02];
-    for (let i = 0; i < chugTimes.length; i++) {
-      const t = now + chugTimes[i];
-      const osc = this.ctx.createOscillator();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(base * (0.95 + i * 0.08), t);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(18, base * 0.48), t + 0.19);
-      const flt = this.ctx.createBiquadFilter();
-      flt.type = 'lowpass';
-      flt.frequency.setValueAtTime(145 + i * 28, t);
-      flt.Q.value = 2.6;
-      const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.15 + i * 0.015, t + 0.025);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.21);
-      osc.connect(flt); flt.connect(g); g.connect(this.master);
-      osc.start(t); osc.stop(t + 0.22);
+      // Subtle low mechanical flywheel/crank rumble (strictly low broadband noise, never high-pitched)
+      const crank = this.ctx.createBufferSource();
+      crank.buffer = this.noiseBuf;
+      const cf = this.ctx.createBiquadFilter();
+      cf.type = 'bandpass';
+      cf.frequency.setValueAtTime(isRadial ? 78 : 98, t0);
+      cf.frequency.linearRampToValueAtTime(isRadial ? 105 : 132, t0 + 1.15);
+      cf.Q.value = 1.2;
+      const cg = this.ctx.createGain();
+      cg.gain.setValueAtTime(0.001, t0);
+      cg.gain.linearRampToValueAtTime(0.065 * volScale, t0 + 0.15);
+      cg.gain.exponentialRampToValueAtTime(0.001, t0 + 1.25);
+      crank.connect(cf); cf.connect(cg); cg.connect(dest);
+      crank.start(t0); crank.stop(t0 + 1.28);
 
-      // Muffled exhaust puff on each compression stroke
-      const puff = this.ctx.createBufferSource();
-      puff.buffer = this.noiseBuf;
-      const pf = this.ctx.createBiquadFilter();
-      pf.type = 'bandpass';
-      pf.frequency.value = 170 + i * 25;
-      pf.Q.value = 1.8;
-      const pg = this.ctx.createGain();
-      pg.gain.setValueAtTime(0.001, t);
-      pg.gain.linearRampToValueAtTime(0.10, t + 0.02);
-      pg.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
-      puff.connect(pf); pf.connect(pg); pg.connect(this.master);
-      puff.start(t); puff.stop(t + 0.16);
+      // 1) Heavy compression chugs ("chug... chug... chug-chug...")
+      const chugs = isRadial
+        ? [0.04, 0.36, 0.64, 0.88, 1.07]
+        : isSabre
+          ? [0.04, 0.27, 0.48, 0.67, 0.85, 1.01]
+          : [0.05, 0.32, 0.56, 0.77, 0.96];
+      for (let i = 0; i < chugs.length; i++) {
+        const t = t0 + chugs[i];
+        // Low compression air-thud (noise + sub-bass, soft Q)
+        const puff = this.ctx.createBufferSource();
+        puff.buffer = this.noiseBuf;
+        const pf = this.ctx.createBiquadFilter();
+        pf.type = 'lowpass';
+        pf.frequency.value = (isRadial ? 135 : 165) + i * 16;
+        pf.Q.value = 0.85;
+        const pg = this.ctx.createGain();
+        pg.gain.setValueAtTime(0.001, t);
+        pg.gain.linearRampToValueAtTime((0.18 + i * 0.015) * volScale, t + 0.025);
+        pg.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+        puff.connect(pf); pf.connect(pg); pg.connect(dest);
+        puff.start(t); puff.stop(t + 0.21);
+
+        const thud = this.ctx.createOscillator();
+        thud.type = 'triangle';
+        thud.frequency.setValueAtTime(Math.max(24, base * (isRadial ? 1.05 : 1.15)), t);
+        thud.frequency.exponentialRampToValueAtTime(Math.max(16, base * 0.48), t + 0.16);
+        const tg = this.ctx.createGain();
+        tg.gain.setValueAtTime(0.001, t);
+        tg.gain.linearRampToValueAtTime(0.16 * volScale, t + 0.018);
+        tg.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        thud.connect(tg); tg.connect(dest);
+        thud.start(t); thud.stop(t + 0.19);
+
+        // Dry mechanical valve/gear clack
+        const clack = this.ctx.createBufferSource();
+        clack.buffer = this.noiseBuf;
+        const clf = this.ctx.createBiquadFilter();
+        clf.type = 'bandpass';
+        clf.frequency.value = isRadial ? 420 : 520;
+        clf.Q.value = 2.0;
+        const clg = this.ctx.createGain();
+        clg.gain.setValueAtTime(0.001, t);
+        clg.gain.linearRampToValueAtTime(0.032 * volScale, t + 0.006);
+        clg.gain.exponentialRampToValueAtTime(0.001, t + 0.028);
+        clack.connect(clf); clf.connect(clg); clg.connect(dest);
+        clack.start(t); clack.stop(t + 0.032);
+      }
+
+      // 2) Irregular open-exhaust gurgling pops & cylinder coughs ("pff-BOP-bup-cough-BRRRUM!")
+      const pops = isRadial
+        ? [1.16, 1.29, 1.37, 1.50, 1.57, 1.66]
+        : [1.06, 1.17, 1.24, 1.34, 1.42, 1.50, 1.59];
+      for (let i = 0; i < pops.length; i++) {
+        const t = t0 + pops[i];
+        const strong = i === 1 || i >= 4;
+        const popN = this.ctx.createBufferSource();
+        popN.buffer = this.noiseBuf;
+        const nf = this.ctx.createBiquadFilter();
+        nf.type = 'lowpass';
+        nf.frequency.setValueAtTime(strong ? (isRadial ? 230 : 290) : (isRadial ? 150 : 190), t);
+        nf.frequency.exponentialRampToValueAtTime(90, t + (strong ? 0.14 : 0.09));
+        nf.Q.value = 0.9;
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(0.001, t);
+        ng.gain.linearRampToValueAtTime((strong ? 0.28 : 0.17) * volScale, t + 0.012);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + (strong ? 0.15 : 0.10));
+        popN.connect(nf); nf.connect(ng); ng.connect(dest);
+        popN.start(t); popN.stop(t + 0.16);
+
+        const sub = this.ctx.createOscillator();
+        sub.type = isGermanV12 || isRadial ? 'sawtooth' : 'triangle';
+        sub.frequency.setValueAtTime(base * (strong ? 1.22 : 0.92), t);
+        sub.frequency.exponentialRampToValueAtTime(Math.max(18, base * 0.62), t + 0.12);
+        const sf = this.ctx.createBiquadFilter();
+        sf.type = 'lowpass';
+        sf.frequency.value = isRadial ? 150 : 210;
+        const sg = this.ctx.createGain();
+        sg.gain.setValueAtTime(0.001, t);
+        sg.gain.linearRampToValueAtTime((strong ? 0.19 : 0.12) * volScale, t + 0.014);
+        sg.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+        sub.connect(sf); sf.connect(sg); sg.connect(dest);
+        sub.start(t); sub.stop(t + 0.14);
+      }
+
+      // 3) Throaty exhaust rumble catch handing off into updateFlight
+      const catchT = t0 + 1.44;
+      const rumble = this.ctx.createBufferSource();
+      rumble.buffer = this.noiseBuf;
+      const rf = this.ctx.createBiquadFilter();
+      rf.type = 'lowpass';
+      rf.frequency.setValueAtTime(160, catchT);
+      rf.frequency.exponentialRampToValueAtTime(isRadial ? 260 : 320, catchT + 0.22);
+      rf.frequency.exponentialRampToValueAtTime(pr.filtBase || 180, catchT + 0.52);
+      rf.Q.value = 0.8;
+      const rg = this.ctx.createGain();
+      rg.gain.setValueAtTime(0.001, catchT);
+      rg.gain.linearRampToValueAtTime(0.22 * volScale, catchT + 0.18);
+      rg.gain.exponentialRampToValueAtTime(0.001, catchT + 0.56);
+      rumble.connect(rf); rf.connect(rg); rg.connect(dest);
+      rumble.start(catchT); rumble.stop(catchT + 0.58);
+    };
+
+    if (isTwin) {
+      startPiston(0, -0.35, 0.8);
+      startPiston(0.32, 0.35, 0.8);
+    } else {
+      startPiston(0, 0, 1.0);
     }
-
-    // 2) Sputtering / gurgling ignition coughs ("blub-blub-cough-BRRRUM!")
-    const gurgleTimes = [1.14, 1.24, 1.32, 1.41, 1.48, 1.56, 1.63];
-    for (let i = 0; i < gurgleTimes.length; i++) {
-      const t = now + gurgleTimes[i];
-      const bark = i >= 4;
-      const osc = this.ctx.createOscillator();
-      osc.type = pr.wave1 || 'sawtooth';
-      osc.frequency.setValueAtTime(base * (1.05 + i * 0.09), t);
-      osc.frequency.exponentialRampToValueAtTime(base * (bark ? 0.95 : 0.65), t + 0.11);
-      const flt = this.ctx.createBiquadFilter();
-      flt.type = 'lowpass';
-      flt.frequency.setValueAtTime(bark ? 460 : 280, t);
-      flt.Q.value = bark ? 1.8 : 3.2;
-      const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(bark ? 0.22 : 0.16, t + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.001, t + (bark ? 0.14 : 0.10));
-      osc.connect(flt); flt.connect(g); g.connect(this.master);
-      osc.start(t); osc.stop(t + 0.15);
-    }
-
-    // 3) Catch swell handing off cleanly to updateFlight
-    const catchT = now + 1.42;
-    const roar = this.ctx.createOscillator();
-    roar.type = pr.wave1 || 'sawtooth';
-    roar.frequency.setValueAtTime(base * 0.85, catchT);
-    roar.frequency.exponentialRampToValueAtTime(base * 1.42, catchT + 0.28);
-    roar.frequency.exponentialRampToValueAtTime(base * 1.05, catchT + 0.56);
-    const rf = this.ctx.createBiquadFilter();
-    rf.type = 'lowpass';
-    rf.frequency.setValueAtTime(190, catchT);
-    rf.frequency.exponentialRampToValueAtTime(520, catchT + 0.26);
-    rf.frequency.exponentialRampToValueAtTime(pr.filtBase || 200, catchT + 0.56);
-    const rg = this.ctx.createGain();
-    rg.gain.setValueAtTime(0.001, catchT);
-    rg.gain.linearRampToValueAtTime(0.20, catchT + 0.22);
-    rg.gain.exponentialRampToValueAtTime(0.001, catchT + 0.58);
-    roar.connect(rf); rf.connect(rg); rg.connect(this.master);
-    roar.start(catchT); roar.stop(catchT + 0.60);
   }
 
   updateFlight(rpmNorm, speedNorm, stallLevel, active, engineFactor = 1) {

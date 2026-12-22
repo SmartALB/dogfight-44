@@ -67,7 +67,7 @@ function isHostile(a, b) {
 function spawnPlaneInArena(plane) {
   if (gameMode === 'flight') return plane.spawn(new THREE.Vector3(0, 700, 750), 0);
   // Optional Runway Takeoff from Home Airfield for Player
-  if (plane.isPlayer && inputOpts.runwayStart && gameMode !== 'duel' && gameMode !== 'practice') {
+  if (plane.isPlayer && inputOpts.runwayStart && gameMode !== 'duel') {
     const homeAF = plane.side === 'allied' ? AIRFIELDS[0] : AIRFIELDS[1];
     // Spawn near south end of the 540m runway facing straight down the runway (-Z in local airfield frame)
     const cosA = Math.cos(homeAF.angle), sinA = Math.sin(homeAF.angle);
