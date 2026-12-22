@@ -713,13 +713,15 @@ function buildAircraftMesh(spec) {
     ];
     fuseScaleX = 0.94; fuseScaleY = 1.04;
   } else if (id === 'me410') {
+    // Blunt, smoothly rounded Hornisse nose sitting cleanly under the forward-swept greenhouse canopy
     fusePts = [
-      new THREE.Vector2(0.06, -4.65), new THREE.Vector2(0.36, -4.05),
-      new THREE.Vector2(0.66, -2.70), new THREE.Vector2(0.78, -0.90),
-      new THREE.Vector2(0.75,  1.00), new THREE.Vector2(0.54,  2.95),
-      new THREE.Vector2(0.32,  4.80), new THREE.Vector2(0.15,  6.15)
+      new THREE.Vector2(0.04, -4.18), new THREE.Vector2(0.24, -4.10),
+      new THREE.Vector2(0.40, -3.72), new THREE.Vector2(0.56, -2.85),
+      new THREE.Vector2(0.74, -1.20), new THREE.Vector2(0.75,  0.90),
+      new THREE.Vector2(0.54,  2.95), new THREE.Vector2(0.32,  4.80),
+      new THREE.Vector2(0.15,  6.15)
     ];
-    fuseScaleX = 0.88; fuseScaleY = 1.14; tailZ = 6.15;
+    fuseScaleX = 0.88; fuseScaleY = 1.08; tailZ = 6.15;
   } else if (id === 'he162') {
     fusePts = [
       new THREE.Vector2(0.05, -3.95), new THREE.Vector2(0.34, -3.35),
@@ -1368,7 +1370,24 @@ function buildAircraftMesh(spec) {
       barrel.position.set(s * 2.15, wingY + 0.09, wingZ - 1.25);
       sideWing(s).add(barrel);
     }
-  } else if (id === 'p38' || id === 'me410' || id === 'me262') {
+  } else if (id === 'me410') {
+    // Ventral under-nose gun pack (Waffenbehälter) + 2× MG 151/20 & 2× long-barrel MK 103
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.24, 1.85), bellyMat);
+    tray.position.set(0, -0.44, -2.75);
+    root.add(tray);
+    for (const gx of [-0.20, 0.20]) {
+      const mg151 = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.55, 6), darkMat);
+      mg151.rotation.x = Math.PI / 2;
+      mg151.position.set(gx, -0.04, -4.12);
+      root.add(mg151);
+    }
+    for (const gx of [-0.15, 0.15]) {
+      const mk103 = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.044, 1.15, 6), darkMat);
+      mk103.rotation.x = Math.PI / 2;
+      mk103.position.set(gx, -0.42, -4.15);
+      root.add(mk103);
+    }
+  } else if (id === 'p38' || id === 'me262') {
     for (const gx of [-0.15, 0.15]) {
       const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.042, 0.90, 6), darkMat);
       barrel.rotation.x = Math.PI / 2;
