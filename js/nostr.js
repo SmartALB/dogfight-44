@@ -241,7 +241,12 @@ const nostrArena = (() => {
     pending.data = dataMode();
     pending.preset = pending.data ? preset.value : '';
     if (!isPublic && link && copy) {
-      link.value = `${location.origin}${location.pathname}#arena=${pending.data ? 'dn1' : 'df2'}.${pending.pub}.${secret}.${pending.expires}.${mode}.${max}`;
+      let inIframe = false;
+      try { inIframe = window.self !== window.top; } catch (_) { inIframe = true; }
+      const inviteBase = inIframe
+        ? 'https://smartalb.github.io/dogfight-44/'
+        : `${location.origin}${location.pathname}`;
+      link.value = `${inviteBase}#arena=${pending.data ? 'dn1' : 'df2'}.${pending.pub}.${secret}.${pending.expires}.${mode}.${max}`;
       if (pending.preset) link.value += `.${pending.preset}`;
       link.hidden = copy.disabled = false;
       show('hostPrivate');

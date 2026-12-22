@@ -1,0 +1,57 @@
+name: Deploy to itch.io
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'three.min.js'
+      - 'wilhelm.mp3'
+      - 'css/**'
+      - 'js/**'
+      - 'icons/**'
+      - 'tools/build-itch.sh'
+      - '.github/workflows/deploy-itch.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-itch
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build & Push HTML5 ZIP to itch.io
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check JavaScript syntax
+        run: |
+          for f in js/*.js; do
+            node --check "$f"
+          done
+
+      - name: Build itch.io HTML5 ZIP
+        run: bash tools/build-itch.sh
+
+      - name: Install itch.io butler
+        run: |
+          curl -fsSL -o /tmp/butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q /tmp/butler.zip -d /tmp/butler
+          chmod +x /tmp/butler/butler
+          /tmp/butler/butler -V
+
+      - name: Push to itch.io (html5 channel)
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then
+            echo "::error::Secret BUTLER_API_KEY is not configured in GitHub repository settings."
+            exit 1
+          fi
+          /tmp/butler/butler push dist/dogfight-44-itch.zip ometi/dogfight-44:html5 --if-changed

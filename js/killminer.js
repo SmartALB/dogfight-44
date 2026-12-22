@@ -61,8 +61,16 @@ function updateKillMinerUI() {
   }
 }
 
+function isLocalBridgeHost() {
+  const h = location.hostname;
+  return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' ||
+    /^10\./.test(h) || /^192\.168\./.test(h) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(h) || h.endsWith('.local');
+}
+
 function probeKillMinerBridge() {
   if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+  if (!isLocalBridgeHost()) return;
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
 

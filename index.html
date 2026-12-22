@@ -575,7 +575,9 @@
 <script src="./js/killminer.js"></script>
 <script src="./js/main.js"></script>
 <script>
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+let inIframe = false;
+try { inIframe = window.self !== window.top; } catch (_) { inIframe = true; }
+if ('serviceWorker' in navigator && !inIframe && (location.protocol === 'https:' || location.protocol === 'http:')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   });
