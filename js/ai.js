@@ -734,13 +734,17 @@ function updateAI(ai, dt) {
     cmdYaw = Math.max(-0.55, Math.min(0.55, -toAim.x * 0.95));
   }
 
-  // Energy-aware climb limiter: prevent AI from blindly pulling steep nose-high into a stall when low on speed
-  // (only exempt true aerobatic loops/immelmanns, not climb turns or zoom climbs)
+  // Experience-scaled energy-aware climb limiter:
+  // Rookies can still over-climb and bleed too much speed; Veterans/Aces/Legends flatten climbs early to keep fighting energy.
   const isAcroPlan = !!(plan?.manual && typeof ACROBATIC !== 'undefined' && ACROBATIC.has(plan.name));
-  if (!evading && !headOnAvoid && !isAcroPlan && ai.pitchAngle > 0.34 && cmdPitch > 0) {
-    const safeSpeed = Math.max(ai.spec.cruiseSpeed * 0.86, ai.stallReference * 1.65);
+  const climbGuardPitch = aiDifficulty === 'rookie' ? 0.50 : aiDifficulty === 'veteran' ? 0.36 : 0.30;
+  if (!evading && !headOnAvoid && !isAcroPlan && ai.pitchAngle > climbGuardPitch && cmdPitch > 0) {
+    const cruiseFrac = aiDifficulty === 'rookie' ? 0.72 : aiDifficulty === 'veteran' ? 0.85 : 0.90;
+    const stallMult  = aiDifficulty === 'rookie' ? 1.40 : aiDifficulty === 'veteran' ? 1.65 : 1.75;
+    const safeSpeed = Math.max(ai.spec.cruiseSpeed * cruiseFrac, ai.stallReference * stallMult);
     if (ai.speed < safeSpeed) {
-      const margin = Math.max(0, (ai.speed - ai.stallReference * 1.38) / Math.max(10, safeSpeed - ai.stallReference * 1.38));
+      const floorSpd = ai.stallReference * (aiDifficulty === 'rookie' ? 1.22 : 1.38);
+      const margin = Math.max(0, (ai.speed - floorSpd) / Math.max(10, safeSpeed - floorSpd));
       cmdPitch = Math.min(cmdPitch, margin * 0.22 - (1 - margin) * 0.25);
     }
   }
