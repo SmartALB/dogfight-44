@@ -729,13 +729,13 @@ class Aircraft {
     let tgtY = this.inYaw   * s.yawRate   * 0.94 * qNorm * (0.45 + 0.55 * tailRatio) + asymYaw;
 
     // Vertical / steep-climb stall tip-over: triggers at the apex when airspeed actually runs out (~0 km/h),
-    // after a pre-stall buffet & warning phase, then carries the nose all the way into a steep dive.
+    // after a pre-stall buffet & warning phase, then carries the nose cleanly into a steep dive without flipping inverted.
     const steepClimb = _fwd.y > 0.45;
     if (steepClimb && vFwd <= 3.5) {
       this.stallTipOver = 1.0;
     } else if (this.stallTipOver > 0) {
-      if (_fwd.y < -0.82 || (vFwd > s.stallSpeed * 1.8 && _fwd.y < -0.45)) {
-        this.stallTipOver = Math.max(0, this.stallTipOver - dt * 2.2);
+      if (_fwd.y < -0.78 || (vFwd > s.stallSpeed * 1.8 && _fwd.y < -0.45)) {
+        this.stallTipOver = 0;
       }
     }
 
@@ -747,8 +747,10 @@ class Aircraft {
       // Pulling back loses authority in a stall (and almost completely during a vertical tip-over)
       const pullFade = Math.min(0.95, Math.max(st * 0.55, this.stallTipOver * 0.92));
       if (tgtP > 0) tgtP *= (1 - pullFade);
-      // During a steep climb pre-stall buffet, let the plane tremble up to ~0 km/h before tipping over
-      const levelNoseDrop = this.stallTipOver > 0 ? 1 : Math.max(0, 1 - (_fwd.y - 0.35) / 0.2);
+      // Only add nose-down bias while above a ~35° dive (and not during pre-apex steep climb buffet),
+      // so the aircraft never gets pushed past vertical (-90°) onto its back.
+      const diveGuard = THREE.MathUtils.smoothstep(_fwd.y, -0.6, -0.15);
+      const levelNoseDrop = this.stallTipOver > 0 ? 0 : Math.max(0, 1 - (_fwd.y - 0.35) / 0.2) * diveGuard;
       tgtP += aoaRestore - st * 0.55 * levelNoseDrop;
 
       if (this.stallTipOver > 0) {
@@ -760,7 +762,9 @@ class Aircraft {
           downP -= (0.35 - horizMag);
         }
         const norm = Math.hypot(downP, downY) || 1;
-        const tipRate = 1.95 * this.stallTipOver;
+        // Smoothly brake tip-over as the nose enters a steep dive so momentum never overshoots past -90° (inverted)
+        const tipBrake = THREE.MathUtils.smoothstep(_fwd.y, -0.82, -0.2);
+        const tipRate = 1.85 * this.stallTipOver * tipBrake;
         tgtP += (downP / norm) * tipRate;
         tgtY += (downY / norm) * tipRate * 0.85;
       }
