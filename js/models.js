@@ -504,7 +504,11 @@ function buildPropellerAssembly(radius, bladeCount, darkMat, yellowTipMat) {
     holder.add(tip);
     grp.add(holder);
   }
-  grp.add(new THREE.Mesh(new THREE.CircleGeometry(radius, 20), getPropBlurMaterial()));
+  const blurMat = getPropBlurMaterial().clone();
+  const blurDisc = new THREE.Mesh(new THREE.CircleGeometry(radius, 20), blurMat);
+  blurDisc.userData.baseOpacity = blurMat.opacity;
+  grp.userData.blurDisc = blurDisc;
+  grp.add(blurDisc);
   return grp;
 }
 
@@ -1079,6 +1083,7 @@ function buildAircraftMesh(spec) {
       twinProps.push(pGrp);
     }
     propGroup.userData.twinProps = twinProps;
+    propGroup.userData.blurDiscs = twinProps.map(p => p.userData.blurDisc).filter(Boolean);
     root.add(propGroup);
   } else if (!spec.jet) {
     const spinMat = (id === 'p51' || yak || lavochkin) ? redMat
@@ -1094,6 +1099,7 @@ function buildAircraftMesh(spec) {
     spinner.position.set(0, 0, -0.38);
     propGroup.add(spinner);
     propGroup.add(propBuilt);
+    propGroup.userData.blurDiscs = propBuilt.userData.blurDisc ? [propBuilt.userData.blurDisc] : [];
     root.add(propGroup);
   } else if (spec.dorsalJet) {
     // He 162 iconic dorsal BMW 003 jet engine pod!

@@ -139,6 +139,7 @@ class Aircraft {
     this.engineStartTimer = 0;
     this.idleCutTimer = 0;
     this.propSpinRate = onRunway ? 0 : 35;
+    this.syncPropVisual();
     if (this.onGround) {
       this.pos.y = groundSurfaceY(pos.x, pos.z) + 2.2;
       this.speed = 0;
@@ -449,6 +450,16 @@ class Aircraft {
     if (!this.repairing) this.repairDoneTimer = 5;
   }
 
+  syncPropVisual() {
+    const discs = this.propGroup?.userData?.blurDiscs;
+    if (!discs) return;
+    const blur = Math.max(0, Math.min(1, (this.propSpinRate - 8) / 20));
+    for (const disc of discs) {
+      disc.visible = blur > 0.01;
+      disc.material.opacity = blur * (disc.userData.baseOpacity ?? 1);
+    }
+  }
+
   syncGearVisual() {
     if (!this.gearGroup) return;
     const p = this.spec.fixedGear ? 1 : Math.max(0, Math.min(1, this.gearProgress));
@@ -607,6 +618,7 @@ class Aircraft {
         }
       }
       this.propSpinRate += (targetSpin - this.propSpinRate) * Math.min(1, dt * (targetSpin > this.propSpinRate ? 5 : 2.2));
+      this.syncPropVisual();
       const spinStep = dt * this.propSpinRate;
       if (this.propGroup.userData && this.propGroup.userData.twinProps) {
         this.propGroup.userData.twinProps[0].rotation.z += spinStep;
@@ -917,6 +929,7 @@ class Aircraft {
       }
     }
     this.propSpinRate += (targetAirSpin - this.propSpinRate) * Math.min(1, dt * 3.5);
+    this.syncPropVisual();
     const spinStep = dt * this.propSpinRate;
     if (this.propGroup.userData && this.propGroup.userData.twinProps) {
       this.propGroup.userData.twinProps[0].rotation.z += spinStep;
