@@ -74,6 +74,7 @@ class Aircraft {
     this.engineTemp = 72;
     this.aoa = 0;
     this.stallAmount = 0;
+    this.stallTipOver = 0;
     this.gForce = 1.0;
     this.pitchAngle = 0;
     this.rollAngle = 0;
@@ -164,6 +165,7 @@ class Aircraft {
     this.engineTemp = 72;
     this.aoa = 0;
     this.stallAmount = 0;
+    this.stallTipOver = 0;
     this.gForce = 1.0;
     this.angVelP = 0;
     this.angVelR = 0;
@@ -600,6 +602,7 @@ class Aircraft {
       this.rollAngle = 0;
       this.aoa = 0;
       this.stallAmount = 0;
+      this.stallTipOver = 0;
       this.gForce = 1.0;
       this.angVelP = 0; this.angVelR = 0; this.angVelY = 0;
 
@@ -721,21 +724,27 @@ class Aircraft {
     let stallRoll = 0;
     let tgtY = this.inYaw   * s.yawRate   * 0.94 * qNorm * (0.45 + 0.55 * tailRatio) + asymYaw;
 
+    // Vertical / steep-climb stall tip-over: triggers only when genuinely out of airspeed while nose-high,
+    // then carries the nose all the way over into a steep nose-down dive (~-60° to -75°).
+    if (speedStall > 0.55 && _fwd.y > 0.45) {
+      this.stallTipOver = 1.0;
+    } else if (this.stallTipOver > 0) {
+      if (_fwd.y < -0.82 || (vFwd > effectiveStallSpd * 2.1 && _fwd.y < -0.45)) {
+        this.stallTipOver = Math.max(0, this.stallTipOver - dt * 2.2);
+      }
+    }
+
     // Stall behavior: nose drops naturally into the airflow; pushing nose down ALWAYS retains recovery authority!
-    if (this.stallAmount > 0.25) {
-      const st = (this.stallAmount - 0.25) / 0.75;
-      const lowAirspeed = Math.min(1, Math.max(0, 1 - vFwd / Math.max(12, effectiveStallSpd)));
+    if (this.stallAmount > 0.25 || this.stallTipOver > 0) {
+      const st = Math.max(0, (this.stallAmount - 0.25) / 0.75);
       // Weathercock pitch restoring moment pulls nose toward velocity vector (prevents unrecoverable deep-stall lock)
       const aoaRestore = Math.max(-1.1, Math.min(1.1, -this.aoa * 1.35)) * st;
-      // Pulling back loses elevator authority in a stall (nearly gone at zero airspeed); pushing down stays effective!
-      const pullFade = Math.min(0.92, st * (0.55 + 0.37 * lowAirspeed));
+      // Pulling back loses authority in a stall (and almost completely during a vertical tip-over)
+      const pullFade = Math.min(0.95, Math.max(st * 0.55, this.stallTipOver * 0.92));
       if (tgtP > 0) tgtP *= (1 - pullFade);
       tgtP += aoaRestore - st * 0.55;
 
-      // Gravity nose-drop in stall: pulls the nose cleanly downward through the horizon into a recovery dive
-      // (strongest in a vertical climb, tapering off once pitched ~40° nose-down)
-      const dropWeight = Math.max(0, (_fwd.y + 0.65) / 1.65);
-      if (dropWeight > 0.01) {
+      if (this.stallTipOver > 0) {
         let downP = -_up.y;
         let downY = _right.y;
         const horizMag = Math.hypot(downP, downY);
@@ -744,12 +753,12 @@ class Aircraft {
           downP -= (0.35 - horizMag);
         }
         const norm = Math.hypot(downP, downY) || 1;
-        const dropRate = Math.min(2.1, st * dropWeight * (1.25 + 1.15 * lowAirspeed));
-        tgtP += (downP / norm) * dropRate;
-        tgtY += (downY / norm) * dropRate * 0.85;
+        const tipRate = 1.95 * this.stallTipOver;
+        tgtP += (downP / norm) * tipRate;
+        tgtY += (downY / norm) * tipRate * 0.85;
       }
 
-      stallRoll = Math.sin(performance.now() * 0.005 + this.id * 2) * st * 0.95 * (s.stallSnap || 1.0);
+      stallRoll = Math.sin(performance.now() * 0.005 + this.id * 2) * Math.max(st, this.stallTipOver * 0.5) * 0.95 * (s.stallSnap || 1.0);
     }
 
     // Scale approach trim to the available aileron authority, not a fixed roll
@@ -838,7 +847,7 @@ class Aircraft {
     // Combine accelerations (heavy aircraft like P-47 / Fw 190 accelerate noticeably faster in dives!)
     const diveBoost = _fwd.y < -0.1 ? (1 + (-_fwd.y) * ((s.diveFactor || 1.0) - 1.0) * 0.75) : 1.0;
     // Climb energy-trade scaled to the game's thrust/drag envelope so steep/vertical climbs always bleed speed into a stall
-    const climbGravity = (_fwd.y > 0 && vFwd > 0) ? _fwd.y * 60 * Math.min(1, vFwd / 12) : 0;
+    const climbGravity = (_fwd.y > 0 && vFwd > 0) ? _fwd.y * 56 * Math.min(1, vFwd / 12) : 0;
     const acc = _v1.set(0, -9.81 * diveBoost, 0); // Gravity (real energy trade: climb loses speed, dive gains speed!)
     acc.addScaledVector(_fwd, thrustAccel - dragAccel - climbGravity);
     acc.addScaledVector(_up, liftAccel);
