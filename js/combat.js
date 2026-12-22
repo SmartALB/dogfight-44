@@ -608,7 +608,7 @@ function damageFlakBattery(fb, dmg, attacker, collision = false) {
     for (let k = 0; k < 16; k++) spawnParticle(fb.pos, k < 8 ? 'fire' : 'smoke', true);
     if (playerPlane) sound.playExplosion(fb.pos.distanceTo(playerPlane.pos));
     if (attacker) {
-      const sideCls = displaySide(attacker);
+      const sideCls = typeof displaySide === 'function' ? displaySide(attacker) : attacker.side;
       addKillFeed(`${attacker.callsign} 💥 ${fb.airfieldName} · ${L().flakDestroyed}`, sideCls);
       const hostileFlak = collision ? attacker.side !== fb.side : canDamageFlak(attacker, fb);
       if (attacker.isPlayer && hostileFlak && typeof showKillBanner === 'function') {

@@ -1265,8 +1265,9 @@ class Aircraft {
     }
 
     // Score & Killfeed
+    const sideOf = (e) => (typeof displaySide === 'function' ? displaySide(e) : e.side);
     if (attacker && attacker.isFlak) {
-      addKillFeed(`${attacker.callsign} 💥 ${this.callsign} · ${L().causes.flak}`, displaySide(attacker));
+      addKillFeed(`${attacker.callsign} 💥 ${this.callsign} · ${L().causes.flak}`, sideOf(attacker));
     } else if (attacker && !isHostile(attacker, this)) {
       // Friendly Fire teamkill — no kill credit & no Bitcoin kill-mining!
       addKillFeed(`${attacker.callsign} ⚠ ${L().friendlyFireTag} · ${this.callsign}`, 'axis');
@@ -1277,7 +1278,7 @@ class Aircraft {
         else scores.axis++;
       }
       const causeText = reason.split(' (')[0];
-      addKillFeed(`${attacker.callsign} ✈ ${this.callsign} · ${causeText}`, displaySide(attacker));
+      addKillFeed(`${attacker.callsign} ✈ ${this.callsign} · ${causeText}`, sideOf(attacker));
       if (attacker.isPlayer && typeof showKillBanner === 'function') {
         const dist = Math.round(attacker.pos.distanceTo(this.pos));
         showKillBanner(L().killBannerTitle, `${this.callsign} · ${this.spec.name}`, `${causeText} · ${dist} m`);
@@ -1287,7 +1288,7 @@ class Aircraft {
         attacker.shotsSinceLastKill = 0;
       }
     } else {
-      addKillFeed(`${this.callsign} · ${reason}`, displaySide(this));
+      addKillFeed(`${this.callsign} · ${reason}`, sideOf(this));
     }
     updateScoreUI();
 

@@ -109,7 +109,7 @@ vm.runInContext(`
   assert.equal(siren.hold, 0, 'clear stale alarm state');
   gameMode = 'ffa'; tick([player]);
   assert.equal(siren.gain.gain.value, 0, 'FFA home field remains friendly');
-  tick([enemy]); assert.ok(siren.gain.gain.value > 0, 'FFA hostile field alarm');
+  tick([enemy]); assert.equal(siren.gain.gain.value, 0, 'FFA flak/sirens disabled');
   assert.equal(oscillatorCount, 1, 'reuse bounded oscillator pool');
 `, context);
 console.log('PASS: flak mining, aircraft compatibility, airfield sirens and audio lifecycle');
