@@ -2327,8 +2327,18 @@ function updateCockpitInstruments(cockpit, plane) {
     { start: overspeed, end: Math.PI * 0.25, color: '#ff5544' }
   ], bz.ias, pal.dialText, pal.needle);
 
-  // 2. Artificial Horizon (Center-Left) with pitch ladder ticks
-  const hx = 294, hy = 106, hr = 78;
+  // 2. Vertical Speed Indicator (VSI, Center-Left — swapped with Artificial Horizon so the horizon stays unobstructed)
+  const vsi = plane.vel ? plane.vel.y : 0;
+  const vsiAng = Math.PI + Math.max(-1, Math.min(1, vsi / 35)) * (Math.PI * 0.72);
+  drawAnalogGauge(ctx, 294, 106, 70, lbl.vsi, (vsi >= 0 ? '+' : '') + vsi.toFixed(1), vsiAng, vsi < (plane.gearDown ? -10 : -28), null, bz.vsi, pal.dialText, pal.needle);
+
+  // 3. Altimeter (Center-Right)
+  const alt = Math.max(0, Math.round(plane.pos.y));
+  const altAng = -Math.PI / 2 + ((alt % 1000) / 1000) * Math.PI * 2;
+  drawAnalogGauge(ctx, 480, 106, 72, lbl.alt, alt + 'm', altAng, !plane.gearDown && !plane.onGround && alt < 120, null, bz.alt, pal.dialText, pal.needle);
+
+  // 4. Artificial Horizon (Top-Right, fully unobstructed by the center HUD panel)
+  const hx = 658, hy = 106, hr = 74;
   ctx.save();
   ctx.fillStyle = bz.alt || '#2c3238';
   ctx.beginPath(); ctx.arc(hx, hy, hr + 5, 0, Math.PI * 2); ctx.fill();
@@ -2336,15 +2346,15 @@ function updateCockpitInstruments(cockpit, plane) {
   ctx.translate(hx, hy);
   ctx.rotate(-plane.rollAngle);
   const pitchPx = Math.max(-56, Math.min(56, plane.pitchAngle * 95));
-  ctx.fillStyle = '#296b9e';
+  ctx.fillStyle = '#2e82c4';
   ctx.fillRect(-110, -130 + pitchPx, 220, 130);
-  ctx.fillStyle = '#684a2d';
+  ctx.fillStyle = '#7d5630';
   ctx.fillRect(-110, pitchPx, 220, 130);
-  ctx.strokeStyle = '#f4f8ff';
-  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.8;
   ctx.beginPath(); ctx.moveTo(-80, pitchPx); ctx.lineTo(80, pitchPx); ctx.stroke();
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = 'rgba(244,248,255,0.75)';
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
   for (const dy of [-32, -16, 16, 32]) {
     const wBar = Math.abs(dy) === 32 ? 26 : 16;
     ctx.beginPath(); ctx.moveTo(-wBar, pitchPx + dy); ctx.lineTo(wBar, pitchPx + dy); ctx.stroke();
@@ -2358,19 +2368,9 @@ function updateCockpitInstruments(cockpit, plane) {
   ctx.stroke();
   ctx.fillStyle = pal.needle;
   ctx.beginPath(); ctx.arc(hx, hy, 3.5, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#7e8892';
+  ctx.strokeStyle = '#9aa6b2';
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.stroke();
-
-  // 3. Altimeter
-  const alt = Math.max(0, Math.round(plane.pos.y));
-  const altAng = -Math.PI / 2 + ((alt % 1000) / 1000) * Math.PI * 2;
-  drawAnalogGauge(ctx, 480, 106, 72, lbl.alt, alt + 'm', altAng, !plane.gearDown && !plane.onGround && alt < 120, null, bz.alt, pal.dialText, pal.needle);
-
-  // 4. Vertical Speed Indicator (VSI)
-  const vsi = plane.vel ? plane.vel.y : 0;
-  const vsiAng = Math.PI + Math.max(-1, Math.min(1, vsi / 35)) * (Math.PI * 0.72);
-  drawAnalogGauge(ctx, 658, 106, 66, lbl.vsi, (vsi >= 0 ? '+' : '') + vsi.toFixed(1), vsiAng, vsi < (plane.gearDown ? -10 : -28), null, bz.vsi, pal.dialText, pal.needle);
 
   // --- BOTTOM ROW (Compass, RPM, G-Meter, Temp + 3 Warning Lamps) ---
   _fwd.set(0, 0, -1).applyQuaternion(plane.quat);
