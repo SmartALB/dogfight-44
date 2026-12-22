@@ -122,7 +122,7 @@ See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) for project guid
 
 ## Tribute
 
-Dedicated to the **Air Attack** community of the early 2000s, including **Bloody Tomatoes**, **Flying Cobras**, **Flying Mustangs**, **Infernal Agony**, and all the other squadrons that filled those virtual skies. *Salute! Check six!*
+Dedicated to the **Air Attack** communities of the early 2000s and their famous squadrons including **Bloody Tomatoes**, **Flying Cobras**, **Flying Mustangs**, **Infernal Agony**, and all the other squadrons that filled those virtual skies. *Salute! Check six!*
 
 ## Support
 
