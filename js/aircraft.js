@@ -679,11 +679,15 @@ class Aircraft {
 
     // Stall evaluation (low speed OR excessive AoA)
     // Reduced lift capacity raises each wing's stall speed independently.
+    // In a steep/vertical climb, wings carry less weight (cos(pitch)), so the plane can climb
+    // smoothly all the way down to ~0 km/h before stalling and tipping over at the apex.
     const leftLift = wingLift(this.parts.wingL);
     const rightLift = wingLift(this.parts.wingR);
-    const effectiveStallSpd = s.stallSpeed * (1 - 0.16 * flap);
-    const leftStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(leftLift) - vFwd) / 14));
-    const rightStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(rightLift) - vFwd) / 14));
+    const climbWingLoad = _fwd.y > 0 ? Math.sqrt(Math.max(0, 1 - _fwd.y * _fwd.y)) : 1;
+    const effectiveStallSpd = Math.max(3, s.stallSpeed * (1 - 0.16 * flap) * climbWingLoad);
+    const stallRamp = Math.max(3, Math.min(14, effectiveStallSpd * 0.4));
+    const leftStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(leftLift) - vFwd) / stallRamp));
+    const rightStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(rightLift) - vFwd) / stallRamp));
     const speedStall = (leftStall + rightStall) / 2;
     const aoaStall = Math.max(0, (Math.abs(this.aoa) - s.critAoA) / 0.14);
     const rawStall = Math.min(1, Math.max(speedStall, aoaStall));
@@ -724,12 +728,12 @@ class Aircraft {
     let stallRoll = 0;
     let tgtY = this.inYaw   * s.yawRate   * 0.94 * qNorm * (0.45 + 0.55 * tailRatio) + asymYaw;
 
-    // Vertical / steep-climb stall tip-over: triggers only when genuinely out of airspeed while nose-high,
-    // then carries the nose all the way over into a steep nose-down dive (~-60° to -75°).
-    if (speedStall > 0.55 && _fwd.y > 0.45) {
+    // Vertical / steep-climb stall tip-over: triggers at the apex when airspeed actually runs out (~0 km/h),
+    // then carries the nose all the way over into a steep nose-down dive (~-75° to -85°).
+    if ((speedStall > 0.55 || vFwd <= 3.5) && _fwd.y > 0.45 && vFwd <= Math.max(5.5, effectiveStallSpd + 1.5)) {
       this.stallTipOver = 1.0;
     } else if (this.stallTipOver > 0) {
-      if (_fwd.y < -0.82 || (vFwd > effectiveStallSpd * 2.1 && _fwd.y < -0.45)) {
+      if (_fwd.y < -0.82 || (vFwd > s.stallSpeed * 1.8 && _fwd.y < -0.45)) {
         this.stallTipOver = Math.max(0, this.stallTipOver - dt * 2.2);
       }
     }
@@ -846,8 +850,8 @@ class Aircraft {
 
     // Combine accelerations (heavy aircraft like P-47 / Fw 190 accelerate noticeably faster in dives!)
     const diveBoost = _fwd.y < -0.1 ? (1 + (-_fwd.y) * ((s.diveFactor || 1.0) - 1.0) * 0.75) : 1.0;
-    // Climb energy-trade scaled to the game's thrust/drag envelope so steep/vertical climbs always bleed speed into a stall
-    const climbGravity = (_fwd.y > 0 && vFwd > 0) ? _fwd.y * 56 * Math.min(1, vFwd / 12) : 0;
+    // Climb energy-trade scaled to the game's thrust/drag envelope so steep/vertical climbs always bleed speed all the way to ~0 km/h
+    const climbGravity = (_fwd.y > 0 && vFwd > 0.5) ? _fwd.y * 56 : 0;
     const acc = _v1.set(0, -9.81 * diveBoost, 0); // Gravity (real energy trade: climb loses speed, dive gains speed!)
     acc.addScaledVector(_fwd, thrustAccel - dragAccel - climbGravity);
     acc.addScaledVector(_up, liftAccel);
