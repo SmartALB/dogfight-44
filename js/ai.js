@@ -605,8 +605,8 @@ function updateAI(ai, dt) {
     }
 
     // High Yo-Yo (Veteran/Ace): trade excess closing speed into altitude instead of overshooting!
-    if (prof.useBnZ && bestDist < 280 && ai.speed > target.speed * 1.18 && agl > 340) {
-      aimPoint.y += 145;
+    if (prof.useBnZ && bestDist < 280 && ai.speed > Math.max(target.speed * 1.18, ai.spec.cruiseSpeed * 0.9) && agl > 340) {
+      aimPoint.y += Math.min(95, bestDist * 0.30);
       ai.throttle = 0.84;
       ai.wep = false;
     } else if (bestDist > 650) {
@@ -735,12 +735,13 @@ function updateAI(ai, dt) {
   }
 
   // Energy-aware climb limiter: prevent AI from blindly pulling steep nose-high into a stall when low on speed
-  // (do not interfere with intentional aerobatic plans like LOOP / IMMELMANN, which manage their own abort checks)
-  if (!evading && !headOnAvoid && !plan?.manual && ai.pitchAngle > 0.38 && cmdPitch > 0) {
-    const safeSpeed = Math.max(ai.spec.cruiseSpeed * 0.85, ai.stallReference * 1.65);
+  // (only exempt true aerobatic loops/immelmanns, not climb turns or zoom climbs)
+  const isAcroPlan = !!(plan?.manual && typeof ACROBATIC !== 'undefined' && ACROBATIC.has(plan.name));
+  if (!evading && !headOnAvoid && !isAcroPlan && ai.pitchAngle > 0.34 && cmdPitch > 0) {
+    const safeSpeed = Math.max(ai.spec.cruiseSpeed * 0.86, ai.stallReference * 1.65);
     if (ai.speed < safeSpeed) {
-      const margin = Math.max(0, (ai.speed - ai.stallReference * 1.35) / Math.max(10, safeSpeed - ai.stallReference * 1.35));
-      cmdPitch = Math.min(cmdPitch, margin * 0.25 - (1 - margin) * 0.22);
+      const margin = Math.max(0, (ai.speed - ai.stallReference * 1.38) / Math.max(10, safeSpeed - ai.stallReference * 1.38));
+      cmdPitch = Math.min(cmdPitch, margin * 0.22 - (1 - margin) * 0.25);
     }
   }
 

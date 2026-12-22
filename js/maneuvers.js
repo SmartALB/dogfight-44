@@ -193,7 +193,7 @@ function pilotChoices(ai, target, distance, agl, threat) {
     if (ahead > 0.9 && distance < 850) picks.push('LEAD_PURSUIT');
     if (advanced && ahead > 0 && distance < 420 && closing > 35) picks.push('HIGH_YOYO','LAG_PURSUIT');
     if (advanced && style === 'pass' && fast && ahead > 0) picks.push('HIGH_SPEED_PASS','ZOOM_CLIMB');
-    if (advanced && fast && distance < 1250 && (style === 'vertical' || style === 'energy')) picks.push('ENERGY_TRAP','ZOOM_CLIMB');
+    if (advanced && ai.speed > ai.spec.cruiseSpeed * 0.96 && distance < 1250 && (style === 'vertical' || style === 'energy')) picks.push('ENERGY_TRAP','ZOOM_CLIMB');
     if (vertical && ahead < -0.25) picks.push('IMMELMANN','VERTICAL_REVERSAL','LOOP','HALF_CUBAN_EIGHT','HAMMERHEAD');
     if (acro && style === 'roll' && ahead > 0) picks.push('BARREL_ATTACK');
     if (advanced && distance < 1100 && ai.speed < target.speed) picks.push('LOW_YOYO');
@@ -471,8 +471,12 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
     const climb = step === 'climbTurn';
     const spiral = step === 'spiral' && agl > 420;
     const angle = dir * (opposite ? -1 : 1) * (jink ? 0.72 : climb ? 0.95 : spiral ? 1.68 : 1.37);
-    bank(angle, jink ? 0.32 : climb ? 0.48 : 0.78);
-    duration = jink ? 0.52 : climb ? 1.85 : 1.35;
+    const climbPitch = ai.pitchAngle < 0.34 ? 0.34 : (0.34 - ai.pitchAngle) * 1.4;
+    bank(angle, jink ? 0.32 : climb ? climbPitch : 0.78);
+    duration = jink ? 0.52 : climb ? 1.65 : 1.35;
+    if (climb && ai.speed < Math.max(ai.spec.cruiseSpeed * 0.82, ai.stallReference * 1.6)) {
+      complete = true;
+    }
     if (plan.defensive && d.active && !jink && !spiral) {
       plan.angle += Math.max(0, ai.angVelP * -Math.sin(ai.rollAngle) * Math.sign(angle)) * dt;
       complete = plan.angle > (step === 'brakeTurn' ? 0.85 : 1.45) || (d.clear > 0.4 && d.ahead > -0.3);
