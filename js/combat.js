@@ -619,6 +619,12 @@ function damageFlakBattery(fb, dmg, attacker, collision = false) {
   }
 }
 
+const FLAK_LIGHT_SPEED = 680;
+const FLAK_LIGHT_DRAG = 0.00045;
+const FLAK_LIGHT_LIFE = 2.2;
+const FLAK_HEAVY_SPEED = 820;
+const FLAK_HEAVY_DRAG = 0.00032;
+
 function fireFlakTracer(fb, targetPos) {
   const dir = _flakDir.copy(targetPos).sub(_flakMuzzle).normalize();
   const spread = 0.042;
@@ -629,7 +635,7 @@ function fireFlakTracer(fb, targetPos) {
 
   const mesh = createTracerMesh(fb.side, false);
   const pos = _flakMuzzle.clone();
-  const vel = dir.multiplyScalar(680);
+  const vel = dir.multiplyScalar(FLAK_LIGHT_SPEED);
   mesh.position.copy(pos);
   mesh.lookAt(pos.x + vel.x, pos.y + vel.y, pos.z + vel.z);
   scene.add(mesh);
@@ -647,8 +653,12 @@ function fireFlakTracer(fb, targetPos) {
     side: fb.side,
     isCannon: false,
     gravMult: 0.75,
+    drag: FLAK_LIGHT_DRAG,
+    initSpeed: FLAK_LIGHT_SPEED,
+    minDmgScale: 0.85,
     dmg: 11,
-    life: 2.0,
+    life: FLAK_LIGHT_LIFE,
+    maxLife: FLAK_LIGHT_LIFE,
     smokeCd: 0.08
   });
 
@@ -754,7 +764,7 @@ function updateFlak(dt) {
     if (!bestTgt) continue;
 
     const dist = fb.pos.distanceTo(bestTgt.pos);
-    const tFlight = Math.max(0.25, Math.min(2.6, dist / 640));
+    const tFlight = Math.max(0.25, ballisticFlightTime(dist, FLAK_HEAVY_SPEED, FLAK_HEAVY_DRAG, 3.8));
     _flakLead.copy(bestTgt.pos).addScaledVector(bestTgt.vel, tFlight);
 
     // Aim 3D turret yaw & barrel elevation toward lead point
@@ -806,6 +816,9 @@ function updateFlak(dt) {
     fb.lightCd -= dt;
     if (fb.lightCd <= 0 && dist < 1150 && bestTgt.pos.y < 1100) {
       if (fb.burstLeft <= 0) fb.burstLeft = 3;
+      const tLight = ballisticFlightTime(dist, FLAK_LIGHT_SPEED, FLAK_LIGHT_DRAG, FLAK_LIGHT_LIFE);
+      _flakLead.copy(bestTgt.pos).addScaledVector(bestTgt.vel, tLight);
+      _flakLead.y += 0.5 * 9.81 * 0.75 * tLight * tLight;
       fireFlakTracer(fb, _flakLead);
       fb.burstLeft--;
       fb.lightCd = fb.burstLeft > 0 ? 0.14 : (1.5 + Math.random() * 1.1);
