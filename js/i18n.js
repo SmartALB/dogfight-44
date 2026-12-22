@@ -107,7 +107,7 @@ const I18N = {
         team: 'Eskortiere deine Bodenangreifer. Sie bekämpfen Flak und Gegner im Tiefflug, im Endanflug oder am Boden.',
         nations: 'Wähle deine Maschine und eine gegnerische Nation. Die Staffeln fliegen mit ihrer nationalen Flotte.',
         duel: 'Ein Gegner, ein Duell. Bestimme seine Maschine, sein Können und seinen Flugstil.',
-        ffa: 'Jeder Pilot ist ein Gegner. Deine eigenen Flugplätze bleiben dir freundlich gesinnt.',
+        ffa: 'Jeder Pilot ist ein Gegner. Flugplatz-Flaks sind deaktiviert.',
         flight: 'In zwei Browserfenstern starten. Duell mit Bordwaffen und Wiedereinstieg. Bei Abbruch beide neu starten.',
         practice: 'Unbewaffnete Zieldrohnen zum Üben. Lerne deine Maschine kennen und trainiere deine Treffer.'
       }
@@ -352,6 +352,8 @@ const I18N = {
     flakDestroyed: 'Flak zerstört',
     killBannerTitle: 'ABSCHUSS',
     killBannerFlak: 'FLAK ZERSTÖRT',
+    leaderboardTitle: 'ERFOLGREICHSTE SCHÜTZEN',
+    leaderboardEmpty: 'Noch keine Abschüsse',
     causes: {
       groundKillExplosion: 'Bodenabschuss · Explosion',
       groundKillFire: 'Bodenabschuss · Brand',
@@ -490,7 +492,7 @@ const I18N = {
         team: 'Escort your strike aircraft. They target flak and enemies flying low, on final approach or on the ground.',
         nations: 'Choose your aircraft and an opposing nation. Each squadron flies its national fleet.',
         duel: 'One opponent, one duel. Choose their aircraft, skill and flying style.',
-        ffa: 'Every other pilot is an opponent. Your home airfields remain friendly.',
+        ffa: 'Every other pilot is an opponent. Airfield flak is disabled.',
         flight: 'Launch in two browser windows. Duel with guns and respawns. Both pilots must restart after disconnecting.',
         practice: 'Unarmed target drones for practice. Learn your aircraft and work on your aim.'
       }
@@ -735,6 +737,8 @@ const I18N = {
     flakDestroyed: 'AA Flak destroyed',
     killBannerTitle: 'AIRCRAFT DESTROYED',
     killBannerFlak: 'AA FLAK DESTROYED',
+    leaderboardTitle: 'TOP PILOTS',
+    leaderboardEmpty: 'No kills yet',
     causes: {
       groundKillExplosion: 'Destroyed on Ground · Explosion',
       groundKillFire: 'Destroyed on Ground · Fire',

@@ -114,7 +114,7 @@ function updateRadar() {
     }
     const hostile = isHostile(playerPlane, other);
     if (hostile && other.id === lockedTargetId) locked = { px, py };
-    ctx.fillStyle = other.side === 'allied' ? '#ffe06b' : '#e69aff';
+    ctx.fillStyle = displaySide(other) === 'allied' ? '#ffe06b' : '#e69aff';
     ctx.strokeStyle = '#08161b';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
@@ -246,7 +246,7 @@ function updateMarkers() {
   for (const e of visible) {
     const isTracked = leadEntry && e.other === leadEntry.other;
     const div = document.createElement('div');
-    div.className = 'tgt-marker ' + (e.hostile ? 'enemy ' : 'friendly ') + e.other.side + (isTracked ? ' locked' : '');
+    div.className = 'tgt-marker ' + (e.hostile ? 'enemy ' : 'friendly ') + displaySide(e.other) + (isTracked ? ' locked' : '');
     div.style.left = e.sx + 'px';
     div.style.top = e.sy + 'px';
     const hpPct = Math.max(0, Math.round((e.other.hp / e.other.spec.hp) * 100));
@@ -276,7 +276,7 @@ function updateMarkers() {
       const sx = (_v1.x * 0.5 + 0.5) * w;
       const sy = (-_v1.y * 0.5 + 0.5) * h;
       const div = document.createElement('div');
-      div.className = 'tgt-marker self ' + playerPlane.side;
+      div.className = 'tgt-marker self ' + displaySide(playerPlane);
       div.style.left = sx + 'px';
       div.style.top = Math.max(24, sy - 46) + 'px';
       const pill = document.createElement('div');
@@ -305,7 +305,8 @@ function updateMarkers() {
       const hostileFlak = isFlakHostile(fb.side, playerPlane);
       const hpPct = Math.max(0, Math.round((fb.hp / fb.maxHp) * 100));
       const div = document.createElement('div');
-      div.className = 'tgt-marker flak ' + (hostileFlak ? 'enemy ' : 'friendly ') + fb.side;
+      const flakSide = isSoloEnemyMode() ? (hostileFlak ? 'axis' : 'allied') : fb.side;
+      div.className = 'tgt-marker flak ' + (hostileFlak ? 'enemy ' : 'friendly ') + flakSide;
       div.style.left = sx + 'px';
       div.style.top = sy + 'px';
       if (compact) {

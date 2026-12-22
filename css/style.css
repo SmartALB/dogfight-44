@@ -59,6 +59,52 @@
   }
   @keyframes fadeIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 
+  /* Top Pilots Leaderboard (Team / FFA) */
+  .lb-panel:not([hidden]) {
+    display: flex; flex-direction: column; gap: 3px;
+    background: rgba(10, 17, 25, 0.64); border: 1px solid rgba(215, 195, 145, 0.25);
+    border-radius: 6px; padding: 7px 10px;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 11px;
+    color: #e8e2d0; backdrop-filter: blur(3px);
+  }
+  #leaderboard-hud {
+    position: absolute; top: 158px; left: 16px; width: 236px;
+  }
+  @media (min-width: 961px) and (min-height: 541px) {
+    body:not(.touch-mode) #leaderboard-hud {
+      top: auto; bottom: 16px; left: 16px; width: 258px;
+    }
+  }
+  .lb-modal:not([hidden]) {
+    width: min(92vw, 400px); max-height: 36vh; overflow-y: auto;
+    margin-bottom: 16px; padding: 10px 14px; font-size: 12px;
+    background: rgba(10, 16, 24, 0.84); border-color: rgba(239, 192, 111, 0.36);
+    pointer-events: auto;
+  }
+  .lb-title {
+    font-size: 10px; font-weight: 800; letter-spacing: 1.4px;
+    text-transform: uppercase; color: #f2dfa8;
+    border-bottom: 1px solid rgba(242, 223, 168, 0.2);
+    padding-bottom: 4px; margin-bottom: 2px;
+  }
+  .lb-row {
+    display: grid; grid-template-columns: 24px 1fr auto auto;
+    align-items: center; gap: 6px;
+    padding: 2px 6px; border-left: 3px solid transparent; border-radius: 0 3px 3px 0;
+  }
+  .lb-row.allied { border-left-color: #f5d142; }
+  .lb-row.axis { border-left-color: #c84bff; }
+  .lb-row.me { background: rgba(245, 209, 66, 0.14); color: #fff6d6; font-weight: 700; }
+  .lb-row.down { opacity: 0.56; }
+  .lb-rank { color: #9eb0bc; font-weight: 700; }
+  .lb-rank.r1 { color: #f5d142; }
+  .lb-rank.r2 { color: #d8e2ec; }
+  .lb-rank.r3 { color: #d99b66; }
+  .lb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lb-plane { color: #a8bac6; font-size: 10px; white-space: nowrap; }
+  .lb-kills { color: #f5d142; font-weight: 800; text-align: right; min-width: 24px; }
+  .lb-empty { color: #98a8b4; font-size: 11px; text-align: center; padding: 4px 0; }
+
   /* Radar */
   #radar-wrap {
     position: absolute; top: 14px; right: 16px;
@@ -816,7 +862,7 @@
   body.touch-mode #touch-stick-base { opacity: .42; }
   body.touch-mode #touch-stick-zone:active #touch-stick-base { opacity: .75; }
   .touch-fire-btn:not(.pressed), .touch-yaw-btn:not(.pressed), #touch-throttle { opacity: .65; }
-  body.touch-mode:not(.touch-details) :is(.hud-top, #killfeed, #air-traffic, .radar-label,
+  body.touch-mode:not(.touch-details) :is(.hud-top, #killfeed, #leaderboard-hud, #air-traffic, .radar-label,
       .power-track, .parts-row, .fp-primary > div:last-child, .fp-row:has(#fp-thr, #fp-g, #fp-temp)) {
     display: none;
   }

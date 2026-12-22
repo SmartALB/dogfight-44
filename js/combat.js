@@ -512,17 +512,16 @@ function clearFlakShells() {
 
 function isFlakHostile(fbSide, plane) {
   if (!plane || !plane.alive) return false;
-  if (gameMode === 'practice') return false;
+  if (gameMode === 'practice' || gameMode === 'ffa') return false;
   return plane.side !== fbSide;
 }
 
 function canFlakHit(side, plane) {
-  // FFA pilots fight each other, but retain their home airfields.
   return isFlakHostile(side, plane) || (gameMode === 'team' && inputOpts.friendlyFire);
 }
 
 function canDamageFlak(owner, fb) {
-  if (gameMode === 'flight') return false;
+  if (gameMode === 'flight' || gameMode === 'ffa') return false;
   if (!owner || owner.isFlak) return false;
   if (gameMode === 'practice') return owner.isPlayer;
   return owner.side !== fb.side;
@@ -609,7 +608,7 @@ function damageFlakBattery(fb, dmg, attacker, collision = false) {
     for (let k = 0; k < 16; k++) spawnParticle(fb.pos, k < 8 ? 'fire' : 'smoke', true);
     if (playerPlane) sound.playExplosion(fb.pos.distanceTo(playerPlane.pos));
     if (attacker) {
-      const sideCls = gameMode === 'ffa' ? (attacker.isPlayer ? 'allied' : 'axis') : attacker.side;
+      const sideCls = displaySide(attacker);
       addKillFeed(`${attacker.callsign} 💥 ${fb.airfieldName} · ${L().flakDestroyed}`, sideCls);
       const hostileFlak = collision ? attacker.side !== fb.side : canDamageFlak(attacker, fb);
       if (attacker.isPlayer && hostileFlak && typeof showKillBanner === 'function') {

@@ -56,6 +56,17 @@ function lockClosestTargetToCrosshair() {
   lockedTargetId = best ? best.id : null;
 }
 
+function isSoloEnemyMode() {
+  return gameMode === 'ffa' || gameMode === 'duel';
+}
+function displaySide(entity) {
+  if (!entity) return 'axis';
+  if (isSoloEnemyMode()) {
+    if (entity.isFlak) return isFlakHostile(entity.side, playerPlane) ? 'axis' : 'allied';
+    return entity.isPlayer ? 'allied' : 'axis';
+  }
+  return entity.side;
+}
 function isHostile(a, b) {
   if (!a || !b || a === b) return false;
   if (gameMode === 'flight') return flight.isHostile(a, b);
@@ -205,6 +216,7 @@ async function startArena() {
   matchEnded = false;
   document.getElementById('killfeed').innerHTML = '';
   clearKillBanner();
+  hideLeaderboards();
 
   const pSpec = AIRCRAFT_SPECS[selectedSpecId];
   // Keep the existing arena slots for bases, radar, AI and friendly fire.
@@ -248,6 +260,7 @@ async function startArena() {
       planes.push(ai);
     }
   } else if (gameMode === 'ffa') {
+    inputOpts.flakEnabled = false;
     const totalBots = perSide * 2 - 1;
     for (let i = 0; i < totalBots; i++) {
       const sp = allPool[i % allPool.length];
@@ -301,7 +314,10 @@ function togglePause() {
   const hostGuard = gameMode === 'flight' && flight.isHostWithGuests;
   document.getElementById('btn-pause-hangar').textContent = hostGuard ? L().btnCloseArena : L().btnToHangar;
   document.getElementById('pause-overlay').style.display = paused ? 'flex' : 'none';
-  if (paused) sound.updateFlight(0, 0, 0, false);
+  if (paused) {
+    renderLeaderboard('pause-leaderboard', { limit: 10, onlyScorers: false });
+    sound.updateFlight(0, 0, 0, false);
+  }
 }
 
 function syncRespawnPlanePicker(show) {
@@ -355,6 +371,7 @@ function openHangar() {
   document.getElementById('pause-overlay').style.display = 'none';
   document.getElementById('hud').style.display = 'none';
   clearKillBanner();
+  hideLeaderboards();
   document.getElementById('menu-overlay').style.display = 'flex';
   if (document.getElementById('opt-mode').value === 'arena') nostrArena.sync(true);
   updateMouseJoyVisibility();
@@ -363,6 +380,7 @@ function openHangar() {
 function showDeathScreen(reason) {
   renderAirTraffic(true);
   clearKillBanner();
+  renderLeaderboard('match-leaderboard', { limit: 10, onlyScorers: false });
   gameActive = false;
   resetTouchInputs();
   matchEnded = gameMode !== 'practice' && gameMode !== 'flight';
@@ -381,6 +399,7 @@ function showDeathScreen(reason) {
 function showVictoryScreen() {
   renderAirTraffic(true);
   clearKillBanner();
+  renderLeaderboard('match-leaderboard', { limit: 10, onlyScorers: false });
   syncRespawnPlanePicker(false);
   gameActive = false;
   resetTouchInputs();
@@ -476,6 +495,81 @@ function updateScoreUI() {
     const rightName = teamNations ? tr.nations[teamNations.axis] : tr.hudAxis;
     left.innerHTML = `${leftName} <span id="sc-allied">${aAlive}/${aTotal}</span>`;
     right.innerHTML = `${rightName} <span id="sc-axis">${xAlive}/${xTotal}</span>`;
+  }
+  renderLeaderboard('leaderboard-hud', { limit: 5, onlyScorers: true });
+}
+
+function hideLeaderboards() {
+  for (const id of ['leaderboard-hud', 'match-leaderboard', 'pause-leaderboard']) {
+    const el = document.getElementById(id);
+    if (el) { el.hidden = true; el.innerHTML = ''; }
+  }
+}
+
+function renderLeaderboard(elId, { limit = 8, onlyScorers = false } = {}) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  if (gameMode !== 'team' && gameMode !== 'ffa') {
+    el.hidden = true;
+    el.innerHTML = '';
+    return;
+  }
+  const ranked = planes.slice().sort((a, b) =>
+    (b.kills - a.kills) ||
+    ((b.alive ? 1 : 0) - (a.alive ? 1 : 0)) ||
+    ((b.isPlayer ? 1 : 0) - (a.isPlayer ? 1 : 0)) ||
+    a.callsign.localeCompare(b.callsign)
+  );
+  const scorers = ranked.filter(p => p.kills > 0);
+  if (onlyScorers && scorers.length === 0) {
+    el.hidden = true;
+    el.innerHTML = '';
+    return;
+  }
+  el.hidden = false;
+  el.innerHTML = '';
+  const tr = L();
+  const title = document.createElement('div');
+  title.className = 'lb-title';
+  title.textContent = tr.leaderboardTitle;
+  el.appendChild(title);
+
+  if (scorers.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'lb-empty';
+    empty.textContent = tr.leaderboardEmpty;
+    el.appendChild(empty);
+    return;
+  }
+
+  const shown = scorers.slice(0, limit);
+  if (playerPlane && playerPlane.kills > 0 && !shown.includes(playerPlane)) {
+    shown.push(playerPlane);
+  }
+  for (const p of shown) {
+    const rank = scorers.indexOf(p) + 1;
+    const row = document.createElement('div');
+    const sideCls = displaySide(p);
+    row.className = `lb-row ${sideCls}${p.isPlayer ? ' me' : ''}${p.alive ? '' : ' down'}`;
+
+    const rEl = document.createElement('span');
+    rEl.className = `lb-rank${rank <= 3 ? ' r' + rank : ''}`;
+    rEl.textContent = `${rank}.`;
+
+    const nEl = document.createElement('span');
+    nEl.className = 'lb-name';
+    nEl.textContent = `${p.callsign}${p.isPlayer ? ` (${tr.you})` : ''}${p.alive ? '' : ' †'}`;
+
+    const pEl = document.createElement('span');
+    pEl.className = 'lb-plane';
+    pEl.textContent = shortAircraftType(p.spec.name);
+
+    const kEl = document.createElement('span');
+    kEl.className = 'lb-kills';
+    kEl.textContent = `${p.kills} ✈`;
+
+    row.append(rEl, nEl, pEl, kEl);
+    el.appendChild(row);
   }
 }
 
@@ -892,8 +986,8 @@ function syncModeOptionVisibility() {
   }
   modeSel.closest('label').hidden = isMulti && [...modeSel.options].filter(o => !o.hidden).length === 1;
   document.querySelector('.mission-switches').hidden = isMulti;
-  document.getElementById('opt-flak').closest('label').hidden = isMulti;
-  document.getElementById('opt-friendly-fire').closest('label').hidden = isMulti;
+  document.getElementById('opt-flak').closest('label').hidden = isMulti || m === 'ffa';
+  document.getElementById('opt-friendly-fire').closest('label').hidden = isMulti || m === 'ffa';
   document.getElementById('opt-runway-start').closest('label').style.display = m === 'arena' ? 'none' : '';
   if (typeof nostrArena !== 'undefined') nostrArena.sync(m === 'arena');
   document.getElementById('wrap-flight-log').style.display = m === 'flight' && !sshFlightTest ? 'flex' : 'none';
@@ -907,7 +1001,7 @@ function syncModeOptionVisibility() {
   const noAI = m === 'practice' || m === 'flight' || m === 'arena';
   if (aiWrap) aiWrap.style.display = noAI ? 'none' : 'flex';
   for (const id of ['opt-runway-start', 'opt-flak', 'opt-friendly-fire', 'opt-inf-ammo']) {
-    document.getElementById(id).disabled = m === 'flight' || m === 'arena';
+    document.getElementById(id).disabled = m === 'flight' || m === 'arena' || (m === 'ffa' && (id === 'opt-flak' || id === 'opt-friendly-fire'));
   }
   document.getElementById('wrap-personality').style.display = m === 'duel' ? 'flex' : 'none';
   for (const id of ['wrap-debug','wrap-traffic']) {
