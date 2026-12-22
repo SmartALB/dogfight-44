@@ -13,6 +13,10 @@ const _qStep = new THREE.Quaternion();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
 const wingKeys = ['wingL', 'wingR'];
+function groundSurfaceY(x, z) {
+  const h = Math.max(0, getTerrainHeight(x, z));
+  return (typeof getAirfieldAt === 'function' && getAirfieldAt(x, z)) ? h + 1.2 : h;
+}
 function wingLift(health) {
   const damage = 1 - health / 100;
   return health <= 0 ? 0 : 1 - damage * (0.25 + 0.42 * damage);
@@ -136,7 +140,7 @@ class Aircraft {
     this.idleCutTimer = 0;
     this.propSpinRate = onRunway ? 0 : 35;
     if (this.onGround) {
-      this.pos.y = Math.max(0, getTerrainHeight(pos.x, pos.z)) + 2.2;
+      this.pos.y = groundSurfaceY(pos.x, pos.z) + 2.2;
       this.speed = 0;
       this.vel.set(0, 0, 0);
       this.throttle = 0.0;
@@ -565,8 +569,8 @@ class Aircraft {
       this.pos.addScaledVector(this.vel, dt);
       if (checkFlakContact(this, dt)) return;
 
-      const groundH = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
-      this.pos.y = groundH + (this.gearDown ? 2.2 : 1.4);
+      const groundH = groundSurfaceY(this.pos.x, this.pos.z);
+      this.pos.y = groundH + (this.gearDown ? 2.2 : 1.0);
       this.pitchAngle = groundPitch;
       this.rollAngle = 0;
       this.aoa = 0;
@@ -844,7 +848,7 @@ class Aircraft {
     }
 
     // Terrain & Airfield Landing Check (landings ONLY possible on an airfield!)
-    const surface = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
+    const surface = groundSurfaceY(this.pos.x, this.pos.z);
     if (this.pos.y < surface + 2.5) {
       const af = (typeof getAirfieldAt === 'function') ? getAirfieldAt(this.pos.x, this.pos.z) : null;
       const gearLocked = this.gearDown && this.gearProgress > 0.85;
@@ -868,7 +872,7 @@ class Aircraft {
           }
         }
         this.onGround = true;
-        this.pos.y = surface + (this.gearDown ? 2.2 : 1.4);
+        this.pos.y = surface + (this.gearDown ? 2.2 : 1.0);
         this.speed = Math.hypot(this.vel.x, this.vel.z);
         this.vel.y = 0;
         this.wep = false;
@@ -879,7 +883,7 @@ class Aircraft {
         this.takeDamage(s.hp * 0.22, null, false, 'fuselage');
         if (!this.alive) return;
         this.onGround = true;
-        this.pos.y = surface + 1.4;
+        this.pos.y = surface + 1.0;
         this.speed = Math.hypot(this.vel.x, this.vel.z);
         this.vel.y = 0;
         this.wep = false;

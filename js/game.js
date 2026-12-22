@@ -74,7 +74,7 @@ function spawnPlaneInArena(plane) {
     const lz = 210;
     const rx = homeAF.x + lz * sinA;
     const rz = homeAF.z + lz * cosA;
-    plane.spawn(new THREE.Vector3(rx, homeAF.y + 2.2, rz), homeAF.angle, true);
+    plane.spawn(new THREE.Vector3(rx, homeAF.y + 3.4, rz), homeAF.angle, true);
     return;
   }
 
