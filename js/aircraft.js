@@ -453,7 +453,7 @@ class Aircraft {
   syncPropVisual() {
     const discs = this.propGroup?.userData?.blurDiscs;
     if (!discs) return;
-    const blur = Math.max(0, Math.min(1, (this.propSpinRate - 8) / 20));
+    const blur = Math.max(0, Math.min(1, (this.propSpinRate - 12) / 26));
     for (const disc of discs) {
       disc.visible = blur > 0.01;
       disc.material.opacity = blur * (disc.userData.baseOpacity ?? 1);
@@ -516,8 +516,10 @@ class Aircraft {
         this.idleCutTimer = 0;
       }
       if (!this.engineRunning && (this.throttle > 0.01 || this.wep)) {
+        const startDur = s.jet ? 3.4 : s.radial ? 3.0 : 2.6;
         this.engineRunning = true;
-        this.engineStartTimer = s.jet ? 2.0 : 1.85;
+        this.engineStartDur = startDur;
+        this.engineStartTimer = startDur;
         if (this.isPlayer && typeof sound !== 'undefined' && sound.playEngineStart) {
           sound.playEngineStart(s.id);
         }
@@ -527,7 +529,7 @@ class Aircraft {
       }
     }
     if (s.fullPowerHeat && this.engineTemp > 116) this.wep = false;
-    const startReady = this.engineStartTimer > 0 ? Math.max(0, 1 - this.engineStartTimer / 0.55) : 1;
+    const startReady = this.engineStartTimer > 0 ? Math.max(0, 1 - this.engineStartTimer / 0.85) : 1;
     const targetThr = (!power || !this.engineRunning) ? 0 : (this.wep ? s.wepMult : this.throttle) * startReady;
     this.effThrottle += (targetThr - this.effThrottle) * (1 - Math.exp(-dt * handling.spool));
 
@@ -607,17 +609,17 @@ class Aircraft {
         this.pos.y = groundH + 3.0;
       }
 
-      // Spin propellers on ground (coasts to stop when engine off; chugs during starter cranking)
+      // Spin propellers on ground (heavy flywheel inertia: coasts to stop when off; chugs blade-by-blade during start)
       let targetSpin = 0;
       if (this.engineRunning && power > 0) {
-        if (this.engineStartTimer > 0.5) {
-          const phase = (1.85 - this.engineStartTimer) * 18;
-          targetSpin = 4 + 8 * Math.max(0, Math.sin(phase));
+        if (this.engineStartTimer > 0.85) {
+          const elapsed = (this.engineStartDur || 2.6) - this.engineStartTimer;
+          targetSpin = 2.2 + 5.2 * Math.max(0, Math.sin(elapsed * 12));
         } else {
-          targetSpin = 10 + this.effThrottle * 55;
+          targetSpin = 12 + this.effThrottle * 52;
         }
       }
-      this.propSpinRate += (targetSpin - this.propSpinRate) * Math.min(1, dt * (targetSpin > this.propSpinRate ? 5 : 2.2));
+      this.propSpinRate += (targetSpin - this.propSpinRate) * Math.min(1, dt * (targetSpin > this.propSpinRate ? 1.4 : 1.2));
       this.syncPropVisual();
       const spinStep = dt * this.propSpinRate;
       if (this.propGroup.userData && this.propGroup.userData.twinProps) {
@@ -918,17 +920,17 @@ class Aircraft {
     this.rollAngle = _euler.z;
 
     // Spin propeller(s) — counter-rotating twin props on P-38, twin props on Me 410!
-    // Windmills slowly when engine is shut off in flight; chugs during restart.
+    // Windmills slowly when engine is shut off in flight; heavy inertia during restart.
     let targetAirSpin = this.speed * 0.14;
     if (this.engineRunning && power > 0) {
-      if (this.engineStartTimer > 0.5) {
-        const phase = (1.85 - this.engineStartTimer) * 18;
-        targetAirSpin = Math.max(targetAirSpin, 8 + 10 * Math.max(0, Math.sin(phase)));
+      if (this.engineStartTimer > 0.85) {
+        const elapsed = (this.engineStartDur || 2.6) - this.engineStartTimer;
+        targetAirSpin = Math.max(targetAirSpin, 5 + 7 * Math.max(0, Math.sin(elapsed * 12)));
       } else {
         targetAirSpin = 28 + this.effThrottle * 45;
       }
     }
-    this.propSpinRate += (targetAirSpin - this.propSpinRate) * Math.min(1, dt * 3.5);
+    this.propSpinRate += (targetAirSpin - this.propSpinRate) * Math.min(1, dt * 1.8);
     this.syncPropVisual();
     const spinStep = dt * this.propSpinRate;
     if (this.propGroup.userData && this.propGroup.userData.twinProps) {
