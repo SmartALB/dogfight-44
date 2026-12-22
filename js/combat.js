@@ -620,9 +620,9 @@ function damageFlakBattery(fb, dmg, attacker, collision = false) {
   }
 }
 
-const FLAK_LIGHT_SPEED = 680;
-const FLAK_LIGHT_DRAG = 0.00045;
-const FLAK_LIGHT_LIFE = 2.2;
+const FLAK_LIGHT_SPEED = 820;
+const FLAK_LIGHT_DRAG = 0.00062;
+const FLAK_LIGHT_LIFE = 2.0;
 const FLAK_HEAVY_SPEED = 820;
 const FLAK_HEAVY_DRAG = 0.00032;
 
@@ -793,9 +793,9 @@ function updateFlak(dt) {
       fb.pos.z - Math.cos(curYaw) * cp * 7.5
     );
 
-    // Heavy 88mm/90mm timed airburst fire (260m .. 2350m)
+    // Heavy 88mm/90mm timed airburst fire (260m .. 2350m, >160m AGL; low skimmers handled by light AA)
     fb.cooldown -= dt;
-    if (fb.cooldown <= 0 && dist > 260 && dist < 2350) {
+    if (fb.cooldown <= 0 && dist > 260 && dist < 2350 && bestTgt.pos.y > fb.basePos.y + 160) {
       fb.cooldown = 2.6 + Math.random() * 2.2;
       // Dispersion increases with distance & target speed
       const spread = 32 + (dist / 2350) * 58 + (bestTgt.speed > 130 ? 18 : 0);
