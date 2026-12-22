@@ -679,13 +679,13 @@ class Aircraft {
 
     // Stall evaluation (low speed OR excessive AoA)
     // Reduced lift capacity raises each wing's stall speed independently.
-    // In a steep/vertical climb, wings carry less weight (cos(pitch)), so the plane can climb
-    // smoothly all the way down to ~0 km/h before stalling and tipping over at the apex.
+    // In a steep/vertical climb, wings carry less weight (cos(pitch)), lowering the stall speed floor
+    // to 55% so the STALL warning, audio & airframe buffet kick in well before the apex (~0 km/h).
     const leftLift = wingLift(this.parts.wingL);
     const rightLift = wingLift(this.parts.wingR);
-    const climbWingLoad = _fwd.y > 0 ? Math.sqrt(Math.max(0, 1 - _fwd.y * _fwd.y)) : 1;
+    const climbWingLoad = _fwd.y > 0 ? Math.max(0.55, Math.sqrt(Math.max(0, 1 - _fwd.y * _fwd.y))) : 1;
     const effectiveStallSpd = Math.max(3, s.stallSpeed * (1 - 0.16 * flap) * climbWingLoad);
-    const stallRamp = Math.max(3, Math.min(14, effectiveStallSpd * 0.4));
+    const stallRamp = Math.max(6, Math.min(14, effectiveStallSpd * 0.55));
     const leftStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(leftLift) - vFwd) / stallRamp));
     const rightStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(rightLift) - vFwd) / stallRamp));
     const speedStall = (leftStall + rightStall) / 2;
@@ -729,8 +729,9 @@ class Aircraft {
     let tgtY = this.inYaw   * s.yawRate   * 0.94 * qNorm * (0.45 + 0.55 * tailRatio) + asymYaw;
 
     // Vertical / steep-climb stall tip-over: triggers at the apex when airspeed actually runs out (~0 km/h),
-    // then carries the nose all the way over into a steep nose-down dive (~-75° to -85°).
-    if ((speedStall > 0.55 || vFwd <= 3.5) && _fwd.y > 0.45 && vFwd <= Math.max(5.5, effectiveStallSpd + 1.5)) {
+    // after a pre-stall buffet & warning phase, then carries the nose all the way into a steep dive.
+    const steepClimb = _fwd.y > 0.45;
+    if (steepClimb && vFwd <= 3.5) {
       this.stallTipOver = 1.0;
     } else if (this.stallTipOver > 0) {
       if (_fwd.y < -0.82 || (vFwd > s.stallSpeed * 1.8 && _fwd.y < -0.45)) {
@@ -746,7 +747,9 @@ class Aircraft {
       // Pulling back loses authority in a stall (and almost completely during a vertical tip-over)
       const pullFade = Math.min(0.95, Math.max(st * 0.55, this.stallTipOver * 0.92));
       if (tgtP > 0) tgtP *= (1 - pullFade);
-      tgtP += aoaRestore - st * 0.55;
+      // During a steep climb pre-stall buffet, let the plane tremble up to ~0 km/h before tipping over
+      const levelNoseDrop = this.stallTipOver > 0 ? 1 : Math.max(0, 1 - (_fwd.y - 0.35) / 0.2);
+      tgtP += aoaRestore - st * 0.55 * levelNoseDrop;
 
       if (this.stallTipOver > 0) {
         let downP = -_up.y;
