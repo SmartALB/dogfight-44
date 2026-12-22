@@ -378,22 +378,34 @@ function readPlayerControls(p, dt) {
     const pitchErr = Math.atan2(_aimRay.y, -_aimRay.z); // + up
     const mag = Math.hypot(yawErr, pitchErr);
 
-    // Smooth instructor: bank into large horizontal turns, use rudder + pitch for fine aim
+    // Smooth instructor: bank into large horizontal turns, use rudder + pitch for fine aim.
+    // Avoid Euler gimbal-lock auto-leveling during vertical maneuvers (loops / Split-S).
+    _fwd.set(0, 0, -1).applyQuaternion(p.quat);
+    _up.set(0, 1, 0).applyQuaternion(p.quat);
+    _right.set(1, 0, 0).applyQuaternion(p.quat);
+    const horizonRoll = Math.atan2(_right.y, _up.y);
+    const horizonWeight = Math.max(0, 1 - Math.abs(_fwd.y) * 1.4);
+    const verticalPull = targetPitch !== 0
+      || (Math.abs(pitchErr) > 0.22 && Math.abs(pitchErr) > Math.abs(yawErr) * 1.4);
+
     let aimRoll = 0, aimPitch = 0, aimYaw = 0;
     if (mag > 0.015) {
-      if (Math.abs(yawErr) > 0.14) {
+      if (verticalPull) {
+        // Keep wings steady through loops and steep climbs/dives; allow gentle lateral trim
+        aimRoll = Math.max(-0.6, Math.min(0.6, yawErr * 1.4));
+      } else if (Math.abs(yawErr) > 0.14) {
         // Bank toward target so we can pull with elevator
         const desiredBank = Math.max(-1.35, Math.min(1.35, yawErr * 2.2));
-        const bankErr = desiredBank - (-p.rollAngle);
+        const bankErr = desiredBank - (-horizonRoll);
         aimRoll = Math.max(-1, Math.min(1, bankErr * 1.45));
       } else {
-        // Gentle auto-level when flying straight / fine-aiming
-        aimRoll = Math.max(-0.55, Math.min(0.55, p.rollAngle * 1.2 + yawErr * 1.8));
+        // Gentle auto-level when flying straight / fine-aiming near level
+        aimRoll = Math.max(-0.55, Math.min(0.55, horizonRoll * 1.2 * horizonWeight + yawErr * 1.8));
       }
       aimPitch = Math.max(-1, Math.min(1, pitchErr * 3.4));
       aimYaw   = Math.max(-1, Math.min(1, -yawErr * 2.6));
-    } else {
-      aimRoll = Math.max(-0.35, Math.min(0.35, p.rollAngle * 0.9));
+    } else if (!verticalPull) {
+      aimRoll = Math.max(-0.35, Math.min(0.35, horizonRoll * 0.9 * horizonWeight));
     }
 
     if (targetPitch === 0) outPitch = aimPitch;

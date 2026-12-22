@@ -106,9 +106,19 @@ function animate(now) {
       _v1.set(sx, 0.96 + sy, 0.08).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
       camera.position.copy(_v1);
       camera.quaternion.copy(playerPlane.quat);
+      camera.up.set(0, 1, 0).applyQuaternion(playerPlane.quat);
     } else {
       _v1.set(sx, 3.2 + sy, 14.5).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
-      camera.position.lerp(_v1, Math.min(1, dt * 12));
+      _v3.set(0, 1, 0).applyQuaternion(playerPlane.quat);
+      if (camera.position.distanceToSquared(_v1) > 10000) {
+        camera.position.copy(_v1);
+        camera.up.copy(_v3);
+      } else {
+        camera.position.lerp(_v1, Math.min(1, dt * 12));
+        camera.up.lerp(_v3, Math.min(1, dt * 10));
+        if (camera.up.lengthSq() < 1e-4) camera.up.copy(_v3);
+        else camera.up.normalize();
+      }
       _v2.set(0, 1.0, -8).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
       camera.lookAt(_v2);
     }
@@ -120,6 +130,7 @@ function animate(now) {
     updateHUD(dt);
   } else {
     // Cinematic flyover camera in Hangar / Death screen
+    camera.up.set(0, 1, 0);
     menuOrbitAngle += dt * 0.12;
     if (playerPlane && !playerPlane.alive) {
       if (playerPlane.dyingMode) playerPlane.stepDying(dt);
