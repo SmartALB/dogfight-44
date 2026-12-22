@@ -1601,7 +1601,7 @@ function buildAircraftMesh(spec) {
   });
 
   // -------------------------------------------------------------------------
-  // 7. RETRACTABLE 3D LANDING GEAR (toggled via L key; visible when extended)
+  // 7. RETRACTABLE 3D LANDING GEAR (toggled via L key; animates smoothly)
   // -------------------------------------------------------------------------
   const gearGroup = new THREE.Group();
   const isTricycle = (id === 'p38' || id === 'me262' || id === 'he162');
@@ -1609,29 +1609,40 @@ function buildAircraftMesh(spec) {
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x181a1c, roughness: 0.9, metalness: 0.08 });
   const mainX = spec.twinEngine ? 2.45 : 1.75;
   const mainZ = isTricycle ? 0.35 : -1.05;
+  const hingeY = -0.35;
+  const legs = [];
   for (const s of [-1, 1]) {
     const leg = sideWing(s).leg = new THREE.Group();
+    leg.position.set(s * mainX, hingeY, mainZ);
+    leg.userData.side = s;
     gearGroup.add(leg);
+    legs.push(leg);
     const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 1.55, 8), strutMat);
-    strut.position.set(s * mainX, -1.12, mainZ);
+    strut.position.set(0, -1.12 - hingeY, 0);
     leg.add(strut);
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.15, 0.45), bellyMat);
-    door.position.set(s * (mainX + 0.14), -0.95, mainZ);
+    door.position.set(s * 0.14, -0.95 - hingeY, 0);
     leg.add(door);
     const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 12), tireMat);
     tire.rotation.z = Math.PI / 2;
-    tire.position.set(s * (mainX - 0.12), -1.85, mainZ);
+    tire.position.set(-s * 0.12, -1.85 - hingeY, 0);
     leg.add(tire);
   }
+  let noseLeg = null;
   if (isTricycle) {
+    noseLeg = new THREE.Group();
+    noseLeg.position.set(0, hingeY, -2.85);
+    gearGroup.add(noseLeg);
     const noseStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 1.45, 8), strutMat);
-    noseStrut.position.set(0, -1.08, -2.85);
-    gearGroup.add(noseStrut);
+    noseStrut.position.set(0, -1.08 - hingeY, 0);
+    noseLeg.add(noseStrut);
     const noseTire = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.18, 10), tireMat);
     noseTire.rotation.z = Math.PI / 2;
-    noseTire.position.set(0, -1.78, -2.85);
-    gearGroup.add(noseTire);
+    noseTire.position.set(0, -1.78 - hingeY, 0);
+    noseLeg.add(noseTire);
   }
+  gearGroup.userData.legs = legs;
+  gearGroup.userData.noseLeg = noseLeg;
   gearGroup.visible = !!spec.fixedGear;
   root.add(gearGroup);
 

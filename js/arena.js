@@ -457,7 +457,6 @@ const arenaFlight = (() => {
     peer.motion?.push(peer, seq, stamp);
     peer.plane.onGround = values[10] === 1;
     peer.plane.gearDown = values[11] === 1;
-    if (peer.plane.gearGroup) peer.plane.gearGroup.visible = peer.plane.gearDown;
     peer.plane.hp = Math.max(0, Math.min(hp, peer.plane.spec.hp));
   }
 
@@ -820,6 +819,7 @@ const arenaFlight = (() => {
         twins[0].rotation.z += dt * 30;
         twins[1].rotation.z += dt * (r.spec.twinBoom ? -30 : 30);
       } else r.propGroup.rotation.z += dt * 30;
+      r.stepGear(dt);
       r.syncMesh();
     }
   }

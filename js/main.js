@@ -124,7 +124,9 @@ function animate(now) {
     }
 
     skyDome.position.copy(camera.position);
-    sound.updateFlight(playerPlane.throttle, playerPlane.speed / playerPlane.spec.maxSpeed, playerPlane.stallAmount, true);
+    const engFactor = (!playerPlane.engineRunning || playerPlane.enginePower === 0) ? 0
+      : playerPlane.engineStartTimer > 0 ? Math.max(0, 1 - playerPlane.engineStartTimer / 0.55) : 1;
+    sound.updateFlight(playerPlane.effThrottle, playerPlane.speed / playerPlane.spec.maxSpeed, playerPlane.stallAmount, true, engFactor);
     sound.updateNearbyPlanes(playerPlane, planes);
     sound.updateAirfieldSirens(playerPlane, planes, AIRFIELDS, dt);
     updateHUD(dt);

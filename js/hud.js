@@ -533,17 +533,24 @@ function updateHUD(dt) {
   vertical.textContent = (p.vel.y >= 0.05 ? '+' : '') + p.vel.y.toFixed(1);
   vertical.className = 'fp-v' + (p.gearDown && p.vel.y < -10 ? ' warn' : '');
   const engineOut = p.enginePower === 0;
+  const engineOff = !engineOut && !p.engineRunning;
+  const engineStarting = !engineOut && p.engineStartTimer > 0;
   const output = Math.round(100 * p.effThrottle * p.enginePower);
-  document.getElementById('fp-thr').textContent = `${p.wep ? 'WEP ' : ''}${output}%`;
+  document.getElementById('fp-thr').textContent = engineStarting ? 'START'
+    : engineOff ? (currentLang === 'de' ? 'AUS' : 'OFF')
+    : `${p.wep ? 'WEP ' : ''}${output}%`;
   document.getElementById('fp-power').style.width = `${Math.min(100, output)}%`;
-  document.getElementById('fp-thr').className = 'fp-v' + (engineOut ? ' crit' : p.wep ? ' warn' : '');
+  document.getElementById('fp-thr').className = 'fp-v' + (engineOut ? ' crit' : (p.wep || engineStarting || engineOff) ? ' warn' : '');
   const wingLimit = Math.min(p.parts.wingL, p.parts.wingR) <= 25 ? `/${p.wingGLimit.toFixed(1)}` : '';
   document.getElementById('fp-g').textContent = `${p.gForce.toFixed(1)}${wingLimit} G · ${aoaDeg}°`;
   document.getElementById('fp-g').className = 'fp-v' + (Math.abs(p.gForce) > Math.min(5.5, p.wingGLimit) ? ' warn' : '');
   document.getElementById('fp-temp').textContent = `${Math.round(p.engineTemp)}°C`;
   document.getElementById('fp-temp').className = 'fp-v' + (p.engineTemp > 105 ? ' crit' : '');
   document.getElementById('light-flaps').hidden = !p.flaps && !p.combatFlaps;
-  document.getElementById('light-gear').hidden = !p.gearDown;
+  const lightGear = document.getElementById('light-gear');
+  const gearMoving = p.gearProgress > 0.01 && p.gearProgress < 0.99;
+  lightGear.hidden = p.gearProgress <= 0.01;
+  lightGear.style.opacity = gearMoving ? (Math.floor(performance.now() / 220) % 2 ? '0.35' : '1') : '1';
   const infAmmo = inputOpts.infiniteAmmo || gameMode === 'practice';
   const mgTxt = p.spec.mgAmmo > 0 ? (infAmmo ? '∞' : p.mgAmmo) : '—';
   const cnTxt = p.spec.cannonAmmo > 0 ? (infAmmo ? '∞' : p.cannonAmmo) : '—';

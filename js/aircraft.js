@@ -58,6 +58,11 @@ class Aircraft {
     this.wep = false;
     this.flaps = false;
     this.gearDown = false;
+    this.gearProgress = 0;
+    this.engineRunning = true;
+    this.engineStartTimer = 0;
+    this.idleCutTimer = 0;
+    this.propSpinRate = 30;
     this.onGround = false;
     this.repairing = false;
     this.serviceProgress = 0;
@@ -124,7 +129,12 @@ class Aircraft {
     _fwd.set(0, 0, -1).applyQuaternion(this.quat);
     this.onGround = !!onRunway;
     this.gearDown = !!(onRunway || this.spec.fixedGear);
-    if (this.gearGroup) this.gearGroup.visible = this.gearDown;
+    this.gearProgress = this.gearDown ? 1 : 0;
+    this.syncGearVisual();
+    this.engineRunning = !onRunway;
+    this.engineStartTimer = 0;
+    this.idleCutTimer = 0;
+    this.propSpinRate = onRunway ? 0 : 35;
     if (this.onGround) {
       this.pos.y = Math.max(0, getTerrainHeight(pos.x, pos.z)) + 2.2;
       this.speed = 0;
@@ -260,7 +270,7 @@ class Aircraft {
       this.syncEngineParts();
     }
     const panel = this.wingSides[key];
-    panel.leg.visible = this.gearDown;
+    panel.leg.visible = this.gearProgress > 0.01;
     panel.add(panel.leg);
     scene.add(panel);
     panel.position.copy(this.pos);
@@ -435,11 +445,39 @@ class Aircraft {
     if (!this.repairing) this.repairDoneTimer = 5;
   }
 
+  syncGearVisual() {
+    if (!this.gearGroup) return;
+    const p = this.spec.fixedGear ? 1 : Math.max(0, Math.min(1, this.gearProgress));
+    const e = p * p * (3 - 2 * p);
+    const fold = (1 - e) * 1.62;
+    this.gearGroup.visible = p > 0.01;
+    const legs = this.gearGroup.userData?.legs;
+    if (legs) {
+      for (const leg of legs) {
+        if (leg.parent === this.gearGroup) leg.rotation.z = -leg.userData.side * fold;
+      }
+    }
+    const nose = this.gearGroup.userData?.noseLeg;
+    if (nose) nose.rotation.x = fold;
+  }
+
+  stepGear(dt) {
+    if (this.spec.fixedGear) {
+      this.gearProgress = 1;
+    } else {
+      const target = this.gearDown ? 1 : 0;
+      const step = dt / 2.8;
+      if (this.gearProgress < target) this.gearProgress = Math.min(target, this.gearProgress + step);
+      else if (this.gearProgress > target) this.gearProgress = Math.max(target, this.gearProgress - step);
+    }
+    this.syncGearVisual();
+  }
+
   stepPhysics(dt) {
     if (!this.alive) return;
 
     const s = this.spec;
-    if (this.gearGroup) this.gearGroup.visible = this.gearDown;
+    this.stepGear(dt);
     if (this.repairDoneTimer > 0) this.repairDoneTimer = Math.max(0, this.repairDoneTimer - dt);
 
     const handling = s.handling;
@@ -449,9 +487,33 @@ class Aircraft {
     if (!power) {
       this.wep = false;
       this.effThrottle = 0;
+      this.engineRunning = false;
+      this.engineStartTimer = 0;
+    } else {
+      const wantCut = !this.wep && this.throttle <= 0.005;
+      if (this.engineRunning && wantCut) {
+        this.idleCutTimer += dt;
+        if (this.idleCutTimer >= 0.25) {
+          this.engineRunning = false;
+          this.engineStartTimer = 0;
+        }
+      } else {
+        this.idleCutTimer = 0;
+      }
+      if (!this.engineRunning && (this.throttle > 0.01 || this.wep)) {
+        this.engineRunning = true;
+        this.engineStartTimer = s.jet ? 2.0 : 1.85;
+        if (this.isPlayer && typeof sound !== 'undefined' && sound.playEngineStart) {
+          sound.playEngineStart(s.id);
+        }
+      }
+      if (this.engineStartTimer > 0) {
+        this.engineStartTimer = Math.max(0, this.engineStartTimer - dt);
+      }
     }
     if (s.fullPowerHeat && this.engineTemp > 116) this.wep = false;
-    const targetThr = !power ? 0 : (this.wep ? s.wepMult : this.throttle);
+    const startReady = this.engineStartTimer > 0 ? Math.max(0, 1 - this.engineStartTimer / 0.55) : 1;
+    const targetThr = (!power || !this.engineRunning) ? 0 : (this.wep ? s.wepMult : this.throttle) * startReady;
     this.effThrottle += (targetThr - this.effThrottle) * (1 - Math.exp(-dt * handling.spool));
 
     // -----------------------------------------------------------------------
@@ -530,8 +592,18 @@ class Aircraft {
         this.pos.y = groundH + 3.0;
       }
 
-      // Spin propellers on ground
-      const spinStep = dt * (10 + this.throttle * 55);
+      // Spin propellers on ground (coasts to stop when engine off; chugs during starter cranking)
+      let targetSpin = 0;
+      if (this.engineRunning && power > 0) {
+        if (this.engineStartTimer > 0.5) {
+          const phase = (1.85 - this.engineStartTimer) * 18;
+          targetSpin = 4 + 8 * Math.max(0, Math.sin(phase));
+        } else {
+          targetSpin = 10 + this.effThrottle * 55;
+        }
+      }
+      this.propSpinRate += (targetSpin - this.propSpinRate) * Math.min(1, dt * (targetSpin > this.propSpinRate ? 5 : 2.2));
+      const spinStep = dt * this.propSpinRate;
       if (this.propGroup.userData && this.propGroup.userData.twinProps) {
         this.propGroup.userData.twinProps[0].rotation.z += spinStep;
         this.propGroup.userData.twinProps[1].rotation.z += this.spec.twinBoom ? -spinStep : spinStep;
@@ -700,7 +772,7 @@ class Aircraft {
 
     // Parasitic + Induced Drag (tight turns bleed energy!)
     const flapDrag = 0.00055 * flap;
-    const gearDrag = this.gearDown && !s.fixedGear ? 0.00065 : 0;
+    const gearDrag = !s.fixedGear ? 0.00065 * this.gearProgress : 0;
     const gTurnLoad = Math.abs(pRate) * (this.speed / s.cruiseSpeed);
     const damageDrag = (1 - avgWing) * 0.00055;
     const fast = Math.max(0, Math.min(1, (this.speed - s.cruiseSpeed) / (s.maxSpeed - s.cruiseSpeed)));
@@ -775,13 +847,14 @@ class Aircraft {
     const surface = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
     if (this.pos.y < surface + 2.5) {
       const af = (typeof getAirfieldAt === 'function') ? getAirfieldAt(this.pos.x, this.pos.z) : null;
+      const gearLocked = this.gearDown && this.gearProgress > 0.85;
       const safeTouchdown = af
-        && (this.gearDown ? this.vel.y >= -22 : this.vel.y > -7.5)
+        && (gearLocked ? this.vel.y >= -22 : this.vel.y > -7.5)
         && Math.abs(this.rollAngle) < 0.45
         && this.pitchAngle > -0.32 && this.pitchAngle < 0.48
         && this.speed < s.stallSpeed * 2.55;
 
-      if (safeTouchdown && this.gearDown) {
+      if (safeTouchdown && gearLocked) {
         // Forgive firm landings. Severe impacts collapse the gear into a belly slide.
         const sink = -this.vel.y;
         if (sink > 15) {
@@ -789,6 +862,8 @@ class Aircraft {
           if (!this.alive) return;
           if (sink > 18) {
             this.gearDown = false;
+            this.gearProgress = 0;
+            this.syncGearVisual();
             this.throttle = 0;
           }
         }
@@ -827,7 +902,18 @@ class Aircraft {
     this.rollAngle = _euler.z;
 
     // Spin propeller(s) — counter-rotating twin props on P-38, twin props on Me 410!
-    const spinStep = dt * (28 + this.throttle * 45);
+    // Windmills slowly when engine is shut off in flight; chugs during restart.
+    let targetAirSpin = this.speed * 0.14;
+    if (this.engineRunning && power > 0) {
+      if (this.engineStartTimer > 0.5) {
+        const phase = (1.85 - this.engineStartTimer) * 18;
+        targetAirSpin = Math.max(targetAirSpin, 8 + 10 * Math.max(0, Math.sin(phase)));
+      } else {
+        targetAirSpin = 28 + this.effThrottle * 45;
+      }
+    }
+    this.propSpinRate += (targetAirSpin - this.propSpinRate) * Math.min(1, dt * 3.5);
+    const spinStep = dt * this.propSpinRate;
     if (this.propGroup.userData && this.propGroup.userData.twinProps) {
       this.propGroup.userData.twinProps[0].rotation.z += spinStep;
       this.propGroup.userData.twinProps[1].rotation.z += this.spec.twinBoom ? -spinStep : spinStep;
