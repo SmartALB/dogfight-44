@@ -724,10 +724,31 @@ class Aircraft {
     // Stall behavior: nose drops naturally into the airflow; pushing nose down ALWAYS retains recovery authority!
     if (this.stallAmount > 0.25) {
       const st = (this.stallAmount - 0.25) / 0.75;
+      const lowAirspeed = Math.min(1, Math.max(0, 1 - vFwd / Math.max(12, effectiveStallSpd)));
       // Weathercock pitch restoring moment pulls nose toward velocity vector (prevents unrecoverable deep-stall lock)
       const aoaRestore = Math.max(-1.1, Math.min(1.1, -this.aoa * 1.35)) * st;
-      if (tgtP > 0) tgtP *= (1 - st * 0.55); // pulling back loses authority in stall, pushing down stays effective!
+      // Pulling back loses elevator authority in a stall (nearly gone at zero airspeed); pushing down stays effective!
+      const pullFade = Math.min(0.92, st * (0.55 + 0.37 * lowAirspeed));
+      if (tgtP > 0) tgtP *= (1 - pullFade);
       tgtP += aoaRestore - st * 0.55;
+
+      // Gravity nose-drop in stall: pulls the nose cleanly downward through the horizon into a recovery dive
+      // (strongest in a vertical climb, tapering off once pitched ~40° nose-down)
+      const dropWeight = Math.max(0, (_fwd.y + 0.65) / 1.65);
+      if (dropWeight > 0.01) {
+        let downP = -_up.y;
+        let downY = _right.y;
+        const horizMag = Math.hypot(downP, downY);
+        if (_fwd.y > 0.5 && horizMag < 0.35) {
+          // Near exact vertical, tip forward (belly-down) so the aircraft never balances on its tail
+          downP -= (0.35 - horizMag);
+        }
+        const norm = Math.hypot(downP, downY) || 1;
+        const dropRate = Math.min(2.1, st * dropWeight * (1.25 + 1.15 * lowAirspeed));
+        tgtP += (downP / norm) * dropRate;
+        tgtY += (downY / norm) * dropRate * 0.85;
+      }
+
       stallRoll = Math.sin(performance.now() * 0.005 + this.id * 2) * st * 0.95 * (s.stallSnap || 1.0);
     }
 
