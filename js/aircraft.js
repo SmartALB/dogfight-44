@@ -850,8 +850,9 @@ class Aircraft {
 
     // Combine accelerations (heavy aircraft like P-47 / Fw 190 accelerate noticeably faster in dives!)
     const diveBoost = _fwd.y < -0.1 ? (1 + (-_fwd.y) * ((s.diveFactor || 1.0) - 1.0) * 0.75) : 1.0;
-    // Climb energy-trade scaled to the game's thrust/drag envelope so steep/vertical climbs always bleed speed all the way to ~0 km/h
-    const climbGravity = (_fwd.y > 0 && vFwd > 0.5) ? _fwd.y * 56 : 0;
+    // In steep/vertical climbs, scale back the arcade thrust excess so gravity (9.81 m/s²) governs the climb
+    // realistically (~10-15s from 500 km/h to 0 km/h) while preserving aircraft thrust & WEP differences.
+    const climbGravity = (_fwd.y > 0 && vFwd > 0.5) ? _fwd.y * thrustAccel * 0.88 : 0;
     const acc = _v1.set(0, -9.81 * diveBoost, 0); // Gravity (real energy trade: climb loses speed, dive gains speed!)
     acc.addScaledVector(_fwd, thrustAccel - dragAccel - climbGravity);
     acc.addScaledVector(_up, liftAccel);
