@@ -910,9 +910,11 @@ function buildAircraftMesh(spec) {
       root.add(beule);
     }
   } else if (id === 'me262') {
-    // Iconic Me 262 triangular fuselage lower chine / flat belly fairing
-    const chine = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.34, 6.2), bellyMat);
-    chine.position.set(0, -0.44, -0.35);
+    // Iconic Me 262 sleek tapered underside belly shell (RLM 76) following fuselage contour
+    const bellyGeo = new THREE.LatheGeometry(fusePts, 10, -Math.PI * 0.42, Math.PI * 0.84);
+    bellyGeo.rotateX(Math.PI / 2);
+    const chine = new THREE.Mesh(bellyGeo, bellyMat);
+    chine.scale.set(fuseScaleX * 1.03, fuseScaleY * 1.025, 1.0);
     root.add(chine);
   } else if (id === 'spitfire') {
     // Spitfire twin underwing radiators
