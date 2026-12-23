@@ -158,7 +158,8 @@ function teamRoster(pool, count) {
 }
 
 function createPlayerAircraft(spec) {
-  const plane = new Aircraft(0, spec, true, `${L().you} (${spec.name})`);
+  const nick = typeof pilotID !== 'undefined' ? pilotID.nickname : '';
+  const plane = new Aircraft(0, spec, true, nick || `${L().you} (${spec.name})`);
   document.getElementById('hud-plane-name').textContent = spec.name.toUpperCase();
   sound.setAircraft(spec.id);
   return plane;
@@ -732,7 +733,8 @@ function updateHangarBrief() {
   document.getElementById('arena-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
   const runway = mode.value === 'arena' || (mode.value !== 'flight' && document.getElementById('opt-runway-start').checked);
   const start = runway ? tr.runwayStart : tr.airStart;
-  const pilot = mode.value === 'arena' && typeof pilotID !== 'undefined' && pilotID.label ? ` · ${pilotID.label}` : '';
+  const pilotName = typeof pilotID !== 'undefined' ? (pilotID.label || pilotID.nickname) : '';
+  const pilot = mode.value === 'arena' && pilotName ? ` · ${pilotName}` : '';
   document.getElementById('launch-mission').textContent = `${mode.selectedOptions[0].textContent} · ${start}${pilot}`;
 }
 
