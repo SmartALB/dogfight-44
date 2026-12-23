@@ -8,6 +8,9 @@ let menuOrbitAngle = 0;
 
 const _lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _lookQuat = new THREE.Quaternion();
+let turnLookYaw = 0;
+let turnLookPitch = 0;
+let headSinkY = 0;
 
 function clearTouchView() {
   return gameActive && playerPlane?.alive && isTouchControlMode()
@@ -124,11 +127,34 @@ function animate(now) {
 
       const leanFrac = Math.min(1, Math.abs(cockpitLookYaw) / (Math.PI * 0.5));
       const leanX = -Math.sign(cockpitLookYaw) * leanFrac * 0.24;
-      const leanY = (cockpitLookPitch / COCKPIT_LOOK_MAX_PITCH) * 0.06;
+
+      // Subtle automatic turn-in look & G-load head sink while maneuvering
+      let tgtTurnYaw = 0, tgtTurnPitch = 0, tgtSink = 0;
+      if (!playerPlane.onGround && cockpitLookTargetYaw === 0) {
+        const pull = Math.max(0, playerPlane.angVelP - 0.14);
+        const push = Math.max(0, -playerPlane.angVelP - 0.25);
+        const rollMag = Math.max(0, Math.abs(playerPlane.angVelR) - 0.25) * Math.sign(playerPlane.angVelR);
+        _v3.set(1, 0, 0).applyQuaternion(playerPlane.quat); // _v3.y > 0 = left bank, < 0 = right bank
+        const fireDamp = (playerPlane.fireMG || playerPlane.fireCannon) ? 0.25 : 1.0;
+        tgtTurnPitch = THREE.MathUtils.clamp((pull * 0.20 - push * 0.06) * fireDamp, -0.05, 0.18);
+        tgtTurnYaw = THREE.MathUtils.clamp((_v3.y * Math.min(1.2, pull * 1.35) * 0.21 - rollMag * 0.045) * fireDamp, -0.21, 0.21);
+        tgtSink = THREE.MathUtils.clamp(-Math.max(0, (playerPlane.gLoad || 1) - 1.4) * 0.014, -0.065, 0);
+      }
+      const turnAlpha = Math.min(1, dt * (tgtTurnYaw === 0 && tgtTurnPitch === 0 ? 7.0 : 5.5));
+      turnLookYaw += (tgtTurnYaw - turnLookYaw) * turnAlpha;
+      turnLookPitch += (tgtTurnPitch - turnLookPitch) * turnAlpha;
+      headSinkY += (tgtSink - headSinkY) * Math.min(1, dt * 8.0);
+      if (Math.abs(turnLookYaw) < 0.0005 && tgtTurnYaw === 0) turnLookYaw = 0;
+      if (Math.abs(turnLookPitch) < 0.0005 && tgtTurnPitch === 0) turnLookPitch = 0;
+      if (Math.abs(headSinkY) < 0.0005 && tgtSink === 0) headSinkY = 0;
+
+      const leanY = (cockpitLookPitch / COCKPIT_LOOK_MAX_PITCH) * 0.06 + headSinkY;
+      const totalYaw = cockpitLookYaw + turnLookYaw;
+      const totalPitch = cockpitLookPitch + turnLookPitch;
       _v1.set(sx + leanX, 0.96 + sy + leanY, 0.08).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
       camera.position.copy(_v1);
-      if (cockpitLookYaw !== 0 || cockpitLookPitch !== 0) {
-        _lookEuler.set(cockpitLookPitch, cockpitLookYaw, 0, 'YXZ');
+      if (totalYaw !== 0 || totalPitch !== 0) {
+        _lookEuler.set(totalPitch, totalYaw, 0, 'YXZ');
         _lookQuat.setFromEuler(_lookEuler);
         camera.quaternion.copy(playerPlane.quat).multiply(_lookQuat);
       } else {
@@ -137,6 +163,7 @@ function animate(now) {
       camera.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
     } else {
       resetCockpitLook(true);
+      turnLookYaw = 0; turnLookPitch = 0; headSinkY = 0;
       _v1.set(sx, 3.2 + sy, 14.5).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
       _v3.set(0, 1, 0).applyQuaternion(playerPlane.quat);
       if (camera.position.distanceToSquared(_v1) > 10000) {
@@ -162,6 +189,7 @@ function animate(now) {
   } else {
     // Cinematic flyover camera in Hangar / Death screen
     resetCockpitLook(true);
+    turnLookYaw = 0; turnLookPitch = 0; headSinkY = 0;
     camera.up.set(0, 1, 0);
     menuOrbitAngle += dt * 0.12;
     if (playerPlane && !playerPlane.alive) {
