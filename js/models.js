@@ -2282,6 +2282,25 @@ function drawWarningLamp(ctx, x, y, label, active, onColor, offColor) {
   ctx.restore();
 }
 
+function drawDashCounter(ctx, x, y, w, h, label, valueText, color, activeGlow = false) {
+  ctx.save();
+  ctx.fillStyle = activeGlow ? '#281d0c' : '#0b1014';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = activeGlow ? '#ffb84d' : '#4a565e';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, w, h);
+  ctx.fillStyle = '#9aa8a0';
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, x + 10, y + h * 0.5 + 1);
+  ctx.fillStyle = color;
+  ctx.font = 'bold 18px monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText(valueText, x + w - 10, y + h * 0.5 + 1);
+  ctx.restore();
+}
+
 function updateCockpitInstruments(cockpit, plane) {
   const ctx = cockpit.dashCtx;
   const pal = cockpit.pal || COCKPIT_PALETTES.lw;
@@ -2302,19 +2321,14 @@ function updateCockpitInstruments(cockpit, plane) {
   } else if (cockpit.palKey === 'usaaf') {
     // USAAF yellow/black hazard stripe along lower instrument edge
     ctx.fillStyle = '#d4aa24';
-    ctx.fillRect(10, 366, 748, 10);
+    ctx.fillRect(10, 370, 748, 8);
     ctx.fillStyle = '#141618';
-    for (let sx = 10; sx < 758; sx += 28) ctx.fillRect(sx, 366, 14, 10);
+    for (let sx = 10; sx < 758; sx += 28) ctx.fillRect(sx, 370, 14, 8);
   }
 
   ctx.strokeStyle = 'rgba(255,255,255,0.14)';
   ctx.lineWidth = 3;
   ctx.strokeRect(8, 8, 752, 368);
-
-  // Subtle horizontal panel seam
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(12, 206); ctx.lineTo(756, 206); ctx.stroke();
 
   // --- TOP ROW (4 Primary Flight Instruments) ---
   const kmh = Math.round(plane.speed * 3.6);
@@ -2322,32 +2336,32 @@ function updateCockpitInstruments(cockpit, plane) {
   const stall = speedAngle(plane.stallReference);
   const cruiseEnd = speedAngle(plane.spec.maxSpeed);
   const overspeed = speedAngle(plane.spec.maxSpeed * 1.12);
-  drawAnalogGauge(ctx, 108, 106, 72, lbl.ias, kmh + '', speedAngle(plane.speed), plane.stallAmount > 0.4 || plane.speed > plane.spec.maxSpeed * 1.12, [
+  drawAnalogGauge(ctx, 108, 96, 68, lbl.ias, kmh + '', speedAngle(plane.speed), plane.stallAmount > 0.4 || plane.speed > plane.spec.maxSpeed * 1.12, [
     { start: speedAngle(0), end: stall, color: '#f28556' },
     { start: stall, end: cruiseEnd, color: '#56c992' },
     { start: cruiseEnd, end: overspeed, color: '#ffc758' },
     { start: overspeed, end: Math.PI * 0.25, color: '#ff5544' }
   ], bz.ias, pal.dialText, pal.needle);
 
-  // 2. Vertical Speed Indicator (VSI, Center-Left — swapped with Artificial Horizon so the horizon stays unobstructed)
+  // 2. Vertical Speed Indicator (VSI, Center-Left)
   const vsi = plane.vel ? plane.vel.y : 0;
   const vsiAng = Math.PI + Math.max(-1, Math.min(1, vsi / 35)) * (Math.PI * 0.72);
-  drawAnalogGauge(ctx, 294, 106, 70, lbl.vsi, (vsi >= 0 ? '+' : '') + vsi.toFixed(1), vsiAng, vsi < (plane.gearDown ? -10 : -28), null, bz.vsi, pal.dialText, pal.needle);
+  drawAnalogGauge(ctx, 294, 96, 66, lbl.vsi, (vsi >= 0 ? '+' : '') + vsi.toFixed(1), vsiAng, vsi < (plane.gearDown ? -10 : -28), null, bz.vsi, pal.dialText, pal.needle);
 
   // 3. Altimeter (Center-Right)
   const alt = Math.max(0, Math.round(plane.pos.y));
   const altAng = -Math.PI / 2 + ((alt % 1000) / 1000) * Math.PI * 2;
-  drawAnalogGauge(ctx, 480, 106, 72, lbl.alt, alt + 'm', altAng, !plane.gearDown && !plane.onGround && alt < 120, null, bz.alt, pal.dialText, pal.needle);
+  drawAnalogGauge(ctx, 480, 96, 68, lbl.alt, alt + 'm', altAng, !plane.gearDown && !plane.onGround && alt < 120, null, bz.alt, pal.dialText, pal.needle);
 
-  // 4. Artificial Horizon (Top-Right, fully unobstructed by the center HUD panel)
-  const hx = 658, hy = 106, hr = 74;
+  // 4. Artificial Horizon (Top-Right)
+  const hx = 658, hy = 96, hr = 70;
   ctx.save();
   ctx.fillStyle = bz.alt || '#2c3238';
   ctx.beginPath(); ctx.arc(hx, hy, hr + 5, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.clip();
   ctx.translate(hx, hy);
   ctx.rotate(-plane.rollAngle);
-  const pitchPx = Math.max(-56, Math.min(56, plane.pitchAngle * 95));
+  const pitchPx = Math.max(-54, Math.min(54, plane.pitchAngle * 92));
   ctx.fillStyle = '#2e82c4';
   ctx.fillRect(-110, -130 + pitchPx, 220, 130);
   ctx.fillStyle = '#7d5630';
@@ -2357,16 +2371,16 @@ function updateCockpitInstruments(cockpit, plane) {
   ctx.beginPath(); ctx.moveTo(-80, pitchPx); ctx.lineTo(80, pitchPx); ctx.stroke();
   ctx.lineWidth = 1.8;
   ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  for (const dy of [-32, -16, 16, 32]) {
-    const wBar = Math.abs(dy) === 32 ? 26 : 16;
+  for (const dy of [-30, -15, 15, 30]) {
+    const wBar = Math.abs(dy) === 30 ? 24 : 15;
     ctx.beginPath(); ctx.moveTo(-wBar, pitchPx + dy); ctx.lineTo(wBar, pitchPx + dy); ctx.stroke();
   }
   ctx.restore();
   ctx.strokeStyle = pal.needle;
   ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.moveTo(hx - 34, hy); ctx.lineTo(hx - 10, hy); ctx.lineTo(hx - 10, hy + 6);
-  ctx.moveTo(hx + 34, hy); ctx.lineTo(hx + 10, hy); ctx.lineTo(hx + 10, hy + 6);
+  ctx.moveTo(hx - 32, hy); ctx.lineTo(hx - 10, hy); ctx.lineTo(hx - 10, hy + 6);
+  ctx.moveTo(hx + 32, hy); ctx.lineTo(hx + 10, hy); ctx.lineTo(hx + 10, hy + 6);
   ctx.stroke();
   ctx.fillStyle = pal.needle;
   ctx.beginPath(); ctx.arc(hx, hy, 3.5, 0, Math.PI * 2); ctx.fill();
@@ -2374,32 +2388,81 @@ function updateCockpitInstruments(cockpit, plane) {
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.stroke();
 
-  // --- BOTTOM ROW (Compass, RPM, G-Meter, Temp + 3 Warning Lamps) ---
+  // --- MIDDLE STRIP: Mechanical Ammo Counters (MG, Cannon, optional Rear Gunner) ---
+  const infAmmo = (typeof inputOpts !== 'undefined' && inputOpts.infiniteAmmo) ||
+    (typeof gameMode !== 'undefined' && gameMode === 'practice');
+  const hasMG = plane.spec.mgAmmo > 0;
+  const hasCn = plane.spec.cannonAmmo > 0;
+  const hasRear = !!plane.spec.rearGun && (typeof gameMode === 'undefined' || gameMode !== 'practice');
+  const mgTxt = hasMG ? (infAmmo ? '∞' : String(plane.mgAmmo)) : '—';
+  const cnTxt = hasCn ? (infAmmo ? '∞' : String(plane.cannonAmmo)) : '—';
+  const ammoColor = (cur, max) => !max ? '#6a747c' : infAmmo ? pal.dialText
+    : cur <= 0 ? '#ff5544' : cur <= max * 0.2 ? '#ffb84d' : pal.dialText;
+  const cnLabel = (typeof currentLang !== 'undefined' && currentLang === 'en') ? 'CANNON' : 'KANONE';
+  const rearLabel = (typeof L === 'function' && L().rearLabel) ? L().rearLabel.toUpperCase() : 'REAR';
+
+  const stripY = 176, stripH = 34;
+  if (hasRear) {
+    const rearFire = plane.rearFlash > 0;
+    const rearVal = `${rearFire ? (typeof L === 'function' ? L().rearFire : 'FIRE') : 'AUTO'} · ${infAmmo ? '∞' : plane.rearAmmo}`;
+    const rearCol = rearFire ? '#ffb84d' : (!plane.rearAmmo && !infAmmo ? '#ff5544' : pal.dialText);
+    drawDashCounter(ctx, 36,  stripY, 210, stripH, 'MG',      mgTxt,   ammoColor(plane.mgAmmo, plane.spec.mgAmmo));
+    drawDashCounter(ctx, 266, stripY, 210, stripH, cnLabel,   cnTxt,   ammoColor(plane.cannonAmmo, plane.spec.cannonAmmo));
+    drawDashCounter(ctx, 496, stripY, 236, stripH, rearLabel, rearVal, rearCol, rearFire);
+  } else {
+    drawDashCounter(ctx, 96,  stripY, 268, stripH, 'MG',    mgTxt, ammoColor(plane.mgAmmo, plane.spec.mgAmmo));
+    drawDashCounter(ctx, 404, stripY, 268, stripH, cnLabel, cnTxt, ammoColor(plane.cannonAmmo, plane.spec.cannonAmmo));
+  }
+
+  // --- BOTTOM ROW (Compass, PWR, G-Meter, Temp + 3 Warning Lamps) ---
   _fwd.set(0, 0, -1).applyQuaternion(plane.quat);
   const hdgDeg = ((Math.round(Math.atan2(_fwd.x, -_fwd.z) * 180 / Math.PI) % 360) + 360) % 360;
   const hdgAng = -Math.PI / 2 + (hdgDeg * Math.PI) / 180;
-  drawAnalogGauge(ctx, 108, 294, 62, lbl.hdg, String(hdgDeg).padStart(3, '0') + '°', hdgAng, false, null, bz.hdg, pal.dialText, pal.needle);
+  drawAnalogGauge(ctx, 108, 286, 58, lbl.hdg, String(hdgDeg).padStart(3, '0') + '°', hdgAng, false, null, bz.hdg, pal.dialText, pal.needle);
 
   const output = plane.effThrottle * plane.enginePower;
   const thrAng = Math.PI * (-1.25 + 1.5 * output / plane.spec.wepMult);
-  drawAnalogGauge(ctx, 258, 294, 60, 'PWR', Math.round(output * 100) + '%', thrAng, !plane.enginePower || plane.wep, [
+  drawAnalogGauge(ctx, 258, 286, 56, 'PWR', Math.round(output * 100) + '%', thrAng, !plane.enginePower || plane.wep, [
     { start: Math.PI * (-1.25 + 1.5 / plane.spec.wepMult), end: Math.PI * 0.25, color: 'rgba(240,70,50,0.75)' }
   ], bz.rpm, pal.dialText, pal.needle);
 
   const gAng = -Math.PI / 2 + Math.max(-1, Math.min(1, (plane.gForce - 1) / 7)) * Math.PI * 0.8;
-  drawAnalogGauge(ctx, 408, 294, 60, lbl.g, plane.gForce.toFixed(1), gAng, Math.abs(plane.gForce) > Math.min(5.5, plane.wingGLimit), [
+  drawAnalogGauge(ctx, 408, 286, 56, lbl.g, plane.gForce.toFixed(1), gAng, Math.abs(plane.gForce) > Math.min(5.5, plane.wingGLimit), [
     { start: Math.PI * (-0.5 + (plane.wingGLimit - 1) / 7 * 0.8), end: Math.PI * 0.3, color: 'rgba(240,70,50,0.75)' }
   ], bz.g, pal.dialText, pal.needle);
 
   const tAng = -Math.PI * 0.75 + Math.max(0, Math.min(1, (plane.engineTemp - 40) / 85)) * Math.PI * 1.5;
-  drawAnalogGauge(ctx, 558, 294, 60, lbl.temp, Math.round(plane.engineTemp) + '°', tAng, plane.engineTemp > 105, [
+  drawAnalogGauge(ctx, 558, 286, 56, lbl.temp, Math.round(plane.engineTemp) + '°', tAng, plane.engineTemp > 105, [
     { start: Math.PI * 0.42, end: Math.PI * 0.75, color: 'rgba(240,65,45,0.80)' }
   ], bz.temp, pal.dialText, pal.needle);
 
   // 9. Status & Warning Lamp Bank
-  drawWarningLamp(ctx, 686, 240, 'STALL', plane.stallAmount > 0.4, '#ff2e22', '#2e1515');
-  drawWarningLamp(ctx, 686, 292, 'WEP',   !!plane.wep,           '#ffaa22', '#2d2414');
-  drawWarningLamp(ctx, 686, 344, 'FLAPS', !!plane.flaps,         '#38d868', '#152b1c');
+  drawWarningLamp(ctx, 686, 238, 'STALL', plane.stallAmount > 0.4, '#ff2e22', '#2e1515');
+  drawWarningLamp(ctx, 686, 286, 'WEP',   !!plane.wep,           '#ffaa22', '#2d2414');
+  drawWarningLamp(ctx, 686, 334, 'FLAPS', !!plane.flaps,         '#38d868', '#152b1c');
+
+  // --- LOWER STATUS STRIP: Runway / Approach Guide (only when on runway or final approach) ---
+  if (typeof computeRunwayGuide === 'function' && typeof getTerrainHeight === 'function') {
+    const agl = Math.max(0, plane.pos.y - Math.max(0, getTerrainHeight(plane.pos.x, plane.pos.z)) - 2.5);
+    const guide = computeRunwayGuide(plane, agl);
+    if (guide) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(7, 13, 18, 0.92)';
+      ctx.fillRect(36, 350, 696, 24);
+      const gColor = guide.state === 'ok' ? '#87f3ad'
+        : guide.state === 'caution' ? '#ffd479'
+        : guide.state === 'danger' ? '#ff8878' : '#a0e8ff';
+      ctx.strokeStyle = gColor;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(36, 350, 696, 24);
+      ctx.fillStyle = gColor;
+      ctx.font = 'bold 14px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(guide.text, 384, 363);
+      ctx.restore();
+    }
+  }
 
   cockpit.dashTex.needsUpdate = true;
 }

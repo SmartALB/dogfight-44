@@ -412,14 +412,12 @@ function updateMarkers() {
   }
 }
 
-function updateRunwayGuide(p, agl) {
-  const el = document.getElementById('fp-assist');
+function computeRunwayGuide(p, agl) {
   const labels = L().runway;
   const rolling = p.onGround && ((!p.wep && p.throttle <= 0.04) || !p.enginePower);
   const approach = !p.onGround && agl < 300 && p.vel.y <= 1 && p.nearRunway &&
     ((p.gearDown && (!p.spec.fixedGear || p.flaps)) || (agl < 90 && p.speed < 2 * p.spec.stallSpeed));
-  el.hidden = !p.onGround && !approach;
-  if (el.hidden) return;
+  if (!p.onGround && !approach) return null;
   let text, state = '';
   if (p.onGround) {
     text = rolling && p.speed > 2 ? labels.brake : `${labels.rotate} · ${Math.ceil(p.rotationSpeed * 3.6)} km/h`;
@@ -432,8 +430,7 @@ function updateRunwayGuide(p, agl) {
     state = issue === 'stable' ? 'ok' : (!p.gearDown || p.vel.y < -15 || speed < ref) ? 'danger' : 'caution';
     text = `${labels[issue]} · ${labels.target} ${min}–${max} · ${Math.round(agl)} m AGL`;
   }
-  if (el.textContent !== text) el.textContent = text;
-  if (el.className !== state) el.className = state;
+  return { text, state };
 }
 
 let nextTrafficDisplay = 0;
@@ -519,50 +516,17 @@ function updatePilotDisplay(p) {
 function updateHUD(dt) {
   if (!playerPlane) return;
   const p = playerPlane;
-  const kmh = Math.round(p.speed * 3.6);
   updatePilotDisplay(p);
   if (showAirTraffic && performance.now() >= nextTrafficDisplay) {
     renderAirTraffic();
     nextTrafficDisplay = performance.now() + 500;
   }
-  const alt = Math.max(0, Math.round(p.pos.y));
-  const aoaDeg = Math.round(p.aoa * 57.3);
-
-  document.getElementById('fp-ias').textContent = kmh;
-  document.getElementById('fp-ias').className = 'fp-v' + (p.stallAmount > 0.4 ? ' crit' : '');
-  document.getElementById('fp-alt').textContent = alt;
-  const vertical = document.getElementById('fp-vs');
-  vertical.textContent = (p.vel.y >= 0.05 ? '+' : '') + p.vel.y.toFixed(1);
-  vertical.className = 'fp-v' + (p.gearDown && p.vel.y < -10 ? ' warn' : '');
   const engineOut = p.enginePower === 0;
-  const engineOff = !engineOut && !p.engineRunning;
-  const engineStarting = !engineOut && p.engineStartTimer > 0;
-  const output = Math.round(100 * p.effThrottle * p.enginePower);
-  document.getElementById('fp-thr').textContent = engineStarting ? 'START'
-    : engineOff ? (currentLang === 'de' ? 'AUS' : 'OFF')
-    : `${p.wep ? 'WEP ' : ''}${output}%`;
-  document.getElementById('fp-power').style.width = `${Math.min(100, output)}%`;
-  document.getElementById('fp-thr').className = 'fp-v' + (engineOut ? ' crit' : (p.wep || engineStarting || engineOff) ? ' warn' : '');
-  const wingLimit = Math.min(p.parts.wingL, p.parts.wingR) <= 25 ? `/${p.wingGLimit.toFixed(1)}` : '';
-  document.getElementById('fp-g').textContent = `${p.gForce.toFixed(1)}${wingLimit} G · ${aoaDeg}°`;
-  document.getElementById('fp-g').className = 'fp-v' + (Math.abs(p.gForce) > Math.min(5.5, p.wingGLimit) ? ' warn' : '');
-  document.getElementById('fp-temp').textContent = `${Math.round(p.engineTemp)}°C`;
-  document.getElementById('fp-temp').className = 'fp-v' + (p.engineTemp > 105 ? ' crit' : '');
   document.getElementById('light-flaps').hidden = !p.flaps && !p.combatFlaps;
   const lightGear = document.getElementById('light-gear');
   const gearMoving = p.gearProgress > 0.01 && p.gearProgress < 0.99;
   lightGear.hidden = p.gearProgress <= 0.01;
   lightGear.style.opacity = gearMoving ? (Math.floor(performance.now() / 220) % 2 ? '0.35' : '1') : '1';
-  const infAmmo = inputOpts.infiniteAmmo || gameMode === 'practice';
-  const mgTxt = p.spec.mgAmmo > 0 ? (infAmmo ? '∞' : p.mgAmmo) : '—';
-  const cnTxt = p.spec.cannonAmmo > 0 ? (infAmmo ? '∞' : p.cannonAmmo) : '—';
-  document.getElementById('fp-ammo').textContent = `${mgTxt} / ${cnTxt}`;
-  document.getElementById('rear-status').hidden = !p.spec.rearGun || gameMode === 'practice';
-  if (p.spec.rearGun) {
-    const rear = document.getElementById('fp-rear');
-    rear.textContent = `${p.rearFlash > 0 ? L().rearFire : 'AUTO'} · ${infAmmo ? '∞' : p.rearAmmo}`;
-    rear.className = 'fp-v' + (p.rearFlash > 0 || (!p.rearAmmo && !infAmmo) ? ' warn' : '');
-  }
 
   const hpPct = Math.max(0, Math.round((p.hp / p.spec.hp) * 100));
   const hull = document.getElementById('fp-hp');
@@ -597,7 +561,6 @@ function updateHUD(dt) {
 
   // Warnings
   const groundH = Math.max(0, getTerrainHeight(p.pos.x, p.pos.z));
-  updateRunwayGuide(p, Math.max(0, p.pos.y - groundH - 2.5));
   document.getElementById('warn-stall').style.display = (!p.onGround && p.stallAmount > 0.42) ? 'block' : 'none';
   document.getElementById('warn-overspeed').style.display = p.speed > p.spec.maxSpeed * 1.12 ? 'block' : 'none';
   const engineWarning = document.getElementById('warn-temp');

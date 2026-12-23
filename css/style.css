@@ -137,25 +137,16 @@
     letter-spacing: 0; width: max-content; max-width: 100%; line-height: 1.4;
   }
 
-  /* Bottom-Left Flight Data */
+  /* Bottom-Right Airframe Damage Panel (never overlaps the 3D cockpit panel) */
   #flight-panel {
-    position: absolute; bottom: 16px; left: 16px;
+    position: absolute; bottom: 16px; right: 16px;
     background: linear-gradient(120deg,#0e2733ed,#07111de8); border: 1px solid #658592;
-    border-radius: 8px; padding: 12px; width: 290px;
+    border-radius: 8px; padding: 8px 10px; width: 224px;
     font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 12px;
-    line-height: 1.55; backdrop-filter: blur(4px);
+    line-height: 1.45; backdrop-filter: blur(4px);
+    box-shadow: 0 6px 24px #0006;
   }
-  .fp-primary { display: grid; grid-template-columns: repeat(3,1fr); margin-bottom: 6px; }
-  .fp-primary > div { text-align: center; font-size: 11px; }
-  .fp-primary > div + div { border-left: 1px solid #405463; }
-  .fp-primary strong { display: block; font-size: 22px; line-height: 1.25; color: #fff; }
-  #radar-course, #fp-thr:not(.crit,.warn) { color: #83e3f5; }
-  #fp-power { background: #74d9f0; }
-  #flight-panel .power-track { height: 3px; margin: 2px 0 6px; }
-  #fp-assist { color: #a0e8ff; font-weight: bold; font-size: 11px; background: #0005; padding: 5px 2px; margin-bottom: 5px; text-align: center; }
-  #fp-assist.ok { color: #87f3ad; }
-  #fp-assist.caution { color: #ffd479; }
-  #fp-assist.danger { color: #ff8878; }
+  #radar-course { color: #83e3f5; }
   .fp-row { display: flex; justify-content: space-between; gap: 4px; }
   .fp-k { color: #b9cdd5; }
   .fp-v { color: #f0ead6; font-weight: 600; }
@@ -273,21 +264,20 @@
   }
   @media (min-width: 961px) and (min-height: 541px) {
     body:not(.touch-mode) #flight-panel {
-      display: grid; grid-template-columns: 260px 236px; align-items: center; gap: 14px;
-      left: 50%; transform: translateX(-50%); bottom: clamp(14px, 3vh, 36px);
-      width: max-content; line-height: 1.4; box-shadow: 0 6px 24px #0006;
+      left: auto; right: 16px; transform: none; bottom: 16px;
+      width: 224px; line-height: 1.4; box-shadow: 0 6px 24px #0006;
     }
     body:not(.touch-mode) #airframe-status {
-      margin: 0; padding: 9px 10px; background: #05131ccc;
+      margin: 0; padding: 6px 8px; background: #05131ccc;
     }
-    body:not(.touch-mode) #fp-hp { font-size: 23px; }
-    body:not(.touch-mode) #airframe-status .bar-bg { height: 9px; margin: 6px 0 10px; }
-    body:not(.touch-mode) .parts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-    body:not(.touch-mode) .part-badge { font-size: 14px; padding: 6px; }
-    body:not(.touch-mode) .part-badge::after { height: 4px; margin-top: 4px; }
+    body:not(.touch-mode) #fp-hp { font-size: 20px; }
+    body:not(.touch-mode) #airframe-status .bar-bg { height: 8px; margin: 5px 0 8px; }
+    body:not(.touch-mode) .parts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    body:not(.touch-mode) .part-badge { font-size: 12px; padding: 5px; }
+    body:not(.touch-mode) .part-badge::after { height: 3px; margin-top: 3px; }
   }
   @media (max-width: 960px), (max-height: 540px) {
-    body:not(.touch-mode) #flight-panel { left: 8vw; }
+    body:not(.touch-mode) #flight-panel { left: auto; right: 12px; bottom: 12px; }
     #airframe-status { margin-top: 2px; }
     .part-badge::after { height: 2px; margin-top: 1px; }
   }
@@ -773,7 +763,7 @@
 
   /* Reposition Flight Panel & Killfeed in Touch Mode so they never overlap stick */
   body.touch-mode #flight-panel {
-    bottom: auto;
+    bottom: auto; right: auto;
     top: max(48px, calc(env(safe-area-inset-top) + 42px));
     left: max(10px, env(safe-area-inset-left));
     width: 210px; padding: 6px; font-size: 10px; line-height: 1.35;
@@ -799,9 +789,7 @@
       font-size: 9px; padding: 3px 6px;
     }
     .controls-summary { font-size: 11px; }
-    #flight-panel { width: 216px; font-size: 10px; line-height: 1.25; padding: 6px; }
-    .fp-primary > div, #fp-assist { font-size: 9px; }
-    .fp-primary strong { font-size: 16px; }
+    #flight-panel { width: 204px; font-size: 10px; line-height: 1.25; padding: 6px; }
     .part-badge { font-size: 9px; padding: 1px; }
     .touch-mini-btn { font-size: 10px; padding: 7px 5px; }
     body.touch-mode .hud-top { top: 44px; }
@@ -823,11 +811,8 @@
     #btn-fire-all { grid-row: 1 / 3; width: min(24vw, 96px); height: min(24vw, 96px); }
   }
   @media (max-height: 480px) and (orientation: landscape) {
-    body.touch-mode #flight-panel { width: 204px; padding: 4px; line-height: 1.15; }
-    body.touch-mode .fp-primary { margin-bottom: 2px; }
-    body.touch-mode #fp-assist { padding: 2px; margin: 0; font-size: 9px; }
-    body.touch-mode #flight-panel .power-track { margin: 1px 0; }
-    body.touch-mode .fp-row:has(#fp-g, #fp-hp) { display: none; }
+    body.touch-mode #flight-panel { width: 184px; padding: 4px; line-height: 1.15; }
+    body.touch-mode .fp-row:has(#fp-hp) { display: none; }
     body.touch-mode .parts-row { margin-top: 2px; }
     body.touch-mode .part-badge { font-size: 8px; }
     body.touch-mode .warn-badge { font-size: 10px; letter-spacing: 1px; }
@@ -860,26 +845,15 @@
   body.touch-mode #touch-stick-base { opacity: .42; }
   body.touch-mode #touch-stick-zone:active #touch-stick-base { opacity: .75; }
   .touch-fire-btn:not(.pressed), .touch-yaw-btn:not(.pressed), #touch-throttle { opacity: .65; }
-  body.touch-mode:not(.touch-details) :is(.hud-top, #killfeed, #leaderboard-hud, #air-traffic, .radar-label,
-      .power-track, .parts-row, .fp-primary > div:last-child, .fp-row:has(#fp-thr, #fp-g, #fp-temp)) {
+  body.touch-mode:not(.touch-details) :is(.hud-top, #killfeed, #leaderboard-hud, #air-traffic, .radar-label, .parts-row) {
     display: none;
   }
   body.touch-mode:not(.touch-details) #flight-panel {
     top: calc(max(10px, env(safe-area-inset-top)) + 39px);
     width: 126px; padding: 0; background: transparent; border: none;
     text-shadow: 0 1px 2px #000, 0 0 3px #000; backdrop-filter: none;
-    font-size: 10px; line-height: 1.25;
+    font-size: 10px; line-height: 1.25; box-shadow: none;
   }
-  body.touch-mode:not(.touch-details) .fp-primary {
-    display: flex; justify-content: space-between; margin-bottom: 1px;
-  }
-  body.touch-mode:not(.touch-details) .fp-primary > div { border: none; }
-  body.touch-mode:not(.touch-details) .fp-primary .fp-k { display: none; }
-  body.touch-mode:not(.touch-details) .fp-primary strong { font-size: 13px; }
-  body.touch-mode:not(.touch-details) .fp-primary strong::after { font-size: 9px; font-weight: normal; }
-  body.touch-mode:not(.touch-details) #fp-ias::after { content: ' km/h'; }
-  body.touch-mode:not(.touch-details) #fp-alt::after { content: ' m'; }
-  body.touch-mode:not(.touch-details) #lbl-ammo { font-size: 9px; color: #fff; }
   body.touch-mode:not(.touch-details) #airframe-status .fp-row { display: none; }
   body.touch-mode:not(.touch-details) #airframe-status .bar-bg { height: 2px; margin: 2px 0; opacity: .8; }
   body.touch-mode:not(.touch-details) .tgt-marker:not(.locked):is(.enemy, .friendly) { opacity: .68; }
