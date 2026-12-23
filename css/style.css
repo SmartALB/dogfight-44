@@ -165,12 +165,12 @@
   .bar-fill { height: 100%; transition: width 0.1s; }
   @keyframes blink { from { opacity: 1; } to { opacity: 0.35; } }
 
-  /* Bottom-Right Controls Hint */
+  /* Controls Hint (shown inside Pause Overlay) */
   #controls-hint {
-    position: absolute; bottom: 16px; right: 16px;
-    background: rgba(12, 17, 24, 0.65); border: 1px solid rgba(215, 195, 145, 0.2);
-    border-radius: 6px; padding: 8px 12px; font-size: 11px; color: #b8c0c8;
-    line-height: 1.5; text-align: right;
+    background: rgba(12, 17, 24, 0.78); border: 1px solid rgba(215, 195, 145, 0.25);
+    border-radius: 8px; padding: 12px 18px; margin-bottom: 18px;
+    font-size: 12px; color: #c8d0d8; line-height: 1.65; text-align: center;
+    max-width: min(680px, 90vw);
   }
   #controls-hint b { color: #e8d7a8; }
 
@@ -285,11 +285,9 @@
     body:not(.touch-mode) .parts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     body:not(.touch-mode) .part-badge { font-size: 14px; padding: 6px; }
     body:not(.touch-mode) .part-badge::after { height: 4px; margin-top: 4px; }
-    body:not(.touch-mode) #controls-hint { max-width: calc(50% - 298px); }
   }
   @media (max-width: 960px), (max-height: 540px) {
     body:not(.touch-mode) #flight-panel { left: 8vw; }
-    body:not(.touch-mode) #controls-hint { max-width: 40%; }
     #airframe-status { margin-top: 2px; }
     .part-badge::after { height: 2px; margin-top: 1px; }
   }
