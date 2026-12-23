@@ -862,8 +862,9 @@ class Aircraft {
     // Above ~45° climb (_fwd.y >= 0.72), shed the arcade thrust excess completely and cap remaining
     // climb thrust strictly below gravity so NO aircraft can sustain a 45°-90° climb even with WEP.
     // At moderate climb angles (15°-35°), calibrate sustained climb rate against each aircraft's
-    // historical climbRate (scaled up for brisk arcade-sim pacing) so relative ratios stay accurate
-    // instead of being dominated by low-drag top-speed tuning.
+    // historical climbRate (scaled up for brisk arcade-sim pacing). During high-speed zoom climbs
+    // (> 85% maxSpeed), fade excess-Vy braking and cap climbGravity at thrustAccel so kinetic energy
+    // converts cleanly into altitude; jets also retain extra high-speed zoom thrust (P = F * v).
     const steepFactor = _fwd.y > 0 ? Math.min(1, _fwd.y / 0.72) : 0;
     const maxClimbThrust = Math.min(thrustAccel * 0.085, 4.8);
     let climbGravity = 0;
@@ -872,8 +873,16 @@ class Aircraft {
       const climbBand = Math.sin(steepFactor * Math.PI);
       const targetVy = (s.climbRate || 15) * 5.125 * this.effThrottle * altPowerFactor * power * (1 - 0.75 * this.stallTipOver);
       const vyDiff = (vFwd * _fwd.y) - targetVy;
-      const climbTrim = Math.max(-thrustAccel * 1.8, Math.min(thrustAccel * 1.1, vyDiff * 3.2)) * climbBand;
-      climbGravity = steepCut + climbTrim;
+      const zoomFrac = Math.max(0, Math.min(1.2, (vFwd - s.maxSpeed * 0.85) / (s.maxSpeed * 0.25)));
+      const jetZoomKeep = s.jet ? Math.min(1, zoomFrac) * Math.max(0, thrustAccel - maxClimbThrust) * 0.55 : 0;
+      let climbTrim;
+      if (vyDiff > 0) {
+        const fade = Math.max(0.1, 1 - 0.85 * Math.min(1, zoomFrac));
+        climbTrim = Math.min(thrustAccel * 1.1 * fade, vyDiff * 3.2 * fade) * climbBand;
+      } else {
+        climbTrim = Math.max(-thrustAccel * 1.8, vyDiff * 3.2) * climbBand;
+      }
+      climbGravity = Math.min(thrustAccel, steepCut + climbTrim) - jetZoomKeep;
     }
     const acc = _v1.set(0, -9.81 * diveBoost, 0); // Gravity (real energy trade: climb loses speed, dive gains speed!)
     acc.addScaledVector(_fwd, thrustAccel - dragAccel - climbGravity);
