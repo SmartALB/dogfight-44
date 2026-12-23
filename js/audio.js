@@ -691,9 +691,12 @@ class SoundEngine {
     const now = this.ctx.currentTime;
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(player.quat);
     for (const af of airfields) {
-      const threatened = allPlanes.some(p => isFlakHostile(af.side, p) && !p.onGround &&
-        p.pos.y > af.y && p.pos.y < af.y + 1800 &&
-        Math.hypot(p.pos.x - af.x, p.pos.z - af.z) < 1200);
+      const neutralMode = typeof gameMode !== 'undefined' && gameMode === 'flight';
+      const threatened = neutralMode
+        ? (typeof isAirfieldFlakAlert === 'function' && isAirfieldFlakAlert(af.id))
+        : allPlanes.some(p => isFlakHostile(af, p) && !p.onGround &&
+            p.pos.y > af.y && p.pos.y < af.y + 1800 &&
+            Math.hypot(p.pos.x - af.x, p.pos.z - af.z) < 1200);
       let siren = this.airfieldSirens.get(af.id);
       if (!siren && !threatened) continue;
       if (!siren) {
@@ -713,8 +716,9 @@ class SoundEngine {
         siren = { osc, gain, panner, hold: 0, phase: 0 };
         this.airfieldSirens.set(af.id, siren);
       }
-      // Eight seconds of all-clear delay avoids chattering at the perimeter.
-      siren.hold = threatened ? 8 : Math.max(0, siren.hold - dt);
+      // Eight seconds of all-clear delay avoids chattering at the perimeter;
+      // in neutral multiplayer, the siren directly mirrors the 3-minute Flak alert state.
+      siren.hold = neutralMode ? (threatened ? 1 : 0) : (threatened ? 8 : Math.max(0, siren.hold - dt));
       siren.phase = (siren.phase + dt) % 6;
       const dx = af.x - player.pos.x, dy = af.y - player.pos.y, dz = af.z - player.pos.z;
       const distance = Math.hypot(dx, dy, dz);

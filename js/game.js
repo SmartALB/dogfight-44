@@ -62,7 +62,7 @@ function isSoloEnemyMode() {
 function displaySide(entity) {
   if (!entity) return 'axis';
   if (isSoloEnemyMode()) {
-    if (entity.isFlak) return isFlakHostile(entity.side, playerPlane) ? 'axis' : 'allied';
+    if (entity.isFlak) return isFlakHostile(entity.fb || entity.side, playerPlane) ? 'axis' : 'allied';
     return entity.isPlayer ? 'allied' : 'axis';
   }
   return entity.side;
@@ -236,7 +236,7 @@ async function startArena() {
 
   let nextId = 1;
   if (gameMode === 'flight') {
-    inputOpts.flakEnabled = false;
+    inputOpts.flakEnabled = true;
     inputOpts.infiniteAmmo = false;
     flight.start(invite);
   } else if (gameMode === 'duel') {
@@ -898,16 +898,11 @@ function applyLanguage(lang) {
   document.getElementById('warn-temp').textContent = tr.warnTemp;
   document.getElementById('warn-low').textContent = tr.warnLow;
 
-  document.getElementById('lbl-thr').textContent = tr.lblThr;
-  document.getElementById('lbl-g').textContent = tr.lblG;
-  document.getElementById('lbl-temp').textContent = tr.lblTemp;
   for (const key of ['flaps', 'gear']) {
     const light = document.getElementById('light-' + key);
     light.textContent = tr[key + 'Light'];
     light.setAttribute('aria-label', tr[key + 'Label']);
   }
-  document.getElementById('lbl-ammo').textContent = tr.lblAmmo;
-  document.getElementById('lbl-rear').textContent = tr.rearLabel;
   document.getElementById('lbl-hp').textContent = tr.lblHp;
   document.getElementById('pt-engine').textContent = tr.parts.engine;
   document.getElementById('pt-wingL').textContent = tr.parts.wingL;

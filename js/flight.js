@@ -89,6 +89,13 @@ const flight = (() => {
     const [type, life, value, ...coords] = packet;
     if (type === 'ping' && Number.isFinite(life)) return send(['pong', life]);
     if (type === 'pong') return s.log?.pong(life);
+    if (type === 'flak') {
+      const [, idx, hp, alert] = packet;
+      if (Number.isInteger(idx) && Number.isFinite(hp) && Number.isFinite(alert) && typeof syncFlakBattery === 'function') {
+        syncFlakBattery(idx, hp, alert, s.remote);
+      }
+      return;
+    }
     const r = s.remote;
     if (!r) return;
     if (type === 'down' && s.log && (life < s.remoteLife || (life === s.remoteLife && !r.alive))) {
@@ -372,6 +379,12 @@ const flight = (() => {
     shot(pos, vel, cannon) {
       if (arenaFlight.active) return arenaFlight.shot(pos, vel, cannon);
       return shot(pos, vel, cannon);
+    },
+    flak(fb) {
+      if (arenaFlight.active) return arenaFlight.flak(fb);
+      if (!session || typeof flakBatteries === 'undefined') return;
+      const idx = flakBatteries.indexOf(fb);
+      if (idx >= 0) send(['flak', idx, Math.max(0, Math.round(fb.hp)), Math.max(0, Math.round(fb.alertTimer || 0))]);
     },
     respawn(specId) {
       if (arenaFlight.active) return arenaFlight.respawn(specId);

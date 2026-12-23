@@ -377,6 +377,12 @@ const arenaFlight = (() => {
         const [, life, specId] = pkt;
         applySpawn(s, fromId, life, specId);
         broadcastCombat(s, ['spawn', fromId, life, specId], fromId);
+      } else if (type === 'flak') {
+        const [, idx, hp, alert] = pkt;
+        if (Number.isInteger(idx) && Number.isFinite(hp) && Number.isFinite(alert) && typeof syncFlakBattery === 'function') {
+          const fb = syncFlakBattery(idx, hp, alert, sender.plane);
+          if (fb) broadcastCombat(s, ['flak', idx, Math.max(0, Math.round(fb.hp)), Math.max(0, Math.round(fb.alertTimer || 0))], fromId);
+        }
       }
       return;
     }
@@ -440,6 +446,11 @@ const arenaFlight = (() => {
     } else if (type === 'spawn') {
       const [, peerId, life, specId] = pkt;
       if (peerId !== s.myId) applySpawn(s, peerId, life, specId);
+    } else if (type === 'flak') {
+      const [, idx, hp, alert] = pkt;
+      if (Number.isInteger(idx) && Number.isFinite(hp) && Number.isFinite(alert) && typeof syncFlakBattery === 'function') {
+        syncFlakBattery(idx, hp, alert, null);
+      }
     }
   }
 
@@ -585,6 +596,14 @@ const arenaFlight = (() => {
             if (other.id !== id && other.plane) {
               sendChannel(combatCh, ['join', other.id, other.plane.spec.id, other.plane.callsign, other.team, other.plane.kills, other.life,
                 false, other.plane.wingMarks, !other.plane.alive, other.proof, other.proof && other.pub]);
+            }
+          }
+          if (typeof flakBatteries !== 'undefined') {
+            for (let i = 0; i < flakBatteries.length; i++) {
+              const fb = flakBatteries[i];
+              if (!fb.alive || fb.hp < fb.maxHp || fb.alertTimer > 0) {
+                sendChannel(combatCh, ['flak', i, Math.max(0, Math.round(fb.hp)), Math.max(0, Math.round(fb.alertTimer || 0))]);
+              }
             }
           }
         };
@@ -901,6 +920,16 @@ const arenaFlight = (() => {
     return true;
   }
 
+  function flak(fb) {
+    const s = session;
+    if (!s || !s.ready || typeof flakBatteries === 'undefined') return;
+    const idx = flakBatteries.indexOf(fb);
+    if (idx < 0) return;
+    const pkt = ['flak', idx, Math.max(0, Math.round(fb.hp)), Math.max(0, Math.round(fb.alertTimer || 0))];
+    if (s.isHost) broadcastCombat(s, pkt);
+    else sendChannel(s.hostCombat, pkt);
+  }
+
   function isHostile(a, b) {
     const s = session;
     if (!s || a === b) return false;
@@ -910,7 +939,7 @@ const arenaFlight = (() => {
 
   window.addEventListener('pagehide', () => stop('left'));
   return {
-    start, stop, tick, display, shot, hit, down, respawn, isHostile,
+    start, stop, tick, display, shot, hit, down, respawn, flak, isHostile,
     damage() {},
     get active() { return !!session; },
     get ready() { return !!session?.ready; },

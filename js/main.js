@@ -136,9 +136,10 @@ function animate(now) {
         const rollMag = Math.max(0, Math.abs(playerPlane.angVelR) - 0.25) * Math.sign(playerPlane.angVelR);
         _v3.set(1, 0, 0).applyQuaternion(playerPlane.quat); // _v3.y > 0 = left bank, < 0 = right bank
         const fireDamp = (playerPlane.fireMG || playerPlane.fireCannon) ? 0.25 : 1.0;
-        tgtTurnPitch = THREE.MathUtils.clamp((pull * 0.20 - push * 0.06) * fireDamp, -0.05, 0.18);
-        tgtTurnYaw = THREE.MathUtils.clamp((_v3.y * Math.min(1.2, pull * 1.35) * 0.21 - rollMag * 0.045) * fireDamp, -0.21, 0.21);
-        tgtSink = THREE.MathUtils.clamp(-Math.max(0, (playerPlane.gLoad || 1) - 1.4) * 0.014, -0.065, 0);
+        // Keep turn-in look & G-sink subtle so the 3D instrument panel stays visible in hard turns
+        tgtTurnPitch = THREE.MathUtils.clamp((pull * 0.06 - push * 0.03) * fireDamp, -0.025, 0.045);
+        tgtTurnYaw = THREE.MathUtils.clamp((_v3.y * Math.min(1.2, pull * 1.1) * 0.09 - rollMag * 0.025) * fireDamp, -0.09, 0.09);
+        tgtSink = THREE.MathUtils.clamp(-Math.max(0, (playerPlane.gForce || 1) - 1.4) * 0.005, -0.022, 0);
       }
       const turnAlpha = Math.min(1, dt * (tgtTurnYaw === 0 && tgtTurnPitch === 0 ? 7.0 : 5.5));
       turnLookYaw += (tgtTurnYaw - turnLookYaw) * turnAlpha;

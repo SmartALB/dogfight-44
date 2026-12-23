@@ -1799,20 +1799,20 @@ function buildCockpit(spec) {
   dashTex.colorSpace = THREE.SRGBColorSpace;
 
   const dash = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.98, 0.46),
+    new THREE.PlaneGeometry(0.90, 0.39),
     new THREE.MeshBasicMaterial({ map: dashTex, depthTest: false, depthWrite: false })
   );
-  dash.position.set(0, 0.56, -0.58);
-  dash.rotation.x = -0.18;
+  dash.position.set(0, 0.655, -0.70);
+  dash.rotation.x = -0.15;
   dash.renderOrder = 10;
   g.add(dash);
 
   const dashFrameMat = interiorMat.clone();
   dashFrameMat.depthTest = false;
   dashFrameMat.depthWrite = false;
-  const dashFrame = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.52), dashFrameMat);
-  dashFrame.position.set(0, 0.56, -0.59);
-  dashFrame.rotation.x = -0.18;
+  const dashFrame = new THREE.Mesh(new THREE.PlaneGeometry(0.97, 0.44), dashFrameMat);
+  dashFrame.position.set(0, 0.655, -0.71);
+  dashFrame.rotation.x = -0.15;
   dashFrame.renderOrder = 9;
   g.add(dashFrame);
 
@@ -1820,17 +1820,17 @@ function buildCockpit(spec) {
   const coamingMat = dashMat.clone();
   coamingMat.depthTest = false;
   coamingMat.depthWrite = false;
-  const coaming = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.065, 0.36), coamingMat);
-  coaming.position.set(0, 0.80, -0.74);
+  const coaming = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.055, 0.34), coamingMat);
+  coaming.position.set(0, 0.855, -0.82);
   coaming.renderOrder = 11;
   g.add(coaming);
 
   const crashPadMat = padMat.clone();
   crashPadMat.depthTest = false;
   crashPadMat.depthWrite = false;
-  const crashPad = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.98, 8), crashPadMat);
+  const crashPad = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.92, 8), crashPadMat);
   crashPad.rotation.z = Math.PI / 2;
-  crashPad.position.set(0, 0.815, -0.56);
+  crashPad.position.set(0, 0.865, -0.66);
   crashPad.renderOrder = 12;
   g.add(crashPad);
 
@@ -2192,7 +2192,7 @@ function buildCockpit(spec) {
   return { group: g, dashCtx, dashTex, stickPivot, throttlePivot, flapsPivot, nation, pal, palKey };
 }
 
-function drawAnalogGauge(ctx, cx, cy, r, label, valueText, angleRad, warn, arcs = null, bezelCol = null, dialTextCol = '#f2e8c2', needleCol = '#ffd25a') {
+function drawAnalogGauge(ctx, cx, cy, r, label, valueText, angleRad, warn, arcs = null, bezelCol = null, dialTextCol = '#f2e8c2', needleCol = '#ffd25a', dialFace = '#0e1215', secondAngle = null) {
   ctx.save();
   // Outer machined bezel ring + 4 corner mounting screws
   ctx.fillStyle = bezelCol || '#2c3238';
@@ -2208,7 +2208,7 @@ function drawAnalogGauge(ctx, cx, cy, r, label, valueText, angleRad, warn, arcs 
   }
 
   // Deep instrument dial face
-  ctx.fillStyle = '#0e1215';
+  ctx.fillStyle = dialFace || '#0e1215';
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = warn ? '#ff5544' : (bezelCol || '#707982');
   ctx.lineWidth = 2.8;
@@ -2237,13 +2237,23 @@ function drawAnalogGauge(ctx, cx, cy, r, label, valueText, angleRad, warn, arcs 
     ctx.stroke();
   }
 
-  // Labels (nation-specific tint)
+  // Labels (aircraft/nation-specific tint)
   ctx.fillStyle = '#9aa8a0';
   ctx.font = 'bold 13px monospace';
   ctx.textAlign = 'center';
   ctx.fillText(label, cx, cy - r * 0.34);
 
-  // Needle + center cap
+  // Optional secondary needle (right engine on twin-engine aircraft)
+  if (secondAngle !== null) {
+    ctx.strokeStyle = '#6ce2ff';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(cx - Math.cos(secondAngle) * 8, cy - Math.sin(secondAngle) * 8);
+    ctx.lineTo(cx + Math.cos(secondAngle) * (r - 15), cy + Math.sin(secondAngle) * (r - 15));
+    ctx.stroke();
+  }
+
+  // Primary needle + center cap
   ctx.strokeStyle = warn ? '#ff4433' : needleCol;
   ctx.lineWidth = 3.2;
   ctx.beginPath();
@@ -2253,13 +2263,48 @@ function drawAnalogGauge(ctx, cx, cy, r, label, valueText, angleRad, warn, arcs 
   ctx.fillStyle = '#363c42';
   ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
   // Keep the digital window readable even when the needle crosses it.
-  ctx.font = 'bold 18px monospace';
+  ctx.font = 'bold 17px monospace';
   ctx.lineWidth = 5;
   ctx.strokeStyle = '#091116';
   ctx.strokeText(valueText, cx, cy + r * 0.56);
   ctx.fillStyle = warn ? '#ff7766' : dialTextCol;
   ctx.fillText(valueText, cx, cy + r * 0.56);
   ctx.restore();
+}
+
+function drawHorizonGauge(ctx, cx, cy, r, plane, bezelCol, needleCol, skyCol = '#2e82c4', groundCol = '#7d5630') {
+  ctx.save();
+  ctx.fillStyle = bezelCol || '#2c3238';
+  ctx.beginPath(); ctx.arc(cx, cy, r + 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+  ctx.translate(cx, cy);
+  ctx.rotate(-plane.rollAngle);
+  const pitchPx = Math.max(-r * 0.78, Math.min(r * 0.78, plane.pitchAngle * (r * 1.32)));
+  ctx.fillStyle = skyCol;
+  ctx.fillRect(-r * 1.6, -r * 1.9 + pitchPx, r * 3.2, r * 1.9);
+  ctx.fillStyle = groundCol;
+  ctx.fillRect(-r * 1.6, pitchPx, r * 3.2, r * 1.9);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.moveTo(-r * 1.1, pitchPx); ctx.lineTo(r * 1.1, pitchPx); ctx.stroke();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  for (const dy of [-r * 0.42, -r * 0.21, r * 0.21, r * 0.42]) {
+    const wBar = Math.abs(dy) > r * 0.3 ? r * 0.34 : r * 0.21;
+    ctx.beginPath(); ctx.moveTo(-wBar, pitchPx + dy); ctx.lineTo(wBar, pitchPx + dy); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.strokeStyle = needleCol;
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(cx - r * 0.45, cy); ctx.lineTo(cx - r * 0.14, cy); ctx.lineTo(cx - r * 0.14, cy + 5);
+  ctx.moveTo(cx + r * 0.45, cy); ctx.lineTo(cx + r * 0.14, cy); ctx.lineTo(cx + r * 0.14, cy + 5);
+  ctx.stroke();
+  ctx.fillStyle = needleCol;
+  ctx.beginPath(); ctx.arc(cx, cy, 3.2, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = bezelCol || '#9aa6b2';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
 }
 
 function drawWarningLamp(ctx, x, y, label, active, onColor, offColor) {
@@ -2282,124 +2327,297 @@ function drawWarningLamp(ctx, x, y, label, active, onColor, offColor) {
   ctx.restore();
 }
 
+function drawDashCounter(ctx, x, y, w, h, label, valueText, color, activeGlow = false) {
+  ctx.save();
+  ctx.fillStyle = activeGlow ? '#281d0c' : '#0b1014';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = activeGlow ? '#ffb84d' : '#4a565e';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, w, h);
+  ctx.fillStyle = '#9aa8a0';
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, x + 10, y + h * 0.5 + 1);
+  ctx.fillStyle = color;
+  ctx.font = 'bold 18px monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText(valueText, x + w - 10, y + h * 0.5 + 1);
+  ctx.restore();
+}
+
+// Per-aircraft 3D dashboard styling & gauge layout (all 30 WWII aircraft)
+const DASHBOARD_LAYOUTS = {
+  // Classic RAF Blind-Flying 6-Pack (IAS, Horizon, VSI / HDG, ALT, G) + right engine wing
+  raf6pack: {
+    ias:  [104, 96, 65], hor:  [280, 96, 68], vsi:  [456, 96, 64], alt:  [646, 96, 66],
+    hdg:  [104, 286, 56], g:   [256, 286, 55], pwr: [408, 286, 56], temp: [558, 286, 55],
+    lamps: [686, 238, 286, 334]
+  },
+  // Classic Luftwaffe asymmetric cockpit (IAS left, Horizon center-left, ALT center-right, VSI right)
+  lwStep: {
+    ias:  [106, 96, 66], hor:  [292, 96, 69], alt:  [478, 96, 66], vsi:  [656, 96, 64],
+    pwr:  [106, 286, 56], hdg: [256, 286, 56], temp:[408, 286, 56], g:   [558, 286, 55],
+    lamps: [686, 238, 286, 334]
+  },
+  // USAAF / US Navy flight cluster left, engine & G cluster below
+  usaRow: {
+    ias:  [108, 96, 67], alt:  [292, 96, 67], hor:  [478, 96, 69], vsi:  [658, 96, 64],
+    hdg:  [108, 286, 56], pwr: [258, 286, 56], temp:[408, 286, 56], g:   [558, 286, 55],
+    lamps: [686, 238, 286, 334]
+  },
+  // Twin-engine wide layout (prominent dual-needle L·R Power gauge in lower center)
+  twinWide: {
+    ias:  [104, 96, 66], hor:  [288, 96, 68], alt:  [472, 96, 66], vsi:  [654, 96, 64],
+    hdg:  [104, 286, 55], pwr: [272, 286, 60], temp:[436, 286, 55], g:   [578, 286, 53],
+    lamps: [692, 238, 286, 334]
+  },
+  // VVS & Japanese compact centered-horizon arrangement
+  vvsJp: {
+    vsi:  [104, 96, 64], ias:  [284, 96, 67], hor:  [468, 96, 68], alt:  [652, 96, 66],
+    hdg:  [108, 286, 56], g:   [258, 286, 55], pwr: [408, 286, 56], temp: [558, 286, 55],
+    lamps: [686, 238, 286, 334]
+  }
+};
+
+const VVS_LABELS = { ias: 'СКОР', alt: 'ВЫС', vsi: 'ВАР', hdg: 'КУРС', pwr: 'МОЩ', g: 'G', temp: 'Т°C' };
+const JP_LABELS  = { ias: 'KT/H', alt: 'ALT', vsi: 'CLB', hdg: 'HDG', pwr: 'PWR', g: 'G', temp: 'CYL°' };
+
+const DASHBOARD_CONFIGS = {
+  // RAF
+  spitfire:    { plate: 'SPITFIRE Mk.IX',  layout: 'raf6pack', trim: 'rafBox',  panelBg: '#485b44', subBg: '#141816', accent: '#7c9674', dialText: '#f2f4e6', needle: '#ffd45a' },
+  hurricane:   { plate: 'HURRICANE IIc',   layout: 'raf6pack', trim: 'wood',    panelBg: '#4f5242', subBg: '#191a16', accent: '#8e8664', dialText: '#f4ecd4', needle: '#f0c258', dialFace: '#141310' },
+  tempest:     { plate: 'TEMPEST Mk.V',    layout: 'raf6pack', trim: 'rivets',  panelBg: '#2c3832', subBg: '#111615', accent: '#628a74', dialText: '#dff8ea', needle: '#7ef0b4' },
+  typhoon:     { plate: 'TYPHOON Mk.IB',   layout: 'raf6pack', trim: 'armor',   panelBg: '#344038', subBg: '#141917', accent: '#c9a646', dialText: '#eef0dc', needle: '#ffbe48' },
+  mosquito:    { plate: 'MOSQUITO FB.VI',  layout: 'twinWide', trim: 'wood',    panelBg: '#3e4d3b', subBg: '#171b16', accent: '#9e845c', dialText: '#f0ecd8', needle: '#ffd264' },
+  beaufighter: { plate: 'BEAUFIGHTER X',   layout: 'twinWide', trim: 'armor',   panelBg: '#2e3838', subBg: '#131819', accent: '#68828a', dialText: '#e4eef0', needle: '#f2ba4e' },
+  // USAAF / US Navy
+  p51:         { plate: 'P-51D MUSTANG',   layout: 'usaRow',   trim: 'hazard',  panelBg: '#171c19', subBg: '#101412', accent: '#d4aa24', dialText: '#d4f6e4', needle: '#6cf0b8' },
+  p47:         { plate: 'P-47D JUG',       layout: 'usaRow',   trim: 'armor',   panelBg: '#2b3a28', subBg: '#141814', accent: '#d48a34', dialText: '#eef4dc', needle: '#ffad44', pwrLabel: 'BOOST' },
+  corsair:     { plate: 'F4U-1D CORSAIR',  layout: 'usaRow',   trim: 'navy',    panelBg: '#1b2a2e', subBg: '#0f171a', accent: '#5894b2', dialText: '#e2f4ff', needle: '#8ce2ff' },
+  p38:         { plate: 'P-38L LIGHTNING', layout: 'twinWide', trim: 'hazard',  panelBg: '#252e2b', subBg: '#121716', accent: '#9cb0b8', dialText: '#daf8ea', needle: '#72f4bc' },
+  a36:         { plate: 'A-36A APACHE',    layout: 'usaRow',   trim: 'hazard',  panelBg: '#363b29', subBg: '#171a13', accent: '#d8b436', dialText: '#f2f0d4', needle: '#ffd452' },
+  // Luftwaffe
+  bf109:       { plate: 'Bf 109 G-6',      layout: 'lwStep',   trim: 'rivets',  panelBg: '#1f242a', subBg: '#14181d', accent: '#d9c74a', dialText: '#f0ead8', needle: '#ffcf54' },
+  fw190:       { plate: 'Fw 190 A-8',      layout: 'lwStep',   trim: 'hood',    panelBg: '#23282e', subBg: '#15191f', accent: '#e0c03e', dialText: '#f2ebd6', needle: '#ffba42' },
+  ta152:       { plate: 'Ta 152 H-1',      layout: 'lwStep',   trim: 'highAlt', panelBg: '#1c242b', subBg: '#11171e', accent: '#56b4e6', dialText: '#e2f4ff', needle: '#72d8ff' },
+  me262:       { plate: 'Me 262 A-1a',     layout: 'twinWide', trim: 'highAlt', panelBg: '#151c24', subBg: '#0d131a', accent: '#48c8f0', dialText: '#d4f4ff', needle: '#66e4ff', pwrLabel: 'TURB' },
+  he162:       { plate: 'He 162 A-2',      layout: 'lwStep',   trim: 'wood',    panelBg: '#2b2824', subBg: '#15181c', accent: '#b89464', dialText: '#dff2ff', needle: '#6ee0ff', pwrLabel: 'TURB' },
+  me410:       { plate: 'Me 410 A-1',      layout: 'twinWide', trim: 'rivets',  panelBg: '#22282a', subBg: '#14191c', accent: '#c8b444', dialText: '#efe8d4', needle: '#f5c84e' },
+  hs129:       { plate: 'Hs 129 B-2',      layout: 'twinWide', trim: 'armor',   panelBg: '#2a2e30', subBg: '#16191b', accent: '#e0b832', dialText: '#f2e8cc', needle: '#ffaa38' },
+  // VVS (UdSSR)
+  yak3:        { plate: 'Як-3',            layout: 'vvsJp',    trim: 'rivets',  panelBg: '#3c5464', subBg: '#1b2832', accent: '#c8342c', dialText: '#f4f8fc', needle: '#ffffff', labels: VVS_LABELS },
+  yak9t:       { plate: 'Як-9Т · 37мм',    layout: 'vvsJp',    trim: 'armor',   panelBg: '#314454', subBg: '#16212a', accent: '#e03e32', dialText: '#f6f8fc', needle: '#ffdf78', labels: VVS_LABELS },
+  yak9u:       { plate: 'Як-9У',           layout: 'vvsJp',    trim: 'highAlt', panelBg: '#466272', subBg: '#1c2b35', accent: '#80d4f0', dialText: '#f2faff', needle: '#a8f0ff', labels: VVS_LABELS },
+  la7:         { plate: 'Ла-7',            layout: 'vvsJp',    trim: 'hood',    panelBg: '#414f58', subBg: '#1a2228', accent: '#d64438', dialText: '#f6f4ec', needle: '#ffda68', labels: VVS_LABELS },
+  la5fn:       { plate: 'Ла-5ФН',          layout: 'vvsJp',    trim: 'wood',    panelBg: '#464e50', subBg: '#1c2123', accent: '#a88456', dialText: '#f2eee0', needle: '#f6d470', labels: VVS_LABELS },
+  il2:         { plate: 'Ил-2 Штурмовик',  layout: 'vvsJp',    trim: 'armor',   panelBg: '#334236', subBg: '#172019', accent: '#c8a846', dialText: '#f0f2e6', needle: '#ffca54', labels: VVS_LABELS },
+  // Japan (IJN / IJA)
+  zero:        { plate: 'A6M5 零戦',       layout: 'vvsJp',    trim: 'rivets',  panelBg: '#283825', subBg: '#141c13', accent: '#c89e44', dialText: '#f5e8c2', needle: '#f2c852', labels: JP_LABELS, dialFace: '#121610' },
+  ki84:        { plate: 'Ki-84 疾風',      layout: 'vvsJp',    trim: 'hood',    panelBg: '#343323', subBg: '#181811', accent: '#d04a38', dialText: '#f6ebd0', needle: '#ffbe4a', labels: JP_LABELS, dialFace: '#14130f' },
+  ki61:        { plate: 'Ki-61 飛燕',      layout: 'lwStep',   trim: 'rivets',  panelBg: '#243028', subBg: '#131915', accent: '#5898c4', dialText: '#eef2dc', needle: '#ffd05c', labels: JP_LABELS },
+  n1k1:        { plate: 'N1K1-J 紫電',     layout: 'vvsJp',    trim: 'navy',    panelBg: '#1e3028', subBg: '#101a16', accent: '#48b88a', dialText: '#e6f5ea', needle: '#7ef0b8', labels: JP_LABELS },
+  ki44:        { plate: 'Ki-44 鍾馗',      layout: 'vvsJp',    trim: 'highAlt', panelBg: '#2e3324', subBg: '#161912', accent: '#e0a838', dialText: '#f6e8c4', needle: '#ffc848', labels: JP_LABELS },
+  ki51:        { plate: 'Ki-51 九九襲',    layout: 'vvsJp',    trim: 'wood',    panelBg: '#3b3626', subBg: '#1a1811', accent: '#b89448', dialText: '#f2e4bc', needle: '#e8b848', labels: JP_LABELS, dialFace: '#16140e' }
+};
+
 function updateCockpitInstruments(cockpit, plane) {
   const ctx = cockpit.dashCtx;
   const pal = cockpit.pal || COCKPIT_PALETTES.lw;
-  const lbl = pal.labels;
+  const cfg = DASHBOARD_CONFIGS[plane.spec.id] || DASHBOARD_CONFIGS.bf109;
+  const lay = DASHBOARD_LAYOUTS[cfg.layout] || DASHBOARD_LAYOUTS.lwStep;
+  const lbl = cfg.labels || pal.labels;
   const bz = pal.bezels || {};
+  const dialText = cfg.dialText || pal.dialText;
+  const needle = cfg.needle || pal.needle;
+  const dialFace = cfg.dialFace || '#0e1215';
 
-  // Nation-specific dashboard backing plate
-  ctx.fillStyle = pal.panelBg;
+  // 1. Aircraft-specific backing plate & trim architecture
+  ctx.fillStyle = cfg.panelBg || pal.panelBg;
   ctx.fillRect(0, 0, 768, 384);
 
-  if (cockpit.palKey === 'raf') {
-    // Classic RAF black "Blind-Flying 6-Pack" raised center sub-panel on Grey-Green metal!
-    ctx.fillStyle = '#151917';
-    ctx.fillRect(24, 16, 540, 352);
-    ctx.strokeStyle = '#6f876b';
+  if (cfg.trim === 'rafBox') {
+    // Classic RAF black "Blind-Flying 6-Pack" raised center sub-panel
+    ctx.fillStyle = cfg.subBg;
+    ctx.fillRect(22, 16, 524, 352);
+    ctx.strokeStyle = cfg.accent;
     ctx.lineWidth = 3;
-    ctx.strokeRect(24, 16, 540, 352);
-  } else if (cockpit.palKey === 'usaaf') {
+    ctx.strokeRect(22, 16, 524, 352);
+  } else if (cfg.trim === 'hood') {
+    // Stepped upper instrument hood (Fw 190 / La-7 / Ki-84)
+    ctx.fillStyle = cfg.subBg;
+    ctx.fillRect(26, 14, 716, 162);
+    ctx.strokeStyle = cfg.accent;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(26, 14, 716, 162);
+  } else if (cfg.trim === 'wood') {
+    // Wood/plywood side trim (He 162 / Hurricane / Mosquito / La-5FN / Ki-51)
+    ctx.fillStyle = '#4a3622';
+    ctx.fillRect(0, 0, 22, 384);
+    ctx.fillRect(746, 0, 22, 384);
+    ctx.fillStyle = cfg.subBg;
+    ctx.fillRect(26, 16, 716, 352);
+  } else if (cfg.trim === 'armor') {
+    // Heavy bolted armor frame (Il-2 / Hs 129 / P-47 / Typhoon / Beaufighter / Yak-9T)
+    ctx.fillStyle = cfg.subBg;
+    ctx.fillRect(22, 18, 724, 348);
+    ctx.strokeStyle = '#5c666a';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(14, 12, 740, 360);
+    ctx.fillStyle = '#8a9498';
+    for (let rx = 26; rx <= 742; rx += 56) {
+      ctx.beginPath(); ctx.arc(rx, 14, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx, 370, 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (cfg.trim === 'hazard') {
     // USAAF yellow/black hazard stripe along lower instrument edge
     ctx.fillStyle = '#d4aa24';
-    ctx.fillRect(10, 366, 748, 10);
+    ctx.fillRect(10, 370, 748, 8);
     ctx.fillStyle = '#141618';
-    for (let sx = 10; sx < 758; sx += 28) ctx.fillRect(sx, 366, 14, 10);
+    for (let sx = 10; sx < 758; sx += 28) ctx.fillRect(sx, 370, 14, 8);
+  } else if (cfg.trim === 'navy' || cfg.trim === 'highAlt') {
+    // Subtle recessed center panel with high-alt / naval accent trim
+    ctx.fillStyle = cfg.subBg;
+    ctx.fillRect(20, 16, 728, 352);
+    ctx.strokeStyle = cfg.accent;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(20, 16, 728, 352);
+  } else {
+    // Clean riveted metal surround
+    ctx.fillStyle = cfg.subBg;
+    ctx.fillRect(20, 16, 728, 352);
   }
 
   ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2.5;
   ctx.strokeRect(8, 8, 752, 368);
 
-  // Subtle horizontal panel seam
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(12, 206); ctx.lineTo(756, 206); ctx.stroke();
+  // Riveted aircraft type nameplate (top-center)
+  ctx.save();
+  ctx.fillStyle = '#101418';
+  ctx.fillRect(300, 3, 168, 17);
+  ctx.strokeStyle = cfg.accent || '#7c868e';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(300, 3, 168, 17);
+  ctx.fillStyle = cfg.accent || '#d8d4c4';
+  ctx.font = 'bold 11px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(cfg.plate, 384, 12);
+  ctx.restore();
 
-  // --- TOP ROW (4 Primary Flight Instruments) ---
+  // --- FLIGHT & ENGINE INSTRUMENTS (positioned per aircraft layout) ---
   const kmh = Math.round(plane.speed * 3.6);
   const speedAngle = speed => Math.PI * (-1.25 + 1.5 * Math.min(1, speed / (plane.spec.maxSpeed * 1.26)));
   const stall = speedAngle(plane.stallReference);
   const cruiseEnd = speedAngle(plane.spec.maxSpeed);
   const overspeed = speedAngle(plane.spec.maxSpeed * 1.12);
-  drawAnalogGauge(ctx, 108, 106, 72, lbl.ias, kmh + '', speedAngle(plane.speed), plane.stallAmount > 0.4 || plane.speed > plane.spec.maxSpeed * 1.12, [
+  drawAnalogGauge(ctx, lay.ias[0], lay.ias[1], lay.ias[2], lbl.ias, kmh + '', speedAngle(plane.speed), plane.stallAmount > 0.4 || plane.speed > plane.spec.maxSpeed * 1.12, [
     { start: speedAngle(0), end: stall, color: '#f28556' },
     { start: stall, end: cruiseEnd, color: '#56c992' },
     { start: cruiseEnd, end: overspeed, color: '#ffc758' },
     { start: overspeed, end: Math.PI * 0.25, color: '#ff5544' }
-  ], bz.ias, pal.dialText, pal.needle);
+  ], bz.ias, dialText, needle, dialFace);
 
-  // 2. Vertical Speed Indicator (VSI, Center-Left — swapped with Artificial Horizon so the horizon stays unobstructed)
   const vsi = plane.vel ? plane.vel.y : 0;
   const vsiAng = Math.PI + Math.max(-1, Math.min(1, vsi / 35)) * (Math.PI * 0.72);
-  drawAnalogGauge(ctx, 294, 106, 70, lbl.vsi, (vsi >= 0 ? '+' : '') + vsi.toFixed(1), vsiAng, vsi < (plane.gearDown ? -10 : -28), null, bz.vsi, pal.dialText, pal.needle);
+  drawAnalogGauge(ctx, lay.vsi[0], lay.vsi[1], lay.vsi[2], lbl.vsi, (vsi >= 0 ? '+' : '') + vsi.toFixed(1), vsiAng, vsi < (plane.gearDown ? -10 : -28), null, bz.vsi, dialText, needle, dialFace);
 
-  // 3. Altimeter (Center-Right)
   const alt = Math.max(0, Math.round(plane.pos.y));
   const altAng = -Math.PI / 2 + ((alt % 1000) / 1000) * Math.PI * 2;
-  drawAnalogGauge(ctx, 480, 106, 72, lbl.alt, alt + 'm', altAng, !plane.gearDown && !plane.onGround && alt < 120, null, bz.alt, pal.dialText, pal.needle);
+  drawAnalogGauge(ctx, lay.alt[0], lay.alt[1], lay.alt[2], lbl.alt, alt + 'm', altAng, !plane.gearDown && !plane.onGround && alt < 120, null, bz.alt, dialText, needle, dialFace);
 
-  // 4. Artificial Horizon (Top-Right, fully unobstructed by the center HUD panel)
-  const hx = 658, hy = 106, hr = 74;
-  ctx.save();
-  ctx.fillStyle = bz.alt || '#2c3238';
-  ctx.beginPath(); ctx.arc(hx, hy, hr + 5, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.clip();
-  ctx.translate(hx, hy);
-  ctx.rotate(-plane.rollAngle);
-  const pitchPx = Math.max(-56, Math.min(56, plane.pitchAngle * 95));
-  ctx.fillStyle = '#2e82c4';
-  ctx.fillRect(-110, -130 + pitchPx, 220, 130);
-  ctx.fillStyle = '#7d5630';
-  ctx.fillRect(-110, pitchPx, 220, 130);
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2.8;
-  ctx.beginPath(); ctx.moveTo(-80, pitchPx); ctx.lineTo(80, pitchPx); ctx.stroke();
-  ctx.lineWidth = 1.8;
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  for (const dy of [-32, -16, 16, 32]) {
-    const wBar = Math.abs(dy) === 32 ? 26 : 16;
-    ctx.beginPath(); ctx.moveTo(-wBar, pitchPx + dy); ctx.lineTo(wBar, pitchPx + dy); ctx.stroke();
+  drawHorizonGauge(ctx, lay.hor[0], lay.hor[1], lay.hor[2], plane, bz.alt || cfg.accent, needle);
+
+  // --- MIDDLE STRIP: Mechanical Ammo Counters (MG, Cannon, optional Rear Gunner) ---
+  const infAmmo = (typeof inputOpts !== 'undefined' && inputOpts.infiniteAmmo) ||
+    (typeof gameMode !== 'undefined' && gameMode === 'practice');
+  const hasMG = plane.spec.mgAmmo > 0;
+  const hasCn = plane.spec.cannonAmmo > 0;
+  const hasRear = !!plane.spec.rearGun && (typeof gameMode === 'undefined' || gameMode !== 'practice');
+  const mgTxt = hasMG ? (infAmmo ? '∞' : String(plane.mgAmmo)) : '—';
+  const cnTxt = hasCn ? (infAmmo ? '∞' : String(plane.cannonAmmo)) : '—';
+  const ammoColor = (cur, max) => !max ? '#6a747c' : infAmmo ? dialText
+    : cur <= 0 ? '#ff5544' : cur <= max * 0.2 ? '#ffb84d' : dialText;
+  const cnLabel = (typeof currentLang !== 'undefined' && currentLang === 'en') ? 'CANNON' : 'KANONE';
+  const rearLabel = (typeof L === 'function' && L().rearLabel) ? L().rearLabel.toUpperCase() : 'REAR';
+
+  const stripY = 176, stripH = 34;
+  if (hasRear) {
+    const rearFire = plane.rearFlash > 0;
+    const rearVal = `${rearFire ? (typeof L === 'function' ? L().rearFire : 'FIRE') : 'AUTO'} · ${infAmmo ? '∞' : plane.rearAmmo}`;
+    const rearCol = rearFire ? '#ffb84d' : (!plane.rearAmmo && !infAmmo ? '#ff5544' : dialText);
+    drawDashCounter(ctx, 36,  stripY, 210, stripH, 'MG',      mgTxt,   ammoColor(plane.mgAmmo, plane.spec.mgAmmo));
+    drawDashCounter(ctx, 266, stripY, 210, stripH, cnLabel,   cnTxt,   ammoColor(plane.cannonAmmo, plane.spec.cannonAmmo));
+    drawDashCounter(ctx, 496, stripY, 236, stripH, rearLabel, rearVal, rearCol, rearFire);
+  } else {
+    drawDashCounter(ctx, 96,  stripY, 268, stripH, 'MG',    mgTxt, ammoColor(plane.mgAmmo, plane.spec.mgAmmo));
+    drawDashCounter(ctx, 404, stripY, 268, stripH, cnLabel, cnTxt, ammoColor(plane.cannonAmmo, plane.spec.cannonAmmo));
   }
-  ctx.restore();
-  ctx.strokeStyle = pal.needle;
-  ctx.lineWidth = 3.5;
-  ctx.beginPath();
-  ctx.moveTo(hx - 34, hy); ctx.lineTo(hx - 10, hy); ctx.lineTo(hx - 10, hy + 6);
-  ctx.moveTo(hx + 34, hy); ctx.lineTo(hx + 10, hy); ctx.lineTo(hx + 10, hy + 6);
-  ctx.stroke();
-  ctx.fillStyle = pal.needle;
-  ctx.beginPath(); ctx.arc(hx, hy, 3.5, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#9aa6b2';
-  ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.stroke();
 
-  // --- BOTTOM ROW (Compass, RPM, G-Meter, Temp + 3 Warning Lamps) ---
+  // --- LOWER ROW: Compass, Power (dual L/R needles on twins!), G-Meter, Temp + Lamps ---
   _fwd.set(0, 0, -1).applyQuaternion(plane.quat);
   const hdgDeg = ((Math.round(Math.atan2(_fwd.x, -_fwd.z) * 180 / Math.PI) % 360) + 360) % 360;
   const hdgAng = -Math.PI / 2 + (hdgDeg * Math.PI) / 180;
-  drawAnalogGauge(ctx, 108, 294, 62, lbl.hdg, String(hdgDeg).padStart(3, '0') + '°', hdgAng, false, null, bz.hdg, pal.dialText, pal.needle);
+  drawAnalogGauge(ctx, lay.hdg[0], lay.hdg[1], lay.hdg[2], lbl.hdg, String(hdgDeg).padStart(3, '0') + '°', hdgAng, false, null, bz.hdg, dialText, needle, dialFace);
 
-  const output = plane.effThrottle * plane.enginePower;
-  const thrAng = Math.PI * (-1.25 + 1.5 * output / plane.spec.wepMult);
-  drawAnalogGauge(ctx, 258, 294, 60, 'PWR', Math.round(output * 100) + '%', thrAng, !plane.enginePower || plane.wep, [
-    { start: Math.PI * (-1.25 + 1.5 / plane.spec.wepMult), end: Math.PI * 0.25, color: 'rgba(240,70,50,0.75)' }
-  ], bz.rpm, pal.dialText, pal.needle);
+  const pwrLabel = cfg.pwrLabel || lbl.pwr || 'PWR';
+  if (plane.isTwin) {
+    const outL = plane.effThrottle * Math.max(0, plane.parts.engineL) / 100;
+    const outR = plane.effThrottle * Math.max(0, plane.parts.engineR) / 100;
+    const angL = Math.PI * (-1.25 + 1.5 * outL / plane.spec.wepMult);
+    const angR = Math.PI * (-1.25 + 1.5 * outR / plane.spec.wepMult);
+    const twinTxt = `${Math.round(outL * 100)}·${Math.round(outR * 100)}`;
+    drawAnalogGauge(ctx, lay.pwr[0], lay.pwr[1], lay.pwr[2], pwrLabel + ' L·R', twinTxt, angL,
+      !plane.enginePower || plane.parts.engineL <= 0 || plane.parts.engineR <= 0 || plane.wep, [
+        { start: Math.PI * (-1.25 + 1.5 / plane.spec.wepMult), end: Math.PI * 0.25, color: 'rgba(240,70,50,0.75)' }
+      ], bz.rpm, dialText, needle, dialFace, angR);
+  } else {
+    const output = plane.effThrottle * plane.enginePower;
+    const thrAng = Math.PI * (-1.25 + 1.5 * output / plane.spec.wepMult);
+    drawAnalogGauge(ctx, lay.pwr[0], lay.pwr[1], lay.pwr[2], pwrLabel, Math.round(output * 100) + '%', thrAng, !plane.enginePower || plane.wep, [
+      { start: Math.PI * (-1.25 + 1.5 / plane.spec.wepMult), end: Math.PI * 0.25, color: 'rgba(240,70,50,0.75)' }
+    ], bz.rpm, dialText, needle, dialFace);
+  }
 
   const gAng = -Math.PI / 2 + Math.max(-1, Math.min(1, (plane.gForce - 1) / 7)) * Math.PI * 0.8;
-  drawAnalogGauge(ctx, 408, 294, 60, lbl.g, plane.gForce.toFixed(1), gAng, Math.abs(plane.gForce) > Math.min(5.5, plane.wingGLimit), [
+  drawAnalogGauge(ctx, lay.g[0], lay.g[1], lay.g[2], lbl.g, plane.gForce.toFixed(1), gAng, Math.abs(plane.gForce) > Math.min(5.5, plane.wingGLimit), [
     { start: Math.PI * (-0.5 + (plane.wingGLimit - 1) / 7 * 0.8), end: Math.PI * 0.3, color: 'rgba(240,70,50,0.75)' }
-  ], bz.g, pal.dialText, pal.needle);
+  ], bz.g, dialText, needle, dialFace);
 
   const tAng = -Math.PI * 0.75 + Math.max(0, Math.min(1, (plane.engineTemp - 40) / 85)) * Math.PI * 1.5;
-  drawAnalogGauge(ctx, 558, 294, 60, lbl.temp, Math.round(plane.engineTemp) + '°', tAng, plane.engineTemp > 105, [
+  drawAnalogGauge(ctx, lay.temp[0], lay.temp[1], lay.temp[2], lbl.temp, Math.round(plane.engineTemp) + '°', tAng, plane.engineTemp > 105, [
     { start: Math.PI * 0.42, end: Math.PI * 0.75, color: 'rgba(240,65,45,0.80)' }
-  ], bz.temp, pal.dialText, pal.needle);
+  ], bz.temp, dialText, needle, dialFace);
 
-  // 9. Status & Warning Lamp Bank
-  drawWarningLamp(ctx, 686, 240, 'STALL', plane.stallAmount > 0.4, '#ff2e22', '#2e1515');
-  drawWarningLamp(ctx, 686, 292, 'WEP',   !!plane.wep,           '#ffaa22', '#2d2414');
-  drawWarningLamp(ctx, 686, 344, 'FLAPS', !!plane.flaps,         '#38d868', '#152b1c');
+  // Status & Warning Lamp Bank
+  const [lx, ly1, ly2, ly3] = lay.lamps;
+  drawWarningLamp(ctx, lx, ly1, 'STALL', plane.stallAmount > 0.4, '#ff2e22', '#2e1515');
+  drawWarningLamp(ctx, lx, ly2, 'WEP',   !!plane.wep,           '#ffaa22', '#2d2414');
+  drawWarningLamp(ctx, lx, ly3, plane.spec.autoCombatFlaps ? 'A-FLP' : 'FLAPS', !!(plane.flaps || plane.combatFlaps), '#38d868', '#152b1c');
+
+  // --- LOWER STATUS STRIP: Runway / Approach Guide (only when on runway or final approach) ---
+  if (typeof computeRunwayGuide === 'function' && typeof getTerrainHeight === 'function') {
+    const agl = Math.max(0, plane.pos.y - Math.max(0, getTerrainHeight(plane.pos.x, plane.pos.z)) - 2.5);
+    const guide = computeRunwayGuide(plane, agl);
+    if (guide) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(7, 13, 18, 0.92)';
+      ctx.fillRect(36, 350, 696, 24);
+      const gColor = guide.state === 'ok' ? '#87f3ad'
+        : guide.state === 'caution' ? '#ffd479'
+        : guide.state === 'danger' ? '#ff8878' : '#a0e8ff';
+      ctx.strokeStyle = gColor;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(36, 350, 696, 24);
+      ctx.fillStyle = gColor;
+      ctx.font = 'bold 14px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(guide.text, 384, 363);
+      ctx.restore();
+    }
+  }
 
   cockpit.dashTex.needsUpdate = true;
 }
