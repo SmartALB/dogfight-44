@@ -28,7 +28,23 @@ let mouseNdcX = 0, mouseNdcY = 0; // -1..1 screen NDC for Mouse-Aim
 let mousePxX = window.innerWidth * 0.5, mousePxY = window.innerHeight * 0.5;
 let mouseDownL = false, mouseDownR = false;
 let smoothPitch = 0, smoothRoll = 0, smoothYaw = 0;
+let cockpitLookTargetYaw = 0;
+let cockpitLookYaw = 0;
+let cockpitLookPitch = 0;
+let cockpitLookScrolledThisAlt = false;
+const COCKPIT_LOOK_STEP = 22.5 * Math.PI / 180;
+const COCKPIT_LOOK_MAX_YAW = 112.5 * Math.PI / 180;
+const COCKPIT_LOOK_MAX_PITCH = 26 * Math.PI / 180;
 let gameActive = false;
+
+function resetCockpitLook(instant = false) {
+  cockpitLookTargetYaw = 0;
+  cockpitLookScrolledThisAlt = false;
+  if (instant) {
+    cockpitLookYaw = 0;
+    cockpitLookPitch = 0;
+  }
+}
 let paused = false;
 
 // Touch & Gyroscope state
@@ -223,13 +239,21 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && gameActive && !paused && isTouchControlMode()) togglePause();
 });
 window.addEventListener('blur', () => {
+  keys['AltLeft'] = false;
+  keys['AltRight'] = false;
+  resetCockpitLook();
   mouseDownL = false;
   mouseDownR = false;
   resetTouchInputs();
 });
 
 window.addEventListener('keydown', (e) => {
+  const wasDown = !!keys[e.code];
   keys[e.code] = true;
+  if (gameActive && !paused && (e.code === 'AltLeft' || e.code === 'AltRight')) {
+    e.preventDefault();
+    if (!wasDown) cockpitLookScrolledThisAlt = false;
+  }
   if (gameActive && (e.code === 'KeyP' || e.code === 'Pause' || e.code === 'Escape')) {
     e.preventDefault();
     togglePause();
@@ -247,6 +271,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyG' && playerPlane && !playerPlane.onGround && !playerPlane.spec.fixedGear) { playerPlane.gearDown = !playerPlane.gearDown; }
   if (e.code === 'KeyC') {
     inputOpts.cameraMode = inputOpts.cameraMode === 'cockpit' ? 'chase' : 'cockpit';
+    if (inputOpts.cameraMode !== 'cockpit') resetCockpitLook(true);
     updateCameraVisibility();
   }
   if (e.code === 'KeyM') {
@@ -273,7 +298,15 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+  if (e.code === 'AltLeft' || e.code === 'AltRight') {
+    if (!cockpitLookScrolledThisAlt && cockpitLookTargetYaw !== 0) {
+      cockpitLookTargetYaw = 0;
+    }
+    cockpitLookScrolledThisAlt = false;
+  }
+});
 
 canvas.addEventListener('mousemove', (e) => {
   mousePxX = e.clientX;
@@ -304,6 +337,17 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('wheel', (e) => {
   if (!gameActive || paused || !playerPlane || !playerPlane.alive) return;
   e.preventDefault();
+  if (inputOpts.cameraMode === 'cockpit' && (e.altKey || keys['AltLeft'] || keys['AltRight'])) {
+    const dir = e.deltaY < 0 ? 1 : (e.deltaY > 0 ? -1 : 0);
+    if (dir !== 0) {
+      cockpitLookScrolledThisAlt = true;
+      cockpitLookTargetYaw = Math.max(
+        -COCKPIT_LOOK_MAX_YAW,
+        Math.min(COCKPIT_LOOK_MAX_YAW, cockpitLookTargetYaw + dir * COCKPIT_LOOK_STEP)
+      );
+    }
+    return;
+  }
   if (e.deltaY < 0) {
     if (playerPlane.throttle >= 0.995) {
       playerPlane.throttle = 1.0;
@@ -369,10 +413,15 @@ function readPlayerControls(p, dt) {
     if (targetRoll === 0)  outRoll  = curve(mx);
     if (targetPitch === 0) outPitch = curve(inputOpts.invertPitch ? my : -my);
   } else if (inputOpts.controlMode === 'mouseaim') {
-    // Unproject cursor into 3D world direction, convert into aircraft local frame
-    _aimRay.set(mouseNdcX, mouseNdcY, 0.5).unproject(camera).sub(camera.position).normalize();
-    const invQ = _qStep.copy(p.quat).invert();
-    _aimRay.applyQuaternion(invQ); // local: -Z forward, +Y up, +X right
+    // Unproject cursor into aircraft local frame (-Z forward, +Y up, +X right).
+    // In cockpit mode, project directly against the forward aircraft axis so freelook never yanks the plane.
+    if (inputOpts.cameraMode === 'cockpit') {
+      _aimRay.set(mouseNdcX, mouseNdcY, 0.5).applyMatrix4(camera.projectionMatrixInverse).normalize();
+    } else {
+      _aimRay.set(mouseNdcX, mouseNdcY, 0.5).unproject(camera).sub(camera.position).normalize();
+      const invQ = _qStep.copy(p.quat).invert();
+      _aimRay.applyQuaternion(invQ);
+    }
 
     const yawErr = Math.atan2(_aimRay.x, -_aimRay.z);   // + right
     const pitchErr = Math.atan2(_aimRay.y, -_aimRay.z); // + up

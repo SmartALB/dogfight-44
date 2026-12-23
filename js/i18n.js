@@ -383,7 +383,7 @@ const I18N = {
       `<b>W/S</b> o. <b>↑/↓</b> Nick · <b>A/D</b> o. <b>←/→</b> Roll · <b>Q/E</b> Seitenruder<br>` +
       `<b>Shift/Strg</b> o. <b>Mausrad</b> Schub · <b>Tab</b> WEP · <b>F</b> Kampfklappen · <b>G</b> Fahrwerk<br>` +
       `<b>Leertaste / LMB</b> MG · <b>X / B / RMB</b> Kanone<br>` +
-      `<b>M</b> Steuerung (<span id="hud-ctrl-mode">${ctrl}</span>) · <b>T</b> Ziel · <b>C</b> Ansicht · <b>H</b> Marker · <b>U</b> Ton · <b>P / Esc</b> Pause`,
+      `<b>M</b> Steuerung (<span id="hud-ctrl-mode">${ctrl}</span>) · <b>T</b> Ziel · <b>C</b> Ansicht · <b>Alt+Mausrad</b> Umschauen · <b>H</b> Marker · <b>U</b> Ton · <b>P / Esc</b> Pause`,
     controlsHintGamepad: () =>
       `<b>L-Stick</b> Nick & Roll · <b>R-Stick X / L1·R1</b> Ruder · <b>R-Stick Y / D-Pad</b> Schub<br>` +
       `<b>R2 / A</b> MG · <b>L2 / B</b> Kanone · <b>L3</b> WEP · <b>X</b> Klappen<br>` +
@@ -768,7 +768,7 @@ const I18N = {
       `<b>W/S</b> or <b>↑/↓</b> Pitch · <b>A/D</b> or <b>←/→</b> Roll · <b>Q/E</b> Rudder<br>` +
       `<b>Shift/Ctrl</b> or <b>Wheel</b> Throttle · <b>Tab</b> WEP · <b>F</b> Flaps · <b>G</b> Gear<br>` +
       `<b>Space / LMB</b> MG · <b>X / B / RMB</b> Cannon<br>` +
-      `<b>M</b> Controls (<span id="hud-ctrl-mode">${ctrl}</span>) · <b>T</b> Lock · <b>C</b> Cam · <b>H</b> HUD · <b>U</b> Mute · <b>P / Esc</b> Pause`,
+      `<b>M</b> Controls (<span id="hud-ctrl-mode">${ctrl}</span>) · <b>T</b> Lock · <b>C</b> Cam · <b>Alt+Wheel</b> Look · <b>H</b> HUD · <b>U</b> Mute · <b>P / Esc</b> Pause`,
     controlsHintGamepad: () =>
       `<b>L-Stick</b> Pitch & Roll · <b>R-Stick X / L1·R1</b> Rudder · <b>R-Stick Y / D-Pad</b> Throttle<br>` +
       `<b>R2 / A</b> MG · <b>L2 / B</b> Cannon · <b>L3</b> WEP · <b>X</b> Flaps<br>` +
