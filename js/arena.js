@@ -516,6 +516,25 @@ const arenaFlight = (() => {
     return candidates.length > 0 && candidates.every(line => /\btyp relay\b/.test(line));
   }
 
+  function signalWhenReady(s, pc, config, onReady) {
+    let sent = false, timer = null;
+    const finish = () => {
+      if (sent) return;
+      sent = true;
+      clearTimeout(timer);
+      pc.onicecandidate = null;
+      if (session !== s || pc.signalingState === 'closed' || !pc.localDescription) return;
+      onReady(pc.localDescription);
+    };
+    pc.onicecandidate = e => {
+      if (!e.candidate) return finish();
+      if (config.iceTransportPolicy === 'all' && !timer) {
+        // Don't let dropped STUN UDP (e.g. corporate firewalls) stall LAN host candidates.
+        timer = setTimeout(finish, 2500);
+      }
+    };
+  }
+
   function startHost(s, room) {
     s.myId = 0;
     s.team = room.mode === 'team' ? 'allied' : 'ffa';
@@ -572,17 +591,15 @@ const arenaFlight = (() => {
         combatCh.onmessage = e => { if (session === s) handleCombat(s, id, e.data); };
         flightCh.onmessage = e => { if (session === s) handleMotion(s, id, e.data, e.stamp); };
         if (link) return;
-        pc.onicecandidate = e => {
-          if (!e.candidate && session === s && pc.localDescription) {
-            if (!canSignal(pc, room.rtcConfig)) {
-              if (activeCount(s) === 1) return fail('turn');
-              s.signaling.clearPending(guestPub);
-              cleanup();
-              return;
-            }
-            s.signaling.sendOffer(guestPub, pc.localDescription.sdp);
+        signalWhenReady(s, pc, room.rtcConfig, desc => {
+          if (!canSignal(pc, room.rtcConfig)) {
+            if (activeCount(s) === 1) return fail('turn');
+            s.signaling.clearPending(guestPub);
+            cleanup();
+            return;
           }
-        };
+          s.signaling.sendOffer(guestPub, desc.sdp);
+        });
         try { await pc.setLocalDescription(); } catch { cleanup(); }
       },
       onAnswer: async (guestPub, desc) => {
@@ -623,12 +640,10 @@ const arenaFlight = (() => {
     flightCh.onmessage = e => { if (session === s) handleMotion(s, 0, e.data, e.stamp); };
     if (s.data) return;
 
-    pc.onicecandidate = e => {
-      if (!e.candidate && session === s && pc.localDescription) {
-        if (!canSignal(pc, room.rtcConfig)) return fail('turn');
-        s.signaling.publish(pc.localDescription.type, pc.localDescription.sdp);
-      }
-    };
+    signalWhenReady(s, pc, room.rtcConfig, desc => {
+      if (!canSignal(pc, room.rtcConfig)) return fail('turn');
+      s.signaling.publish(desc.type, desc.sdp);
+    });
     s.signaling = nostrArena.join(room, async desc => {
       if (session !== s) return;
       clearTimeout(s.timeout);

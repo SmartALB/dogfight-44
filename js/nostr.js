@@ -880,7 +880,7 @@ const nostrArena = (() => {
         const timer = setTimeout(() => {
           pendingGuests.delete(event.pubkey);
           callbacks.onTimeout(event.pubkey);
-        }, 15000);
+        }, 35000);
         pendingGuests.set(event.pubkey, timer);
         callbacks.onHello(event.pubkey, payload.proof?.pubkey);
       } else if (payload.type === 'answer' && pendingGuests.has(event.pubkey) && payload.sdp.startsWith('v=0')) {
