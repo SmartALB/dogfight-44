@@ -324,6 +324,7 @@ function updateProjectiles(dt) {
       for (let f = 0; f < flakBatteries.length; f++) {
         const fb = flakBatteries[f];
         if (!fb.alive || !canDamageFlak(p.owner, fb)) continue;
+        if (gameMode === 'flight' && !p.owner.isPlayer) continue;
         if (distSqPointToSegment(fb.pos, _prevProjPos, p.pos) < 85) {
           damageFlakBattery(fb, projectileImpactDamage(p) * (p.isCannon ? 1.5 : 0.9), p.owner);
           spawnParticle(p.pos, p.isCannon ? 'fire' : 'spark');
@@ -339,6 +340,7 @@ function updateProjectiles(dt) {
         for (let f = 0; f < flakBatteries.length; f++) {
           const fb = flakBatteries[f];
           if (!fb.alive || !canDamageFlak(p.owner, fb)) continue;
+          if (gameMode === 'flight' && !p.owner.isPlayer) continue;
           if (fb.basePos.distanceToSquared(p.pos) < 225) { // ~15m splash radius
             damageFlakBattery(fb, p.dmg * 0.75, p.owner);
           }
@@ -510,19 +512,57 @@ function clearFlakShells() {
   flakShells.length = 0;
 }
 
-function isFlakHostile(fbSide, plane) {
-  if (!plane || !plane.alive) return false;
-  if (gameMode === 'practice' || gameMode === 'ffa') return false;
-  return plane.side !== fbSide;
+const FLAK_NEUTRAL_ALERT_SECONDS = 3 * 60;
+
+function isPlaneOnAirfield(plane) {
+  if (!plane) return false;
+  const onGround = plane.onGround ||
+    (typeof groundSurfaceY === 'function' && plane.pos.y <= groundSurfaceY(plane.pos.x, plane.pos.z) + 3.5 && plane.speed < 25);
+  return onGround && typeof getAirfieldAt === 'function' && !!getAirfieldAt(plane.pos.x, plane.pos.z);
 }
 
-function canFlakHit(side, plane) {
-  return isFlakHostile(side, plane) || (gameMode === 'team' && inputOpts.friendlyFire);
+function isAirfieldFlakAlert(airfieldIdOrName) {
+  if (typeof flakBatteries === 'undefined') return false;
+  return flakBatteries.some(fb =>
+    fb.alive && (fb.airfieldId === airfieldIdOrName || fb.airfieldName === airfieldIdOrName) && fb.alertTimer > 0
+  );
+}
+
+function alertAirfieldFlak(airfieldIdOrName, seconds = FLAK_NEUTRAL_ALERT_SECONDS) {
+  if (typeof flakBatteries === 'undefined') return;
+  for (const fb of flakBatteries) {
+    if (fb.airfieldId === airfieldIdOrName || fb.airfieldName === airfieldIdOrName) {
+      fb.alertTimer = Math.max(fb.alertTimer || 0, seconds);
+    }
+  }
+}
+
+function isFlakHostile(fbOrSide, plane) {
+  if (!plane || !plane.alive) return false;
+  if (gameMode === 'practice' || gameMode === 'ffa') return false;
+  if (gameMode === 'flight') {
+    if (isPlaneOnAirfield(plane)) return false;
+    if (fbOrSide && typeof fbOrSide === 'object') {
+      if ('alertTimer' in fbOrSide) return fbOrSide.alertTimer > 0;
+      if ('id' in fbOrSide) return isAirfieldFlakAlert(fbOrSide.id);
+    }
+    return false;
+  }
+  const side = (fbOrSide && typeof fbOrSide === 'object') ? fbOrSide.side : fbOrSide;
+  return plane.side !== side;
+}
+
+function canFlakHit(sideOrFb, plane) {
+  if (gameMode === 'flight') {
+    return !!plane && plane.alive && !isPlaneOnAirfield(plane);
+  }
+  return isFlakHostile(sideOrFb, plane) || (gameMode === 'team' && inputOpts.friendlyFire);
 }
 
 function canDamageFlak(owner, fb) {
-  if (gameMode === 'flight' || gameMode === 'ffa') return false;
+  if (gameMode === 'ffa') return false;
   if (!owner || owner.isFlak) return false;
+  if (gameMode === 'flight') return true;
   if (gameMode === 'practice') return owner.isPlayer;
   return owner.side !== fb.side;
 }
@@ -588,10 +628,29 @@ function checkFlakContact(plane, dt) {
 
 const FLAK_RESPAWN_SECONDS = 4 * 60;
 
-function damageFlakBattery(fb, dmg, attacker, collision = false) {
+function syncFlakBattery(idx, hp, alertSeconds, attacker = null) {
+  if (typeof flakBatteries === 'undefined' || idx < 0 || idx >= flakBatteries.length) return null;
+  const fb = flakBatteries[idx];
+  const clampedHp = Math.max(0, Math.min(fb.maxHp, hp));
+  const clampedAlert = Math.max(0, Math.min(FLAK_NEUTRAL_ALERT_SECONDS, alertSeconds));
+  if (clampedAlert > 0) alertAirfieldFlak(fb.airfieldId || fb.airfieldName, clampedAlert);
+  if (fb.alive && clampedHp < fb.hp) {
+    damageFlakBattery(fb, fb.hp - clampedHp, attacker, false, true);
+  } else if (!fb.alive && clampedHp > 0) {
+    resetFlakBattery(fb);
+    fb.hp = clampedHp;
+    fb.alertTimer = clampedAlert;
+  }
+  return fb;
+}
+
+function damageFlakBattery(fb, dmg, attacker, collision = false, fromNetwork = false) {
   if (!fb.alive) return;
+  if (gameMode === 'flight') {
+    alertAirfieldFlak(fb.airfieldId || fb.airfieldName, FLAK_NEUTRAL_ALERT_SECONDS);
+  }
   fb.hp -= dmg;
-  if (attacker && attacker.isPlayer && !collision) {
+  if (attacker && attacker.isPlayer && !collision && !fromNetwork) {
     practiceStats.hits++;
     if (gameMode === 'practice') updateScoreUI();
     sound.playHit(false);
@@ -610,17 +669,20 @@ function damageFlakBattery(fb, dmg, attacker, collision = false) {
     if (attacker) {
       const sideCls = typeof displaySide === 'function' ? displaySide(attacker) : attacker.side;
       addKillFeed(`${attacker.callsign} 💥 ${fb.airfieldName} · ${L().flakDestroyed}`, sideCls);
-      const hostileFlak = collision ? attacker.side !== fb.side : canDamageFlak(attacker, fb);
+      const hostileFlak = collision ? (gameMode === 'flight' || attacker.side !== fb.side) : canDamageFlak(attacker, fb);
       if (attacker.isPlayer && hostileFlak && typeof showKillBanner === 'function') {
         const dist = Math.round(attacker.pos.distanceTo(fb.pos));
         showKillBanner(L().killBannerFlak, fb.airfieldName, `${L().flakDestroyed} · ${dist} m`);
       }
-      if (attacker.isPlayer && hostileFlak &&
+      if (gameMode !== 'flight' && attacker.isPlayer && hostileFlak &&
           typeof triggerKillMine === 'function') {
         triggerKillMine(attacker, fb, 'flak-destroyed', 'flak');
         attacker.shotsSinceLastKill = 0;
       }
     }
+  }
+  if (gameMode === 'flight' && !fromNetwork && typeof flight !== 'undefined' && flight.flak) {
+    flight.flak(fb);
   }
 }
 
@@ -650,6 +712,7 @@ function fireFlakTracer(fb, targetPos) {
     isFlak: true,
     isPlayer: false,
     side: fb.side,
+    fb,
     callsign: `${fb.airfieldName} ${L().flakLabel}`
   };
   projectiles.push({
@@ -715,6 +778,7 @@ function updateFlak(dt) {
       for (let j = 0; j < planes.length; j++) {
         const tgt = planes[j];
         if (!tgt.alive) continue;
+        if (gameMode === 'flight' && !tgt.isPlayer) continue;
         if (!canFlakHit(sh.side, tgt)) continue;
         const d = bp.distanceTo(tgt.pos);
         if (d < 48) {
@@ -732,6 +796,7 @@ function updateFlak(dt) {
   // 2. Update each ground Flak emplacement (destroyed smoke, targeting, firing)
   for (let i = 0; i < flakBatteries.length; i++) {
     const fb = flakBatteries[i];
+    if (fb.alertTimer > 0) fb.alertTimer = Math.max(0, fb.alertTimer - dt);
     if (!fb.alive) {
       fb.respawnTimer -= dt;
       if (fb.respawnTimer <= 0) {
@@ -750,13 +815,14 @@ function updateFlak(dt) {
     }
 
     if (gameMode === 'practice') continue;
+    if (gameMode === 'flight' && !(fb.alertTimer > 0)) continue;
 
     // Acquire closest hostile plane within horizontal 2400m & altitude 4600m
     let bestTgt = null;
     let bestDistSq = 2400 * 2400;
     for (let j = 0; j < planes.length; j++) {
       const pl = planes[j];
-      if (!isFlakHostile(fb.side, pl)) continue;
+      if (!isFlakHostile(fb, pl)) continue;
       if (pl.pos.y > 4600 || pl.pos.y < fb.basePos.y + 15) continue;
       const dx = pl.pos.x - fb.pos.x;
       const dz = pl.pos.z - fb.pos.z;

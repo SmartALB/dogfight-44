@@ -425,7 +425,7 @@ class Aircraft {
   }
 
   serviceOnGround(af, dt) {
-    if (!af || af.side !== this.side || this.speed !== 0) {
+    if (!af || (gameMode !== 'flight' && af.side !== this.side) || this.speed !== 0) {
       this.repairing = false;
       return;
     }

@@ -62,7 +62,7 @@ function isSoloEnemyMode() {
 function displaySide(entity) {
   if (!entity) return 'axis';
   if (isSoloEnemyMode()) {
-    if (entity.isFlak) return isFlakHostile(entity.side, playerPlane) ? 'axis' : 'allied';
+    if (entity.isFlak) return isFlakHostile(entity.fb || entity.side, playerPlane) ? 'axis' : 'allied';
     return entity.isPlayer ? 'allied' : 'axis';
   }
   return entity.side;
@@ -236,7 +236,7 @@ async function startArena() {
 
   let nextId = 1;
   if (gameMode === 'flight') {
-    inputOpts.flakEnabled = false;
+    inputOpts.flakEnabled = true;
     inputOpts.infiniteAmmo = false;
     flight.start(invite);
   } else if (gameMode === 'duel') {

@@ -79,13 +79,14 @@ function updateRadar() {
     const dz = af.z - playerPlane.pos.z;
     const rx = dx * Math.cos(-hdg) - dz * Math.sin(-hdg);
     const rz = dx * Math.sin(-hdg) + dz * Math.cos(-hdg);
-    const home = af.side === playerPlane.side;
+    const neutral = gameMode === 'flight';
+    const home = neutral || af.side === playerPlane.side;
     const distance = Math.hypot(rx, rz);
     if (!home && distance > range) continue;
     const scale = Math.min(r / range, (r - 10) / Math.max(1, distance));
     ctx.save();
     ctx.translate(cx + rx * scale, cy + rz * scale);
-    ctx.strokeStyle = home ? '#83ffcc' : '#ff9480';
+    ctx.strokeStyle = neutral ? '#a8e6ff' : (home ? '#83ffcc' : '#ff9480');
     ctx.lineWidth = 1.6;
     if (home) {
       ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.stroke();
@@ -302,7 +303,7 @@ function updateMarkers() {
       const sy = (-_v1.y * 0.5 + 0.5) * h;
       if (sx < -30 || sx > w + 30 || sy < -30 || sy > h + 30) continue;
 
-      const hostileFlak = isFlakHostile(fb.side, playerPlane);
+      const hostileFlak = isFlakHostile(fb, playerPlane);
       const hpPct = Math.max(0, Math.round((fb.hp / fb.maxHp) * 100));
       const div = document.createElement('div');
       const flakSide = isSoloEnemyMode() ? (hostileFlak ? 'axis' : 'allied') : fb.side;

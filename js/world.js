@@ -231,6 +231,7 @@ function resetFlakBattery(fb) {
   fb.cooldown = 1.0 + Math.random() * 2.4;
   fb.lightCd = 0.5 + Math.random() * 0.9;
   fb.burstLeft = 0;
+  fb.alertTimer = 0;
   fb.turretGroup.visible = true;
   fb.craterMesh.visible = false;
 }
@@ -419,6 +420,7 @@ function createWorld() {
       scene.add(fg);
       flakBatteries.push({
         id: `${af.id}-flak-${fIdx}`,
+        airfieldId: af.id,
         airfieldName: af.name,
         side: af.side,
         pos: new THREE.Vector3(wx, wy + 3.2, wz),
@@ -431,6 +433,7 @@ function createWorld() {
         maxHp: FLAK_MAX_HP,
         alive: true,
         respawnTimer: 0,
+        alertTimer: 0,
         cooldown: 1.0 + Math.random() * 2.4,
         lightCd: 0.5 + Math.random() * 0.9,
         burstLeft: 0,
