@@ -177,7 +177,7 @@ function createHarness() {
 
   const announcer = nostrArena.announce(room);
   assert.ok(announcer, 'announce should return controller for preset public Nostr room');
-  assert.equal(sockets.length, 3, 'should connect to all 3 lobby relays');
+  assert.equal(sockets.length, 2, 'should connect to all 2 lobby relays');
   sockets[0].onopen();
   assert.equal(sockets[0].sent.length, 1);
   const [op, nostrEvent] = h.parse(sockets[0].sent[0]);

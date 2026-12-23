@@ -5,7 +5,7 @@
 const pilotID = (() => {
   const { SimplePool, BunkerSigner, createNostrConnectURI, generateSecretKey,
     getPublicKey, verifyEvent, npubEncode, qrcode } = DuelCrypto;
-  const relays = ['wss://relay.primal.net', 'wss://relay.damus.io'];
+  const relays = ['wss://relay.primal.net'];
   const profileRelays = [...relays, 'wss://purplepag.es', 'wss://nos.lol'];
   const legacy = 'dogfight44_amber_v1';
   const hex = /^[a-f0-9]{64}$/;

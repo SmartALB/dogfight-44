@@ -70,7 +70,7 @@ const { pathToFileURL } = require('node:url');
         };
         window.WebSocket = class extends WebSocket {
           constructor(url) {
-            if (window.mockSignerSocket && ['relay.primal.net', 'relay.damus.io', 'signer.invalid'].includes(new URL(url).hostname))
+            if (window.mockSignerSocket && ['relay.primal.net', 'signer.invalid'].includes(new URL(url).hostname))
               return window.mockSignerSocket(url);
             if (url !== 'ws://127.0.0.1:${relay.address().port}/') throw Error('Unexpected relay');
             super(url);
@@ -247,7 +247,7 @@ const { pathToFileURL } = require('node:url');
                 if (!filter.authors) reply('connect',respond ? secret : 'wrong');
               }
             };
-            queueMicrotask(() => offline || url.includes('damus') ? socket.onerror() : socket.onopen());
+            queueMicrotask(() => offline ? socket.onerror() : socket.onopen());
             return socket;
           };
           let bunkerConnected = false;
