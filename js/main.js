@@ -106,6 +106,7 @@ function animate(now) {
     const sy = (Math.random() - 0.5) * shake;
 
     if (inputOpts.cameraMode === 'cockpit') {
+      if (!keys['AltLeft'] && !keys['AltRight']) cockpitLookTargetYaw = 0;
       const absYaw = Math.abs(cockpitLookTargetYaw);
       let targetPitch = 0;
       if (absYaw <= Math.PI * 0.5) {

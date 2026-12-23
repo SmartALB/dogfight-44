@@ -31,7 +31,6 @@ let smoothPitch = 0, smoothRoll = 0, smoothYaw = 0;
 let cockpitLookTargetYaw = 0;
 let cockpitLookYaw = 0;
 let cockpitLookPitch = 0;
-let cockpitLookScrolledThisAlt = false;
 const COCKPIT_LOOK_STEP = 22.5 * Math.PI / 180;
 const COCKPIT_LOOK_MAX_YAW = 112.5 * Math.PI / 180;
 const COCKPIT_LOOK_MAX_PITCH = 26 * Math.PI / 180;
@@ -39,7 +38,6 @@ let gameActive = false;
 
 function resetCockpitLook(instant = false) {
   cockpitLookTargetYaw = 0;
-  cockpitLookScrolledThisAlt = false;
   if (instant) {
     cockpitLookYaw = 0;
     cockpitLookPitch = 0;
@@ -248,11 +246,9 @@ window.addEventListener('blur', () => {
 });
 
 window.addEventListener('keydown', (e) => {
-  const wasDown = !!keys[e.code];
   keys[e.code] = true;
   if (gameActive && !paused && (e.code === 'AltLeft' || e.code === 'AltRight')) {
     e.preventDefault();
-    if (!wasDown) cockpitLookScrolledThisAlt = false;
   }
   if (gameActive && (e.code === 'KeyP' || e.code === 'Pause' || e.code === 'Escape')) {
     e.preventDefault();
@@ -301,10 +297,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   keys[e.code] = false;
   if (e.code === 'AltLeft' || e.code === 'AltRight') {
-    if (!cockpitLookScrolledThisAlt && cockpitLookTargetYaw !== 0) {
-      cockpitLookTargetYaw = 0;
-    }
-    cockpitLookScrolledThisAlt = false;
+    cockpitLookTargetYaw = 0;
   }
 });
 
@@ -340,7 +333,6 @@ canvas.addEventListener('wheel', (e) => {
   if (inputOpts.cameraMode === 'cockpit' && (e.altKey || keys['AltLeft'] || keys['AltRight'])) {
     const dir = e.deltaY < 0 ? 1 : (e.deltaY > 0 ? -1 : 0);
     if (dir !== 0) {
-      cockpitLookScrolledThisAlt = true;
       cockpitLookTargetYaw = Math.max(
         -COCKPIT_LOOK_MAX_YAW,
         Math.min(COCKPIT_LOOK_MAX_YAW, cockpitLookTargetYaw + dir * COCKPIT_LOOK_STEP)
