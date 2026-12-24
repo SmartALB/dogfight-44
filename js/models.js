@@ -469,6 +469,43 @@ function createExtrudedWingMesh(shape, thickness, topMat, bottomMat) {
   return grp;
 }
 
+function createRadiatorScoop(width, height, length, mat, darkMat = null, dorsal = false) {
+  const grp = new THREE.Group();
+  const dir = dorsal ? 1 : -1;
+  const hl = length * 0.5;
+  const sh = new THREE.Shape();
+  // +X in shape becomes -Z (forward) after rotateY(Math.PI / 2)
+  sh.moveTo(hl, 0);
+  sh.lineTo(hl - length * 0.06, dir * height * 0.94);
+  sh.quadraticCurveTo(hl * 0.15, dir * height * 1.02, -hl * 0.32, dir * height * 0.86);
+  sh.quadraticCurveTo(-hl * 0.78, dir * height * 0.52, -hl, dir * height * 0.10);
+  sh.lineTo(-hl, 0);
+  sh.closePath();
+
+  const coreW = width * 0.72;
+  const bevT = width * 0.14;
+  const bevS = Math.min(width, height) * 0.14;
+  const geo = new THREE.ExtrudeGeometry(sh, {
+    depth: coreW,
+    bevelEnabled: true,
+    bevelThickness: bevT,
+    bevelSize: bevS,
+    bevelSegments: 3
+  });
+  geo.translate(0, 0, -coreW * 0.5);
+  geo.rotateY(Math.PI / 2);
+  grp.add(new THREE.Mesh(geo, mat));
+
+  if (darkMat) {
+    const mouth = new THREE.Mesh(new THREE.CircleGeometry(1, 12), darkMat);
+    mouth.rotation.y = Math.PI;
+    mouth.scale.set(width * 0.34, height * 0.32, 1);
+    mouth.position.set(0, dir * height * 0.48, -hl - bevS * 0.72);
+    grp.add(mouth);
+  }
+  return grp;
+}
+
 function createVerticalFinMesh(height, rootChord, tipChord, sweep, mat) {
   const sh = new THREE.Shape();
   sh.moveTo(0, 0);
@@ -870,27 +907,24 @@ function buildAircraftMesh(spec) {
     divider.position.copy(opening.position);
     root.add(duct, opening, divider);
   } else if (id === 'il2') {
-    const intake = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.28, 1.7), bodyMat);
-    intake.position.set(0, 0.79, -2.94);
-    const armor = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.38, 2.85), darkMat);
-    armor.position.set(0, -0.65, -1.25);
+    const intake = createRadiatorScoop(0.46, 0.24, 1.65, bodyMat, darkMat, true);
+    intake.position.set(0, 0.66, -2.90);
+    const armor = createRadiatorScoop(0.98, 0.34, 2.85, darkMat, null, false);
+    armor.position.set(0, -0.46, -1.25);
     root.add(intake, armor);
   } else if (id === 'p51' || id === 'a36') {
     // Iconic deep P-51D ventral radiator scoop!
-    const rad = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.62, 2.35), bellyMat);
-    rad.position.set(0, -0.84, 0.55);
+    const rad = createRadiatorScoop(0.68, 0.56, 2.45, bellyMat, darkMat, false);
+    rad.position.set(0, -0.56, 0.55);
     root.add(rad);
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.10), darkMat);
-    mouth.position.set(0, -0.84, -0.63);
-    root.add(mouth);
     // Matte dark anti-glare top strip ahead of cockpit
     const glare = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 2.15), darkMat);
     glare.position.set(0, 0.72, -1.95);
     glare.rotation.x = 0.09;
     root.add(glare);
   } else if (id === 'hurricane' || yak || id === 'la7' || id === 'ki61') {
-    const rad = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.38, 1.35), bellyMat);
-    rad.position.set(0, -0.78, id === 'la7' ? -1.45 : 0.35);
+    const rad = createRadiatorScoop(0.56, 0.36, 1.45, bellyMat, darkMat, false);
+    rad.position.set(0, -0.58, id === 'la7' ? -1.45 : 0.35);
     root.add(rad);
   } else if (id === 'bf109') {
     // Iconic Bf 109 port-side supercharger intake scoop, chin oil cooler & twin MG-131 "Beulen" cowling bulges!
@@ -898,8 +932,8 @@ function buildAircraftMesh(spec) {
     scoop.rotation.x = Math.PI / 2;
     scoop.position.set(-0.56, 0.12, -2.05);
     root.add(scoop);
-    const chin = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.95), yellowMat);
-    chin.position.set(0, -0.60, -2.75);
+    const chin = createRadiatorScoop(0.40, 0.26, 0.98, yellowMat, darkMat, false);
+    chin.position.set(0, -0.46, -2.75);
     root.add(chin);
     for (const s of [-1, 1]) {
       const beule = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), bodyMat);
@@ -910,8 +944,8 @@ function buildAircraftMesh(spec) {
   } else if (id === 'spitfire') {
     // Spitfire twin underwing radiators
     for (const s of [-1, 1]) {
-      const ur = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.26, 1.10), bellyMat);
-      ur.position.set(s * 1.45, -0.52, 0.15);
+      const ur = createRadiatorScoop(0.52, 0.24, 1.15, bellyMat, darkMat, false);
+      ur.position.set(s * 1.45, -0.38, 0.15);
       sideWing(s).add(ur);
     }
   }
@@ -926,12 +960,10 @@ function buildAircraftMesh(spec) {
     root.add(cowl);
   } else if (id === 'la5fn') {
     // Dorsal intake and chin oil cooler, with dark forward-facing openings.
-    for (const [y, width, height] of [[0.88, 0.32, 0.21], [-0.89, 0.56, 0.32]]) {
-      const housing = new THREE.Mesh(new THREE.BoxGeometry(width, height, 1.45), y > 0 ? bodyMat : bellyMat);
+    for (const [y, width, height, dorsal] of [[0.78, 0.32, 0.20, true], [-0.73, 0.54, 0.30, false]]) {
+      const housing = createRadiatorScoop(width, height, 1.45, dorsal ? bodyMat : bellyMat, darkMat, dorsal);
       housing.position.set(0, y, -2.72);
-      const opening = new THREE.Mesh(new THREE.BoxGeometry(width * 0.8, height * 0.72, 0.03), darkMat);
-      opening.position.set(0, y, -3.45);
-      root.add(housing, opening);
+      root.add(housing);
     }
     for (const x of spec.cannonOffsets) {
       const port = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.54, 8), darkMat);
