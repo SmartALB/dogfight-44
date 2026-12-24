@@ -1285,15 +1285,52 @@ function buildAircraftMesh(spec) {
       panel.add(fillet);
     }
 
-    // Yellow IFF wing leading-edge strips (RAF Spitfire/Hurricane & Japanese Zero/Ki-84)
-    if (id === 'spitfire' || id === 'hurricane' || japanese) {
-      const stripLen = halfSpan * 0.46;
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(stripLen, 0.12, 0.16), yellowMat);
-      const sx = s * (halfSpan * 0.54);
-      strip.position.set(sx, wingY + 0.04 + Math.abs(sx) * Math.sin(dihedral), wingZ - 0.82);
-      strip.rotation.z = s * dihedral;
-      strip.rotation.y = s * 0.10;
-      panel.add(strip);
+    // Yellow IFF wing leading-edge strips (painted flush along the exact wing leading edge)
+    if ((id === 'spitfire' || id === 'hurricane' || japanese) && panel.skin) {
+      const stripSh = new THREE.Shape();
+      const bandW = 0.15;
+      const tStart = 0.30, tEnd = 0.78;
+      if (id === 'spitfire') {
+        const p0x = 0, p0y = 1.24;
+        const p1x = s * halfSpan * 0.56, p1y = 1.14;
+        const p2x = s * halfSpan, p2y = 0.12;
+        const bz = (t) => {
+          const u = 1 - t;
+          return [
+            u * u * p0x + 2 * u * t * p1x + t * t * p2x,
+            u * u * p0y + 2 * u * t * p1y + t * t * p2y
+          ];
+        };
+        const segs = 8;
+        const pts = [];
+        for (let i = 0; i <= segs; i++) pts.push(bz(tStart + (tEnd - tStart) * (i / segs)));
+        stripSh.moveTo(pts[0][0], pts[0][1] + 0.035);
+        for (let i = 1; i <= segs; i++) stripSh.lineTo(pts[i][0], pts[i][1] + 0.035);
+        for (let i = segs; i >= 0; i--) stripSh.lineTo(pts[i][0], pts[i][1] - bandW);
+        stripSh.closePath();
+      } else {
+        const rL = id === 'hurricane' ? 1.28 : 1.08;
+        const tL = 0.56;
+        const spanEnd = halfSpan - 0.45;
+        const x0 = s * halfSpan * tStart;
+        const x1 = s * Math.min(spanEnd, halfSpan * tEnd);
+        const yAt = (ax) => rL + (tL - rL) * (ax / spanEnd);
+        const y0 = yAt(Math.abs(x0));
+        const y1 = yAt(Math.abs(x1));
+        stripSh.moveTo(x0, y0 + 0.035);
+        stripSh.lineTo(x1, y1 + 0.035);
+        stripSh.lineTo(x1, y1 - bandW);
+        stripSh.lineTo(x0, y0 - bandW);
+        stripSh.closePath();
+      }
+      const wingTh = id === 'hurricane' ? 0.22 : 0.16;
+      const stripTh = wingTh * 1.44;
+      const stripGeo = new THREE.ExtrudeGeometry(stripSh, { depth: stripTh, bevelEnabled: false });
+      stripGeo.translate(0, 0, -stripTh * 0.5);
+      stripGeo.rotateX(-Math.PI / 2);
+      const stripMesh = new THREE.Mesh(stripGeo, yellowMat);
+      stripMesh.position.y = wingTh * 0.04;
+      panel.skin.add(stripMesh);
     }
 
     // National insignia on upper AND lower wing surfaces!
