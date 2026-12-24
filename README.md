@@ -9,9 +9,9 @@ join a large team battle, or fly in public or private WebRTC and Nostr multiplay
 
 ## Flying solo
 
-Pick one of **30 aircraft** in the hangar. For a first flight, start in the air
-in **Practice** mode against unarmed drones. Press `H` to show target markers
-and a lead indicator.
+Pick one of **35 aircraft** (7 per nation) in the hangar, inspect each 3D model
+from all 360° angles, or start in the air in **Practice** mode against unarmed
+drones. Press `H` to toggle target markers and the ballistic lead indicator.
 
 - **Combat:** Fly a duel, enter a free-for-all, or join a team battle with up to 40 pilots. Adjust AI difficulty and flying style separately.
 - **Flight and damage:** Each aircraft handles differently. Watch your airspeed in tight turns and your engine temperature at full power. Damaged wings lose lift. At 25% wing health or below, exceeding the displayed G limit causes additional damage. At 0% the wing breaks off, even if the fuselage still has health left.
@@ -20,6 +20,10 @@ and a lead indicator.
 | Hangar | Chase camera |
 | :---: | :---: |
 | ![Aircraft selection in the hangar](screenshots/hangar.webp) | ![Fighter descending over a river](screenshots/chase-view.webp) |
+| **360° external orbit (Me 262 A-1a)** | **Mosquito FB Mk.VI (D-Day stripes)** |
+| ![Me 262 A-1a in 360-degree external orbit view](screenshots/me262-orbit.webp) | ![Mosquito FB Mk.VI banking over lakes](screenshots/mosquito-bank.webp) |
+| **Airfield runway (Bf 109 G-6)** | **Cloud patrol (Me 262 A-1a)** |
+| ![Bf 109 G-6 on the airfield runway](screenshots/bf109-runway.webp) | ![Me 262 A-1a side profile against clouds](screenshots/me262-clouds.webp) |
 
 ### Local LLM opponent (LM Studio & Ollama)
 
