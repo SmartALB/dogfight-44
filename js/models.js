@@ -693,6 +693,24 @@ function wingScarMaterial(stage) {
   });
 }
 
+function getAircraftGunOffsets(s, isCannon) {
+  const stations = isCannon ? s.cannonOffsets : s.mgOffsets;
+  return stations || (isCannon
+    ? (s.id === 'bf109' || s.id === 'yak3' || s.id === 'p38' ? [0]
+      : (s.id === 'me262' ? [-0.36, -0.14, 0.14, 0.36]
+      : (s.id === 'la7' ? [-0.28, 0, 0.28]
+      : (s.id === 'me410' || s.id === 'he162' ? [-0.28, 0.28]
+      : (s.id === 'ta152' ? [-1.3, 0, 1.3]
+      : (s.id === 'fw190' || s.id === 'hurricane' ? [-1.5, -2.8, 1.5, 2.8]
+      : [-1.8, 1.8]))))))
+    : (s.id === 'p47' ? [-3.4, -2.5, 2.5, 3.4]
+      : (s.id === 'p51' || s.id === 'corsair' ? [-3.0, -2.2, 2.2, 3.0]
+      : (s.id === 'spitfire' ? [-3.1, -2.1, 2.1, 3.1]
+      : (s.id === 'p38' ? [-0.36, -0.14, 0.14, 0.36]
+      : (s.id === 'bf109' || s.id === 'fw190' || s.id === 'yak3' || s.id === 'zero' || s.id === 'ki84' || s.id === 'me410' ? [-0.35, 0.35]
+      : [-2.6, 2.6]))))));
+}
+
 function buildAircraftMesh(spec) {
   const root = new THREE.Group();
   const wingSides = { wingL: new THREE.Group(), wingR: new THREE.Group() };
@@ -1811,7 +1829,339 @@ function buildAircraftMesh(spec) {
   gearGroup.visible = !!spec.fixedGear;
   root.add(gearGroup);
 
-  return { root, propGroup, wings, wingSides, canopy, gearGroup, halfSpan, wingY, wingZ, rearMounts };
+  const gunMuzzles = [];
+  const addForwardMuzzles = (offsets, isCannon) => {
+    for (const x of offsets) {
+      let y, z;
+      if (Math.abs(x) < 0.85) {
+        if (mosquito) {
+          y = isCannon ? -0.38 : 0.08;
+          z = isCannon ? -4.52 : -5.28;
+        } else if (id === 'me410') {
+          y = isCannon ? -0.42 : -0.04;
+          z = isCannon ? -4.76 : -4.44;
+        } else if (id === 'p38' || id === 'me262') {
+          y = -0.05;
+          z = -4.94;
+        } else if (spec.groundAttack && spec.twinEngine) {
+          y = -0.36;
+          z = noseZ - 0.08;
+        } else if (x === 0) {
+          y = 0.0;
+          z = noseZ - 0.56;
+        } else {
+          y = isCannon ? -0.10 : 0.34;
+          z = noseZ + 0.08;
+        }
+      } else {
+        const wingLift = id === 'corsair' ? 0.06 : Math.abs(x) * Math.sin(dihedral);
+        y = wingY + wingLift + 0.06;
+        z = wingZ - (isCannon ? 1.92 : 1.15);
+      }
+      gunMuzzles.push({ x, y, z, isCannon, isRear: false });
+    }
+  };
+  if (spec.mgAmmo > 0) addForwardMuzzles(getAircraftGunOffsets(spec, false), false);
+  if (spec.cannonAmmo > 0) addForwardMuzzles(getAircraftGunOffsets(spec, true), true);
+  for (const [rx, ry, rz] of (spec.rearGun?.mounts || [])) {
+    gunMuzzles.push({ x: rx, y: ry + 0.12, z: rz + 1.15, isCannon: false, isRear: true });
+  }
+
+  return { root, propGroup, wings, wingSides, canopy, gearGroup, halfSpan, wingY, wingZ, rearMounts, gunMuzzles };
+}
+
+/* Hangar Gunfire Visuals (muzzle flashes + tracers for both gallery cards and 3D viewer) */
+const _hangarFireAssets = {};
+function makeMuzzleFlashTexture() {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const cx = size / 2, cy = size / 2;
+
+  // Soft radial glow
+  const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, cx);
+  grad.addColorStop(0.0, 'rgba(255,255,240,1.0)');
+  grad.addColorStop(0.22, 'rgba(255,220,130,0.9)');
+  grad.addColorStop(0.55, 'rgba(255,140,40,0.35)');
+  grad.addColorStop(1.0, 'rgba(255,90,10,0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Crisp irregular star spikes
+  ctx.save();
+  ctx.translate(cx, cy);
+  const spikes = 6;
+  for (let i = 0; i < spikes; i++) {
+    ctx.rotate((Math.PI * 2) / spikes);
+    const len = (i % 2 === 0 ? 0.48 : 0.36) * size;
+    const sg = ctx.createLinearGradient(0, 0, len, 0);
+    sg.addColorStop(0.0, 'rgba(255,252,225,0.95)');
+    sg.addColorStop(0.45, 'rgba(255,190,75,0.55)');
+    sg.addColorStop(1.0, 'rgba(255,110,20,0.0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.moveTo(0, -4.5);
+    ctx.lineTo(len, 0);
+    ctx.lineTo(0, 4.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function getHangarFireAssets() {
+  if (_hangarFireAssets.ready) return _hangarFireAssets;
+  const flashTex = makeMuzzleFlashTexture();
+  const flashConeGeo = new THREE.ConeGeometry(0.18, 1.25, 6, 1, true);
+  flashConeGeo.rotateX(-Math.PI / 2);
+  flashConeGeo.translate(0, 0, -0.58);
+  const flashStarGeo = new THREE.PlaneGeometry(1.15, 1.15);
+  const flashCoreGeo = new THREE.SphereGeometry(0.13, 6, 6);
+  const tracerCoreMG = new THREE.BoxGeometry(0.036, 0.036, 2.1);
+  const tracerGlowMG = new THREE.BoxGeometry(0.11, 0.11, 2.9);
+  const tracerCoreCn = new THREE.BoxGeometry(0.062, 0.062, 2.7);
+  const tracerGlowCn = new THREE.BoxGeometry(0.18, 0.18, 3.6);
+
+  const flashCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xfffce6, transparent: true, opacity: 0.95,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const flashStarMGMat = new THREE.MeshBasicMaterial({
+    map: flashTex, color: 0xffd27a, transparent: true, opacity: 0.92,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+  });
+  const flashStarCnMat = new THREE.MeshBasicMaterial({
+    map: flashTex, color: 0xff8c42, transparent: true, opacity: 0.96,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+  });
+  const flashOuterMat = new THREE.MeshBasicMaterial({
+    color: 0xffa634, transparent: true, opacity: 0.45,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+  });
+  const flashCannonMat = new THREE.MeshBasicMaterial({
+    color: 0xff5a1f, transparent: true, opacity: 0.55,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+  });
+  const tracerCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xfff8dc, transparent: true, opacity: 0.95,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const tracerGlowMats = {
+    allied_mg:     new THREE.MeshBasicMaterial({ color: 0xff8c28, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false }),
+    axis_mg:       new THREE.MeshBasicMaterial({ color: 0xd8ff58, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false }),
+    allied_cannon: new THREE.MeshBasicMaterial({ color: 0xff4a18, transparent: true, opacity: 0.84, blending: THREE.AdditiveBlending, depthWrite: false }),
+    axis_cannon:   new THREE.MeshBasicMaterial({ color: 0xff2e14, transparent: true, opacity: 0.84, blending: THREE.AdditiveBlending, depthWrite: false })
+  };
+
+  Object.assign(_hangarFireAssets, {
+    ready: true,
+    flashConeGeo, flashStarGeo, flashCoreGeo,
+    tracerCoreMG, tracerGlowMG, tracerCoreCn, tracerGlowCn,
+    flashCoreMat, flashStarMGMat, flashStarCnMat, flashOuterMat, flashCannonMat,
+    tracerCoreMat, tracerGlowMats
+  });
+  return _hangarFireAssets;
+}
+
+function createHangarGunfireEffect(spec, gunMuzzles, opts = {}) {
+  const animated = !!opts.animated;
+  const assets = getHangarFireAssets();
+  const group = new THREE.Group();
+  const sidePrefix = spec.side === 'allied' ? 'allied_' : 'axis_';
+
+  const makeFlashMesh = (isCannon, isRear) => {
+    const f = new THREE.Group();
+    const outerMat = isCannon ? assets.flashCannonMat : assets.flashOuterMat;
+    const starMat = isCannon ? assets.flashStarCnMat : assets.flashStarMGMat;
+    const cone = new THREE.Mesh(assets.flashConeGeo, outerMat);
+    const starA = new THREE.Mesh(assets.flashStarGeo, starMat);
+    const starB = new THREE.Mesh(assets.flashStarGeo, starMat);
+    starB.rotation.y = Math.PI / 2;
+    const starC = new THREE.Mesh(assets.flashStarGeo, starMat);
+    starC.rotation.x = Math.PI / 2;
+    const core = new THREE.Mesh(assets.flashCoreGeo, assets.flashCoreMat);
+    f.add(cone, starA, starB, starC, core);
+    if (isRear) f.rotation.set(0.16, Math.PI, 0);
+    const baseScale = isCannon ? 0.96 : (isRear ? 0.58 : 0.68);
+    f.scale.setScalar(baseScale);
+    f.userData.baseScale = baseScale;
+    return f;
+  };
+
+  const makeTracerMesh = (isCannon) => {
+    const t = new THREE.Group();
+    const key = sidePrefix + (isCannon ? 'cannon' : 'mg');
+    const core = new THREE.Mesh(isCannon ? assets.tracerCoreCn : assets.tracerCoreMG, assets.tracerCoreMat);
+    const glow = new THREE.Mesh(isCannon ? assets.tracerGlowCn : assets.tracerGlowMG, assets.tracerGlowMats[key]);
+    t.add(core, glow);
+    return t;
+  };
+
+  if (!animated) {
+    // Crisp static firing snapshot for hangar gallery cards
+    gunMuzzles.forEach((m, idx) => {
+      const flash = makeFlashMesh(m.isCannon, m.isRear);
+      flash.position.set(m.x, m.y, m.z);
+      flash.rotation.z = (idx * 0.73) % Math.PI;
+      flash.scale.multiplyScalar(0.95);
+      group.add(flash);
+
+      const tracer = makeTracerMesh(m.isCannon);
+      const dirZ = m.isRear ? 1 : -1;
+      const stagger = 2.0 + ((idx * 1.15) % 2.1);
+      const scaleZ = m.isRear ? 0.65 : (m.isCannon ? 0.92 : 0.78);
+      tracer.scale.set(1, 1, scaleZ);
+      tracer.position.set(
+        m.x * (m.isRear ? 1 : 0.96),
+        m.y + (m.isRear ? stagger * 0.16 : 0),
+        m.z + dirZ * stagger
+      );
+      if (m.isRear) tracer.rotation.x = -0.16;
+      group.add(tracer);
+    });
+    return { group };
+  }
+
+  // Live animated gunfire rig for the 3D Hangar Viewer
+  const flashes = [];
+  const stationState = gunMuzzles.map((m, idx) => {
+    const flash = makeFlashMesh(m.isCannon, m.isRear);
+    flash.position.set(m.x, m.y, m.z);
+    flash.visible = false;
+    group.add(flash);
+    flashes.push(flash);
+    const baseRate = m.isRear ? 0.13 : (m.isCannon ? Math.max(0.11, Math.min(0.24, spec.cannonRate || 0.15)) : Math.max(0.065, Math.min(0.12, spec.mgRate || 0.08)));
+    return {
+      m,
+      flash,
+      rate: baseRate,
+      cd: (idx * 0.023) % baseRate,
+      flashTimer: 0
+    };
+  });
+
+  const muzzleLight = new THREE.PointLight(0xffb454, 0, 14);
+  muzzleLight.position.set(0, 0.2, -4.4);
+  group.add(muzzleLight);
+
+  const activeTracers = [];
+  const tracerPool = { mg: [], cannon: [] };
+  const conv = spec.convergence || 360;
+
+  const acquireTracer = (isCannon) => {
+    const pool = isCannon ? tracerPool.cannon : tracerPool.mg;
+    let mesh = pool.pop();
+    if (!mesh) {
+      mesh = makeTracerMesh(isCannon);
+      group.add(mesh);
+    }
+    mesh.visible = true;
+    return mesh;
+  };
+
+  const releaseTracer = (entry) => {
+    entry.mesh.visible = false;
+    (entry.isCannon ? tracerPool.cannon : tracerPool.mg).push(entry.mesh);
+  };
+
+  const spawnRound = (st, preAdvance = 0) => {
+    const { m, flash } = st;
+    flash.visible = true;
+    flash.rotation.z = Math.random() * Math.PI * 2;
+    const s = flash.userData.baseScale * (0.85 + Math.random() * 0.35);
+    flash.scale.set(s, s, s * (0.85 + Math.random() * 0.35));
+    st.flashTimer = m.isCannon ? 0.068 : 0.052;
+
+    const mesh = acquireTracer(m.isCannon);
+    const speed = m.isRear ? 46 : (m.isCannon ? 56 : 64);
+    const dirZ = m.isRear ? 1 : -1;
+    const vx = m.isRear ? (Math.random() - 0.5) * 1.4 : (-m.x / conv) * speed * 2.2 + (Math.random() - 0.5) * 0.9;
+    const vy = m.isRear ? 7.5 + (Math.random() - 0.5) * 1.0 : (Math.random() - 0.5) * 0.7;
+    const vz = dirZ * speed;
+    const maxLife = m.isRear ? 0.32 : 0.42;
+
+    const startDist = 1.4 + preAdvance * speed;
+    const x = m.x + vx * preAdvance;
+    const y = m.y + vy * preAdvance;
+    const z = m.z + dirZ * startDist;
+    mesh.position.set(x, y, z);
+    mesh.lookAt(x + vx, y + vy, z + vz);
+
+    activeTracers.push({ mesh, isCannon: m.isCannon, vx, vy, vz, life: maxLife - preAdvance });
+  };
+
+  let burstClock = 0;
+
+  const clearAll = () => {
+    for (const st of stationState) {
+      st.flash.visible = false;
+      st.flashTimer = 0;
+    }
+    while (activeTracers.length) releaseTracer(activeTracers.pop());
+    muzzleLight.intensity = 0;
+  };
+
+  const seedInitialBurst = () => {
+    clearAll();
+    burstClock = 0;
+    stationState.forEach((st, idx) => {
+      st.cd = (idx * 0.021) % st.rate;
+      spawnRound(st, 0.04 + (idx % 3) * 0.065);
+    });
+    muzzleLight.intensity = 1.4;
+  };
+
+  const update = (dt, firing) => {
+    if (!firing) {
+      if (activeTracers.length || muzzleLight.intensity > 0) clearAll();
+      return;
+    }
+
+    burstClock = (burstClock + dt) % 2.15;
+    const inBurst = burstClock < 1.6;
+    let litCount = 0;
+
+    for (const st of stationState) {
+      if (st.flashTimer > 0) {
+        st.flashTimer -= dt;
+        if (st.flashTimer <= 0) {
+          st.flash.visible = false;
+        } else {
+          litCount++;
+        }
+      }
+      if (inBurst) {
+        st.cd -= dt;
+        if (st.cd <= 0) {
+          st.cd += st.rate * (0.88 + Math.random() * 0.24);
+          spawnRound(st, 0);
+          litCount++;
+        }
+      }
+    }
+
+    muzzleLight.intensity = litCount > 0 ? Math.min(2.2, 0.75 + litCount * 0.25) : 0;
+
+    for (let i = activeTracers.length - 1; i >= 0; i--) {
+      const tr = activeTracers[i];
+      tr.life -= dt;
+      if (tr.life <= 0) {
+        releaseTracer(tr);
+        activeTracers.splice(i, 1);
+      } else {
+        tr.mesh.position.x += tr.vx * dt;
+        tr.mesh.position.y += tr.vy * dt;
+        tr.mesh.position.z += tr.vz * dt;
+      }
+    }
+  };
+
+  return { group, update, seedInitialBurst, clearAll };
 }
 
 /* Offscreen 3D Hangar Thumbnails (cached once per aircraft, zero external assets) */
@@ -1844,16 +2194,21 @@ function generateAircraftThumbnails() {
     const sphere = new THREE.Sphere();
 
     for (const id of Object.keys(AIRCRAFT_SPECS)) {
-      const built = buildAircraftMesh(AIRCRAFT_SPECS[id]);
+      const spec = AIRCRAFT_SPECS[id];
+      const built = buildAircraftMesh(spec);
       tScene.add(built.root);
       box.setFromObject(built.root);
       box.getBoundingSphere(sphere);
+
+      const fireFx = createHangarGunfireEffect(spec, built.gunMuzzles, { animated: false });
+      tScene.add(fireFx.group);
 
       const dist = Math.max(9.0, sphere.radius * 2.05);
       tCam.position.copy(sphere.center).addScaledVector(viewDir, dist);
       tCam.lookAt(sphere.center);
       tRenderer.render(tScene, tCam);
       _planeThumbCache[id] = tRenderer.domElement.toDataURL('image/png');
+      tScene.remove(fireFx.group);
       tScene.remove(built.root);
     }
 

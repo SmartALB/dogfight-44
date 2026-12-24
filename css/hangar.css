@@ -70,7 +70,8 @@
   display: flex; align-items: center; gap: 6px;
   pointer-events: none;
 }
-.aircraft-orbit-reset {
+.aircraft-orbit-reset,
+.aircraft-fire-toggle {
   pointer-events: auto;
   width: 24px; height: 24px; padding: 0;
   border: 1px solid #41544b; border-radius: 50%;
@@ -78,7 +79,14 @@
   font-size: 13px; line-height: 1; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
 }
-.aircraft-orbit-reset:hover { background: #1e2d28; border-color: var(--hangar-accent); }
+.aircraft-orbit-reset:hover,
+.aircraft-fire-toggle:hover { background: #1e2d28; border-color: var(--hangar-accent); }
+.aircraft-fire-toggle[aria-pressed="true"] {
+  color: #ffb84d;
+  border-color: #d4893b;
+  background: #2b2116dd;
+  box-shadow: 0 0 8px #ff9a3c44;
+}
 .aircraft-stats { padding: 20px; gap: 14px; }
 .stat-row { font-size: 12px; color: var(--hangar-muted); }
 .stat-row b { color: var(--hangar-ink); }
