@@ -195,6 +195,7 @@ function updateMarkers() {
   camera.updateMatrixWorld();
   if (leadSvg) leadSvg.innerHTML = '';
   const w = window.innerWidth, h = window.innerHeight;
+  const focalPx = (h * 0.5) / Math.tan((camera.fov * Math.PI) / 360);
 
   // 1. Collect all visible planes on screen
   const visible = [];
@@ -250,6 +251,9 @@ function updateMarkers() {
     div.className = 'tgt-marker ' + (e.hostile ? 'enemy ' : 'friendly ') + displaySide(e.other) + (isTracked ? ' locked' : '');
     div.style.left = e.sx + 'px';
     div.style.top = e.sy + 'px';
+    const span = e.other.spec.wingSpan || 11;
+    const framePx = Math.round(Math.max(24, Math.min(136, (span / Math.max(18, e.dist)) * focalPx * 1.18 + 10)));
+    div.style.setProperty('--tgt-size', framePx + 'px');
     const hpPct = Math.max(0, Math.round((e.other.hp / e.other.spec.hp) * 100));
     const hpHtml = (e.hostile && hpPct < 100)
       ? `<div class="tgt-hp-bg"><div class="tgt-hp-fill" style="width:${hpPct}%"></div></div>`
@@ -257,15 +261,15 @@ function updateMarkers() {
     if (compact) {
       div.innerHTML = e.hostile ? '<div class="tgt-icon-enemy"></div>' : '<div class="tgt-icon-friendly"></div>';
       if (isTracked) {
-        div.innerHTML += `<div class="tgt-range">${Math.round(e.dist)} m${hpHtml}</div>`;
+        div.innerHTML += `<div class="tgt-meta"><div class="tgt-range">${Math.round(e.dist)} m</div></div>${hpHtml}`;
       }
     } else if (e.hostile) {
       const prefix = e.other.verifiedPilot ? e.other.callsign : isTracked ? L().markerTarget : L().markerEnemy;
-      div.innerHTML = `<div class="tgt-icon-enemy"></div><div class="tgt-pill"></div>${hpHtml}`;
-      div.children[1].textContent = `${prefix} · ${shortAircraftType(e.other.spec.name)} · ${Math.round(e.dist)}m`;
+      div.innerHTML = `<div class="tgt-icon-enemy"></div><div class="tgt-meta"><div class="tgt-pill"></div></div>${hpHtml}`;
+      div.querySelector('.tgt-pill').textContent = `${prefix} · ${shortAircraftType(e.other.spec.name)} · ${Math.round(e.dist)}m`;
     } else {
-      div.innerHTML = '<div class="tgt-icon-friendly"></div><div class="tgt-pill"></div>';
-      div.lastElementChild.textContent = `${L().markerAlly} · ${e.other.callsign} · ${shortAircraftType(e.other.spec.name)} · ${Math.round(e.dist)}m`;
+      div.innerHTML = '<div class="tgt-icon-friendly"></div><div class="tgt-meta"><div class="tgt-pill"></div></div>';
+      div.querySelector('.tgt-pill').textContent = `${L().markerAlly} · ${e.other.callsign} · ${shortAircraftType(e.other.spec.name)} · ${Math.round(e.dist)}m`;
     }
     markersLayer.appendChild(div);
   }
