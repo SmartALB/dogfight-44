@@ -97,13 +97,13 @@ const pilotID = (() => {
     const status = busy && tr[state] ? tr[state] : state === 'pilotDenied' ? tr.pilotDenied : '';
     dialog.classList.toggle('connected', connected);
     el('open').classList.toggle('connected', connected);
-    el('label-top').textContent = connected ? `✓ ${name}` : `${name} · ${tr.pilotLogin}`;
+    el('label-top').textContent = connected ? `✓ ${name}` : (nickname || tr.pilotLogin);
     el('initial').textContent = connected || nickname ? Array.from(name)[0].toUpperCase() : '✈︎';
     el('close').setAttribute('aria-label', tr.pilotClose);
     const doneBtn = el('done');
     doneBtn.textContent = connected || checking || (!busy && nickname) ? tr.pilotDone : busy ? tr.pilotCancel : tr.pilotContinue;
     doneBtn.classList.toggle('pilot-primary', !busy && (connected || !!nickname));
-    arenaLogin.textContent = connected ? tr.pilotManage : tr.pilotLogin;
+    arenaLogin.textContent = connected || nickname ? tr.pilotManage : tr.pilotLogin;
     document.getElementById('arena-pilot-state').textContent = status || (connected ? `✓ ${name}` : name);
     el('avatar-choice').hidden = !connected || !active.picture;
     if (connected && active.picture) {
