@@ -293,6 +293,8 @@ async function startArena() {
   document.getElementById('pause-overlay').style.display = 'none';
   document.getElementById('hud').style.display = 'block';
   document.getElementById('markers-layer').style.display = inputOpts.showMarkers ? 'block' : 'none';
+  const leadSvg = document.getElementById('lead-svg');
+  if (leadSvg) leadSvg.style.display = inputOpts.showMarkers ? 'block' : 'none';
   mjX = 0; mjY = 0;
   smoothPitch = 0; smoothRoll = 0; smoothYaw = 0;
   resetTouchInputs();
