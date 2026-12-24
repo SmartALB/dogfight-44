@@ -135,6 +135,7 @@ const SOUND_PROFILES = {
     cannon: { freq: 450,  q: 0.88,dur: 0.150, vol: 0.36, thumpStart: 196, thumpEnd: 54,  thumpVol: 0.30, snapFreq: 1800, snapVol: 0.56 }
   }
 };
+const _heavy37Cannon = { ...SOUND_PROFILES.yak3.cannon, freq: 240, dur: 0.22, thumpVol: 0.48 };
 Object.assign(SOUND_PROFILES, {
   beaufighter: { ...SOUND_PROFILES.p47, chugRate: 16, cannon: SOUND_PROFILES.hurricane.cannon },
   a36: { ...SOUND_PROFILES.p51, engSpan: 53 },
@@ -146,12 +147,16 @@ Object.assign(SOUND_PROFILES, {
   typhoon: { ...SOUND_PROFILES.hurricane, engBase: 34, engSpan: 65, harmMult: 3, chugRate: 29, subGain: 0.55 },
   mosquito: { ...SOUND_PROFILES.spitfire, subGain: 0.56, chugDepth: 36, cannon: SOUND_PROFILES.hurricane.cannon },
   la5fn: { ...SOUND_PROFILES.la7, cannon: SOUND_PROFILES.yak3.cannon },
-  yak9t: { ...SOUND_PROFILES.yak3, engBase: 41,
-    cannon: { ...SOUND_PROFILES.yak3.cannon, freq: 240, dur: 0.22, thumpVol: 0.48 } },
+  yak9t: { ...SOUND_PROFILES.yak3, engBase: 41, cannon: _heavy37Cannon },
   yak9u: { ...SOUND_PROFILES.yak3, engSpan: 73 },
   ki61: { ...SOUND_PROFILES.bf109, mg: SOUND_PROFILES.ki84.mg, cannon: SOUND_PROFILES.ki84.cannon },
   n1k1: { ...SOUND_PROFILES.ki84, cannon: SOUND_PROFILES.zero.cannon },
-  ki44: { ...SOUND_PROFILES.ki84, engBase: 33, chugRate: 18 }
+  ki44: { ...SOUND_PROFILES.ki84, engBase: 33, chugRate: 18 },
+  meteor: { ...SOUND_PROFILES.me262, engBase: 148, cannon: SOUND_PROFILES.hurricane.cannon },
+  hellcat: { ...SOUND_PROFILES.corsair, engBase: 30, chugRate: 17 },
+  p39: { ...SOUND_PROFILES.p38, subGain: 0.48, cannon: _heavy37Cannon },
+  mig3: { ...SOUND_PROFILES.yak3, engBase: 36, engSpan: 68, cannon: SOUND_PROFILES.p51.mg },
+  ki45: { ...SOUND_PROFILES.ki84, subGain: 0.56, chugRate: 16, mg: SOUND_PROFILES.zero.cannon, cannon: _heavy37Cannon }
 });
 
 class SoundEngine {

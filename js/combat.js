@@ -86,8 +86,8 @@ function ballisticFlightTime(dist, speed, drag = 0, maxTime = 2.35) {
   return Math.min(maxTime, t);
 }
 
-function launchRound(owner, pos, vel, isCannon, gravMult, dmg, muzzleSpeed) {
-  if (gameMode === 'flight' && owner === playerPlane) flight.shot(pos, vel, isCannon);
+function launchRound(owner, pos, vel, isCannon, gravMult, dmg, muzzleSpeed, shotType = isCannon) {
+  if (gameMode === 'flight' && owner === playerPlane && shotType !== null) flight.shot(pos, vel, shotType);
   const s = owner.spec;
   const refSpeed = muzzleSpeed || (isCannon ? s?.cannonSpeed : s?.mgSpeed) || vel.length();
   const bal = getWeaponBallistics(dmg, refSpeed, isCannon);
@@ -163,9 +163,9 @@ function updateRearGunner(p, dt) {
     if (mount.quaternion.angleTo(rearRotation) < 0.02) ready = true;
   }
   if (!ready || p.rearDelay > 0) return;
-  if (gameMode === 'team') {
+  if (gameMode === 'team' || gameMode === 'flight') {
     for (const ally of planes) {
-      if (ally === p || !ally.alive || ally.side !== p.side) continue;
+      if (ally === p || !ally.alive || isHostile(p, ally)) continue;
       rearAlly.copy(ally.pos).sub(p.pos);
       const along = rearAlly.dot(rearLine);
       if (along <= 0 || along > distance + 25) continue;
@@ -183,7 +183,8 @@ function updateRearGunner(p, dt) {
     dir.x += (Math.random() - 0.5) * 0.045;
     dir.y += (Math.random() - 0.5) * 0.045;
     dir.z += (Math.random() - 0.5) * 0.045;
-    launchRound(p, pos, dir.normalize().multiplyScalar(gun.speed).add(p.vel), false, 1, gun.damage, gun.speed);
+    const vel = dir.normalize().multiplyScalar(gun.speed).add(p.vel);
+    launchRound(p, pos, vel, false, 1, gun.damage, gun.speed, 'rear');
     if (!inputOpts.infiniteAmmo) p.rearAmmo--;
     shots++;
   }

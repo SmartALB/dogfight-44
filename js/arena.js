@@ -117,25 +117,16 @@ const arenaFlight = (() => {
 
   function renderScoreboard(s) {
     const el = document.getElementById('arena-scoreboard');
-    if (!el) return;
-    if (!s) { el.hidden = true; el.innerHTML = ''; return; }
-    const rows = [{ name: playerPlane.callsign, plane: playerPlane.spec.name, kills: playerPlane.kills, team: s.team, me: true }];
-    for (const p of s.peers.values()) {
-      if (!p.plane) continue;
-      rows.push({ name: p.plane.callsign, plane: p.plane.spec.name, kills: p.plane.kills, team: p.team, me: false });
-    }
-    rows.sort((a, b) => b.kills - a.kills);
-    el.hidden = false;
-    el.innerHTML = '';
-    const title = document.createElement('strong');
-    title.textContent = `${s.name} · ${s.mode.toUpperCase()} (${rows.length}/${s.max})`;
-    el.appendChild(title);
-    for (const r of rows) {
-      const line = document.createElement('div');
-      line.className = 'arena-score-row' + (r.me ? ' me' : '');
-      const tag = s.mode === 'team' ? (r.team === 'axis' ? '[AXIS] ' : '[ALLY] ') : '';
-      line.textContent = `${tag}${r.name} · ${r.plane} — ${r.kills}`;
-      el.appendChild(line);
+    if (el) { el.hidden = true; el.innerHTML = ''; }
+    if (typeof renderLeaderboard === 'function') {
+      renderLeaderboard('leaderboard-hud', { limit: 8, onlyScorers: false });
+      const deathEl = document.getElementById('death-overlay');
+      if (deathEl && deathEl.style.display === 'flex') {
+        renderLeaderboard('match-leaderboard', { limit: 10, onlyScorers: false });
+      }
+      if (typeof paused !== 'undefined' && paused) {
+        renderLeaderboard('pause-leaderboard', { limit: 10, onlyScorers: false });
+      }
     }
   }
 
@@ -291,6 +282,7 @@ const arenaFlight = (() => {
     peer.vel.copy(peer.plane.vel);
     peer.quat.copy(peer.plane.quat);
     peer.time = peer.renderTime = performance.now();
+    display();
   }
 
   function applyShot(s, fromId, cannon, coords) {
@@ -298,15 +290,27 @@ const arenaFlight = (() => {
     const r = peer?.plane;
     if (!r || !r.alive) return 'shooter';
     if (!playerPlane.alive) return 'dead';
-    if (typeof cannon !== 'boolean' || coords.length !== 6 || !coords.every(Number.isFinite)) return 'invalid';
+    const isRear = cannon === 'rear';
+    if ((typeof cannon !== 'boolean' && !isRear) || coords.length !== 6 || !coords.every(Number.isFinite)) return 'invalid';
     if (projectiles.length >= 1000) return 'capacity';
     const spec = r.spec;
-    if (!(cannon ? spec.cannonAmmo : spec.mgAmmo)) return 'weapon';
+    if (isRear ? !spec.rearGun : !(cannon ? spec.cannonAmmo : spec.mgAmmo)) return 'weapon';
     const pos = new THREE.Vector3().fromArray(coords);
     const vel = new THREE.Vector3().fromArray(coords, 3);
     if (pos.distanceTo(r.pos) > 300 || vel.length() > 2000) return 'range';
-    const gravity = cannon ? (spec.cannonGravity ?? 1.15) : (spec.mgGravity ?? 1);
-    launchRound(r, pos, vel, cannon, gravity, cannon ? spec.cannonDmg : spec.mgDmg);
+    if (isRear) {
+      launchRound(r, pos, vel, false, 1, spec.rearGun.damage, spec.rearGun.speed);
+      if (playerPlane?.alive) {
+        const dist = r.pos.distanceTo(playerPlane.pos);
+        if (dist < 950) {
+          const rel = pos.clone().sub(playerPlane.pos).applyQuaternion(playerPlane.quat.clone().invert());
+          sound.playDistantGun(false, spec.rearGun.sound, dist, rel.x);
+        }
+      }
+    } else {
+      const gravity = cannon ? (spec.cannonGravity ?? 1.15) : (spec.mgGravity ?? 1);
+      launchRound(r, pos, vel, cannon, gravity, cannon ? spec.cannonDmg : spec.mgDmg);
+    }
   }
 
   function receiveShot(s, id, cannon, coords) {
@@ -318,7 +322,7 @@ const arenaFlight = (() => {
     if (reason) stats.skipped[reason] = (stats.skipped[reason] || 0) + 1;
     else stats.applied++;
     // The host can be dead or at its render cap while others still need fire.
-    if (s.isHost && s.peers.size > 1 && typeof cannon === 'boolean' && coords.every(Number.isFinite)) {
+    if (s.isHost && s.peers.size > 1 && (typeof cannon === 'boolean' || cannon === 'rear') && coords.every(Number.isFinite)) {
       s.shots.add(id, cannon, coords, false);
     }
   }
@@ -790,6 +794,7 @@ const arenaFlight = (() => {
         s.credit -= step;
         readPlayerControls(playerPlane, step);
         playerPlane.stepPhysics(step);
+        if (playerPlane.spec.rearGun) updateRearGunner(playerPlane, step);
         updateProjectiles(step);
         checkCollisions(s, step);
       }

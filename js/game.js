@@ -511,7 +511,13 @@ function hideLeaderboards() {
 function renderLeaderboard(elId, { limit = 8, onlyScorers = false } = {}) {
   const el = document.getElementById(elId);
   if (!el) return;
-  if (gameMode !== 'team' && gameMode !== 'ffa') {
+  const isMp = gameMode === 'flight';
+  if (gameMode !== 'team' && gameMode !== 'ffa' && !isMp) {
+    el.hidden = true;
+    el.innerHTML = '';
+    return;
+  }
+  if (isMp && (typeof flight === 'undefined' || !flight.ready)) {
     el.hidden = true;
     el.innerHTML = '';
     return;
@@ -522,8 +528,8 @@ function renderLeaderboard(elId, { limit = 8, onlyScorers = false } = {}) {
     ((b.isPlayer ? 1 : 0) - (a.isPlayer ? 1 : 0)) ||
     a.callsign.localeCompare(b.callsign)
   );
-  const scorers = ranked.filter(p => p.kills > 0);
-  if (onlyScorers && scorers.length === 0) {
+  const scorers = isMp ? ranked : ranked.filter(p => p.kills > 0);
+  if (!isMp && onlyScorers && scorers.length === 0) {
     el.hidden = true;
     el.innerHTML = '';
     return;
@@ -545,7 +551,7 @@ function renderLeaderboard(elId, { limit = 8, onlyScorers = false } = {}) {
   }
 
   const shown = scorers.slice(0, limit);
-  if (playerPlane && playerPlane.kills > 0 && !shown.includes(playerPlane)) {
+  if (playerPlane && (isMp || playerPlane.kills > 0) && !shown.includes(playerPlane)) {
     shown.push(playerPlane);
   }
   for (const p of shown) {
@@ -622,16 +628,16 @@ function showHitMarker(zone = 'fuselage') {
 /* Build Plane Selection Cards */
 const PLANE_SIDE_KEY = {
   spitfire: 'raf', hurricane: 'raf', p51: 'usaaf', p47: 'usaaf', corsair: 'usn', yak3: 'vvs', la7: 'vvs', p38: 'usaaf',
-  tempest: 'raf', typhoon: 'raf', mosquito: 'raf',
+  tempest: 'raf', typhoon: 'raf', mosquito: 'raf', meteor: 'raf', hellcat: 'usn', p39: 'usaaf', mig3: 'vvs',
   beaufighter: 'raf', a36: 'usaaf', il2: 'vvs', hs129: 'lw', ki51: 'ija',
-  la5fn: 'vvs', yak9t: 'vvs', yak9u: 'vvs', ki61: 'ija', ki44: 'ija', n1k1: 'ijn',
+  la5fn: 'vvs', yak9t: 'vvs', yak9u: 'vvs', ki61: 'ija', ki44: 'ija', n1k1: 'ijn', ki45: 'ija',
   bf109: 'lw', fw190: 'lw', ta152: 'lw', me262: 'lwJet', he162: 'lwJet', zero: 'ijn', ki84: 'ija', me410: 'lw'
 };
 const PLANE_ARMOR_KEY = {
   spitfire: 'light', hurricane: 'medium', p51: 'medium', p47: 'veryHeavy', corsair: 'heavy', yak3: 'light', la7: 'heavy', p38: 'heavy',
-  tempest: 'heavy', typhoon: 'heavy', mosquito: 'medium',
+  tempest: 'heavy', typhoon: 'heavy', mosquito: 'medium', meteor: 'heavy', hellcat: 'heavy', p39: 'medium', mig3: 'medium',
   beaufighter: 'veryHeavy', a36: 'medium', il2: 'veryHeavy', hs129: 'veryHeavy', ki51: 'medium',
-  la5fn: 'heavy', yak9t: 'medium', yak9u: 'medium', ki61: 'medium', ki44: 'medium', n1k1: 'medium',
+  la5fn: 'heavy', yak9t: 'medium', yak9u: 'medium', ki61: 'medium', ki44: 'medium', n1k1: 'medium', ki45: 'heavy',
   bf109: 'medium', fw190: 'heavy', ta152: 'heavy', me262: 'medium', he162: 'light', zero: 'veryLight', ki84: 'medium', me410: 'veryHeavy'
 };
 let factionFilter = 'all';

@@ -541,7 +541,7 @@ function updateAI(ai, dt) {
 
     // Force an overshoot when a faster attacker closes within 340m!
     const forceOvershoot = prof.useFlaps && threatDist < 340 && closingSpd > 18 &&
-      ai.speed > ai.spec.stallSpeed * 1.45 && agl > 340;
+      ai.speed > ai.stallReference * 1.65 && agl > 340;
     const altBias = agl < 480 ? 180 : (forceOvershoot ? 40 : (ai.speed < ai.spec.cruiseSpeed * 0.82 ? -110 : 70));
     aimPoint.set(
       ai.pos.x + perpX * 650,
@@ -672,10 +672,10 @@ function updateAI(ai, dt) {
   const nearAim = !evading && pursuingTarget && target && toAim.z < -0.84 && bestDist < (groundAttack?.strike ? 1400 : 950);
   // Keep the wings upright for a controlled diving pass and subsequent pull-out.
   const rollInverted = !groundAttack && plan?.name !== 'BOOM_ZOOM' && agl > 430 && toAim.y < -0.15;
-  if (ai.stallAmount > 0.32 || ai.stallTipOver > 0 || ai.speed < ai.stallReference * 1.25) {
-    // Stall recovery
-    cmdPitch = -0.5;
-    cmdRoll = 0;
+  if (ai.stallAmount > 0.28 || ai.stallTipOver > 0 || ai.speed < ai.stallReference * 1.28) {
+    // Stall recovery: unload pitch, damp wing-drop / torque roll, full power
+    cmdPitch = -0.55;
+    cmdRoll = Math.max(-0.6, Math.min(0.6, -ai.angVelR * 0.6));
     cmdYaw = 0;
     ai.throttle = 1.0;
     ai.wep = ai.engineTemp < 106;
@@ -746,6 +746,23 @@ function updateAI(ai, dt) {
       const floorSpd = ai.stallReference * (aiDifficulty === 'rookie' ? 1.22 : 1.38);
       const margin = Math.max(0, (ai.speed - floorSpd) / Math.max(10, safeSpeed - floorSpd));
       cmdPitch = Math.min(cmdPitch, margin * 0.22 - (1 - margin) * 0.25);
+    }
+  }
+
+  // Proactive AoA & low-speed stall prevention (keeps heavy fighters like P-47 / Corsair from pulling into accelerated stalls)
+  if (cmdPitch > 0 && !headOnAvoid) {
+    const critAoa = ai.spec.critAoA || 0.30;
+    const aoaFrac = (ai.aoa || 0) / critAoa;
+    const spdMargin = ai.speed / Math.max(25, ai.stallReference);
+    if (aoaFrac > 0.72) {
+      cmdPitch *= Math.max(0.05, 1 - (aoaFrac - 0.72) / 0.26);
+    }
+    if (spdMargin < 1.65) {
+      const spdCap = Math.max(0.10, (spdMargin - 1.25) / 0.40);
+      cmdPitch = Math.min(cmdPitch, prof.maxPitch * spdCap);
+    }
+    if (ai.stallAmount > 0.12) {
+      cmdPitch = Math.min(cmdPitch, Math.max(-0.2, 0.25 - ai.stallAmount * 1.4));
     }
   }
 

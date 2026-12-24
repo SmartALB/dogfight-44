@@ -106,6 +106,7 @@ class Aircraft {
     this.mgCooldown = 0;
     this.cannonCooldown = 0;
     this.lastAttacker = null;
+    this.lastAttackerTime = 0;
     this.smokeTimer = 0;
     this.contrailTimer = 0;
     this.vortexTimer = 0;
@@ -180,6 +181,7 @@ class Aircraft {
     this.cannonAmmo = this.spec.cannonAmmo;
     this.resetRearGunner();
     this.lastAttacker = null;
+    this.lastAttackerTime = 0;
     this.aiExtendTimer = 0;
     this.aiEvadeTimer = 0;
     this.aiEvadeFlipTimer = 0;
@@ -252,6 +254,15 @@ class Aircraft {
     for (const key of wingKeys) {
       if (this.wingAttackers[key] === previous) this.wingAttackers[key] = replacement;
     }
+    if (this.lastAttacker === previous) this.lastAttacker = replacement;
+  }
+
+  recentAttacker() {
+    if (!this.lastAttacker) return null;
+    if (this.lastAttacker.isFlak) return this.lastAttacker;
+    const recent = (performance.now() - this.lastAttackerTime) <= 30000;
+    const crippled = this.hp < this.spec.hp * 0.5 || !!this.brokenWing || this.engineFire > 0;
+    return (recent || crippled) ? this.lastAttacker : null;
   }
 
   // Two bits per side for cosmetic damage. Only a reliable down event can kill.
@@ -576,12 +587,12 @@ class Aircraft {
 
       // Crash if speeding off the airfield into rough terrain
       if (!af && this.speed > 36) {
-        this.kill(this.lastAttacker, L().causes.runwayCrash, true);
+        this.kill(this.recentAttacker(), L().causes.runwayCrash, true);
         return;
       }
 
       // Keep aircraft level on runway (taildragger nose settles level as tail lifts, rotates smoothly when pulling back)
-      const isTricycle = (s.id === 'p38' || s.id === 'me262' || s.id === 'he162');
+      const isTricycle = (s.id === 'p38' || s.id === 'me262' || s.id === 'he162' || s.id === 'meteor' || s.id === 'p39');
       const takeoffSpd = this.rotationSpeed;
       const rotatePitch = (this.gearDown && this.speed > takeoffSpd * 0.72 && this.inPitch > 0.10)
         ? Math.min(0.11, this.inPitch * 0.12)
@@ -990,7 +1001,7 @@ class Aircraft {
           : af ? c.hardLanding
           : this.stallAmount > 0.55 ? c.stallCrash
           : c.ground;
-        this.kill(this.lastAttacker, impactCause, true);
+        this.kill(this.recentAttacker(), impactCause, true);
         return;
       }
     }
@@ -1217,7 +1228,9 @@ class Aircraft {
     } else if (zone === 'wingL' || zone === 'wingR') {
       effDmg *= 0.65; // wing hits are less immediately fatal than engine/cockpit
       this.parts[zone] = Math.max(0, this.parts[zone] - (effDmg / this.spec.hp) * 145);
-      this.wingAttackers[zone] = attacker;
+      if (attacker && (!attacker.isFlak || !this.wingAttackers[zone])) {
+        this.wingAttackers[zone] = attacker;
+      }
       this.updateWingDamage(zone);
     } else if (zone === 'tail') {
       effDmg *= 0.90;
@@ -1225,7 +1238,10 @@ class Aircraft {
     }
 
     this.hp -= effDmg;
-    this.lastAttacker = attacker;
+    if (attacker && (!attacker.isFlak || !this.lastAttacker)) {
+      this.lastAttacker = attacker;
+      this.lastAttackerTime = performance.now();
+    }
     if (!this.isPlayer) {
       this.aiHitTimer = 3.2;
     }
@@ -1296,10 +1312,11 @@ class Aircraft {
         mode = 'engine_fire';
       }
 
-      const reason = attacker
-        ? (attacker.isFlak ? `${c.flak} (${attacker.callsign})` : `${causeLabel} (${attacker.callsign})`)
+      const creditAttacker = attacker || this.recentAttacker();
+      const reason = creditAttacker
+        ? (creditAttacker.isFlak ? `${c.flak} (${creditAttacker.callsign})` : `${causeLabel} (${creditAttacker.callsign})`)
         : causeLabel;
-      this.kill(attacker, reason, explodeNow, mode);
+      this.kill(creditAttacker, reason, explodeNow, mode);
       if (explodeNow) this.playCrashScream();
     }
   }
