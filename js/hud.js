@@ -336,23 +336,41 @@ function updateMarkers() {
     const muzzleX = playerPlane.pos.x + _fwd.x * 3.6;
     const muzzleY = playerPlane.pos.y + _fwd.y * 3.6;
     const muzzleZ = playerPlane.pos.z + _fwd.z * 3.6;
-    const relVx = leadEntry.other.vel.x - playerPlane.vel.x;
-    const relVy = leadEntry.other.vel.y - playerPlane.vel.y;
-    const relVz = leadEntry.other.vel.z - playerPlane.vel.z;
+    const tgtPos = leadEntry.other.pos;
+    const tgtVel = leadEntry.other.vel;
+    const pVel = playerPlane.vel;
+
+    // Project the actual aircraft gun-bore line at target range for accurate on-target checks
+    _v1.set(
+      muzzleX + _fwd.x * leadEntry.dist,
+      muzzleY + _fwd.y * leadEntry.dist,
+      muzzleZ + _fwd.z * leadEntry.dist
+    ).project(camera);
+    const boreX = _v1.z <= 1 ? (_v1.x * 0.5 + 0.5) * w : w * 0.5;
+    const boreY = _v1.z <= 1 ? (-_v1.y * 0.5 + 0.5) * h : h * 0.5;
 
     const solveLead = (spd, grav, drag, maxLife, out) => {
-      let t = ballisticFlightTime(leadEntry.dist, spd, drag, maxLife);
-      for (let it = 0; it < 3; it++) {
-        const px = leadEntry.other.pos.x + relVx * t;
-        const py = leadEntry.other.pos.y + relVy * t + 0.5 * 9.81 * grav * t * t;
-        const pz = leadEntry.other.pos.z + relVz * t;
-        t = ballisticFlightTime(Math.hypot(px - muzzleX, py - muzzleY, pz - muzzleZ), spd, drag, maxLife);
+      const mSpd = Math.max(120, spd);
+      let dx = tgtPos.x - muzzleX;
+      let dy = tgtPos.y - muzzleY;
+      let dz = tgtPos.z - muzzleZ;
+      let t = Math.min(maxLife, Math.hypot(dx, dy, dz) / mSpd);
+      for (let it = 0; it < 6; it++) {
+        const len = Math.max(1e-3, Math.hypot(dx, dy, dz));
+        const v0x = (dx / len) * mSpd + pVel.x;
+        const v0y = (dy / len) * mSpd + pVel.y;
+        const v0z = (dz / len) * mSpd + pVel.z;
+        const v0Mag = Math.max(120, Math.hypot(v0x, v0y, v0z));
+        const effT = drag > 0 ? Math.log(1 + drag * v0Mag * t) / (drag * v0Mag) : t;
+        dx = tgtPos.x + tgtVel.x * t - muzzleX - pVel.x * effT;
+        dy = tgtPos.y + tgtVel.y * t - muzzleY - pVel.y * effT + 0.5 * 9.81 * grav * t * t;
+        dz = tgtPos.z + tgtVel.z * t - muzzleZ - pVel.z * effT;
+        const neededEffT = Math.hypot(dx, dy, dz) / mSpd;
+        const nextT = drag > 0 ? (Math.exp(Math.min(2.5, drag * v0Mag * neededEffT)) - 1) / (drag * v0Mag) : neededEffT;
+        const clamped = Math.min(maxLife, Math.max(0.01, nextT));
+        t = it >= 2 ? 0.5 * t + 0.5 * clamped : clamped;
       }
-      out.set(
-        leadEntry.other.pos.x + relVx * t,
-        leadEntry.other.pos.y + relVy * t + 0.5 * 9.81 * grav * t * t,
-        leadEntry.other.pos.z + relVz * t
-      );
+      out.set(muzzleX + dx, muzzleY + dy, muzzleZ + dz);
       return out;
     };
 
@@ -362,7 +380,7 @@ function updateMarkers() {
     if (_v2.z <= 1) {
       const lx = (_v2.x * 0.5 + 0.5) * w;
       const ly = (-_v2.y * 0.5 + 0.5) * h;
-      const onTarget = Math.hypot(lx - w * 0.5, ly - h * 0.5) < 34;
+      const onTarget = Math.hypot(lx - boreX, ly - boreY) < 34;
       const col = onTarget ? '#55ff77' : 'rgba(255, 215, 85, 0.92)';
 
       svgLines += `<line x1="${leadEntry.sx.toFixed(1)}" y1="${leadEntry.sy.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}" stroke="${col}" stroke-width="1.5" stroke-dasharray="5,4" opacity="0.72"/>`;
@@ -391,7 +409,7 @@ function updateMarkers() {
           const cx = (_v3.x * 0.5 + 0.5) * w;
           const cy = (-_v3.y * 0.5 + 0.5) * h;
           if (Math.hypot(cx - lx, cy - ly) > 7) {
-            const cOn = Math.hypot(cx - w * 0.5, cy - h * 0.5) < 30;
+            const cOn = Math.hypot(cx - boreX, cy - boreY) < 30;
             const cCol = cOn ? '#55ff77' : 'rgba(255, 115, 58, 0.92)';
             svgLines += `<line x1="${lx.toFixed(1)}" y1="${ly.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="${cCol}" stroke-width="1.2" stroke-dasharray="3,3" opacity="0.7"/>`;
             const cEl = document.createElement('div');
