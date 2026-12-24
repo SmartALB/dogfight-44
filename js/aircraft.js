@@ -593,7 +593,7 @@ class Aircraft {
       }
 
       // Keep aircraft level on runway (taildragger nose settles level as tail lifts, rotates smoothly when pulling back)
-      const isTricycle = (s.id === 'p38' || s.id === 'me262' || s.id === 'he162');
+      const isTricycle = (s.id === 'p38' || s.id === 'me262' || s.id === 'he162' || s.id === 'meteor' || s.id === 'p39');
       const takeoffSpd = this.rotationSpeed;
       const rotatePitch = (this.gearDown && this.speed > takeoffSpd * 0.72 && this.inPitch > 0.10)
         ? Math.min(0.11, this.inPitch * 0.12)

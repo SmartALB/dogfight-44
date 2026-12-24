@@ -45,9 +45,9 @@ const PILOT_STYLES = {
   tempest: 'energy', typhoon: 'pass', mosquito: 'pass',
   yak9t: 'energy', yak9u: 'vertical', ki61: 'energy', n1k1: 'turn', ki44: 'vertical',
   spitfire: 'turn', hurricane: 'turn', zero: 'turn', yak3: 'turn',
-  p51: 'energy', p47: 'energy', ta152: 'energy', p38: 'energy',
-  me262: 'pass', he162: 'pass', me410: 'pass',
-  fw190: 'roll', corsair: 'roll', la5fn: 'roll', la7: 'roll',
+  p51: 'energy', p47: 'energy', ta152: 'energy', p38: 'energy', mig3: 'energy', p39: 'energy',
+  me262: 'pass', he162: 'pass', me410: 'pass', meteor: 'pass', ki45: 'pass',
+  fw190: 'roll', corsair: 'roll', la5fn: 'roll', la7: 'roll', hellcat: 'turn',
   bf109: 'vertical', ki84: 'vertical'
 };
 // Desired height advantage in metres, not an absolute altitude.
@@ -55,8 +55,8 @@ const ATTACK_HEIGHT = {
   beaufighter: 300, a36: 400, il2: 250, hs129: 250,
   tempest: 500, typhoon: 350, mosquito: 450,
   yak9t: 350, yak9u: 450, ki61: 500, ki44: 550,
-  p47: 550, p38: 500, ta152: 500, p51: 450, fw190: 400, corsair: 400,
-  bf109: 350, ki84: 300, me262: 400, he162: 350, me410: 350
+  p47: 550, p38: 500, ta152: 500, p51: 450, fw190: 400, corsair: 400, hellcat: 350, p39: 350, mig3: 550,
+  bf109: 350, ki84: 300, me262: 400, he162: 350, me410: 350, meteor: 400, ki45: 350
 };
 const PILOT_INTERVAL = { rookie: 1.5, veteran: 0.8, ace: 0.4, legend: 0.18 };
 const ROLL_STEPS = { roll: 2, snap: 2, barrel: 2, reverseBarrel: 2, invert: 1 };

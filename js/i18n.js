@@ -196,7 +196,12 @@ const I18N = {
       ta152: 'In großer Höhe spielt der Motor seine Stärke aus. Plane langsame Rollen früh ein.',
       he162: 'Rollt schnell, aber die Turbine reagiert verzögert. Halte die Fahrt hoch.',
       me410: 'Die schwere Maschine reagiert bei wenig Fahrt träge. Leite das Abfangen früh ein.',
-      p38: 'Gegenläufige Propeller gleichen das Drehmoment aus. Gute Leistung in großer Höhe.'
+      p38: 'Gegenläufige Propeller gleichen das Drehmoment aus. Gute Leistung in großer Höhe.',
+      meteor: 'Zwei Derwent-Turbinen und vier 20-mm-Nasenkanonen. Wendiger als die Me 262, aber verzögerte Gasannahme.',
+      hellcat: 'Robust gepanzert und gutmütig in engen Kurven. Sechs schwere MG bieten hohe Ausdauer.',
+      p39: 'In niedriger Höhe wendig und schnell rollend. Setze die 37-mm-Nasenkanone gezielt auf kurze Distanz ein.',
+      mig3: 'Spezialist für große Höhen mit starkem Sturzflug. Meide langsame Kurvenkämpfe in Bodennähe.',
+      ki45: 'Schwerer Zweimot mit 37-mm-Kanone und Heckschützen. Greife aus der Überhöhung in schnellen Vorbeiflügen an.'
     },
     modeDuel: '1 gegen 1 (Duell)',
     modeFfa: 'Jeder gegen Jeden (FFA)',
@@ -317,7 +322,12 @@ const I18N = {
       zero: '2× 7,7mm MG + 2× 20mm Typ 99',
       ki84: '2× 12,7mm MG + 2× 20mm Ho-5',
       me410: '2× 20mm MG151 + 2× 30mm MK 103 (Nase)',
-      p38: '4× .50 cal M2 + 1× 20mm Hispano (Nase)'
+      p38: '4× .50 cal M2 + 1× 20mm Hispano (Nase)',
+      meteor: '4× 20mm Hispano Mk.V (Nase)',
+      hellcat: '6× .50 cal Browning M2 (Flügel)',
+      p39: '4× .50 cal M2 + 1× 37mm M4 (Nase)',
+      mig3: '3× 12,7mm UBS/BK + 2× 7,62mm SchKAS',
+      ki45: '1× 20mm Ho-5 + 1× 37mm Ho-203 (Nase)'
     },
     warnStall: 'STRÖMUNGSABRISS / STALL',
     warnOverspeed: 'ÜBERGESCHWINDIGKEIT',
@@ -586,7 +596,12 @@ const I18N = {
       ta152: 'Strong engine performance up high. Allow time to roll at low speed.',
       he162: 'Quick to roll, slow to spool up. Keep your speed up.',
       me410: 'Heavy controls at low speed. Start pulling out early.',
-      p38: 'Counter-rotating propellers cancel torque. Strong performance at altitude.'
+      p38: 'Counter-rotating propellers cancel torque. Strong performance at altitude.',
+      meteor: 'Twin Derwent jets and four nose 20 mm cannons. Turns better than the Me 262, with slow turbine spool-up.',
+      hellcat: 'Heavy armor and forgiving low-speed handling. Six .50 cal MGs give long firing endurance.',
+      p39: 'Quick roll and strong low-altitude agility. Save the 37 mm nose cannon for close, aimed shots.',
+      mig3: 'High-altitude interceptor with a fast dive. Avoid slow low-altitude turn fights.',
+      ki45: 'Heavy twin-engine fighter with a 37 mm cannon and rear gunner. Favor high-speed boom-and-zoom passes.'
     },
     modeDuel: '1 vs 1 (Duel)',
     modeFfa: 'Free-for-All (FFA)',
@@ -707,7 +722,12 @@ const I18N = {
       zero: '2× 7.7mm MG + 2× 20mm Type 99',
       ki84: '2× 12.7mm MG + 2× 20mm Ho-5',
       me410: '2× 20mm MG151 + 2× 30mm MK 103 (nose)',
-      p38: '4× .50 cal M2 + 1× 20mm Hispano (nose)'
+      p38: '4× .50 cal M2 + 1× 20mm Hispano (nose)',
+      meteor: '4× 20mm Hispano Mk.V (nose)',
+      hellcat: '6× .50 cal Browning M2 (wing)',
+      p39: '4× .50 cal M2 + 1× 37mm M4 (nose)',
+      mig3: '3× 12.7mm UBS/BK + 2× 7.62mm ShKAS',
+      ki45: '1× 20mm Ho-5 + 1× 37mm Ho-203 (nose)'
     },
     warnStall: 'STALL WARNING',
     warnOverspeed: 'OVERSPEED',

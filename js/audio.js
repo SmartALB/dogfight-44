@@ -151,7 +151,12 @@ Object.assign(SOUND_PROFILES, {
   yak9u: { ...SOUND_PROFILES.yak3, engSpan: 73 },
   ki61: { ...SOUND_PROFILES.bf109, mg: SOUND_PROFILES.ki84.mg, cannon: SOUND_PROFILES.ki84.cannon },
   n1k1: { ...SOUND_PROFILES.ki84, cannon: SOUND_PROFILES.zero.cannon },
-  ki44: { ...SOUND_PROFILES.ki84, engBase: 33, chugRate: 18 }
+  ki44: { ...SOUND_PROFILES.ki84, engBase: 33, chugRate: 18 },
+  meteor: { ...SOUND_PROFILES.me262, engBase: 148, cannon: SOUND_PROFILES.hurricane.cannon },
+  hellcat: { ...SOUND_PROFILES.corsair, engBase: 30, chugRate: 17 },
+  p39: { ...SOUND_PROFILES.p38, subGain: 0.48, cannon: SOUND_PROFILES.yak9t.cannon },
+  mig3: { ...SOUND_PROFILES.yak3, engBase: 36, engSpan: 68, cannon: SOUND_PROFILES.p51.mg },
+  ki45: { ...SOUND_PROFILES.ki84, subGain: 0.56, chugRate: 16, mg: SOUND_PROFILES.zero.cannon, cannon: SOUND_PROFILES.yak9t.cannon }
 });
 
 class SoundEngine {

@@ -980,13 +980,82 @@ Object.assign(AIRCRAFT_SPECS, {
     hp: 265, armor: 0.19, mgOffsets: [-2.15, -0.32, 0.32, 2.15],
     mgAmmo: 1000, cannonAmmo: 0, mgSpread: 0.009, gunsDesc: '4× 12,7mm Ho-103',
     stats: { speed: 71, turn: 55, climb: 98, fire: 61, armor: 52 }
+  },
+  meteor: {
+    ...AIRCRAFT_SPECS.me262,
+    id: 'meteor', name: 'Gloster Meteor F.Mk.III', side: 'allied', sideLabel: 'Alliierte · GB (RAF Jet)',
+    color: 0x525e4a, wingSpan: 13.11,
+    handling: { slowPitch: 0.96, slowRoll: 0.98, torque: 0, spool: 3.1, rollFloor: 0.56 },
+    serviceCeiling: 13400, optAlt: 6000, maxSpeed: 218, cruiseSpeed: 158,
+    stallSpeed: 50, thrust: 54, climbRate: 19.5, dragCoeff: 0.00072,
+    pitchRate: 1.50, rollRate: 2.65, inertia: 0.24, rollInertia: 0.22,
+    hp: 340, armor: 0.24, armorLabel: 'Schwer',
+    mgAmmo: 0, cannonAmmo: 780, cannonOffsets: [-0.46, -0.26, 0.26, 0.46],
+    cannonDmg: 22, cannonRate: 0.088, cannonSpeed: 840, cannonGravity: 1.0,
+    gunsDesc: '4× 20mm Hispano Mk.V (Nase)',
+    stats: { speed: 94, turn: 71, climb: 88, fire: 95, armor: 72 }
+  },
+  hellcat: {
+    ...AIRCRAFT_SPECS.corsair,
+    id: 'hellcat', name: 'F6F-5 Hellcat', side: 'allied', sideLabel: 'Alliierte · USA (USN)',
+    color: 0x1b2d48, wingSpan: 13.06,
+    handling: { slowPitch: 1.04, slowRoll: 1.0, torque: 0.068, spool: 6.4, rollFloor: 0.62 },
+    serviceCeiling: 11370, optAlt: 6200, maxSpeed: 170, cruiseSpeed: 122,
+    stallSpeed: 40, thrust: 43, climbRate: 16.5, dragCoeff: 0.00105,
+    pitchRate: 1.62, rollRate: 2.65, inertia: 0.23, rollInertia: 0.21,
+    hp: 350, armor: 0.31, armorLabel: 'Schwer',
+    mgAmmo: 2400, cannonAmmo: 0, mgOffsets: [-2.4, -2.0, -1.6, 1.6, 2.0, 2.4],
+    gunsDesc: '6× 12,7mm M2 Browning',
+    stats: { speed: 73, turn: 82, climb: 77, fire: 80, armor: 84 }
+  },
+  p39: {
+    ...AIRCRAFT_SPECS.p51,
+    id: 'p39', name: 'P-39Q Airacobra', side: 'allied', sideLabel: 'Alliierte · USA (USAAF)',
+    color: 0x4b533b, wingSpan: 10.36,
+    handling: { slowPitch: 0.98, slowRoll: 1.02, torque: 0.048, spool: 6.5, rollFloor: 0.60, lowBoost: 0.14 },
+    serviceCeiling: 10670, optAlt: 3600, maxSpeed: 168, cruiseSpeed: 122,
+    stallSpeed: 43, thrust: 42, climbRate: 16.0, dragCoeff: 0.00104,
+    pitchRate: 1.58, rollRate: 2.80, inertia: 0.19, rollInertia: 0.17,
+    hp: 295, armor: 0.24, armorLabel: 'Mittel',
+    mgAmmo: 1000, mgOffsets: [-2.1, -0.25, 0.25, 2.1],
+    cannonAmmo: 30, cannonOffsets: [0], cannonDmg: 78, cannonRate: 0.42, cannonSpeed: 610, cannonGravity: 1.35,
+    gunsDesc: '1× 37mm M4 (Nase) + 4× 12,7mm M2',
+    stats: { speed: 71, turn: 79, climb: 75, fire: 93, armor: 65 }
+  },
+  mig3: {
+    ...AIRCRAFT_SPECS.yak3,
+    id: 'mig3', name: 'MiG-3', side: 'allied', sideLabel: 'Alliierte · UdSSR (VVS)',
+    color: 0x4b5e46, wingSpan: 10.20,
+    handling: { slowPitch: 0.90, slowRoll: 0.92, torque: 0.056, spool: 6.4, rollFloor: 0.54, highBoost: 0.16 },
+    serviceCeiling: 12000, optAlt: 7800, maxSpeed: 178, cruiseSpeed: 128,
+    stallSpeed: 47, critAoA: 0.275, stallSnap: 1.22, thrust: 46, climbRate: 17.5, dragCoeff: 0.00095,
+    pitchRate: 1.42, rollRate: 2.65, inertia: 0.21, rollInertia: 0.19, diveFactor: 1.36,
+    hp: 270, armor: 0.20, armorLabel: 'Mittel',
+    mgAmmo: 1500, mgOffsets: [-0.25, 0, 0.25], mgDmg: 4.0,
+    cannonAmmo: 290, cannonOffsets: [-1.85, 1.85], cannonDmg: 9.5, cannonRate: 0.085, cannonSpeed: 840,
+    gunsDesc: '3× 12,7mm UBS/BK + 2× 7,62mm ShKAS',
+    stats: { speed: 82, turn: 66, climb: 84, fire: 70, armor: 55 }
+  },
+  ki45: {
+    ...AIRCRAFT_SPECS.me410,
+    id: 'ki45', name: 'Ki-45 Toryu', side: 'axis', sideLabel: 'Achse · Japan (IJA)',
+    color: 0x3b4933, wingSpan: 15.02, radial: true,
+    handling: { slowPitch: 0.90, slowRoll: 0.88, torque: 0, spool: 5.8, rollFloor: 0.48 },
+    serviceCeiling: 10000, optAlt: 5000, maxSpeed: 152, cruiseSpeed: 112,
+    stallSpeed: 43, thrust: 43, climbRate: 14.2, dragCoeff: 0.00116,
+    pitchRate: 1.32, rollRate: 2.05, inertia: 0.30, rollInertia: 0.30,
+    hp: 365, armor: 0.27, armorLabel: 'Schwer',
+    mgAmmo: 100, mgOffsets: [0], mgDmg: 20, mgRate: 0.10, mgSpeed: 750,
+    cannonAmmo: 16, cannonOffsets: [0], cannonDmg: 82, cannonRate: 0.45, cannonSpeed: 575, cannonGravity: 1.35,
+    gunsDesc: '1× 37mm Ho-203 + 1× 20mm Ho-5 (Nase)',
+    stats: { speed: 62, turn: 60, climb: 67, fire: 95, armor: 76 }
   }
 });
 
 // Secondary role only: these aircraft still fill fighter slots, not the
 // reserved ground-attack slots. Assign after sharing airframe defaults.
 for (const id of ['spitfire', 'hurricane', 'tempest', 'typhoon', 'mosquito',
-  'p51', 'p47', 'p38', 'corsair', 'fw190', 'me410', 'yak9t', 'ki84']) {
+  'p51', 'p47', 'p38', 'corsair', 'hellcat', 'p39', 'fw190', 'me410', 'yak9t', 'ki84', 'ki45']) {
   AIRCRAFT_SPECS[id].multirole = true;
 }
 
@@ -1011,6 +1080,11 @@ AIRCRAFT_SPECS.ki51.rearGun = {
   label: '7,7 mm Te-4', ammo: 414, speed: 735, damage: 3, interval: 0.085,
   range: 420, yaw: 48, minPitch: -5, maxPitch: 52, sound: 'spitfire',
   mounts: [[0, 0.98, 1.68]]
+};
+AIRCRAFT_SPECS.ki45.rearGun = {
+  label: '7,92 mm Typ 98', ammo: 450, speed: 750, damage: 3.4, interval: 0.072,
+  range: 460, yaw: 52, minPitch: -8, maxPitch: 52, sound: 'spitfire',
+  mounts: [[0, 0.88, 1.85]]
 };
 
 const CALLSIGNS_ALLIED = [

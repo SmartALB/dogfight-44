@@ -11,10 +11,10 @@ let _spinnerSpiralMatCache = null;
 let _sootStreakMatCache = null;
 
 function getAircraftNation(specId) {
-  if (specId === 'beaufighter') return 'raf';
-  if (specId === 'a36') return 'usaaf';
-  if (specId === 'il2') return 'vvs';
-  if (specId === 'ki51') return 'jp';
+  if (specId === 'beaufighter' || specId === 'meteor') return 'raf';
+  if (specId === 'a36' || specId === 'hellcat' || specId === 'p39') return 'usaaf';
+  if (specId === 'il2' || specId === 'mig3') return 'vvs';
+  if (specId === 'ki51' || specId === 'ki45') return 'jp';
   if (['spitfire', 'hurricane', 'tempest', 'typhoon', 'mosquito'].includes(specId)) return 'raf';
   if (specId === 'p51' || specId === 'p47' || specId === 'corsair' || specId === 'p38') return 'usaaf';
   if (['yak3', 'la5fn', 'la7', 'yak9t', 'yak9u'].includes(specId)) return 'vvs';
@@ -47,7 +47,7 @@ function getAircraftSkinTexture(spec) {
         ctx.fillRect(px, py, 64, 32);
       }
     }
-  } else if (id === 'spitfire' || spec.invasionStripes || id === 'beaufighter') {
+  } else if (id === 'spitfire' || spec.invasionStripes || id === 'beaufighter' || id === 'meteor') {
     // RAF Day Fighter Scheme: Ocean Grey + organic Dark Green disruptive waves
     ctx.fillStyle = '#68737a';
     ctx.fillRect(0, 0, 256, 256);
@@ -67,7 +67,7 @@ function getAircraftSkinTexture(spec) {
       ctx.ellipse(25 + (i % 3) * 96, 48 + Math.floor(i / 3) * 124, 72, 44, -0.3 + (i % 2) * 0.5, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (id === 'corsair') {
+  } else if (id === 'corsair' || id === 'hellcat') {
     // US Navy Glossy Sea Blue with subtle salt-weathered panel highlights
     ctx.fillStyle = '#1d3254';
     ctx.fillRect(0, 0, 256, 256);
@@ -78,7 +78,7 @@ function getAircraftSkinTexture(spec) {
         ctx.fillRect(px, py, 64, 32);
       }
     }
-  } else if (id === 'p47' || id === 'a36' || id === 'il2') {
+  } else if (id === 'p47' || id === 'a36' || id === 'il2' || id === 'p39') {
     // USAAF Olive Drab with weathered olive tonal panels
     ctx.fillStyle = '#4e593e';
     ctx.fillRect(0, 0, 256, 256);
@@ -372,7 +372,12 @@ const TACTICAL_CODES = {
   me410:     { text: '2U',   fill: '#181a1c', stroke: '#f2f4f6' },
   zero:      { text: 'AI-102', fill: '#f4f4ee', stroke: '#1a2018' },
   ki84:      { text: '34',   fill: '#f4f4ee', stroke: '#1c1e16' },
-  p38:       { text: '47',   fill: '#1d4f9c', stroke: '#f4f6f8' }
+  p38:       { text: '47',   fill: '#1d4f9c', stroke: '#f4f6f8' },
+  meteor:    { text: 'YQ·E', fill: '#cfdcca', stroke: '#222' },
+  hellcat:   { text: '19',   fill: '#f4f6f8', stroke: '#122036' },
+  p39:       { text: '54',   fill: '#ffe99c', stroke: '#202818' },
+  mig3:      { text: '02',   fill: '#f4f6f8', stroke: '#b82020' },
+  ki45:      { text: '45',   fill: '#f4f4ee', stroke: '#1c1e16' }
 };
 
 function getTacticalCodeMaterial(specId) {
@@ -769,8 +774,8 @@ function buildAircraftMesh(spec) {
       new THREE.Vector2(0.22,  2.05), new THREE.Vector2(0.04,  2.35)
     ];
     fuseScaleX = 0.94; fuseScaleY = 1.04;
-  } else if (id === 'me410') {
-    // Blunt, smoothly rounded Hornisse nose sitting cleanly under the forward-swept greenhouse canopy
+  } else if (id === 'me410' || id === 'ki45') {
+    // Blunt, smoothly rounded Hornisse / Toryu twin-engine nose
     fusePts = [
       new THREE.Vector2(0.04, -4.18), new THREE.Vector2(0.24, -4.10),
       new THREE.Vector2(0.40, -3.72), new THREE.Vector2(0.56, -2.85),
@@ -778,7 +783,39 @@ function buildAircraftMesh(spec) {
       new THREE.Vector2(0.54,  2.95), new THREE.Vector2(0.32,  4.80),
       new THREE.Vector2(0.15,  6.15)
     ];
-    fuseScaleX = 0.88; fuseScaleY = 1.08; tailZ = 6.15;
+    fuseScaleX = id === 'ki45' ? 0.78 : 0.88; fuseScaleY = 1.08; tailZ = 6.15;
+  } else if (id === 'meteor') {
+    // Sleek Gloster Meteor F.Mk.III tubular twin-jet fuselage
+    fusePts = [
+      new THREE.Vector2(0.01, -4.40), new THREE.Vector2(0.36, -3.95), new THREE.Vector2(0.62, -2.75),
+      new THREE.Vector2(0.70, -0.80), new THREE.Vector2(0.66,  1.30), new THREE.Vector2(0.46,  3.50),
+      new THREE.Vector2(0.26,  5.05), new THREE.Vector2(0.14,  5.85)
+    ];
+    fuseScaleX = 0.94; fuseScaleY = 0.98; noseZ = -4.40; tailZ = 5.85;
+  } else if (id === 'hellcat') {
+    // Stout Grumman F6F-5 Hellcat radial carrier fighter fuselage
+    fusePts = [
+      new THREE.Vector2(0.01, -3.55), new THREE.Vector2(0.84, -3.35), new THREE.Vector2(0.92, -2.35),
+      new THREE.Vector2(0.92, -0.50), new THREE.Vector2(0.80,  1.20), new THREE.Vector2(0.54,  3.00),
+      new THREE.Vector2(0.32,  4.35), new THREE.Vector2(0.16,  5.25)
+    ];
+    fuseScaleX = 0.94; fuseScaleY = 1.14; noseZ = -3.55; tailZ = 5.25;
+  } else if (id === 'mig3') {
+    // Iconic MiG-3 ultra-long high-altitude inline nose & aft-set cockpit
+    fusePts = [
+      new THREE.Vector2(0.01, -4.35), new THREE.Vector2(0.34, -3.95), new THREE.Vector2(0.58, -2.70),
+      new THREE.Vector2(0.72, -0.85), new THREE.Vector2(0.68,  1.05), new THREE.Vector2(0.46,  2.95),
+      new THREE.Vector2(0.28,  4.35), new THREE.Vector2(0.14,  5.20)
+    ];
+    fuseScaleX = 0.84; fuseScaleY = 1.06; noseZ = -4.35; tailZ = 5.20;
+  } else if (id === 'p39') {
+    // Sleek pointed P-39Q Airacobra fuselage with mid-engine layout
+    fusePts = [
+      new THREE.Vector2(0.01, -3.95), new THREE.Vector2(0.30, -3.55), new THREE.Vector2(0.58, -2.35),
+      new THREE.Vector2(0.72, -0.55), new THREE.Vector2(0.68,  1.20), new THREE.Vector2(0.46,  3.00),
+      new THREE.Vector2(0.26,  4.35), new THREE.Vector2(0.14,  5.15)
+    ];
+    fuseScaleX = 0.86; fuseScaleY = 1.08; noseZ = -3.95; tailZ = 5.15;
   } else if (id === 'he162') {
     fusePts = [
       new THREE.Vector2(0.05, -3.95), new THREE.Vector2(0.34, -3.35),
@@ -805,7 +842,7 @@ function buildAircraftMesh(spec) {
       new THREE.Vector2(0.32,  4.65), new THREE.Vector2(0.18,  5.50)
     ];
     fuseScaleX = 0.90; fuseScaleY = 1.24; noseZ = -3.85; tailZ = 5.50;
-  } else if (id === 'corsair') {
+  } else if (id === 'corsair' || id === 'hellcat') {
     // Very long radial nose + cockpit set FAR aft!
     fusePts = [
       new THREE.Vector2(0.50, -4.45), new THREE.Vector2(0.84, -4.25),
@@ -942,10 +979,15 @@ function buildAircraftMesh(spec) {
     glare.position.set(0, 0.72, -1.95);
     glare.rotation.x = 0.09;
     root.add(glare);
-  } else if (id === 'hurricane' || yak || id === 'la7' || id === 'ki61') {
+  } else if (id === 'hurricane' || yak || id === 'la7' || id === 'ki61' || id === 'mig3') {
     const rad = createRadiatorScoop(0.56, 0.36, 1.45, bellyMat, darkMat, false);
-    rad.position.set(0, -0.58, id === 'la7' ? -1.45 : 0.35);
+    rad.position.set(0, -0.58, id === 'la7' ? -1.45 : (id === 'mig3' ? 0.55 : 0.35));
     root.add(rad);
+  } else if (id === 'p39') {
+    // Iconic P-39Q dorsal carburetor air intake behind the cockpit
+    const scoop = createRadiatorScoop(0.34, 0.22, 1.05, bodyMat, darkMat, true);
+    scoop.position.set(0, 0.68, 0.95);
+    root.add(scoop);
   } else if (id === 'bf109') {
     // Iconic Bf 109 port-side supercharger intake scoop, chin oil cooler & twin MG-131 "Beulen" cowling bulges!
     const scoop = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.95, 8), bodyMat);
@@ -1169,25 +1211,35 @@ function buildAircraftMesh(spec) {
     exhaust.position.set(0, 1.06, 3.22);
     root.add(exhaust);
   } else {
-    // Me 262 large underslung Jumo 004 jet nacelles extending ahead of swept wings
+    // Twin jet nacelles: Me 262 underslung Jumo 004 vs Gloster Meteor mid-wing Derwent pods
     const glowMat = new THREE.MeshBasicMaterial({ color: 0xff7722, transparent: true, opacity: 0.85 });
-    const jPts = [
-      new THREE.Vector2(0.38, -2.55), new THREE.Vector2(0.52, -1.65),
-      new THREE.Vector2(0.50,  0.40), new THREE.Vector2(0.34,  1.85)
-    ];
+    const isMeteor = id === 'meteor';
+    const jPts = isMeteor
+      ? [
+          new THREE.Vector2(0.42, -2.25), new THREE.Vector2(0.56, -1.35),
+          new THREE.Vector2(0.54,  0.65), new THREE.Vector2(0.36,  2.15)
+        ]
+      : [
+          new THREE.Vector2(0.38, -2.55), new THREE.Vector2(0.52, -1.65),
+          new THREE.Vector2(0.50,  0.40), new THREE.Vector2(0.34,  1.85)
+        ];
     const jGeo = new THREE.LatheGeometry(jPts, 12);
     jGeo.rotateX(Math.PI / 2);
+    const nacX = isMeteor ? 2.15 : 2.30;
+    const nacY = isMeteor ? -0.34 : -0.74;
+    const inZ = isMeteor ? -2.31 : -2.61;
+    const exZ = isMeteor ? 2.54 : 2.24;
     for (const s of [-1, 1]) {
       const nac = new THREE.Mesh(jGeo, bodyMat);
-      nac.position.set(s * 2.30, -0.74, -0.05);
+      nac.position.set(s * nacX, nacY, -0.05);
       sideWing(s).add(nac);
-      const intake = new THREE.Mesh(new THREE.CircleGeometry(0.36, 12), darkMat);
+      const intake = new THREE.Mesh(new THREE.CircleGeometry(isMeteor ? 0.40 : 0.36, 12), darkMat);
       intake.rotation.y = Math.PI;
-      intake.position.set(s * 2.30, -0.74, -2.61);
+      intake.position.set(s * nacX, nacY, inZ);
       sideWing(s).add(intake);
       const exhaust = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 10), glowMat);
       exhaust.rotation.x = Math.PI / 2;
-      exhaust.position.set(s * 2.30, -0.74, 2.24);
+      exhaust.position.set(s * nacX, nacY, exZ);
       sideWing(s).add(exhaust);
     }
   }
@@ -1500,7 +1552,7 @@ function buildAircraftMesh(spec) {
       hSh.lineTo(0, -0.50);
       hSh.closePath();
       const hMesh = createExtrudedWingMesh(hSh, 0.10, id === 'p51' ? redMat : bodyMat, id === 'p51' ? redMat : wingBottomMat);
-      hMesh.position.set(0, id === 'me262' ? 0.34 : 0.16, tPosZ + 0.30);
+      hMesh.position.set(0, id === 'meteor' ? 1.06 : (id === 'me262' ? 0.34 : 0.16), tPosZ + 0.30);
       if (id === 'he162') hMesh.rotation.z = s * 0.26;
       root.add(hMesh);
     }
@@ -1514,7 +1566,7 @@ function buildAircraftMesh(spec) {
         root.add(fin);
       }
     } else {
-      const finH = (mosquito || id === 'ta152' || id === 'me410' || id === 'p47' || id === 'me262') ? 2.12
+      const finH = (mosquito || id === 'ta152' || id === 'me410' || id === 'ki45' || id === 'p47' || id === 'me262' || id === 'meteor') ? 2.18
                  : (id === 'hurricane' || id === 'ki84') ? 1.88
                  : 1.66;
       finTopY = 0.10 + finH * 0.92;
@@ -1632,12 +1684,15 @@ function buildAircraftMesh(spec) {
   // -------------------------------------------------------------------------
   const canopy = new THREE.Group();
   const isMe410 = (id === 'me410');
-  const tandem = id === 'il2' || id === 'ki51';
-  const isGreenhouse = (spec.groundAttack || mosquito || id === 'me410' || id === 'zero' || id === 'hurricane' || id === 'bf109' || id === 'ki61');
+  const tandem = id === 'il2' || id === 'ki51' || id === 'ki45';
+  const isGreenhouse = (spec.groundAttack || mosquito || id === 'me410' || id === 'ki45' || id === 'zero' || id === 'hurricane' || id === 'bf109' || id === 'ki61');
   const canopyZ = mosquito ? -1.84 : sabre ? 0.58 : isMe410 ? -1.19
-                : id === 'beaufighter' ? -2.5 : id === 'hs129' ? -2.2 : tandem ? 0.55
+                : id === 'beaufighter' ? -2.5 : id === 'hs129' ? -2.2 : id === 'ki45' ? -0.35 : tandem ? 0.55
                 : id === 'yak9t' ? 0.55
                 : id === 'corsair' ? 0.95  // Corsair cockpit sits way aft!
+                : id === 'mig3' ? 0.85     // MiG-3 cockpit sits far aft behind long AM-35A nose!
+                : id === 'meteor' ? -0.75
+                : id === 'p39' ? -0.35
                 : id === 'p38' ? -0.55
                 : id === 'he162' ? -1.45   // He 162 cockpit sits far forward ahead of dorsal jet!
                 : id === 'fw190' || id === 'ta152' ? 0.55
@@ -1714,7 +1769,7 @@ function buildAircraftMesh(spec) {
   // 7. RETRACTABLE 3D LANDING GEAR (toggled via L key; animates smoothly)
   // -------------------------------------------------------------------------
   const gearGroup = new THREE.Group();
-  const isTricycle = (id === 'p38' || id === 'me262' || id === 'he162');
+  const isTricycle = (id === 'p38' || id === 'me262' || id === 'he162' || id === 'meteor' || id === 'p39');
   const strutMat = new THREE.MeshStandardMaterial({ color: 0x8e969e, roughness: 0.4, metalness: 0.72 });
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x181a1c, roughness: 0.9, metalness: 0.08 });
   const mainX = spec.twinEngine ? 2.45 : 1.75;
@@ -2474,10 +2529,13 @@ const DASHBOARD_CONFIGS = {
   typhoon:     { plate: 'TYPHOON Mk.IB',   layout: 'raf6pack', trim: 'armor',   panelBg: '#344038', subBg: '#141917', accent: '#c9a646', dialText: '#eef0dc', needle: '#ffbe48' },
   mosquito:    { plate: 'MOSQUITO FB.VI',  layout: 'twinWide', trim: 'wood',    panelBg: '#3e4d3b', subBg: '#171b16', accent: '#9e845c', dialText: '#f0ecd8', needle: '#ffd264' },
   beaufighter: { plate: 'BEAUFIGHTER X',   layout: 'twinWide', trim: 'armor',   panelBg: '#2e3838', subBg: '#131819', accent: '#68828a', dialText: '#e4eef0', needle: '#f2ba4e' },
+  meteor:      { plate: 'METEOR F.MK.III', layout: 'twinWide', trim: 'highAlt', panelBg: '#26342c', subBg: '#111814', accent: '#56d0b8', dialText: '#e2faef', needle: '#72f0d4', pwrLabel: 'TURB' },
   // USAAF / US Navy
   p51:         { plate: 'P-51D MUSTANG',   layout: 'usaRow',   trim: 'hazard',  panelBg: '#171c19', subBg: '#101412', accent: '#d4aa24', dialText: '#d4f6e4', needle: '#6cf0b8' },
   p47:         { plate: 'P-47D JUG',       layout: 'usaRow',   trim: 'armor',   panelBg: '#2b3a28', subBg: '#141814', accent: '#d48a34', dialText: '#eef4dc', needle: '#ffad44', pwrLabel: 'BOOST' },
   corsair:     { plate: 'F4U-1D CORSAIR',  layout: 'usaRow',   trim: 'navy',    panelBg: '#1b2a2e', subBg: '#0f171a', accent: '#5894b2', dialText: '#e2f4ff', needle: '#8ce2ff' },
+  hellcat:     { plate: 'F6F-5 HELLCAT',   layout: 'usaRow',   trim: 'navy',    panelBg: '#192634', subBg: '#0e151e', accent: '#64a2cc', dialText: '#e6f4ff', needle: '#92dcff' },
+  p39:         { plate: 'P-39Q AIRACOBRA', layout: 'usaRow',   trim: 'hazard',  panelBg: '#262e24', subBg: '#131812', accent: '#e0b83a', dialText: '#eef6e0', needle: '#ffd456' },
   p38:         { plate: 'P-38L LIGHTNING', layout: 'twinWide', trim: 'hazard',  panelBg: '#252e2b', subBg: '#121716', accent: '#9cb0b8', dialText: '#daf8ea', needle: '#72f4bc' },
   a36:         { plate: 'A-36A APACHE',    layout: 'usaRow',   trim: 'hazard',  panelBg: '#363b29', subBg: '#171a13', accent: '#d8b436', dialText: '#f2f0d4', needle: '#ffd452' },
   // Luftwaffe
@@ -2495,13 +2553,15 @@ const DASHBOARD_CONFIGS = {
   la7:         { plate: 'Ла-7',            layout: 'vvsJp',    trim: 'hood',    panelBg: '#414f58', subBg: '#1a2228', accent: '#d64438', dialText: '#f6f4ec', needle: '#ffda68', labels: VVS_LABELS },
   la5fn:       { plate: 'Ла-5ФН',          layout: 'vvsJp',    trim: 'wood',    panelBg: '#464e50', subBg: '#1c2123', accent: '#a88456', dialText: '#f2eee0', needle: '#f6d470', labels: VVS_LABELS },
   il2:         { plate: 'Ил-2 Штурмовик',  layout: 'vvsJp',    trim: 'armor',   panelBg: '#334236', subBg: '#172019', accent: '#c8a846', dialText: '#f0f2e6', needle: '#ffca54', labels: VVS_LABELS },
+  mig3:        { plate: 'МиГ-3',           layout: 'vvsJp',    trim: 'highAlt', panelBg: '#344c5e', subBg: '#16222c', accent: '#72c8ee', dialText: '#eef8ff', needle: '#a4e8ff', labels: VVS_LABELS },
   // Japan (IJN / IJA)
   zero:        { plate: 'A6M5 零戦',       layout: 'vvsJp',    trim: 'rivets',  panelBg: '#283825', subBg: '#141c13', accent: '#c89e44', dialText: '#f5e8c2', needle: '#f2c852', labels: JP_LABELS, dialFace: '#121610' },
   ki84:        { plate: 'Ki-84 疾風',      layout: 'vvsJp',    trim: 'hood',    panelBg: '#343323', subBg: '#181811', accent: '#d04a38', dialText: '#f6ebd0', needle: '#ffbe4a', labels: JP_LABELS, dialFace: '#14130f' },
   ki61:        { plate: 'Ki-61 飛燕',      layout: 'lwStep',   trim: 'rivets',  panelBg: '#243028', subBg: '#131915', accent: '#5898c4', dialText: '#eef2dc', needle: '#ffd05c', labels: JP_LABELS },
   n1k1:        { plate: 'N1K1-J 紫電',     layout: 'vvsJp',    trim: 'navy',    panelBg: '#1e3028', subBg: '#101a16', accent: '#48b88a', dialText: '#e6f5ea', needle: '#7ef0b8', labels: JP_LABELS },
   ki44:        { plate: 'Ki-44 鍾馗',      layout: 'vvsJp',    trim: 'highAlt', panelBg: '#2e3324', subBg: '#161912', accent: '#e0a838', dialText: '#f6e8c4', needle: '#ffc848', labels: JP_LABELS },
-  ki51:        { plate: 'Ki-51 九九襲',    layout: 'vvsJp',    trim: 'wood',    panelBg: '#3b3626', subBg: '#1a1811', accent: '#b89448', dialText: '#f2e4bc', needle: '#e8b848', labels: JP_LABELS, dialFace: '#16140e' }
+  ki51:        { plate: 'Ki-51 九九襲',    layout: 'vvsJp',    trim: 'wood',    panelBg: '#3b3626', subBg: '#1a1811', accent: '#b89448', dialText: '#f2e4bc', needle: '#e8b848', labels: JP_LABELS, dialFace: '#16140e' },
+  ki45:        { plate: 'Ki-45 屠龍',      layout: 'twinWide', trim: 'rivets',  panelBg: '#2c3426', subBg: '#151912', accent: '#cc9838', dialText: '#f4ebd0', needle: '#ffc84c', labels: JP_LABELS, dialFace: '#141610' }
 };
 
 function updateCockpitInstruments(cockpit, plane) {
