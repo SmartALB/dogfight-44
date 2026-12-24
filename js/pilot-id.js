@@ -5,9 +5,10 @@
 const pilotID = (() => {
   const { SimplePool, BunkerSigner, createNostrConnectURI, generateSecretKey,
     getPublicKey, verifyEvent, npubEncode, qrcode } = DuelCrypto;
-  const relays = ['wss://relay.primal.net', 'wss://relay.damus.io'];
+  const relays = ['wss://relay.primal.net'];
   const profileRelays = [...relays, 'wss://purplepag.es', 'wss://nos.lol'];
   const legacy = 'dogfight44_amber_v1';
+  const nickKey = 'dogfight44_nickname';
   const hex = /^[a-f0-9]{64}$/;
   const el = name => document.getElementById('pilot-' + name);
   const qr = el('qr');
@@ -15,6 +16,12 @@ const pilotID = (() => {
   const openAmber = el('open-amber');
   const bunkerField = el('bunker-url');
   const bunkerError = el('bunker-error');
+  const nickField = el('nick');
+  const nickWrap = el('nick-wrap');
+  const nickDivider = el('divider');
+  const nickClear = el('nick-clear');
+  const nickStatus = el('nick-status');
+  const nickCount = el('nick-count');
   const copyStatus = el('copy-status');
   const remember = el('remember');
   const dialog = el('id');
@@ -47,6 +54,36 @@ const pilotID = (() => {
   function hasLegacy() {
     try { return !!localStorage.getItem(legacy); } catch { return false; }
   }
+  function loadNickname() {
+    try { return clean(localStorage.getItem(nickKey) || ''); } catch { return ''; }
+  }
+  let nickname = loadNickname();
+  let nickFeedbackTimer = null;
+  function flashNickStatus(key) {
+    if (!nickStatus) return;
+    clearTimeout(nickFeedbackTimer);
+    nickStatus.textContent = key ? (L().hangar[key] || '') : '';
+    if (key) {
+      nickFeedbackTimer = setTimeout(() => {
+        nickStatus.textContent = '';
+      }, 2200);
+    }
+  }
+  function syncNickButtons() {
+    if (!nickField) return;
+    const len = Array.from(nickField.value).length;
+    const hasText = len > 0 || nickname.length > 0;
+    if (nickClear) nickClear.hidden = !hasText;
+    if (nickCount) nickCount.textContent = `${Math.min(len, 20)}/20`;
+  }
+  function setNickname(raw) {
+    nickname = clean(raw);
+    try {
+      if (nickname) localStorage.setItem(nickKey, nickname);
+      else localStorage.removeItem(nickKey);
+    } catch { /* ignore storage errors */ }
+    render();
+  }
   function shortNpub(pub) {
     const encoded = npubEncode(pub);
     return `${encoded.slice(0, 14)}…${encoded.slice(-4)}`;
@@ -55,22 +92,33 @@ const pilotID = (() => {
     state = next;
     const connected = !!active?.pub;
     const tr = L().hangar;
-    const name = connected ? active.name || shortNpub(active.pub) : tr.pilotGuest;
+    const name = connected ? active.name || shortNpub(active.pub) : nickname || tr.pilotGuest;
     const busy = active?.busy;
     const status = busy && tr[state] ? tr[state] : state === 'pilotDenied' ? tr.pilotDenied : '';
     dialog.classList.toggle('connected', connected);
     el('open').classList.toggle('connected', connected);
     el('label-top').textContent = connected ? `✓ ${name}` : `${name} · ${tr.pilotLogin}`;
-    el('initial').textContent = connected ? Array.from(name)[0].toUpperCase() : '✈︎';
+    el('initial').textContent = connected || nickname ? Array.from(name)[0].toUpperCase() : '✈︎';
     el('close').setAttribute('aria-label', tr.pilotClose);
-    el('done').textContent = connected || checking ? tr.pilotDone : busy ? tr.pilotCancel : tr.pilotContinue;
+    const doneBtn = el('done');
+    doneBtn.textContent = connected || checking || (!busy && nickname) ? tr.pilotDone : busy ? tr.pilotCancel : tr.pilotContinue;
+    doneBtn.classList.toggle('pilot-primary', !busy && (connected || !!nickname));
     arenaLogin.textContent = connected ? tr.pilotManage : tr.pilotLogin;
     document.getElementById('arena-pilot-state').textContent = status || (connected ? `✓ ${name}` : name);
     el('avatar-choice').hidden = !connected || !active.picture;
     if (connected && active.picture) {
       el('avatar-hint').textContent = tr.pilotPicture.replace('{host}', active.picture.hostname);
     }
-    el('badge').textContent = connected ? `✓ ${tr.pilotSignedIn}` : tr.pilotGuest;
+    el('badge').textContent = connected ? `✓ ${tr.pilotSignedIn}` : nickname || tr.pilotGuest;
+    const hideNick = connected || !!active || !!checking || changing;
+    if (nickWrap) nickWrap.hidden = hideNick;
+    if (nickDivider) nickDivider.hidden = hideNick;
+    if (nickField) {
+      nickField.placeholder = tr.pilotNickPlaceholder || tr.pilotGuest;
+      if (document.activeElement !== nickField && nickField.value !== nickname) nickField.value = nickname;
+      syncNickButtons();
+    }
+    if (nickClear) nickClear.title = nickClear.setAttribute('aria-label', tr.pilotNickClear || 'Clear') || (tr.pilotNickClear || 'Clear');
     el('connect').hidden = !!active || !!checking || changing;
     el('restoring').hidden = !active?.restoring;
     el('logout').hidden = !connected;
@@ -83,7 +131,6 @@ const pilotID = (() => {
     const legacyFound = hasLegacy();
     el('legacy').hidden = el('clear-old').hidden = !legacyFound;
     el('manage').hidden = !connected && !showRetry && !legacyFound;
-    el('privacy').hidden = connected;
     el('qr-wrap').hidden = qr.hidden && !el('diagnosis').textContent;
     const box = el('state');
     if (connected) {
@@ -464,15 +511,52 @@ const pilotID = (() => {
     resume();
     render();
     dialog.showModal();
-    if (!el('connect').hidden) primary.focus();
+    if (nickField && nickWrap && !nickWrap.hidden && window.matchMedia?.('(pointer: fine)').matches) {
+      nickField.focus();
+    } else if (!el('connect').hidden) {
+      primary.focus();
+    }
   }
   el('open').onclick = arenaLogin.onclick = openDialog;
   el('close').onclick = el('done').onclick = () => dialog.close();
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) dialog.close();
+  });
   dialog.addEventListener('close', () => {
     resetBunker();
+    if (nickField) { nickField.value = nickname; syncNickButtons(); }
+    flashNickStatus('');
     // Cancel an unfinished interactive pairing; never sign out a connected pilot.
     if (!dialog.open && active && !active.pub && !checking) disconnect();
   });
+  function confirmNickname() {
+    if (!nickField) return;
+    setNickname(nickField.value);
+    nickField.value = nickname;
+    syncNickButtons();
+    dialog.close();
+  }
+  if (nickField) {
+    nickField.value = nickname;
+    syncNickButtons();
+    nickField.oninput = () => {
+      flashNickStatus('');
+      setNickname(nickField.value);
+      syncNickButtons();
+    };
+    nickField.onblur = () => { nickField.value = nickname; syncNickButtons(); };
+    nickField.onkeydown = event => {
+      if (event.key === 'Enter') { event.preventDefault(); confirmNickname(); }
+    };
+  }
+  if (nickClear) nickClear.onclick = () => {
+    if (!nickField) return;
+    nickField.value = '';
+    setNickname('');
+    syncNickButtons();
+    flashNickStatus('pilotNickCleared');
+    nickField.focus();
+  };
   el('amber').onclick = () => connect('amber');
   el('stop').onclick = () => { stopRestore(); el('amber').focus(); };
   el('bunker-submit').onclick = startBunker;
@@ -498,9 +582,10 @@ const pilotID = (() => {
   });
   render();
   return {
-    sign, verified, render, resume,
+    sign, verified, clean, render, resume,
     get checking() { return checking; },
     get selected() { return !!active; },
+    get nickname() { return nickname; },
     get label() { return active?.pub ? `✓ ${active.name || npubEncode(active.pub).slice(0, 14) + '…'}` : ''; }
   };
 })();

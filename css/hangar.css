@@ -55,6 +55,30 @@
 .aircraft-view h2 { font-size: clamp(22px, 2.4vw, 34px); letter-spacing: -.5px; }
 .style-badge { float: none; display: block; margin-bottom: 10px; color: #d7d4b8; font-size: 10px; letter-spacing: 1px; }
 .aircraft-view img { height: clamp(125px, 16vh, 175px); }
+.aircraft-stage {
+  position: relative; width: 100%; height: clamp(145px, 19vh, 210px);
+  margin: 4px 0 6px; user-select: none; -webkit-user-select: none;
+}
+.aircraft-canvas {
+  display: block; width: 100%; height: 100%;
+  cursor: grab; touch-action: none;
+  filter: drop-shadow(0 9px 8px #0008);
+}
+.aircraft-canvas.dragging { cursor: grabbing; }
+.aircraft-orbit-bar {
+  position: absolute; right: 2px; bottom: 2px;
+  display: flex; align-items: center; gap: 6px;
+  pointer-events: none;
+}
+.aircraft-orbit-reset {
+  pointer-events: auto;
+  width: 24px; height: 24px; padding: 0;
+  border: 1px solid #41544b; border-radius: 50%;
+  background: #101917cc; color: var(--hangar-accent);
+  font-size: 13px; line-height: 1; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.aircraft-orbit-reset:hover { background: #1e2d28; border-color: var(--hangar-accent); }
 .aircraft-stats { padding: 20px; gap: 14px; }
 .stat-row { font-size: 12px; color: var(--hangar-muted); }
 .stat-row b { color: var(--hangar-ink); }
@@ -114,10 +138,18 @@
 #pilot-id [hidden], #menu-overlay .mission-fields > [hidden], #menu-overlay .opt-label[hidden], .pilot-avatar [hidden] { display: none; }
 #pilot-id p { font-size: 12px; line-height: 1.55; }
 #pilot-title { font-size: 17px; }
-#pilot-close { margin-left: auto; font-size: 24px; width: 36px; height: 36px; color: var(--hangar-muted); background: none; border: none; cursor: pointer; }
+#pilot-close {
+  margin-left: auto; font-size: 22px; width: 34px; height: 34px; border-radius: 6px;
+  color: var(--hangar-muted); background: none; border: 1px solid transparent; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+#pilot-close:hover { background: #182723; border-color: var(--hangar-line); color: var(--hangar-ink); }
 #pilot-connect { flex-direction: column; }
 #pilot-id #pilot-connect button { flex: auto; min-height: 44px; font-size: 14px; }
-#pilot-id #pilot-done { border-color: var(--hangar-line); min-height: 40px; }
+#pilot-id .pilot-foot { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--hangar-line); }
+#pilot-id #pilot-done { border-color: var(--hangar-line); min-height: 42px; font-size: 14px; }
+#pilot-id #pilot-done.pilot-primary { background: #263122; border-color: var(--hangar-accent); color: var(--hangar-accent); font-weight: 600; }
+#pilot-id #pilot-done.pilot-primary:hover { background: #31402c; }
 #pilot-avatar-choice { margin-top: 12px; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .arena-pilot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-size: 12px; overflow-wrap: anywhere; }
 #arena-pilot-open, #arena-change-plane, #arena-back {
@@ -154,7 +186,11 @@
   margin: 10px 0; padding: 12px; border-radius: 8px;
   background: #0b1211; border: 1px solid var(--hangar-line); text-align: center;
 }
-#pilot-bunker summary { padding: 10px 0; cursor: pointer; color: var(--hangar-accent); font-size: 14px; }
+#pilot-bunker {
+  border: 1px solid var(--hangar-line); border-radius: 6px; background: #0c1412; padding: 0 10px;
+}
+#pilot-bunker[open] { padding-bottom: 10px; }
+#pilot-bunker summary { padding: 10px 0; cursor: pointer; color: var(--hangar-accent); font-size: 13px; }
 #pilot-bunker p { margin-bottom: 8px; }
 #pilot-bunker-error:empty { display: none; }
 #pilot-bunker-error { color: #ffb18e; margin-top: 6px; }
@@ -180,7 +216,36 @@
 #pilot-id .pilot-subtle:hover:not(:disabled) { border-color: #7c8d84; color: var(--hangar-ink); }
 #pilot-id #pilot-storage { flex-direction: row; align-items: center; gap: 8px; font-size: 12px; margin-top: 8px; padding: 4px 0; color: var(--hangar-ink); }
 #pilot-remember { min-height: 0; width: 16px; height: 16px; }
-.pilot-privacy { margin: 8px 0 0 !important; font-size: 11px !important; line-height: 1.45 !important; color: var(--hangar-muted); }
+.pilot-nick-wrap {
+  margin: 10px 0 0; padding: 12px; display: grid; gap: 7px;
+  background: #0c1412; border: 1px solid var(--hangar-line); border-radius: 8px;
+}
+.pilot-nick-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.pilot-nick-wrap label { font-size: 12px; font-weight: 600; color: var(--hangar-ink); }
+.pilot-nick-count { font: 11px/1 monospace; color: var(--hangar-muted); }
+.pilot-nick-row { position: relative; display: flex; align-items: center; }
+#pilot-nick {
+  width: 100%; padding: 9px 38px 9px 10px; border: 1px solid var(--hangar-line); border-radius: 5px;
+  background: #101917; color: var(--hangar-ink); font-size: 14px; transition: border-color 0.15s, box-shadow 0.15s;
+}
+#pilot-nick:focus { outline: none; border-color: var(--hangar-accent); box-shadow: 0 0 0 2px #d9b86c33; }
+.pilot-nick-btns { position: absolute; right: 5px; display: flex; align-items: center; gap: 3px; }
+.pilot-nick-btn {
+  width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 4px;
+  background: transparent; color: var(--hangar-muted); font-size: 16px; line-height: 1;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.pilot-nick-btn:hover { background: #182723; color: var(--hangar-ink); border-color: var(--hangar-line); }
+.pilot-nick-clear:hover { color: #ffb18e; border-color: #8a4f3f; background: #2c1a16; }
+.pilot-nick-status { margin: 0 !important; font-size: 11px !important; color: #b7f0ba; }
+.pilot-nick-status:empty { display: none; }
+.pilot-divider {
+  display: flex; align-items: center; gap: 10px; margin: 14px 0 8px;
+  font-size: 11px; color: var(--hangar-muted); letter-spacing: 0.2px;
+}
+.pilot-divider::before, .pilot-divider::after {
+  content: ''; flex: 1; height: 1px; background: var(--hangar-line);
+}
 #arena-panel :is(#arena-test-result, #arena-ip-result) { white-space: pre-line; color: var(--hangar-ink); }
 #arena-panel #arena-ip-result.warning { color: #ffb18e; border-left: 2px solid currentColor; padding-left: 9px; }
 .nostr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -286,6 +351,7 @@
   #aircraft-preview { grid-template-columns: 1fr; }
   .aircraft-view { padding: 16px; }
   .aircraft-view img { height: 145px; }
+  .aircraft-stage { height: 165px; }
   .aircraft-stats { grid-template-columns: 1fr; gap: 10px; }
   .launch-strip { gap: 12px; padding: 12px; }
   #launch-aircraft { font-size: 13px; }

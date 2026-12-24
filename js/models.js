@@ -841,23 +841,21 @@ function buildAircraftMesh(spec) {
 
   // Classic Razorback Spine (Hurricane prominent humpback, Yak-3/Bf109/Zero sleek dorsal spine)
   if (id === 'hurricane' || yak || id === 'bf109' || id === 'zero' || id === 'ki61') {
-    const spineH = id === 'hurricane' ? 0.56 : 0.34;
     const spineLen = id === 'hurricane' ? 3.25 : 2.65;
-    const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.38, spineLen, 8), bodyMat);
-    spine.rotation.x = Math.PI / 2 - (id === 'hurricane' ? 0.14 : 0.09);
-    spine.position.set(0, id === 'hurricane' ? 0.78 : 0.62, id === 'hurricane' ? 2.15 : 1.95);
+    const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.36, spineLen, 8), bodyMat);
+    spine.rotation.x = Math.PI / 2 + (id === 'hurricane' ? 0.15 : 0.13);
+    spine.position.set(0, id === 'hurricane' ? 0.54 : 0.44, id === 'hurricane' ? 2.05 : 1.85);
     root.add(spine);
   }
 
-  // Light belly underside fairing & aircraft-specific radiator / chin scoops
+  // Light belly underside fairing following the exact fuselage contour
   if (id !== 'p38' && id !== 'corsair' && !spec.invasionStripes) {
-    const bellyStrip = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.42, 0.22, tailZ - 0.3, 10, 1, false, Math.PI * 0.65, Math.PI * 0.7),
-      bellyMat
-    );
-    bellyStrip.rotation.x = Math.PI / 2;
-    bellyStrip.position.set(0, id === 'p47' ? -0.58 : -0.34, 0.85);
-    root.add(bellyStrip);
+    const bellyArc = id === 'me262' ? Math.PI * 0.84 : Math.PI * 0.68;
+    const bellyGeo = new THREE.LatheGeometry(fusePts, 10, -bellyArc * 0.5, bellyArc);
+    bellyGeo.rotateX(Math.PI / 2);
+    const bellyShell = new THREE.Mesh(bellyGeo, bellyMat);
+    bellyShell.scale.set(fuseScaleX * 1.025, fuseScaleY * 1.02, 1.0);
+    root.add(bellyShell);
   }
   if (sabre) {
     // Deep chin radiator with a recessed dark intake and central splitter.
@@ -909,13 +907,6 @@ function buildAircraftMesh(spec) {
       beule.position.set(s * 0.30, 0.52, -1.15);
       root.add(beule);
     }
-  } else if (id === 'me262') {
-    // Iconic Me 262 sleek tapered underside belly shell (RLM 76) following fuselage contour
-    const bellyGeo = new THREE.LatheGeometry(fusePts, 10, -Math.PI * 0.42, Math.PI * 0.84);
-    bellyGeo.rotateX(Math.PI / 2);
-    const chine = new THREE.Mesh(bellyGeo, bellyMat);
-    chine.scale.set(fuseScaleX * 1.03, fuseScaleY * 1.025, 1.0);
-    root.add(chine);
   } else if (id === 'spitfire') {
     // Spitfire twin underwing radiators
     for (const s of [-1, 1]) {

@@ -3,7 +3,7 @@
 // Multi-pilot Nostr Arena (2-6 pilots): private invite links (default) or
 // optional public Kind-30078 lobby discovery. Uses ephemeral keys only.
 const nostrArena = (() => {
-  const relays = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.damus.io'];
+  const relays = ['wss://nos.lol', 'wss://relay.primal.net'];
   const kind = 24444;
   const lobbyKind = 30078;
   const lobbyTag = 'dogfight44-arena';

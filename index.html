@@ -208,7 +208,7 @@
         </label>
         <p id="mission-brief" class="mission-brief field-wide"></p>
         <p id="arena-unavailable" class="mission-brief field-wide" data-hangar-text="noWebRTC" hidden></p>
-          <dialog id="pilot-id" class="pilot-card" aria-labelledby="pilot-title" aria-describedby="pilot-privacy">
+          <dialog id="pilot-id" class="pilot-card" aria-labelledby="pilot-title">
             <div class="pilot-head">
               <strong id="pilot-title" data-hangar-text="pilotTitle"></strong>
               <span id="pilot-badge" class="pilot-badge"></span>
@@ -218,7 +218,20 @@
             <div class="nostr-actions" id="pilot-restoring" hidden>
               <button type="button" class="pilot-primary" id="pilot-stop" data-hangar-text="pilotStop"></button>
             </div>
-            <p id="pilot-privacy" class="pilot-privacy" data-hangar-text="pilotPrivacy"></p>
+            <div id="pilot-nick-wrap" class="pilot-nick-wrap">
+              <div class="pilot-nick-head">
+                <label for="pilot-nick" data-hangar-text="pilotNickLabel"></label>
+                <span id="pilot-nick-count" class="pilot-nick-count" aria-hidden="true">0/20</span>
+              </div>
+              <div class="pilot-nick-row">
+                <input id="pilot-nick" type="text" maxlength="20" autocomplete="nickname" spellcheck="false">
+                <div class="pilot-nick-btns">
+                  <button type="button" id="pilot-nick-clear" class="pilot-nick-btn pilot-nick-clear" hidden>×</button>
+                </div>
+              </div>
+              <p id="pilot-nick-status" class="pilot-nick-status" role="status"></p>
+            </div>
+            <div id="pilot-divider" class="pilot-divider"><span data-hangar-text="pilotNostrDivider"></span></div>
             <div id="pilot-qr-wrap" class="pilot-qr-wrap" hidden>
               <div id="pilot-pairing" hidden>
                 <a id="pilot-open-amber" class="pilot-primary" data-hangar-text="pilotOpenAmber" hidden></a>
@@ -259,7 +272,7 @@
               <button type="button" id="pilot-forget" class="pilot-subtle" hidden data-hangar-text="pilotForget"></button>
               <button type="button" id="pilot-clear-old" class="pilot-subtle" hidden data-hangar-text="pilotClearOld"></button>
             </div>
-            <div class="nostr-actions"><button type="button" id="pilot-done"></button></div>
+            <div class="nostr-actions pilot-foot"><button type="button" id="pilot-done"></button></div>
           </dialog>
         <div id="arena-panel" class="field-wide" hidden>
           <div id="arena-invite" hidden>

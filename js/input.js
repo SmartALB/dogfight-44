@@ -34,13 +34,43 @@ let cockpitLookPitch = 0;
 const COCKPIT_LOOK_STEP = 22.5 * Math.PI / 180;
 const COCKPIT_LOOK_MAX_YAW = 112.5 * Math.PI / 180;
 const COCKPIT_LOOK_MAX_PITCH = 26 * Math.PI / 180;
+let chaseLookTargetYaw = 0;
+let chaseLookYaw = 0;
+let chaseLookTargetPitch = 0;
+let chaseLookPitch = 0;
+const CHASE_LOOK_STEP = 30 * Math.PI / 180;
 let gameActive = false;
+
+function normalizeAngleRad(a) {
+  const twoPi = Math.PI * 2;
+  let r = ((a % twoPi) + twoPi) % twoPi;
+  if (r > Math.PI) r -= twoPi;
+  return r;
+}
 
 function resetCockpitLook(instant = false) {
   cockpitLookTargetYaw = 0;
   if (instant) {
     cockpitLookYaw = 0;
     cockpitLookPitch = 0;
+  }
+}
+
+function resetChaseLook(instant = false) {
+  if (instant) {
+    chaseLookTargetYaw = 0;
+    chaseLookYaw = 0;
+    chaseLookTargetPitch = 0;
+    chaseLookPitch = 0;
+  } else {
+    if (chaseLookTargetYaw !== 0) {
+      chaseLookYaw = normalizeAngleRad(chaseLookYaw);
+      chaseLookTargetYaw = 0;
+    }
+    if (chaseLookTargetPitch !== 0) {
+      chaseLookPitch = normalizeAngleRad(chaseLookPitch);
+      chaseLookTargetPitch = 0;
+    }
   }
 }
 let paused = false;
@@ -240,6 +270,7 @@ window.addEventListener('blur', () => {
   keys['AltLeft'] = false;
   keys['AltRight'] = false;
   resetCockpitLook();
+  resetChaseLook();
   mouseDownL = false;
   mouseDownR = false;
   resetTouchInputs();
@@ -268,6 +299,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') {
     inputOpts.cameraMode = inputOpts.cameraMode === 'cockpit' ? 'chase' : 'cockpit';
     if (inputOpts.cameraMode !== 'cockpit') resetCockpitLook(true);
+    if (inputOpts.cameraMode !== 'chase') resetChaseLook(true);
     updateCameraVisibility();
   }
   if (e.code === 'KeyM') {
@@ -298,6 +330,7 @@ window.addEventListener('keyup', (e) => {
   keys[e.code] = false;
   if (e.code === 'AltLeft' || e.code === 'AltRight') {
     cockpitLookTargetYaw = 0;
+    resetChaseLook(false);
   }
 });
 
@@ -330,15 +363,25 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('wheel', (e) => {
   if (!gameActive || paused || !playerPlane || !playerPlane.alive) return;
   e.preventDefault();
-  if (inputOpts.cameraMode === 'cockpit' && (e.altKey || keys['AltLeft'] || keys['AltRight'])) {
-    const dir = e.deltaY < 0 ? 1 : (e.deltaY > 0 ? -1 : 0);
-    if (dir !== 0) {
-      cockpitLookTargetYaw = Math.max(
-        -COCKPIT_LOOK_MAX_YAW,
-        Math.min(COCKPIT_LOOK_MAX_YAW, cockpitLookTargetYaw + dir * COCKPIT_LOOK_STEP)
-      );
+  if (e.altKey || keys['AltLeft'] || keys['AltRight']) {
+    if (inputOpts.cameraMode === 'cockpit') {
+      const dir = e.deltaY < 0 ? 1 : (e.deltaY > 0 ? -1 : 0);
+      if (dir !== 0) {
+        cockpitLookTargetYaw = Math.max(
+          -COCKPIT_LOOK_MAX_YAW,
+          Math.min(COCKPIT_LOOK_MAX_YAW, cockpitLookTargetYaw + dir * COCKPIT_LOOK_STEP)
+        );
+      }
+      return;
     }
-    return;
+    if (inputOpts.cameraMode === 'chase') {
+      if (e.deltaY < 0) {
+        chaseLookTargetYaw += CHASE_LOOK_STEP;
+      } else if (e.deltaY > 0) {
+        chaseLookTargetPitch += CHASE_LOOK_STEP;
+      }
+      return;
+    }
   }
   if (e.deltaY < 0) {
     if (playerPlane.throttle >= 0.995) {
@@ -406,8 +449,10 @@ function readPlayerControls(p, dt) {
     if (targetPitch === 0) outPitch = curve(inputOpts.invertPitch ? my : -my);
   } else if (inputOpts.controlMode === 'mouseaim') {
     // Unproject cursor into aircraft local frame (-Z forward, +Y up, +X right).
-    // In cockpit mode, project directly against the forward aircraft axis so freelook never yanks the plane.
-    if (inputOpts.cameraMode === 'cockpit') {
+    // In cockpit mode or during chase freelook, project directly against the forward aircraft axis so freelook never yanks the plane.
+    const chaseFreelook = inputOpts.cameraMode === 'chase'
+      && (keys['AltLeft'] || keys['AltRight'] || Math.abs(chaseLookYaw) > 0.01 || Math.abs(chaseLookPitch) > 0.01);
+    if (inputOpts.cameraMode === 'cockpit' || chaseFreelook) {
       _aimRay.set(mouseNdcX, mouseNdcY, 0.5).applyMatrix4(camera.projectionMatrixInverse).normalize();
     } else {
       _aimRay.set(mouseNdcX, mouseNdcY, 0.5).unproject(camera).sub(camera.position).normalize();
