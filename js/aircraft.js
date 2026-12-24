@@ -261,8 +261,7 @@ class Aircraft {
     if (!this.lastAttacker) return null;
     if (this.lastAttacker.isFlak) return this.lastAttacker;
     const recent = (performance.now() - this.lastAttackerTime) <= 30000;
-    const crippled = this.hp < this.spec.hp * 0.5 || !!this.brokenWing
-      || Object.values(this.engines).some(e => e.fire);
+    const crippled = this.hp < this.spec.hp * 0.5 || !!this.brokenWing || this.engineFire > 0;
     return (recent || crippled) ? this.lastAttacker : null;
   }
 
