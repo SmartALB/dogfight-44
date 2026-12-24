@@ -109,6 +109,7 @@ function animate(now) {
     const sy = (Math.random() - 0.5) * shake;
 
     if (inputOpts.cameraMode === 'cockpit') {
+      resetChaseLook(true);
       if (!keys['AltLeft'] && !keys['AltRight']) cockpitLookTargetYaw = 0;
       const absYaw = Math.abs(cockpitLookTargetYaw);
       let targetPitch = 0;
@@ -165,18 +166,43 @@ function animate(now) {
     } else {
       resetCockpitLook(true);
       turnLookYaw = 0; turnLookPitch = 0; headSinkY = 0;
-      _v1.set(sx, 3.2 + sy, 14.5).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
-      _v3.set(0, 1, 0).applyQuaternion(playerPlane.quat);
+      if (!keys['AltLeft'] && !keys['AltRight']) resetChaseLook(false);
+      const chaseReturning = chaseLookTargetYaw === 0 && chaseLookTargetPitch === 0;
+      const chaseAlpha = Math.min(1, dt * (chaseReturning ? 12 : 11));
+      chaseLookYaw += (chaseLookTargetYaw - chaseLookYaw) * chaseAlpha;
+      chaseLookPitch += (chaseLookTargetPitch - chaseLookPitch) * chaseAlpha;
+      if (Math.abs(chaseLookYaw) < 0.001 && chaseLookTargetYaw === 0) chaseLookYaw = 0;
+      if (Math.abs(chaseLookPitch) < 0.001 && chaseLookTargetPitch === 0) chaseLookPitch = 0;
+
+      const orbitActive = chaseLookYaw !== 0 || chaseLookPitch !== 0;
+      if (orbitActive) {
+        _lookEuler.set(-chaseLookPitch, chaseLookYaw, 0, 'YXZ');
+        _lookQuat.setFromEuler(_lookEuler);
+        _v1.set(0, 2.4, 14.5).applyQuaternion(_lookQuat);
+        _v1.x += sx;
+        _v1.y += 0.8 + sy;
+        _v1.applyQuaternion(playerPlane.quat).add(playerPlane.pos);
+        _v1.y = Math.max(_v1.y, getTerrainHeight(_v1.x, _v1.z) + 1.2);
+        _v3.set(0, 1, 0).applyQuaternion(_lookQuat).applyQuaternion(playerPlane.quat);
+      } else {
+        _v1.set(sx, 3.2 + sy, 14.5).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
+        _v3.set(0, 1, 0).applyQuaternion(playerPlane.quat);
+      }
       if (camera.position.distanceToSquared(_v1) > 10000) {
         camera.position.copy(_v1);
         camera.up.copy(_v3);
       } else {
-        camera.position.lerp(_v1, Math.min(1, dt * 12));
-        camera.up.lerp(_v3, Math.min(1, dt * 10));
+        const posRate = orbitActive ? 16 : 12;
+        const upRate = orbitActive ? 14 : 10;
+        camera.position.lerp(_v1, Math.min(1, dt * posRate));
+        camera.up.lerp(_v3, Math.min(1, dt * upRate));
         if (camera.up.lengthSq() < 1e-4) camera.up.copy(_v3);
         else camera.up.normalize();
       }
-      _v2.set(0, 1.0, -8).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
+      const orbitBlend = orbitActive ? Math.min(1, Math.hypot(chaseLookYaw, chaseLookPitch) / 0.35) : 0;
+      const lookY = THREE.MathUtils.lerp(1.0, 0.8, orbitBlend);
+      const lookZ = THREE.MathUtils.lerp(-8.0, 0.0, orbitBlend);
+      _v2.set(0, lookY, lookZ).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
       camera.lookAt(_v2);
     }
 
@@ -190,6 +216,7 @@ function animate(now) {
   } else {
     // Cinematic flyover camera in Hangar / Death screen
     resetCockpitLook(true);
+    resetChaseLook(true);
     turnLookYaw = 0; turnLookPitch = 0; headSinkY = 0;
     camera.up.set(0, 1, 0);
     menuOrbitAngle += dt * 0.12;
