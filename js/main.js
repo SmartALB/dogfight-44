@@ -97,8 +97,9 @@ function animate(now) {
     if (!testFlight) updateProjectiles(dt);
     updateParticles(dt);
 
-    // Rotate airfield radar dishes & update active airfield AA Flak batteries
+    // Rotate airfield radar dishes, animate hilltop flags & update active airfield AA Flak batteries
     for (const dish of radarDishes) dish.rotation.y += dt * 1.4;
+    updateEasterEggFlags(now * 0.001);
     updateFlak(dt);
 
     // Camera placement (Cockpit vs Chase) + Buffet shake
