@@ -428,44 +428,64 @@ function buildRadialEngineFace(radius, isFw190, darkMat) {
   return g;
 }
 
+function taperWingGeo(geo, spanLimit = 0) {
+  const pos = geo.attributes.position;
+  let maxAbsX = spanLimit;
+  if (maxAbsX <= 0) {
+    for (let i = 0; i < pos.count; i++) {
+      const ax = Math.abs(pos.getX(i));
+      if (ax > maxAbsX) maxAbsX = ax;
+    }
+  }
+  if (maxAbsX > 0.5) {
+    for (let i = 0; i < pos.count; i++) {
+      const t = Math.min(1, Math.abs(pos.getX(i)) / maxAbsX);
+      pos.setY(i, pos.getY(i) * (1 - 0.55 * t));
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  }
+}
+
 function createExtrudedWingMesh(shape, thickness, topMat, bottomMat) {
   if (!bottomMat || bottomMat === topMat) {
     const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: thickness,
+      depth: thickness * 0.68,
       bevelEnabled: true,
-      bevelThickness: thickness * 0.28,
-      bevelSize: 0.045,
+      bevelThickness: thickness * 0.16,
+      bevelSize: 0.04,
       bevelSegments: 2
     });
-    geo.translate(0, 0, -thickness * 0.5);
+    geo.translate(0, 0, -thickness * 0.34);
     geo.rotateX(-Math.PI / 2);
+    taperWingGeo(geo);
     return new THREE.Mesh(geo, topMat);
   }
   // True WWII two-tone wing: camouflaged upper skin + lighter underside skin
   const grp = new THREE.Group();
   const topGeo = new THREE.ExtrudeGeometry(shape, {
-    depth: thickness * 0.52,
+    depth: thickness * 0.36,
     bevelEnabled: true,
-    bevelThickness: thickness * 0.22,
-    bevelSize: 0.04,
+    bevelThickness: thickness * 0.16,
+    bevelSize: 0.036,
     bevelSegments: 2
   });
   topGeo.rotateX(-Math.PI / 2);
-  const topMesh = new THREE.Mesh(topGeo, topMat);
-  topMesh.position.y = 0.005;
-  grp.add(topMesh);
+  topGeo.translate(0, 0.004, 0);
+  taperWingGeo(topGeo);
+  grp.add(new THREE.Mesh(topGeo, topMat));
 
   const botGeo = new THREE.ExtrudeGeometry(shape, {
-    depth: thickness * 0.48,
+    depth: thickness * 0.34,
     bevelEnabled: true,
-    bevelThickness: thickness * 0.18,
-    bevelSize: 0.038,
+    bevelThickness: thickness * 0.14,
+    bevelSize: 0.034,
     bevelSegments: 2
   });
   botGeo.rotateX(-Math.PI / 2);
-  const botMesh = new THREE.Mesh(botGeo, bottomMat);
-  botMesh.position.y = -thickness * 0.48;
-  grp.add(botMesh);
+  botGeo.translate(0, -thickness * 0.34, 0);
+  taperWingGeo(botGeo);
+  grp.add(new THREE.Mesh(botGeo, bottomMat));
   return grp;
 }
 
@@ -1217,7 +1237,7 @@ function buildAircraftMesh(spec) {
       inSh.lineTo(s * innerLen, -1.00);
       inSh.lineTo(0, -1.12);
       inSh.closePath();
-      const inWing = createExtrudedWingMesh(inSh, 0.20, bodyMat, wingBottomMat);
+      const inWing = createExtrudedWingMesh(inSh, 0.18, bodyMat, wingBottomMat);
       inWing.position.set(0, wingY + 0.14, wingZ);
       inWing.rotation.z = -s * anhedral;
       panel.add(inWing);
@@ -1229,7 +1249,7 @@ function buildAircraftMesh(spec) {
       outSh.quadraticCurveTo(s * outerLen, -0.48, s * (outerLen - 0.35), -0.52);
       outSh.lineTo(0, -1.00);
       outSh.closePath();
-      const outWing = createExtrudedWingMesh(outSh, 0.16, bodyMat, wingBottomMat);
+      const outWing = createExtrudedWingMesh(outSh, 0.15, bodyMat, wingBottomMat);
       outWing.position.set(s * innerLen * Math.cos(anhedral), wingY + 0.14 - innerLen * Math.sin(anhedral), wingZ);
       outWing.rotation.z = s * outerDih;
       panel.add(outWing);
@@ -1291,13 +1311,13 @@ function buildAircraftMesh(spec) {
         sh.lineTo(0, rT);
         sh.closePath();
       }
-      const thickness = id === 'typhoon' ? 0.24 : id === 'hurricane' ? 0.22 : 0.16;
+      const thickness = id === 'typhoon' ? 0.19 : id === 'hurricane' ? 0.18 : 0.15;
       const half = createExtrudedWingMesh(sh, thickness, mainTop, mainBottom);
       half.position.set(0, wingY, wingZ);
       half.rotation.z = s * dihedral;
       panel.add(half);
       panel.skin = half;
-      panel.scarCenter = [s * halfSpan * 0.43, id === 'me262' ? 0.49 : 0, thickness * 0.78 + 0.012];
+      panel.scarCenter = [s * halfSpan * 0.43, id === 'me262' ? 0.49 : 0, thickness * 0.42 + 0.012];
 
       // Iconic He 162 downward-drooped wingtips!
       if (id === 'he162') {
@@ -1355,38 +1375,41 @@ function buildAircraftMesh(spec) {
         stripSh.lineTo(x0, y0 - bandW);
         stripSh.closePath();
       }
-      const wingTh = id === 'hurricane' ? 0.22 : 0.16;
-      const stripTh = wingTh * 1.44;
+      const wingTh = id === 'hurricane' ? 0.18 : 0.15;
+      const stripTh = wingTh * 1.06;
       const stripGeo = new THREE.ExtrudeGeometry(stripSh, { depth: stripTh, bevelEnabled: false });
       stripGeo.translate(0, 0, -stripTh * 0.5);
       stripGeo.rotateX(-Math.PI / 2);
-      const stripMesh = new THREE.Mesh(stripGeo, yellowMat);
-      stripMesh.position.y = wingTh * 0.04;
-      panel.skin.add(stripMesh);
+      stripGeo.translate(0, wingTh * 0.02, 0);
+      taperWingGeo(stripGeo, halfSpan);
+      panel.skin.add(new THREE.Mesh(stripGeo, yellowMat));
     }
 
     // National insignia on upper AND lower wing surfaces!
+    const wingThick = id === 'typhoon' ? 0.19 : id === 'hurricane' ? 0.18 : 0.15;
     const markX = s * (halfSpan * (spec.invasionStripes ? 0.74 : 0.64));
     const markZ = id === 'me262' ? (wingZ + 0.62) : wingZ;
     const baseMarkY = wingY + (id === 'corsair' ? 0.06 : Math.abs(markX) * Math.sin(dihedral));
+    const markTaper = 1 - 0.55 * Math.min(1, Math.abs(markX) / halfSpan);
     const markPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 1.48), insigniaMat);
     markPlane.rotation.x = -Math.PI / 2;
     markPlane.rotation.z = id === 'me262' ? -s * 0.26 : 0;
-    markPlane.position.set(markX, baseMarkY + 0.15, markZ);
+    markPlane.position.set(markX, baseMarkY + wingThick * 0.54 * markTaper + 0.012, markZ);
     panel.add(markPlane);
 
     const lowerMark = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 1.42), insigniaMat);
     lowerMark.rotation.x = Math.PI / 2;
     lowerMark.rotation.z = id === 'me262' ? s * 0.26 : 0;
-    lowerMark.position.set(markX, baseMarkY - 0.14, markZ);
+    lowerMark.position.set(markX, baseMarkY - wingThick * 0.50 * markTaper - 0.012, markZ);
     panel.add(lowerMark);
 
     // Subtle gun-port muzzle blast stain on upper wing for wing-armed fighters
     if (!spec.twinEngine && !spec.jet && !yak && !lavochkin && id !== 'bf109') {
+      const sootTaper = 1 - 0.55 * Math.min(1, 2.15 / halfSpan);
       const gunSoot = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.26), sootMat);
       gunSoot.rotation.x = -Math.PI / 2;
       gunSoot.rotation.z = Math.PI / 2;
-      gunSoot.position.set(s * 2.15, wingY + 0.15 + 2.15 * Math.sin(dihedral), wingZ - 0.35);
+      gunSoot.position.set(s * 2.15, wingY + wingThick * 0.54 * sootTaper + 0.014 + 2.15 * Math.sin(dihedral), wingZ - 0.35);
       panel.add(gunSoot);
     }
   }
