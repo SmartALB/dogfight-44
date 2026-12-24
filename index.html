@@ -288,71 +288,73 @@
             <button type="button" id="arena-join" aria-controls="arena-guest" aria-pressed="true" data-hangar-text="arenaJoin"></button>
             <button type="button" id="arena-host" aria-controls="arena-settings" aria-pressed="false" data-hangar-text="arenaHost"></button>
           </div>
-          <div class="arena-pilot">
+          <div class="arena-pilot arena-pilot-card">
             <span id="arena-pilot-state" role="status"></span>
             <button type="button" id="arena-pilot-open" aria-haspopup="dialog" aria-controls="pilot-id"></button>
           </div>
-          <div class="arena-grid" id="arena-transport">
-            <label><span data-hangar-text="arenaConnection"></span>
-              <select id="arena-connection" autocomplete="off">
-                <option value="direct" data-hangar-text="arenaDirect"></option>
-                <option value="nostr" data-hangar-text="arenaNostr"></option>
-                <option value="relay" data-hangar-text="arenaRelay"></option>
-              </select>
-            </label>
-          </div>
-          <p id="arena-direct-note" data-hangar-text="arenaDirectNote"></p>
-          <p id="arena-relay-note" data-hangar-text="arenaRelayNote" hidden></p>
-          <p id="arena-data-wait" data-hangar-text="dataWait" hidden></p>
-          <div id="arena-data" class="arena-grid" hidden>
-            <label class="field-wide" id="arena-preset-label"><span data-hangar-text="dataPreset"></span>
-              <select id="arena-preset" autocomplete="off">
-                <option value="" data-hangar-text="dataCustom"></option>
-              </select>
-            </label>
-            <label class="field-wide" id="arena-address"><span data-hangar-text="dataAddress"></span>
-              <input id="arena-endpoint" type="url" autocomplete="off" spellcheck="false" placeholder="wss://…">
-            </label>
-            <p class="field-wide" id="arena-data-hint"></p>
+          <div id="arena-guest">
+            <div class="arena-lobby">
+              <div class="arena-lobby-head">
+                <strong data-hangar-text="arenaLobbyTitle"></strong>
+                <button type="button" id="arena-refresh" data-hangar-text="arenaRefresh"></button>
+              </div>
+              <div id="arena-lobby-list"></div>
+            </div>
+            <p id="arena-invite-hint" data-hangar-text="arenaInviteHint"></p>
           </div>
           <div id="arena-settings" hidden>
-          <div class="arena-grid">
-            <label><span data-hangar-text="arenaName"></span>
-              <input id="arena-name" type="text" maxlength="24" value="Arena '44" autocomplete="off">
-            </label>
-            <label><span data-hangar-text="arenaMode"></span>
-              <select id="arena-mode">
-                <option value="ffa">FFA</option>
-                <option value="team">Team</option>
-              </select>
-            </label>
-            <label><span data-hangar-text="arenaMax"></span>
-              <select id="arena-max">
-                <option value="2">2</option>
-                <option value="4">4</option>
-                <option value="6" selected>6</option>
-              </select>
-            </label>
-          </div>
-          <label class="opt-label" id="arena-public-option"><input id="arena-public" type="checkbox" autocomplete="off">
-            <span data-hangar-text="arenaPublic"></span></label>
-          <p id="arena-public-hint" hidden data-hangar-text="arenaPublicHint"></p>
-          <div class="nostr-actions" id="arena-private">
-            <button type="button" id="arena-create" data-hangar-text="newInvite"></button>
-            <button type="button" id="arena-copy" data-hangar-text="copyInvite" disabled></button>
-          </div>
-          <input id="arena-link" readonly autocomplete="off" hidden>
+            <div class="arena-grid">
+              <label><span data-hangar-text="arenaName"></span>
+                <input id="arena-name" type="text" maxlength="24" value="Arena '44" autocomplete="off">
+              </label>
+              <label><span data-hangar-text="arenaMode"></span>
+                <select id="arena-mode">
+                  <option value="ffa">FFA</option>
+                  <option value="team">Team</option>
+                </select>
+              </label>
+              <label><span data-hangar-text="arenaMax"></span>
+                <select id="arena-max">
+                  <option value="2">2</option>
+                  <option value="4">4</option>
+                  <option value="6" selected>6</option>
+                </select>
+              </label>
+            </div>
+            <label class="opt-label arena-public-toggle" id="arena-public-option"><input id="arena-public" type="checkbox" autocomplete="off">
+              <span data-hangar-text="arenaPublic"></span></label>
+            <p id="arena-public-hint" hidden data-hangar-text="arenaPublicHint"></p>
+            <div class="nostr-actions arena-invite-actions" id="arena-private">
+              <button type="button" id="arena-create" data-hangar-text="newInvite"></button>
+              <button type="button" id="arena-copy" data-hangar-text="copyInvite" disabled></button>
+            </div>
+            <input id="arena-link" readonly autocomplete="off" hidden>
           </div>
           <p id="arena-message" role="status"></p>
-          <div id="arena-guest">
-          <p id="arena-invite-hint" data-hangar-text="arenaInviteHint"></p>
-          <div class="arena-lobby">
-            <div class="arena-lobby-head">
-              <strong data-hangar-text="arenaLobbyTitle"></strong>
-              <button type="button" id="arena-refresh" data-hangar-text="arenaRefresh"></button>
+          <div class="arena-connection-box">
+            <div class="arena-grid" id="arena-transport">
+              <label><span data-hangar-text="arenaConnection"></span>
+                <select id="arena-connection" autocomplete="off">
+                  <option value="direct" data-hangar-text="arenaDirect"></option>
+                  <option value="nostr" data-hangar-text="arenaNostr"></option>
+                  <option value="relay" data-hangar-text="arenaRelay"></option>
+                </select>
+              </label>
             </div>
-            <div id="arena-lobby-list"></div>
-          </div>
+            <p id="arena-direct-note" data-hangar-text="arenaDirectNote"></p>
+            <p id="arena-relay-note" data-hangar-text="arenaRelayNote" hidden></p>
+            <p id="arena-data-wait" data-hangar-text="dataWait" hidden></p>
+            <div id="arena-data" class="arena-grid" hidden>
+              <label class="field-wide" id="arena-preset-label"><span data-hangar-text="dataPreset"></span>
+                <select id="arena-preset" autocomplete="off">
+                  <option value="" data-hangar-text="dataCustom"></option>
+                </select>
+              </label>
+              <label class="field-wide" id="arena-address"><span data-hangar-text="dataAddress"></span>
+                <input id="arena-endpoint" type="url" autocomplete="off" spellcheck="false" placeholder="wss://…">
+              </label>
+              <p class="field-wide" id="arena-data-hint"></p>
+            </div>
           </div>
           <details id="arena-advanced">
             <summary data-hangar-text="arenaAdvanced"></summary>
@@ -449,11 +451,12 @@
         <label class="opt-label"><input type="checkbox" id="opt-inf-ammo" autocomplete="off"> <span id="lbl-opt-inf-ammo">Unbegrenzte Munition für alle</span></label>
         <label class="opt-label" id="wrap-traffic"><input type="checkbox" id="opt-traffic" autocomplete="off" checked> <span id="traffic-label">NPC-Flugplatzverkehr</span></label>
       </div>
+      <div class="arena-flak-box" id="arena-flak-box" hidden>
+        <label class="opt-label"><input type="checkbox" id="opt-flak-mp" checked> <span id="lbl-opt-flak-mp">Flugplatz-Flak</span></label>
+      </div>
       <details class="flight-options">
         <summary id="flight-summary">Flug- und Kampfoptionen</summary>
         <div class="opt-group">
-          <label class="opt-label"><input type="checkbox" id="opt-invert" checked> <span id="lbl-opt-invert">Nick-Achse klassisch (W/↑ = Nase runter, S/↓ = hoch)</span></label>
-          <label class="opt-label"><input type="checkbox" id="opt-markers" checked> <span id="lbl-opt-markers">Zielmarker & Vorhaltepunkt</span></label>
           <label class="opt-label"><input type="checkbox" id="opt-runway-start"> <span id="lbl-opt-runway-start">Auf Startbahn starten (Heimflugplatz)</span></label>
           <label class="opt-label"><input type="checkbox" id="opt-friendly-fire" checked> <span id="lbl-opt-friendly-fire">Friendly Fire (Eigenbeschuss)</span></label>
           <label class="opt-label"><input type="checkbox" id="opt-flak" checked> <span id="lbl-opt-flak">Flugplatz-Flak</span></label>

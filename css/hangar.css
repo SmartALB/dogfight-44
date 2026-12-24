@@ -112,9 +112,16 @@
   background: #0e1716; color: var(--hangar-ink); border-radius: 6px; font-size: 12px;
 }
 .mission-brief { margin: -4px 0 0; padding: 0 0 0 10px; border-left: 2px solid #6f8267; color: var(--hangar-muted); font-size: 12px; line-height: 1.65; }
-#arena-panel { min-width: 0; border: 1px solid var(--hangar-line); padding: 12px; border-radius: 6px; }
-#arena-panel p { margin: 8px 0; font-size: 12px; line-height: 1.5; color: var(--hangar-muted); }
-#arena-panel #arena-message { color: var(--hangar-accent); }
+#arena-panel {
+  min-width: 0; border: 1px solid var(--hangar-line); padding: 14px; border-radius: 10px;
+  background: #101917; display: flex; flex-direction: column; gap: 10px;
+}
+#arena-panel p { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--hangar-muted); }
+#arena-panel #arena-message {
+  color: var(--hangar-accent); background: #222b1e; border: 1px solid #59684b;
+  border-left: 3px solid var(--hangar-accent); border-radius: 6px; padding: 8px 10px;
+  font-size: 12px; font-weight: 500;
+}
 .menu-header .lang-switch { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; gap: 6px; }
 .pilot-trigger {
   display: inline-flex; gap: 9px; align-items: center; padding: 5px 12px 5px 6px;
@@ -151,15 +158,30 @@
 #pilot-id #pilot-done.pilot-primary { background: #263122; border-color: var(--hangar-accent); color: var(--hangar-accent); font-weight: 600; }
 #pilot-id #pilot-done.pilot-primary:hover { background: #31402c; }
 #pilot-avatar-choice { margin-top: 12px; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.arena-pilot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-size: 12px; overflow-wrap: anywhere; }
-#arena-pilot-open, #arena-change-plane, #arena-back {
-  background: none; border: none; cursor: pointer; color: var(--hangar-accent);
-  padding: 7px 0; font-size: 12px; font-weight: 600; flex: none;
+.arena-pilot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; overflow-wrap: anywhere; }
+.arena-pilot-card {
+  padding: 8px 11px; border-radius: 8px;
+  background: #0c1412; border: 1px solid #26352f;
 }
-#arena-invite { border-bottom: 1px solid var(--hangar-line); margin-bottom: 8px; padding-bottom: 6px; }
-#arena-invite strong { color: var(--hangar-accent); font-size: 15px; }
+#arena-pilot-state { font-weight: 600; color: var(--hangar-ink); }
+#arena-pilot-open {
+  background: #1a2824; border: 1px solid #455950; border-radius: 999px; cursor: pointer;
+  color: var(--hangar-accent); padding: 5px 12px; font-size: 11px; font-weight: 600; flex: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+#arena-pilot-open:hover { background: #24362f; border-color: var(--hangar-accent); }
+#arena-change-plane, #arena-back {
+  background: none; border: none; cursor: pointer; color: var(--hangar-accent);
+  padding: 6px 0; font-size: 12px; font-weight: 600; flex: none;
+}
+#arena-invite {
+  background: #17231e; border: 1px solid #596e52; border-radius: 8px;
+  padding: 10px 12px; display: grid; gap: 6px;
+}
+#arena-invite strong { color: var(--hangar-accent); font-size: 14px; }
 #arena-invite .arena-pilot { margin: 0; }
-#arena-back { font-weight: 400; color: var(--hangar-muted); }
+#arena-back { font-weight: 500; color: var(--hangar-muted); justify-self: start; }
+#arena-back:hover { color: var(--hangar-ink); }
 #arena-panel #arena-summary { white-space: pre-line; font-size: 13px; overflow-wrap: anywhere; }
 #arena-panel #arena-message:empty { display: none; }
 #arena-panel #arena-data-hint { margin: 0; }
@@ -253,37 +275,84 @@
 .nostr-actions button:not(:disabled), #arena-refresh { cursor: pointer; border-color: var(--hangar-accent); }
 .nostr-actions button:disabled { opacity: .5; }
 #arena-panel [hidden] { display: none; }
-.arena-choice { margin-bottom: 12px; }
+.arena-choice {
+  margin: 0; padding: 3px; border-radius: 8px;
+  background: #0b1211; border: 1px solid #2a3933; gap: 4px;
+}
 .mode-group-tabs { margin-bottom: 0; }
-.arena-choice button { flex: 1 1 110px; font-size: 12px; }
-.arena-choice button[aria-pressed=true] { background: var(--hangar-accent); color: #14221f; font-weight: 700; }
-#arena-panel .opt-label, #arena-advanced summary { font-size: 12px; padding: 8px 0; cursor: pointer; }
-#arena-advanced { margin-top: 12px; border-top: 1px solid var(--hangar-line); color: var(--hangar-muted); }
+.arena-choice button {
+  flex: 1 1 110px; font-size: 12px; padding: 8px 10px;
+  border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--hangar-muted); font-weight: 600;
+  transition: background 0.15s, color 0.15s;
+}
+.arena-choice button:hover:not([aria-pressed=true]) { color: var(--hangar-ink); background: #16221e; }
+.arena-choice button[aria-pressed=true] {
+  background: var(--hangar-accent); color: #121c19; font-weight: 700; border-color: var(--hangar-accent);
+}
+#arena-panel .opt-label, #arena-advanced summary { font-size: 12px; padding: 6px 0; cursor: pointer; }
+.arena-public-toggle {
+  padding: 9px 11px !important; border-radius: 7px;
+  background: #0c1412; border: 1px solid #26352f; gap: 10px;
+}
+.arena-invite-actions { margin-top: 8px; }
+.arena-invite-actions button { flex: 1 1 120px; border-radius: 6px; font-weight: 600; }
+#arena-create { background: #263122; border-color: var(--hangar-accent); color: var(--hangar-accent); }
+#arena-create:hover { background: #31402c; }
+#arena-advanced { margin-top: 2px; border-top: 1px solid #24332d; padding-top: 4px; color: var(--hangar-muted); }
+.arena-connection-box {
+  padding-top: 10px; border-top: 1px solid #24332d;
+  display: flex; flex-direction: column; gap: 6px;
+}
 .arena-grid label:first-child { grid-column: 1 / -1; }
 .arena-lobby-row span { overflow-wrap: anywhere; }
 #btn-launch:disabled { opacity: .5; cursor: not-allowed; }
-#arena-link { margin-top: 8px; width: 100%; box-sizing: border-box; }
-.arena-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+#arena-link {
+  margin-top: 8px; width: 100%; box-sizing: border-box;
+  font: 12px/1.4 monospace; background: #0a1210; border-color: #4a5e52; border-radius: 6px;
+}
+.arena-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 4px; }
 .arena-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--hangar-muted); }
-.arena-grid input, .arena-grid select { min-height: 36px; padding: 6px 8px; background: #0e1716; color: var(--hangar-ink); border: 1px solid #46554c; border-radius: 4px; font-size: 12px; }
-.arena-lobby { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hangar-line); }
+.arena-grid input, .arena-grid select { min-height: 38px; padding: 6px 9px; background: #0c1412; color: var(--hangar-ink); border: 1px solid #3c4d45; border-radius: 6px; font-size: 12px; }
+.arena-grid input:focus, .arena-grid select:focus { outline: none; border-color: var(--hangar-accent); }
+#arena-guest { display: flex; flex-direction: column; gap: 8px; }
+.arena-lobby {
+  padding: 10px; border-radius: 8px;
+  background: #0c1412; border: 1px solid #26352f;
+}
 .arena-lobby-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12px; color: var(--hangar-ink); }
-#arena-refresh { padding: 4px 10px; font-size: 11px; }
-.arena-lobby-empty { font-size: 12px; color: var(--hangar-muted); padding: 6px 0; }
-.arena-lobby-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--hangar-line); border-radius: 4px; margin-bottom: 6px; font-size: 12px; background: #0e1716; }
-.arena-lobby-row.selected { border-color: var(--hangar-accent); }
-.arena-lobby-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.arena-lobby-meta { overflow-wrap: anywhere; }
-.arena-lobby-badge { display: inline-block; width: fit-content; padding: 1px 6px; border-radius: 3px; font-size: 10px; letter-spacing: .3px; line-height: 1.4; }
+#arena-refresh { padding: 4px 10px; font-size: 11px; border-radius: 6px; }
+.arena-lobby-empty { font-size: 12px; color: var(--hangar-muted); padding: 10px 4px; text-align: center; }
+.arena-lobby-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 9px 10px; border: 1px solid #2c3d36; border-radius: 7px; margin-bottom: 6px;
+  font-size: 12px; background: #121d1a; transition: border-color 0.15s, background 0.15s;
+}
+.arena-lobby-row:last-child { margin-bottom: 0; }
+.arena-lobby-row:hover { border-color: #556b5e; background: #162420; }
+.arena-lobby-row.selected { border-color: var(--hangar-accent); background: #212a1e; box-shadow: inset 3px 0 var(--hangar-accent); }
+.arena-lobby-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.arena-lobby-meta { overflow-wrap: anywhere; font-weight: 600; color: var(--hangar-ink); }
+.arena-lobby-badge { display: inline-block; width: fit-content; padding: 2px 7px; border-radius: 999px; font-size: 10px; letter-spacing: .3px; line-height: 1.3; }
 .arena-badge-nostr { background: #1e2d24; color: #b7d7a8; border: 1px solid #41624c; }
 .arena-badge-webrtc { background: #1b252e; color: #b2cbe0; border: 1px solid #3c5368; }
-.arena-join-btn { padding: 5px 12px; font-size: 11px; }
+.arena-join-btn {
+  padding: 6px 12px; font-size: 11px; font-weight: 600; border-radius: 6px;
+  background: #233022; border-color: var(--hangar-accent); color: var(--hangar-accent);
+}
+.arena-join-btn:hover { background: var(--hangar-accent); color: #121c19; }
+#arena-invite-hint { font-size: 11px; padding-left: 2px; }
 .arena-score-row { text-align: left; }
 .arena-score-row.me { color: #ffda92; font-weight: 700; }
 .mission-switches { background: #0e1716; border: 1px solid #2a3932; padding: 3px 12px; }
 .mission-switches .opt-label { gap: 12px; min-height: 44px; font-size: 12px; }
 .mission-switches .opt-label + .opt-label { border-color: #2a3932; }
 .mission-switches input:checked { background: #c2ce9f; }
+.arena-flak-box {
+  background: #0e1716; border: 1px solid #2a3932; border-radius: 8px; padding: 3px 12px;
+}
+.arena-flak-box .opt-label { gap: 12px; min-height: 44px; font-size: 12px; }
+.arena-flak-box input:checked { background: #c2ce9f; }
 .flight-options, .hangar-expander { border-top: 1px solid var(--hangar-line); padding-top: 12px; }
 .flight-options summary, .hangar-expander summary, .hangar-controls summary {
   cursor: pointer; color: #d0dad1; padding: 6px 0; font-size: 12px; font-weight: 600; line-height: 1.6;
