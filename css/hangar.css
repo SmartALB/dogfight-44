@@ -348,6 +348,11 @@
 .mission-switches .opt-label { gap: 12px; min-height: 44px; font-size: 12px; }
 .mission-switches .opt-label + .opt-label { border-color: #2a3932; }
 .mission-switches input:checked { background: #c2ce9f; }
+.arena-flak-box {
+  background: #0e1716; border: 1px solid #2a3932; border-radius: 8px; padding: 3px 12px;
+}
+.arena-flak-box .opt-label { gap: 12px; min-height: 44px; font-size: 12px; }
+.arena-flak-box input:checked { background: #c2ce9f; }
 .flight-options, .hangar-expander { border-top: 1px solid var(--hangar-line); padding-top: 12px; }
 .flight-options summary, .hangar-expander summary, .hangar-controls summary {
   cursor: pointer; color: #d0dad1; padding: 6px 0; font-size: 12px; font-weight: 600; line-height: 1.6;

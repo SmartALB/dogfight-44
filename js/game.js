@@ -1012,6 +1012,8 @@ function applyLanguage(lang) {
   if (ffLbl) ffLbl.textContent = tr.optFriendlyFire;
   const flakLbl = document.getElementById('lbl-opt-flak');
   if (flakLbl) flakLbl.textContent = tr.optFlak;
+  const flakMpLbl = document.getElementById('lbl-opt-flak-mp');
+  if (flakMpLbl) flakMpLbl.textContent = tr.optFlak;
   const kmLbl = document.getElementById('lbl-opt-killminer');
   if (kmLbl) kmLbl.textContent = tr.kmLabel;
   const kmHelpEl = document.getElementById('killminer-help');
@@ -1179,6 +1181,10 @@ function syncModeOptionVisibility() {
   }
   modeSel.closest('label').hidden = isMulti && [...modeSel.options].filter(o => !o.hidden).length === 1;
   document.querySelector('.mission-switches').hidden = isMulti;
+  const flightOpts = document.querySelector('.flight-options');
+  if (flightOpts) flightOpts.hidden = isMulti;
+  const arenaFlakBox = document.getElementById('arena-flak-box');
+  if (arenaFlakBox) arenaFlakBox.hidden = !isMulti;
   document.getElementById('opt-flak').closest('label').hidden = isMulti || m === 'ffa';
   document.getElementById('opt-friendly-fire').closest('label').hidden = isMulti || m === 'ffa';
   document.getElementById('opt-runway-start').closest('label').style.display = m === 'arena' ? 'none' : '';
@@ -1194,7 +1200,7 @@ function syncModeOptionVisibility() {
   const noAI = m === 'practice' || m === 'flight' || m === 'arena';
   if (aiWrap) aiWrap.style.display = noAI ? 'none' : 'flex';
   for (const id of ['opt-runway-start', 'opt-flak', 'opt-friendly-fire', 'opt-inf-ammo']) {
-    document.getElementById(id).disabled = m === 'flight' || m === 'arena' || (m === 'ffa' && (id === 'opt-flak' || id === 'opt-friendly-fire'));
+    document.getElementById(id).disabled = (id !== 'opt-flak' && (m === 'flight' || m === 'arena')) || (m === 'ffa' && (id === 'opt-flak' || id === 'opt-friendly-fire'));
   }
   document.getElementById('wrap-personality').style.display = m === 'duel' ? 'flex' : 'none';
   for (const id of ['wrap-debug','wrap-traffic']) {
@@ -1245,12 +1251,18 @@ document.getElementById('opt-control').value = inputOpts.controlMode;
   }
 }
 const flakInitEl = document.getElementById('opt-flak');
+const flakMpEl = document.getElementById('opt-flak-mp');
 if (flakInitEl) {
   flakInitEl.checked = inputOpts.flakEnabled;
-  flakInitEl.addEventListener('change', () => {
-    inputOpts.flakEnabled = flakInitEl.checked;
-    try { localStorage.setItem('dogfight44_flak', inputOpts.flakEnabled ? '1' : '0'); } catch (_) {}
-  });
+  if (flakMpEl) flakMpEl.checked = inputOpts.flakEnabled;
+  const syncFlak = (checked) => {
+    inputOpts.flakEnabled = checked;
+    flakInitEl.checked = checked;
+    if (flakMpEl) flakMpEl.checked = checked;
+    try { localStorage.setItem('dogfight44_flak', checked ? '1' : '0'); } catch (_) {}
+  };
+  flakInitEl.addEventListener('change', () => syncFlak(flakInitEl.checked));
+  if (flakMpEl) flakMpEl.addEventListener('change', () => syncFlak(flakMpEl.checked));
 }
 const llmChk = document.getElementById('opt-llm-pilot');
 const llmUrlEl = document.getElementById('opt-llm-url');
