@@ -374,6 +374,7 @@ function openHangar() {
   clearKillBanner();
   hideLeaderboards();
   document.getElementById('menu-overlay').style.display = 'flex';
+  if (_hangarViewer) _hangarViewer.scheduleRender();
   if (document.getElementById('opt-mode').value === 'arena') nostrArena.sync(true);
   updateMouseJoyVisibility();
 }
@@ -738,12 +739,191 @@ function updateHangarBrief() {
   document.getElementById('launch-mission').textContent = `${mode.selectedOptions[0].textContent} · ${start}${pilot}`;
 }
 
+let _hangarViewer = null;
+let _hangarViewerFailed = false;
+
+function getHangarViewer() {
+  if (_hangarViewerFailed || typeof THREE === 'undefined' || typeof buildAircraftMesh !== 'function') return null;
+  if (_hangarViewer) return _hangarViewer;
+  try {
+    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    renderer.setClearColor(0x000000, 0);
+    const canvas = renderer.domElement;
+    canvas.className = 'aircraft-canvas';
+
+    const vScene = new THREE.Scene();
+    vScene.add(new THREE.HemisphereLight(0xdceeff, 0x364034, 1.25));
+    const keyLight = new THREE.DirectionalLight(0xfff5dc, 1.65);
+    keyLight.position.set(14, 18, -14);
+    vScene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x88b6ff, 0.65);
+    rimLight.position.set(-14, 8, 12);
+    vScene.add(rimLight);
+
+    const vCam = new THREE.PerspectiveCamera(32, 2, 0.5, 140);
+    const defDir = new THREE.Vector3(0.88, 0.38, -0.78).normalize();
+    const defaultYaw = Math.atan2(defDir.x, defDir.z);
+    const defaultPitch = Math.asin(defDir.y);
+
+    const box = new THREE.Box3();
+    const sphere = new THREE.Sphere();
+    const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+    const quat = new THREE.Quaternion();
+    const offset = new THREE.Vector3();
+    const up = new THREE.Vector3();
+
+    const state = {
+      canvas,
+      currentId: null,
+      meshRoot: null,
+      center: new THREE.Vector3(),
+      radius: 6.0,
+      yaw: defaultYaw,
+      targetYaw: defaultYaw,
+      pitch: defaultPitch,
+      targetPitch: defaultPitch,
+      dragging: false,
+      ptrId: null,
+      lastX: 0,
+      lastY: 0,
+      lastW: 0,
+      lastH: 0,
+      rafId: 0,
+      lastFrame: 0
+    };
+
+    const resize = () => {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w <= 0 || h <= 0) return false;
+      if (w !== state.lastW || h !== state.lastH) {
+        state.lastW = w;
+        state.lastH = h;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(w, h, false);
+        vCam.aspect = w / h;
+        vCam.updateProjectionMatrix();
+      }
+      return true;
+    };
+
+    const renderFrame = (now) => {
+      state.rafId = 0;
+      if (!canvas.isConnected || gameActive) { state.lastFrame = 0; return; }
+      if (!resize()) return;
+      const dt = state.lastFrame ? Math.min(0.05, Math.max(0.001, (now - state.lastFrame) / 1000)) : 0.016;
+      state.lastFrame = now;
+      const alpha = Math.min(1, dt * (state.dragging ? 24 : 12));
+      state.yaw += (state.targetYaw - state.yaw) * alpha;
+      state.pitch += (state.targetPitch - state.pitch) * alpha;
+      const settled = Math.abs(state.targetYaw - state.yaw) < 0.0008 && Math.abs(state.targetPitch - state.pitch) < 0.0008;
+      if (settled) {
+        state.yaw = state.targetYaw;
+        state.pitch = state.targetPitch;
+      }
+
+      const aspect = vCam.aspect || 2;
+      const dist = Math.max(7.8, state.radius * 1.78 / Math.min(1, aspect * 0.62));
+      euler.set(-state.pitch, state.yaw, 0, 'YXZ');
+      quat.setFromEuler(euler);
+      offset.set(0, 0, 1).applyQuaternion(quat);
+      up.set(0, 1, 0).applyQuaternion(quat);
+      vCam.position.copy(state.center).addScaledVector(offset, dist);
+      vCam.up.copy(up);
+      vCam.lookAt(state.center);
+      renderer.render(vScene, vCam);
+
+      if (!settled) state.rafId = requestAnimationFrame(renderFrame);
+      else state.lastFrame = 0;
+    };
+
+    const scheduleRender = () => {
+      if (!state.rafId) state.rafId = requestAnimationFrame(renderFrame);
+    };
+
+    const resetView = () => {
+      state.yaw = defaultYaw + normalizeAngleRad(state.yaw - defaultYaw);
+      state.pitch = defaultPitch + normalizeAngleRad(state.pitch - defaultPitch);
+      state.targetYaw = defaultYaw;
+      state.targetPitch = defaultPitch;
+      scheduleRender();
+    };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      state.dragging = true;
+      state.ptrId = e.pointerId;
+      state.lastX = e.clientX;
+      state.lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+      canvas.classList.add('dragging');
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!state.dragging || e.pointerId !== state.ptrId) return;
+      const dx = e.clientX - state.lastX;
+      const dy = e.clientY - state.lastY;
+      state.lastX = e.clientX;
+      state.lastY = e.clientY;
+      state.targetYaw -= dx * 0.011;
+      state.targetPitch += dy * 0.011;
+      scheduleRender();
+    });
+    const endDrag = (e) => {
+      if (e.pointerId !== state.ptrId) return;
+      state.dragging = false;
+      state.ptrId = null;
+      canvas.classList.remove('dragging');
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener('lostpointercapture', endDrag);
+    canvas.addEventListener('dblclick', resetView);
+    canvas.addEventListener('wheel', (e) => {
+      if (!(e.altKey || keys['AltLeft'] || keys['AltRight'])) return;
+      e.preventDefault();
+      if (e.deltaY < 0) state.targetYaw += CHASE_LOOK_STEP;
+      else if (e.deltaY > 0) state.targetPitch += CHASE_LOOK_STEP;
+      scheduleRender();
+    }, { passive: false });
+    window.addEventListener('resize', () => {
+      if (canvas.isConnected && !gameActive) scheduleRender();
+    });
+
+    _hangarViewer = {
+      mount(container, id) {
+        if (state.currentId !== id) {
+          if (state.meshRoot) vScene.remove(state.meshRoot);
+          const built = buildAircraftMesh(AIRCRAFT_SPECS[id]);
+          state.meshRoot = built.root;
+          state.currentId = id;
+          vScene.add(built.root);
+          box.setFromObject(built.root);
+          box.getBoundingSphere(sphere);
+          state.center.copy(sphere.center);
+          state.radius = Math.max(3.5, sphere.radius);
+        }
+        container.prepend(canvas);
+        state.lastW = 0;
+        state.lastH = 0;
+        scheduleRender();
+      },
+      resetView,
+      scheduleRender
+    };
+    return _hangarViewer;
+  } catch (_) {
+    _hangarViewerFailed = true;
+    return null;
+  }
+}
+
 function updateAircraftPreview() {
   syncNationOpponent();
   const id = selectedSpecId;
   const s = AIRCRAFT_SPECS[id];
   const tr = L();
-  const src = getAircraftThumbnail(id);
+  const viewer = getHangarViewer();
+  const src = viewer ? '' : getAircraftThumbnail(id);
   const cards = [...document.getElementById('plane-grid').children];
   const index = cards.findIndex(card => card.classList.contains('selected'));
   document.getElementById('fleet-count').textContent = `${index + 1} / ${cards.length}`;
@@ -759,7 +939,11 @@ function updateAircraftPreview() {
       <span class="style-badge">${s.multirole ? tr.multirole + ' · ' : ''}${s.groundAttack ? tr.strikeRole : tr.combatStyles[PILOT_STYLES[id]]}</span>
       <div class="plane-side ${s.side}">${tr.sides[PLANE_SIDE_KEY[id]] || s.sideLabel}</div>
       <h2>${s.name}</h2>
-      ${src ? `<img src="${src}" alt="" draggable="false">` : ''}
+      ${viewer ? `<div class="aircraft-stage" id="aircraft-stage">
+        <div class="aircraft-orbit-bar">
+          <button type="button" class="aircraft-orbit-reset" id="aircraft-orbit-reset" title="${tr.hangar.orbitReset}" aria-label="${tr.hangar.orbitReset}">↺</button>
+        </div>
+      </div>` : (src ? `<img src="${src}" alt="" draggable="false">` : '')}
       <div class="plane-guns">${tr.guns[id] || s.gunsDesc}${s.rearGun
         ? `<br>${tr.rearLabel}: ${s.rearGun.label.replace(',', currentLang === 'en' ? '.' : ',')} · AUTO` : ''}</div>
       <p class="handling-tip">${tr.handlingTips[id]}</p>
@@ -778,6 +962,12 @@ function updateAircraftPreview() {
         </div>`;
       }).join('')}
     </div>`;
+  if (viewer) {
+    const stage = document.getElementById('aircraft-stage');
+    if (stage) viewer.mount(stage, id);
+    const resetBtn = document.getElementById('aircraft-orbit-reset');
+    if (resetBtn) resetBtn.addEventListener('click', viewer.resetView);
+  }
   updateHangarBrief();
 }
 

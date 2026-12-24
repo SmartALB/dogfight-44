@@ -55,6 +55,30 @@
 .aircraft-view h2 { font-size: clamp(22px, 2.4vw, 34px); letter-spacing: -.5px; }
 .style-badge { float: none; display: block; margin-bottom: 10px; color: #d7d4b8; font-size: 10px; letter-spacing: 1px; }
 .aircraft-view img { height: clamp(125px, 16vh, 175px); }
+.aircraft-stage {
+  position: relative; width: 100%; height: clamp(145px, 19vh, 210px);
+  margin: 4px 0 6px; user-select: none; -webkit-user-select: none;
+}
+.aircraft-canvas {
+  display: block; width: 100%; height: 100%;
+  cursor: grab; touch-action: none;
+  filter: drop-shadow(0 9px 8px #0008);
+}
+.aircraft-canvas.dragging { cursor: grabbing; }
+.aircraft-orbit-bar {
+  position: absolute; right: 2px; bottom: 2px;
+  display: flex; align-items: center; gap: 6px;
+  pointer-events: none;
+}
+.aircraft-orbit-reset {
+  pointer-events: auto;
+  width: 24px; height: 24px; padding: 0;
+  border: 1px solid #41544b; border-radius: 50%;
+  background: #101917cc; color: var(--hangar-accent);
+  font-size: 13px; line-height: 1; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.aircraft-orbit-reset:hover { background: #1e2d28; border-color: var(--hangar-accent); }
 .aircraft-stats { padding: 20px; gap: 14px; }
 .stat-row { font-size: 12px; color: var(--hangar-muted); }
 .stat-row b { color: var(--hangar-ink); }
@@ -327,6 +351,7 @@
   #aircraft-preview { grid-template-columns: 1fr; }
   .aircraft-view { padding: 16px; }
   .aircraft-view img { height: 145px; }
+  .aircraft-stage { height: 165px; }
   .aircraft-stats { grid-template-columns: 1fr; gap: 10px; }
   .launch-strip { gap: 12px; padding: 12px; }
   #launch-aircraft { font-size: 13px; }
