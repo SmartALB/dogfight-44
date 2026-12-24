@@ -112,15 +112,20 @@ const flight = (() => {
       s.log.stats.duplicateDown++;
     }
     if (type === 'shot') {
-      if (life !== s.life || !playerPlane.alive || !r.alive || typeof value !== 'boolean' ||
+      const isRear = value === 'rear';
+      if (life !== s.life || !playerPlane.alive || !r.alive || (typeof value !== 'boolean' && !isRear) ||
           coords.length !== 6 || !coords.every(Number.isFinite) || projectiles.length >= 1000) return;
       const spec = r.spec;
-      if (!(value ? spec.cannonAmmo : spec.mgAmmo)) return;
+      if (isRear ? !spec.rearGun : !(value ? spec.cannonAmmo : spec.mgAmmo)) return;
       const pos = new THREE.Vector3().fromArray(coords);
       const vel = new THREE.Vector3().fromArray(coords, 3);
       if (pos.distanceTo(r.pos) > 250 || vel.length() > 2000) return;
-      const gravity = value ? (spec.cannonGravity ?? 1.15) : (spec.mgGravity ?? 1);
-      launchRound(r, pos, vel, value, gravity, value ? spec.cannonDmg : spec.mgDmg);
+      if (isRear) {
+        launchRound(r, pos, vel, false, 1, spec.rearGun.damage, spec.rearGun.speed);
+      } else {
+        const gravity = value ? (spec.cannonGravity ?? 1.15) : (spec.mgGravity ?? 1);
+        launchRound(r, pos, vel, value, gravity, value ? spec.cannonDmg : spec.mgDmg);
+      }
     } else if (type === 'spawn' && !r.alive && life === s.remoteLife + 1) {
       s.remoteLife = life;
       if (typeof value === 'string' && Object.hasOwn(AIRCRAFT_SPECS, value) && value !== r.spec.id) {
@@ -320,6 +325,7 @@ const flight = (() => {
       s.credit -= step;
       readPlayerControls(playerPlane, step);
       playerPlane.stepPhysics(step);
+      if (playerPlane.spec.rearGun) updateRearGunner(playerPlane, step);
       updateProjectiles(step);
       checkCollision(s, step);
     }
