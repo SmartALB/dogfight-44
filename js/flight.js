@@ -14,6 +14,16 @@ const flight = (() => {
     const rival = session?.remote;
     document.getElementById('hud-score-left').textContent = rival ? `${L().you} ${playerPlane.kills}` : 'WebRTC';
     document.getElementById('hud-score-right').textContent = rival ? `${rival.callsign} ${rival.kills}` : L().flightStatus[status] || L().networkStatus[status];
+    if (typeof renderLeaderboard === 'function') {
+      renderLeaderboard('leaderboard-hud', { limit: 8, onlyScorers: false });
+      const deathEl = document.getElementById('death-overlay');
+      if (deathEl && deathEl.style.display === 'flex') {
+        renderLeaderboard('match-leaderboard', { limit: 10, onlyScorers: false });
+      }
+      if (typeof paused !== 'undefined' && paused) {
+        renderLeaderboard('pause-leaderboard', { limit: 10, onlyScorers: false });
+      }
+    }
   }
 
   function stop(reason) {
@@ -127,6 +137,7 @@ const flight = (() => {
       s.quat.copy(rival.quat);
       s.time = performance.now();
       s.renderTime = s.time;
+      display();
     } else if (life === s.remoteLife && r.alive) {
       if (type === 'down' && typeof value === 'boolean') {
         const midair = coords[0] === 'midair';

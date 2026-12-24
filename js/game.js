@@ -511,7 +511,13 @@ function hideLeaderboards() {
 function renderLeaderboard(elId, { limit = 8, onlyScorers = false } = {}) {
   const el = document.getElementById(elId);
   if (!el) return;
-  if (gameMode !== 'team' && gameMode !== 'ffa') {
+  const isMp = gameMode === 'flight';
+  if (gameMode !== 'team' && gameMode !== 'ffa' && !isMp) {
+    el.hidden = true;
+    el.innerHTML = '';
+    return;
+  }
+  if (isMp && (typeof flight === 'undefined' || !flight.ready)) {
     el.hidden = true;
     el.innerHTML = '';
     return;
@@ -522,8 +528,8 @@ function renderLeaderboard(elId, { limit = 8, onlyScorers = false } = {}) {
     ((b.isPlayer ? 1 : 0) - (a.isPlayer ? 1 : 0)) ||
     a.callsign.localeCompare(b.callsign)
   );
-  const scorers = ranked.filter(p => p.kills > 0);
-  if (onlyScorers && scorers.length === 0) {
+  const scorers = isMp ? ranked : ranked.filter(p => p.kills > 0);
+  if (!isMp && onlyScorers && scorers.length === 0) {
     el.hidden = true;
     el.innerHTML = '';
     return;
@@ -545,7 +551,7 @@ function renderLeaderboard(elId, { limit = 8, onlyScorers = false } = {}) {
   }
 
   const shown = scorers.slice(0, limit);
-  if (playerPlane && playerPlane.kills > 0 && !shown.includes(playerPlane)) {
+  if (playerPlane && (isMp || playerPlane.kills > 0) && !shown.includes(playerPlane)) {
     shown.push(playerPlane);
   }
   for (const p of shown) {

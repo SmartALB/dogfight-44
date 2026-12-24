@@ -117,25 +117,16 @@ const arenaFlight = (() => {
 
   function renderScoreboard(s) {
     const el = document.getElementById('arena-scoreboard');
-    if (!el) return;
-    if (!s) { el.hidden = true; el.innerHTML = ''; return; }
-    const rows = [{ name: playerPlane.callsign, plane: playerPlane.spec.name, kills: playerPlane.kills, team: s.team, me: true }];
-    for (const p of s.peers.values()) {
-      if (!p.plane) continue;
-      rows.push({ name: p.plane.callsign, plane: p.plane.spec.name, kills: p.plane.kills, team: p.team, me: false });
-    }
-    rows.sort((a, b) => b.kills - a.kills);
-    el.hidden = false;
-    el.innerHTML = '';
-    const title = document.createElement('strong');
-    title.textContent = `${s.name} · ${s.mode.toUpperCase()} (${rows.length}/${s.max})`;
-    el.appendChild(title);
-    for (const r of rows) {
-      const line = document.createElement('div');
-      line.className = 'arena-score-row' + (r.me ? ' me' : '');
-      const tag = s.mode === 'team' ? (r.team === 'axis' ? '[AXIS] ' : '[ALLY] ') : '';
-      line.textContent = `${tag}${r.name} · ${r.plane} — ${r.kills}`;
-      el.appendChild(line);
+    if (el) { el.hidden = true; el.innerHTML = ''; }
+    if (typeof renderLeaderboard === 'function') {
+      renderLeaderboard('leaderboard-hud', { limit: 8, onlyScorers: false });
+      const deathEl = document.getElementById('death-overlay');
+      if (deathEl && deathEl.style.display === 'flex') {
+        renderLeaderboard('match-leaderboard', { limit: 10, onlyScorers: false });
+      }
+      if (typeof paused !== 'undefined' && paused) {
+        renderLeaderboard('pause-leaderboard', { limit: 10, onlyScorers: false });
+      }
     }
   }
 
@@ -291,6 +282,7 @@ const arenaFlight = (() => {
     peer.vel.copy(peer.plane.vel);
     peer.quat.copy(peer.plane.quat);
     peer.time = peer.renderTime = performance.now();
+    display();
   }
 
   function applyShot(s, fromId, cannon, coords) {
