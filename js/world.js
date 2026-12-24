@@ -219,6 +219,7 @@ function createRunwayTexture() {
 }
 
 const radarDishes = [];
+const easterEggFlags = [];
 const FLAK_MAX_HP = 640;
 const flakBatteries = [];
 
@@ -561,6 +562,217 @@ function createWorld() {
       g.add(m);
     }
     scene.add(g);
+  }
+
+  createEasterEggFlags();
+}
+
+function createEasterEggFlagTexture(kind) {
+  const w = 256, h = 160;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+
+  if (kind === 'bitcoin') {
+    ctx.fillStyle = '#F7931A';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle concentric emblem ring
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.arc(0, 0, 58, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Tilted iconic Bitcoin ₿ symbol (explicit strokes for font-independent crispness)
+    ctx.rotate(0.24);
+    ctx.fillStyle = '#FFFFFF';
+    // Double vertical bars extending above & below the B
+    ctx.fillRect(-13, -42, 7.5, 84);
+    ctx.fillRect(3.5, -42, 7.5, 84);
+    // Bold B body
+    ctx.font = '900 76px "Arial Black", "Helvetica Neue", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('B', 2, 3);
+    ctx.restore();
+  } else if (kind === 'nostr') {
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, '#8E30EB');
+    grad.addColorStop(1, '#581C87');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle circular crest
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.arc(0, 0, 58, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Stylized white Nostr ostrich silhouette
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Oval body
+    ctx.beginPath();
+    ctx.ellipse(-6, 12, 26, 17, -0.18, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tail plume
+    ctx.beginPath();
+    ctx.moveTo(-28, 6);
+    ctx.quadraticCurveTo(-44, -4, -38, 14);
+    ctx.quadraticCurveTo(-34, 22, -24, 18);
+    ctx.closePath();
+    ctx.fill();
+
+    // S-curved neck
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(12, 6);
+    ctx.bezierCurveTo(22, -8, 6, -24, 18, -34);
+    ctx.stroke();
+
+    // Head
+    ctx.beginPath();
+    ctx.arc(21, -35, 9, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Beak pointing right
+    ctx.beginPath();
+    ctx.moveTo(28, -37);
+    ctx.lineTo(42, -33);
+    ctx.lineTo(28, -30);
+    ctx.closePath();
+    ctx.fill();
+
+    // Eye (purple cutout)
+    ctx.fillStyle = '#6B21A8';
+    ctx.beginPath();
+    ctx.arc(23, -36, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Legs
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(-10, 26); ctx.lineTo(-14, 46); ctx.lineTo(-7, 46);
+    ctx.moveTo(4, 25);   ctx.lineTo(10, 46);  ctx.lineTo(18, 46);
+    ctx.stroke();
+    ctx.restore();
+  } else if (kind === 'madeira') {
+    // Official vertical triband: Royal Blue / Golden Yellow / Royal Blue
+    const third = w / 3;
+    ctx.fillStyle = '#003DA5';
+    ctx.fillRect(0, 0, Math.ceil(third), h);
+    ctx.fillRect(Math.floor(third * 2), 0, Math.ceil(third), h);
+    ctx.fillStyle = '#FFD100';
+    ctx.fillRect(Math.floor(third), 0, Math.ceil(third), h);
+
+    // Cross of the Order of Christ (red cross pattée with inner white Greek cross)
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.5);
+    ctx.fillStyle = '#D81E05';
+    const outerR = 36, outerW = 16, innerW = 8;
+    for (let i = 0; i < 4; i++) {
+      ctx.save();
+      ctx.rotate(i * Math.PI * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(-innerW, -innerW);
+      ctx.lineTo(-outerW, -outerR);
+      ctx.lineTo(outerW, -outerR);
+      ctx.lineTo(innerW, -innerW);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillRect(-innerW, -innerW, innerW * 2, innerW * 2);
+
+    // Inner white cross
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(-26, -4.5, 52, 9);
+    ctx.fillRect(-4.5, -26, 9, 52);
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createEasterEggFlags() {
+  const specs = [
+    { id: 'bitcoin', x: -1100, z:  2200, yaw:  0.4, phase: 0.0 },
+    { id: 'nostr',   x:   800, z:   700, yaw: -0.7, phase: 2.1 },
+    { id: 'madeira', x:  1100, z:  -900, yaw:  1.2, phase: 4.2 }
+  ];
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0xdce2e8, roughness: 0.35, metalness: 0.7 });
+  const plinthMat = new THREE.MeshStandardMaterial({ color: 0x7b786e, roughness: 0.92 });
+  const finialMat = new THREE.MeshStandardMaterial({ color: 0xe6be54, roughness: 0.3, metalness: 0.75 });
+  const flagW = 24, flagH = 15;
+
+  for (const s of specs) {
+    const y = getTerrainHeight(s.x, s.z);
+    const group = new THREE.Group();
+    group.position.set(s.x, y, s.z);
+    group.rotation.y = s.yaw;
+
+    // Stone base plinth
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 4.0, 2.4, 8), plinthMat);
+    plinth.position.y = 1.2;
+    group.add(plinth);
+
+    // Tall flagpole + gold finial
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.72, 42, 8), poleMat);
+    pole.position.y = 22.2;
+    group.add(pole);
+
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(1.15, 8, 8), finialMat);
+    finial.position.y = 43.6;
+    group.add(finial);
+
+    // Subdivided flag cloth anchored at x = 0 (attached to pole)
+    const geo = new THREE.PlaneGeometry(flagW, flagH, 10, 4);
+    geo.translate(flagW * 0.5 + 0.5, 0, 0);
+    const cloth = new THREE.Mesh(
+      geo,
+      new THREE.MeshStandardMaterial({
+        map: createEasterEggFlagTexture(s.id),
+        side: THREE.DoubleSide,
+        roughness: 0.72,
+        metalness: 0.04
+      })
+    );
+    cloth.position.y = 35.0;
+    group.add(cloth);
+
+    scene.add(group);
+    easterEggFlags.push({ id: s.id, x: s.x, y, z: s.z, geo, width: flagW, phase: s.phase });
+  }
+}
+
+function updateEasterEggFlags(t) {
+  for (let f = 0; f < easterEggFlags.length; f++) {
+    const flag = easterEggFlags[f];
+    const pos = flag.geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const u = Math.max(0, (x - 0.5) / flag.width);
+      const wave = Math.sin(u * 5.2 - t * 4.2 + flag.phase) * 1.45 * u
+                 + Math.sin(u * 9.0 - t * 6.5 + y * 0.18 + flag.phase) * 0.35 * u;
+      pos.setZ(i, wave);
+    }
+    pos.needsUpdate = true;
   }
 }
 createWorld();
