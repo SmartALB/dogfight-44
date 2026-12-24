@@ -193,8 +193,8 @@ async function startArena() {
   inputOpts.controlMode = document.getElementById('opt-control').value || inputOpts.controlMode;
   inputOpts.floating = document.getElementById('opt-floating').checked;
   inputOpts.combined = document.getElementById('opt-combined').checked;
-  inputOpts.invertPitch = document.getElementById('opt-invert').checked;
-  inputOpts.showMarkers = document.getElementById('opt-markers').checked;
+  inputOpts.invertPitch = true;
+  inputOpts.showMarkers = true;
   inputOpts.infiniteAmmo = document.getElementById('opt-inf-ammo').checked;
   const rwStartEl = document.getElementById('opt-runway-start');
   inputOpts.runwayStart = mode === 'arena' || !!rwStartEl?.checked;
@@ -1003,8 +1003,6 @@ function applyLanguage(lang) {
   document.getElementById('ftab-all').textContent = tr.ftabAll;
   document.getElementById('ftab-allied').textContent = tr.ftabAllied;
   document.getElementById('ftab-axis').textContent = tr.ftabAxis;
-  document.getElementById('lbl-opt-invert').textContent = tr.optInvert;
-  document.getElementById('lbl-opt-markers').textContent = tr.optMarkers;
   document.getElementById('lbl-opt-inf-ammo').textContent = tr.optInfAmmo;
   const rwLbl = document.getElementById('lbl-opt-runway-start');
   if (rwLbl) rwLbl.textContent = tr.optRunwayStart;
