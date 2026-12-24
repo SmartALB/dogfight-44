@@ -8,6 +8,7 @@ const I18N = {
     hangar: {
       eyebrow: 'FLUGBETRIEB / 1944',
       orbitReset: 'Ansicht zurücksetzen',
+      fireToggle: 'Waffenfeuer umschalten',
       newInvite: 'Einladung erstellen', copyInvite: 'Link kopieren',
       modeTabSolo: 'Einzelspieler', modeTabMulti: 'Multiplayer',
       arenaJoin: 'Arena beitreten', arenaHost: 'Arena erstellen',
@@ -408,6 +409,7 @@ const I18N = {
     hangar: {
       eyebrow: 'FLIGHT OPERATIONS / 1944',
       orbitReset: 'Reset view',
+      fireToggle: 'Toggle gunfire',
       newInvite: 'Create invitation', copyInvite: 'Copy link',
       modeTabSolo: 'Singleplayer', modeTabMulti: 'Multiplayer',
       arenaJoin: 'Join arena', arenaHost: 'Create arena',

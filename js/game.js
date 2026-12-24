@@ -783,7 +783,11 @@ function getHangarViewer() {
     const state = {
       canvas,
       currentId: null,
+      spec: null,
       meshRoot: null,
+      propGroup: null,
+      gunfire: null,
+      firing: true,
       center: new THREE.Vector3(),
       radius: 6.0,
       yaw: defaultYaw,
@@ -830,6 +834,21 @@ function getHangarViewer() {
         state.pitch = state.targetPitch;
       }
 
+      if (state.firing && state.propGroup) {
+        const spinStep = dt * 28;
+        if (state.propGroup.userData && state.propGroup.userData.twinProps) {
+          state.propGroup.userData.twinProps[0].rotation.z += spinStep;
+          state.propGroup.userData.twinProps[1].rotation.z += state.spec?.twinBoom ? -spinStep : spinStep;
+        } else {
+          state.propGroup.rotation.z += spinStep;
+        }
+        const discs = state.propGroup.userData?.blurDiscs;
+        if (discs) for (const d of discs) d.material.opacity = 0.28;
+      } else if (state.propGroup?.userData?.blurDiscs) {
+        for (const d of state.propGroup.userData.blurDiscs) d.material.opacity = 0;
+      }
+      if (state.gunfire) state.gunfire.update(dt, state.firing);
+
       const aspect = vCam.aspect || 2;
       const dist = Math.max(7.8, state.radius * 1.78 / Math.min(1, aspect * 0.62));
       euler.set(-state.pitch, state.yaw, 0, 'YXZ');
@@ -841,7 +860,7 @@ function getHangarViewer() {
       vCam.lookAt(state.center);
       renderer.render(vScene, vCam);
 
-      if (!settled) state.rafId = requestAnimationFrame(renderFrame);
+      if (!settled || state.firing) state.rafId = requestAnimationFrame(renderFrame);
       else state.lastFrame = 0;
     };
 
@@ -901,14 +920,25 @@ function getHangarViewer() {
       mount(container, id) {
         if (state.currentId !== id) {
           if (state.meshRoot) vScene.remove(state.meshRoot);
-          const built = buildAircraftMesh(AIRCRAFT_SPECS[id]);
+          if (state.gunfire) vScene.remove(state.gunfire.group);
+          const spec = AIRCRAFT_SPECS[id];
+          const built = buildAircraftMesh(spec);
+          state.spec = spec;
           state.meshRoot = built.root;
+          state.propGroup = built.propGroup;
           state.currentId = id;
           vScene.add(built.root);
           box.setFromObject(built.root);
           box.getBoundingSphere(sphere);
           state.center.copy(sphere.center);
           state.radius = Math.max(3.5, sphere.radius);
+          if (typeof createHangarGunfireEffect === 'function') {
+            state.gunfire = createHangarGunfireEffect(spec, built.gunMuzzles || [], { animated: true });
+            vScene.add(state.gunfire.group);
+            if (state.firing) state.gunfire.seedInitialBurst();
+          } else {
+            state.gunfire = null;
+          }
         }
         container.prepend(canvas);
         state.lastW = 0;
@@ -916,6 +946,16 @@ function getHangarViewer() {
         scheduleRender();
       },
       resetView,
+      toggleFire() {
+        state.firing = !state.firing;
+        if (state.gunfire) {
+          if (state.firing) state.gunfire.seedInitialBurst();
+          else state.gunfire.clearAll();
+        }
+        scheduleRender();
+        return state.firing;
+      },
+      isFiring: () => state.firing,
       scheduleRender
     };
     return _hangarViewer;
@@ -949,6 +989,7 @@ function updateAircraftPreview() {
       <h2>${s.name}</h2>
       ${viewer ? `<div class="aircraft-stage" id="aircraft-stage">
         <div class="aircraft-orbit-bar">
+          <button type="button" class="aircraft-fire-toggle" id="aircraft-fire-toggle" aria-pressed="${viewer.isFiring()}" title="${tr.hangar.fireToggle}" aria-label="${tr.hangar.fireToggle}">✦</button>
           <button type="button" class="aircraft-orbit-reset" id="aircraft-orbit-reset" title="${tr.hangar.orbitReset}" aria-label="${tr.hangar.orbitReset}">↺</button>
         </div>
       </div>` : (src ? `<img src="${src}" alt="" draggable="false">` : '')}
@@ -973,6 +1014,10 @@ function updateAircraftPreview() {
   if (viewer) {
     const stage = document.getElementById('aircraft-stage');
     if (stage) viewer.mount(stage, id);
+    const fireBtn = document.getElementById('aircraft-fire-toggle');
+    if (fireBtn) fireBtn.addEventListener('click', () => {
+      fireBtn.setAttribute('aria-pressed', String(viewer.toggleFire()));
+    });
     const resetBtn = document.getElementById('aircraft-orbit-reset');
     if (resetBtn) resetBtn.addEventListener('click', viewer.resetView);
   }
