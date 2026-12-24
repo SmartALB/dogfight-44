@@ -261,11 +261,11 @@ function updateMarkers() {
     if (compact) {
       div.innerHTML = e.hostile ? '<div class="tgt-icon-enemy"></div>' : '<div class="tgt-icon-friendly"></div>';
       if (isTracked) {
-        div.innerHTML += `<div class="tgt-meta"><div class="tgt-range">${Math.round(e.dist)} m</div>${hpHtml}</div>`;
+        div.innerHTML += `<div class="tgt-meta"><div class="tgt-range">${Math.round(e.dist)} m</div></div>${hpHtml}`;
       }
     } else if (e.hostile) {
       const prefix = e.other.verifiedPilot ? e.other.callsign : isTracked ? L().markerTarget : L().markerEnemy;
-      div.innerHTML = `<div class="tgt-icon-enemy"></div><div class="tgt-meta"><div class="tgt-pill"></div>${hpHtml}</div>`;
+      div.innerHTML = `<div class="tgt-icon-enemy"></div><div class="tgt-meta"><div class="tgt-pill"></div></div>${hpHtml}`;
       div.querySelector('.tgt-pill').textContent = `${prefix} · ${shortAircraftType(e.other.spec.name)} · ${Math.round(e.dist)}m`;
     } else {
       div.innerHTML = '<div class="tgt-icon-friendly"></div><div class="tgt-meta"><div class="tgt-pill"></div></div>';
