@@ -296,44 +296,55 @@
     white-space: nowrap; text-align: center;
   }
   .tgt-icon-enemy {
-    width: 14px; height: 14px; margin: 0 auto 4px;
-    border: 2px solid #d05cff; background: rgba(200, 75, 255, 0.18);
-    transform: rotate(45deg);
-    box-shadow: 0 0 8px rgba(200, 75, 255, 0.75);
+    width: var(--tgt-size, 26px); height: var(--tgt-size, 26px);
+    margin: 0 auto; color: #d05cff; background: transparent;
+    background-image:
+      linear-gradient(to right, currentColor 2px, transparent 2px),
+      linear-gradient(to bottom, currentColor 2px, transparent 2px),
+      linear-gradient(to left, currentColor 2px, transparent 2px),
+      linear-gradient(to bottom, currentColor 2px, transparent 2px),
+      linear-gradient(to right, currentColor 2px, transparent 2px),
+      linear-gradient(to top, currentColor 2px, transparent 2px),
+      linear-gradient(to left, currentColor 2px, transparent 2px),
+      linear-gradient(to top, currentColor 2px, transparent 2px);
+    background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+    background-repeat: no-repeat;
+    background-size: 7px 7px;
+    filter: drop-shadow(0 0 4px currentColor);
   }
   .tgt-icon-friendly {
-    width: 0; height: 0; margin: 0 auto 4px;
-    border-left: 7px solid transparent; border-right: 7px solid transparent;
-    border-bottom: 12px solid #f5d142;
-    filter: drop-shadow(0 0 4px rgba(245, 209, 66, 0.75));
+    width: var(--tgt-size, 26px); height: var(--tgt-size, 26px);
+    margin: 0 auto; border-radius: 50%;
+    border: 1.5px dashed rgba(245, 209, 66, 0.72);
+    background: transparent;
+    filter: drop-shadow(0 0 3px rgba(245, 209, 66, 0.55));
+  }
+  .tgt-meta {
+    position: absolute; left: 50%; bottom: calc(100% + 5px);
+    transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
   }
   .tgt-pill {
     display: inline-block; padding: 1px 6px; border-radius: 3px;
     line-height: 1.3; letter-spacing: 0.3px;
   }
   /* Fixed faction colors independent of player side: Allies = Yellow, Axis = Purple */
-  .tgt-marker.allied .tgt-icon-enemy {
-    border-color: #f5d142; background: rgba(245, 209, 66, 0.18);
-    box-shadow: 0 0 8px rgba(245, 209, 66, 0.78);
-  }
+  .tgt-marker.allied .tgt-icon-enemy { color: #f5d142; }
   .tgt-marker.allied .tgt-icon-friendly {
-    border-bottom-color: #f5d142;
-    filter: drop-shadow(0 0 4px rgba(245, 209, 66, 0.78));
+    border-color: rgba(245, 209, 66, 0.78);
+    filter: drop-shadow(0 0 3px rgba(245, 209, 66, 0.6));
   }
   .tgt-marker.allied .tgt-pill {
-    background: rgba(40, 32, 6, 0.80); color: #ffe87a;
+    background: rgba(40, 32, 6, 0.78); color: #ffe87a;
     border: 1px solid rgba(245, 209, 66, 0.68);
   }
-  .tgt-marker.axis .tgt-icon-enemy {
-    border-color: #d05cff; background: rgba(200, 75, 255, 0.18);
-    box-shadow: 0 0 8px rgba(200, 75, 255, 0.78);
-  }
+  .tgt-marker.axis .tgt-icon-enemy { color: #d05cff; }
   .tgt-marker.axis .tgt-icon-friendly {
-    border-bottom-color: #d05cff;
-    filter: drop-shadow(0 0 4px rgba(200, 75, 255, 0.78));
+    border-color: rgba(208, 92, 255, 0.78);
+    filter: drop-shadow(0 0 3px rgba(208, 92, 255, 0.6));
   }
   .tgt-marker.axis .tgt-pill {
-    background: rgba(34, 8, 44, 0.80); color: #e8a2ff;
+    background: rgba(34, 8, 44, 0.78); color: #e8a2ff;
     border: 1px solid rgba(208, 92, 255, 0.68);
   }
   .tgt-hp-bg {
@@ -347,8 +358,8 @@
   .tgt-marker.flak .tgt-pill { font-size: 9px; padding: 1px 4px; opacity: 0.9; }
   .tgt-marker.flak .tgt-hp-bg { width: 40px; height: 4px; border: 1px solid rgba(255,255,255,0.22); }
   .tgt-marker.enemy.locked .tgt-icon-enemy {
-    border-color: #ffffff;
-    box-shadow: 0 0 14px rgba(255, 255, 255, 0.95);
+    color: #ffffff; background-size: 9px 9px;
+    filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.9));
   }
   .tgt-marker.enemy.locked .tgt-pill {
     border-color: #ffffff; color: #ffffff;
@@ -858,17 +869,15 @@
   body.touch-mode:not(.touch-details) #airframe-status .bar-bg { height: 2px; margin: 2px 0; opacity: .8; }
   body.touch-mode:not(.touch-details) .tgt-marker:not(.locked):is(.enemy, .friendly) { opacity: .68; }
   body.touch-mode:not(.touch-details) .tgt-marker .tgt-icon-enemy {
-    width: 8px; height: 8px; margin: 0; background: none;
-    border-width: 1.5px; box-shadow: 0 0 2px #000;
+    background-size: 6px 6px;
   }
   body.touch-mode:not(.touch-details) .tgt-marker.locked .tgt-icon-enemy {
-    width: 13px; height: 13px; border-width: 2px;
+    background-size: 8px 8px;
   }
   body.touch-mode:not(.touch-details) .tgt-marker .tgt-icon-friendly {
-    margin: 0; border-width: 0 4px 7px; filter: drop-shadow(0 1px 1px #000);
+    border-width: 1.5px;
   }
   .tgt-range {
-    position: absolute; top: 100%; margin-top: 5px; left: 50%; transform: translateX(-50%);
     color: #fff; text-shadow: 0 1px 2px #000, 0 0 3px #000;
   }
   .tgt-marker.flak-symbol {
