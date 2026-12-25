@@ -1397,6 +1397,6 @@ const { pathToFileURL } = require('node:url');
     const exited = new Promise(resolve => browser.once('exit', resolve));
     if (browser.exitCode === null) { browser.kill(); await exited; }
     clearTimeout(timeout);
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
+    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });
