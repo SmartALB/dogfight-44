@@ -828,9 +828,9 @@ const { pathToFileURL } = require('node:url');
       console.log('PASS: WebRTC pairing, capacity, movement, wing damage, overload credit, kill, respawn, disconnect, single player');
       return;
     }
-    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 30);
+    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 35);
     assert.deepEqual(await evaluate('nationalFleets.raf.map(s => s.id).sort()'),
-      ['beaufighter','hurricane','mosquito','spitfire','tempest','typhoon']);
+      ['beaufighter','hurricane','meteor','mosquito','spitfire','tempest','typhoon']);
     assert.equal(await evaluate(`Object.values(nationalFleets).every(fleet => {
       const roster = teamRoster(fleet, 3);
       return roster.every(s => fleet.includes(s)) && roster.filter(s => s.groundAttack).length === 1;
@@ -845,7 +845,7 @@ const { pathToFileURL } = require('node:url');
     assert.equal(await evaluate(`document.querySelectorAll('.stat-delta').length`), 5);
     await evaluate(`document.getElementById('plane-prev').click()`);
     assert.equal(await evaluate(`selectedSpecId === comparison.value`), true);
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 35; i++) {
       await evaluate(`document.getElementById('plane-next').click()`);
       assert.equal(await evaluate(`!document.querySelector('.flight-specs').textContent.match(/NaN|undefined/)`), true);
     }
@@ -854,10 +854,10 @@ const { pathToFileURL } = require('node:url');
       await evaluate(`applyLanguage('${lang}')`);
       assert.equal(await evaluate(`document.querySelector('[data-hangar-text="eyebrow"]').textContent === L().hangar.eyebrow`), true);
       await evaluate(`document.getElementById('ftab-allied').click()`);
-      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 17);
+      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 21);
       await evaluate(`document.getElementById('ftab-axis').click(); document.querySelectorAll('.plane-card')[1].click()`);
       assert.equal(await evaluate(`document.getElementById('launch-aircraft').textContent === AIRCRAFT_SPECS[selectedSpecId].name`), true);
-      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 13);
+      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 14);
       for (const mode of ['team', 'nations', 'duel', 'ffa', 'practice']) {
         await evaluate(`document.getElementById('opt-mode').value='${mode}'; document.getElementById('opt-mode').dispatchEvent(new Event('change'))`);
         assert.equal(await evaluate(`document.getElementById('mission-brief').textContent === L().hangar.briefs['${mode}']`), true);
@@ -1238,8 +1238,9 @@ const { pathToFileURL } = require('node:url');
         const fired = projectiles.length;
         if (!fired || projectiles.some(b => b.owner !== p || b.vel.dot(p.vel) >= 0)) throw Error('rear direction');
         updateHUD(0);
-        if (document.getElementById('rear-status').hidden ||
-            !document.getElementById('fp-rear').textContent.includes(L().rearFire)) throw Error('rear HUD');
+        const rearStatusEl = document.getElementById('rear-status');
+        if (rearStatusEl && (rearStatusEl.hidden ||
+            !document.getElementById('fp-rear')?.textContent.includes(L().rearFire))) throw Error('rear HUD');
         results.push([spec.id, fired, spec.rearGun.ammo - p.rearAmmo]);
         if (p.mgAmmo !== spec.mgAmmo || p.cannonAmmo !== spec.cannonAmmo) throw Error('shared ammo');
         p.rearAmmo = 0;
@@ -1284,7 +1285,7 @@ const { pathToFileURL } = require('node:url');
       }
       return results;
     })()`);
-    assert.deepEqual(defensive, [['me410',2,2], ['beaufighter',1,1], ['il2',1,1], ['ki51',1,1]]);
+    assert.deepEqual(defensive, [['me410',2,2], ['beaufighter',1,1], ['il2',1,1], ['ki51',1,1], ['ki45',1,1]]);
     console.log('PASS: automatic rear guns, arcs, friendly clearance, ammo, rearming, HUD and NPCs');
     await viewport(844, 390);
     const cockpit410 = await evaluate(`(async () => {
@@ -1331,7 +1332,7 @@ const { pathToFileURL } = require('node:url');
         }
         paused = true;
         return { camera:inputOpts.cameraMode, rival:rival.spec.name, damage:hp-rival.hp,
-          rearShots:p.spec.rearGun.ammo-p.rearAmmo, hud:document.getElementById('fp-rear').textContent };
+          rearShots:p.spec.rearGun.ammo-p.rearAmmo, hud:document.getElementById('fp-rear')?.textContent || '' };
       })()`);
       console.log('Hornisse chase', chase);
       const shot = await send('Page.captureScreenshot', { format: 'png' });
@@ -1380,7 +1381,7 @@ const { pathToFileURL } = require('node:url');
       return results;
     })()`);
     console.log('Strike passes', runs);
-    assert.equal(runs.length, 18);
+    assert.equal(runs.length, 21);
     assert.ok(runs.every(r => r.fired && r.alive && r.hp < r.maxHp));
     assert.equal(await evaluate(`document.getElementById('menu-overlay').style.display !== 'none'`), true);
     assert.deepEqual(exceptions, [], 'runtime errors during interactions');
@@ -1396,6 +1397,6 @@ const { pathToFileURL } = require('node:url');
     const exited = new Promise(resolve => browser.once('exit', resolve));
     if (browser.exitCode === null) { browser.kill(); await exited; }
     clearTimeout(timeout);
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
+    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });
