@@ -23,14 +23,15 @@ function wingLift(health) {
 }
 
 class Aircraft {
-  constructor(id, spec, isPlayer, callsign) {
+  constructor(id, spec, isPlayer, callsign, markings = null) {
     this.id = id;
     this.spec = spec;
     this.isPlayer = isPlayer;
     this.callsign = callsign;
     this.side = spec.side;
+    this.markings = typeof normalizeAircraftMarkings === 'function' ? normalizeAircraftMarkings(markings) : null;
 
-    const built = buildAircraftMesh(spec);
+    const built = buildAircraftMesh(spec, this.markings);
     this.halfSpan = built.halfSpan;
     this.wingY = built.wingY;
     this.wingZ = built.wingZ;
@@ -43,6 +44,7 @@ class Aircraft {
     this.canopyMesh = built.canopy;
     this.gearGroup = built.gearGroup;
     this.rearMounts = built.rearMounts;
+    this._setVictoryCount = built.setVictoryCount || null;
     this.resetRearGunner();
     scene.add(this.mesh);
 
@@ -124,6 +126,10 @@ class Aircraft {
     this.aiZoomTimer = 0;
     this.aiBurstTimer = 0;
     this.aiBreakDir = Math.random() < 0.5 ? 1 : -1;
+  }
+
+  syncVictoryMarks() {
+    if (this._setVictoryCount) this._setVictoryCount(this.kills);
   }
 
   spawn(pos, headingRad, onRunway = false) {
@@ -1367,6 +1373,7 @@ class Aircraft {
       addKillFeed(`${attacker.callsign} ⚠ ${L().friendlyFireTag} · ${this.callsign}`, 'axis');
     } else if (attacker && isHostile(attacker, this)) {
       attacker.kills++;
+      if (typeof attacker.syncVictoryMarks === 'function') attacker.syncVictoryMarks();
       if (gameMode === 'team') {
         if (attacker.side === 'allied') scores.allied++;
         else scores.axis++;

@@ -178,6 +178,44 @@
       <select id="compare-plane"></select>
       <span id="comparison-note"></span>
     </div>
+    <details class="markings-panel" id="markings-panel">
+      <summary class="markings-summary">
+        <span data-hangar-text="markingsTitle">Markierungen &amp; Staffelwappen</span>
+        <span class="markings-active-tag" id="markings-active-tag"></span>
+      </summary>
+      <div class="markings-grid">
+        <label class="markings-field markings-preset-field">
+          <span data-hangar-text="markingsPreset">Historisches Operations-Profil</span>
+          <div class="markings-code-row">
+            <select id="marking-preset"></select>
+            <button type="button" id="marking-random" class="markings-reset-btn">🎲</button>
+          </div>
+        </label>
+        <label class="markings-field">
+          <span data-hangar-text="markingsNose">Nose Art / Kennung</span>
+          <select id="marking-nose"></select>
+        </label>
+        <label class="markings-field">
+          <span data-hangar-text="markingsEmblem">Staffelwappen</span>
+          <select id="marking-emblem"></select>
+        </label>
+        <label class="markings-field">
+          <span data-hangar-text="markingsKills">Abschussmarken</span>
+          <select id="marking-kills"></select>
+        </label>
+        <label class="markings-field markings-code-field">
+          <span data-hangar-text="markingsCode">Rumpfcode</span>
+          <input id="marking-code" type="text" maxlength="3" autocomplete="off" spellcheck="false" placeholder="44">
+        </label>
+        <label class="markings-field markings-name-field">
+          <span data-hangar-text="markingsName">Flugzeugname (Nose Art)</span>
+          <div class="markings-code-row">
+            <input id="marking-name" type="text" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Karo As">
+            <button type="button" id="marking-reset" class="markings-reset-btn">↺</button>
+          </div>
+        </label>
+      </div>
+    </details>
     <div class="fleet-filters">
     <div class="faction-tabs">
       <button class="ftab-btn active" id="ftab-all" aria-pressed="true">Alle (30)</button>

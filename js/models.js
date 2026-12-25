@@ -6,9 +6,238 @@
 const _airSkinCache = {};
 const _insigniaMatCache = {};
 const _tacticalCodeCache = {};
+const _emblemMatCache = {};
+const _noseNameMatCache = {};
+const _sharkmouthMatCache = {};
+const _checkerMatCache = {};
+const _victoryMatCache = {};
+let _finFlashMatCache = null;
+let _sentaiTailMatCache = null;
 let _propBlurMatCache = null;
 let _spinnerSpiralMatCache = null;
 let _sootStreakMatCache = null;
+
+// Curated historical markings catalog (strictly non-political WWII motifs & Air Attack tribute badges)
+const NOSE_ART_IDS = [
+  'none', 'sharkmouth', 'checkered_bw', 'checkered_ry',
+  'yellow_theater', 'reich_band', 'raf_fin_flash', 'pacific_stripes'
+];
+const EMBLEM_IDS = [
+  'none', 'ace_spades', 'green_heart', 'red_heart', 'flying_mouse',
+  'black_cat', 'shamrock', 'red_devil', 'hornet', 'eagle_crest',
+  'checkered_shield', 'lightning_bolt', 'winged_star', 'soviet_guards', 'sentai_stripes',
+  'aa_tomatoes', 'aa_cobras', 'aa_mustangs', 'aa_agony'
+];
+const VICTORY_MARK_IDS = ['none', 'auto', 'ace5', 'ace10', 'ace20'];
+const OPERATION_PRESET_IDS = [
+  'custom', 'bob_1940', 'eastern_1943', 'dday_1944',
+  'reich_1945', 'pacific_1943', 'air_attack'
+];
+const MARKINGS_STORAGE_KEY = 'dogfight44_markings_v1';
+const OPERATION_PRESET_STORAGE_KEY = 'dogfight44_op_preset_v1';
+
+function sanitizeTacticalCode(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
+}
+
+function sanitizeAircraftName(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/[^\p{L}\p{N} .'\-!]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 14);
+}
+
+function normalizeAircraftMarkings(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const noseArt = NOSE_ART_IDS.includes(src.noseArt) ? src.noseArt : 'none';
+  const emblem = EMBLEM_IDS.includes(src.emblem) ? src.emblem : 'none';
+  const kills = VICTORY_MARK_IDS.includes(src.kills) ? src.kills : 'none';
+  const code = sanitizeTacticalCode(src.code);
+  const name = sanitizeAircraftName(src.name);
+  return { noseArt, emblem, kills, code, name };
+}
+
+function isDefaultMarkings(m) {
+  return !m || (m.noseArt === 'none' && m.emblem === 'none' && m.kills === 'none' && !m.code && !m.name);
+}
+
+function markingsKey(m) {
+  const n = normalizeAircraftMarkings(m);
+  return `${n.noseArt}|${n.emblem}|${n.kills}|${n.code}|${n.name}`;
+}
+
+function serializeAircraftMarkings(raw) {
+  const m = normalizeAircraftMarkings(raw);
+  if (isDefaultMarkings(m)) return null;
+  const out = [m.noseArt, m.emblem, m.kills, m.code];
+  if (m.name) out.push(m.name);
+  return out;
+}
+
+function parseAircraftMarkings(pkt) {
+  if (Array.isArray(pkt)) {
+    return normalizeAircraftMarkings({
+      noseArt: pkt[0],
+      emblem: pkt[1],
+      kills: pkt[2],
+      code: pkt[3],
+      name: pkt[4]
+    });
+  }
+  if (pkt && typeof pkt === 'object') return normalizeAircraftMarkings(pkt);
+  return normalizeAircraftMarkings(null);
+}
+
+function loadAircraftMarkings(specId) {
+  try {
+    const raw = localStorage.getItem(MARKINGS_STORAGE_KEY);
+    const map = raw ? JSON.parse(raw) : null;
+    if (map && typeof map === 'object' && Object.hasOwn(map, specId)) {
+      return normalizeAircraftMarkings(map[specId]);
+    }
+  } catch (_) {}
+  const initial = randomNationalMarkings(specId, Math.random, true);
+  return saveAircraftMarkings(specId, initial);
+}
+
+function saveAircraftMarkings(specId, markings) {
+  const clean = normalizeAircraftMarkings(markings);
+  try {
+    const raw = localStorage.getItem(MARKINGS_STORAGE_KEY);
+    const map = raw ? JSON.parse(raw) : {};
+    const store = map && typeof map === 'object' ? map : {};
+    store[specId] = clean;
+    localStorage.setItem(MARKINGS_STORAGE_KEY, JSON.stringify(store));
+  } catch (_) {}
+  return clean;
+}
+
+const NATIONAL_AI_MARKING_POOLS = {
+  raf: {
+    noseArt: ['none', 'raf_fin_flash', 'raf_fin_flash', 'sharkmouth', 'yellow_theater'],
+    emblems: ['none', 'shamrock', 'black_cat', 'red_devil', 'eagle_crest', 'hornet', 'checkered_shield', 'aa_tomatoes'],
+    codes: ['A7', 'B4', 'C2', 'D9', 'E3', 'F8', 'G5', 'H1', 'K6', 'M3', 'Q9', 'R4', 'T2', 'V8'],
+    names: ['Betsy', 'Tally-Ho', 'Blighty', 'Duchess', 'Lucky', 'Valkyrie', 'Ginger', 'Spitfire'],
+    nameChance: 0.35
+  },
+  usaaf: {
+    noseArt: ['none', 'sharkmouth', 'checkered_bw', 'checkered_ry', 'pacific_stripes', 'yellow_theater'],
+    emblems: ['none', 'winged_star', 'red_heart', 'ace_spades', 'hornet', 'red_devil', 'lightning_bolt', 'checkered_shield', 'aa_mustangs', 'aa_cobras'],
+    codes: ['07', '14', '23', '38', '44', '51', '64', '77', '88', '92', 'A4', 'B9'],
+    names: ['Old Crow', 'Belle', 'Lola', 'Sweet Pea', 'Dixie', 'Rebel', 'Ace High', 'Daisy', 'Blondie'],
+    nameChance: 0.55
+  },
+  lw: {
+    noseArt: ['none', 'yellow_theater', 'reich_band', 'sharkmouth', 'checkered_bw'],
+    emblems: ['none', 'green_heart', 'ace_spades', 'flying_mouse', 'eagle_crest', 'lightning_bolt', 'checkered_shield', 'red_devil', 'aa_agony'],
+    codes: ['1', '2', '3', '4', '5', '7', '8', '9', '11', '12', '13', '14', '17', '21'],
+    names: ['Karo As', 'Bubi', 'Falke', 'Lilli', 'Hexe', 'Greif', 'Teufel', 'Erika'],
+    nameChance: 0.30
+  },
+  vvs: {
+    noseArt: ['none', 'none', 'pacific_stripes', 'yellow_theater'],
+    emblems: ['none', 'soviet_guards', 'soviet_guards', 'lightning_bolt', 'eagle_crest', 'red_heart', 'aa_tomatoes'],
+    codes: ['01', '05', '09', '12', '14', '21', '27', '34', '45', '50', '72', '81'],
+    names: ['Sokol', 'Burya', 'Grom', 'Zvezda', 'Orel', 'Iskra'],
+    nameChance: 0.25
+  },
+  jp: {
+    noseArt: ['none', 'pacific_stripes', 'pacific_stripes', 'yellow_theater'],
+    emblems: ['none', 'sentai_stripes', 'sentai_stripes', 'lightning_bolt', 'eagle_crest', 'hornet'],
+    codes: ['102', '105', '112', '118', '21', '34', '44', '51', '61', '73', '84'],
+    names: ['Hayabusa', 'Raiden', 'Tora', 'Kaze', 'Sakura', 'Arashi'],
+    nameChance: 0.20
+  }
+};
+
+const OPERATION_PRESETS = {
+  bob_1940: {
+    raf:   { noseArt: 'raf_fin_flash', emblem: 'shamrock', kills: 'ace5', code: 'R4', name: 'Tally-Ho' },
+    lw:    { noseArt: 'yellow_theater', emblem: 'flying_mouse', kills: 'ace10', code: '4', name: 'Karo As' },
+    usaaf: { noseArt: 'raf_fin_flash', emblem: 'eagle_crest', kills: 'ace5', code: 'A7', name: 'Eagle' },
+    vvs:   { noseArt: 'yellow_theater', emblem: 'eagle_crest', kills: 'ace5', code: '05', name: 'Sokol' },
+    jp:    { noseArt: 'pacific_stripes', emblem: 'sentai_stripes', kills: 'ace5', code: '21', name: 'Kaze' }
+  },
+  eastern_1943: {
+    vvs:   { noseArt: 'pacific_stripes', emblem: 'soviet_guards', kills: 'ace5', code: '14', name: 'Sokol' },
+    lw:    { noseArt: 'yellow_theater', emblem: 'green_heart', kills: 'ace10', code: '13', name: 'Bubi' },
+    raf:   { noseArt: 'yellow_theater', emblem: 'black_cat', kills: 'ace5', code: 'K6', name: 'Lucky' },
+    usaaf: { noseArt: 'yellow_theater', emblem: 'red_heart', kills: 'ace5', code: '23', name: 'Lola' },
+    jp:    { noseArt: 'yellow_theater', emblem: 'eagle_crest', kills: 'ace5', code: '44', name: 'Tora' }
+  },
+  dday_1944: {
+    usaaf: { noseArt: 'checkered_bw', emblem: 'winged_star', kills: 'ace5', code: '44', name: 'Old Crow' },
+    raf:   { noseArt: 'raf_fin_flash', emblem: 'black_cat', kills: 'ace5', code: 'A7', name: 'Blighty' },
+    lw:    { noseArt: 'reich_band', emblem: 'ace_spades', kills: 'ace10', code: '9', name: 'Falke' },
+    vvs:   { noseArt: 'pacific_stripes', emblem: 'soviet_guards', kills: 'ace5', code: '27', name: 'Grom' },
+    jp:    { noseArt: 'pacific_stripes', emblem: 'sentai_stripes', kills: 'ace5', code: '34', name: 'Raiden' }
+  },
+  reich_1945: {
+    lw:    { noseArt: 'reich_band', emblem: 'ace_spades', kills: 'ace20', code: '1', name: 'Hexe' },
+    usaaf: { noseArt: 'checkered_ry', emblem: 'red_heart', kills: 'ace10', code: '51', name: 'Belle' },
+    raf:   { noseArt: 'raf_fin_flash', emblem: 'hornet', kills: 'ace5', code: 'M3', name: 'Valkyrie' },
+    vvs:   { noseArt: 'pacific_stripes', emblem: 'soviet_guards', kills: 'ace10', code: '09', name: 'Orel' },
+    jp:    { noseArt: 'pacific_stripes', emblem: 'hornet', kills: 'ace10', code: '84', name: 'Arashi' }
+  },
+  pacific_1943: {
+    usaaf: { noseArt: 'sharkmouth', emblem: 'red_devil', kills: 'ace5', code: '23', name: 'Lola' },
+    jp:    { noseArt: 'pacific_stripes', emblem: 'sentai_stripes', kills: 'ace10', code: '102', name: 'Hayabusa' },
+    raf:   { noseArt: 'sharkmouth', emblem: 'hornet', kills: 'ace5', code: 'G5', name: 'Ginger' },
+    lw:    { noseArt: 'sharkmouth', emblem: 'eagle_crest', kills: 'ace5', code: '7', name: 'Greif' },
+    vvs:   { noseArt: 'pacific_stripes', emblem: 'lightning_bolt', kills: 'ace5', code: '12', name: 'Burya' }
+  },
+  air_attack: {
+    raf:   { noseArt: 'sharkmouth', emblem: 'aa_tomatoes', kills: 'auto', code: '44', name: 'Tomatoes' },
+    usaaf: { noseArt: 'checkered_ry', emblem: 'aa_mustangs', kills: 'auto', code: '44', name: 'Mustangs' },
+    lw:    { noseArt: 'checkered_bw', emblem: 'aa_agony', kills: 'auto', code: '44', name: 'Agony' },
+    vvs:   { noseArt: 'sharkmouth', emblem: 'aa_cobras', kills: 'auto', code: '44', name: 'Cobras' },
+    jp:    { noseArt: 'pacific_stripes', emblem: 'aa_cobras', kills: 'auto', code: '44', name: 'Cobras' }
+  }
+};
+
+function loadOperationPreset() {
+  try {
+    const val = localStorage.getItem(OPERATION_PRESET_STORAGE_KEY);
+    return OPERATION_PRESET_IDS.includes(val) ? val : 'custom';
+  } catch (_) {
+    return 'custom';
+  }
+}
+
+function saveOperationPreset(presetId) {
+  const clean = OPERATION_PRESET_IDS.includes(presetId) ? presetId : 'custom';
+  try { localStorage.setItem(OPERATION_PRESET_STORAGE_KEY, clean); } catch (_) {}
+  return clean;
+}
+
+function getOperationPresetMarkings(presetId, specOrId) {
+  const op = OPERATION_PRESETS[presetId];
+  if (!op) return null;
+  const specId = typeof specOrId === 'string' ? specOrId : (specOrId?.id || 'spitfire');
+  const nation = getAircraftNation(specId);
+  return normalizeAircraftMarkings(op[nation] || op.raf);
+}
+
+function randomNationalMarkings(specOrId, rng = Math.random, ensureVisual = false, presetId = 'custom') {
+  const specId = typeof specOrId === 'string' ? specOrId : (specOrId?.id || 'spitfire');
+  const nation = getAircraftNation(specId);
+  const pool = NATIONAL_AI_MARKING_POOLS[nation] || NATIONAL_AI_MARKING_POOLS.raf;
+  const pick = (arr) => arr[Math.floor(rng() * arr.length) % arr.length];
+  const opBase = OPERATION_PRESETS[presetId]?.[nation] || null;
+  let noseArt = opBase ? (rng() < 0.78 ? opBase.noseArt : pick(pool.noseArt)) : pick(pool.noseArt);
+  let emblem = opBase ? (rng() < 0.65 ? opBase.emblem : pick(pool.emblems)) : pick(pool.emblems);
+  if (ensureVisual && noseArt === 'none' && emblem === 'none') {
+    const visibleEmblems = pool.emblems.filter(e => e !== 'none');
+    emblem = pick(visibleEmblems);
+  }
+  const kills = pick(['none', 'none', 'auto', 'ace5', 'ace10']);
+  const code = rng() < 0.75 ? pick(pool.codes) : '';
+  const name = rng() < pool.nameChance ? pick(pool.names) : '';
+  return normalizeAircraftMarkings({ noseArt, emblem, kills, code, name });
+}
 
 function getAircraftNation(specId) {
   if (specId === 'beaufighter' || specId === 'meteor') return 'raf';
@@ -380,28 +609,738 @@ const TACTICAL_CODES = {
   ki45:      { text: '45',   fill: '#f4f4ee', stroke: '#1c1e16' }
 };
 
-function getTacticalCodeMaterial(specId) {
-  if (_tacticalCodeCache[specId]) return _tacticalCodeCache[specId];
+function getTacticalCodeMaterial(specId, customCode = '') {
+  const code = sanitizeTacticalCode(customCode);
+  const cacheKey = code ? `${specId}:${code}` : specId;
+  if (_tacticalCodeCache[cacheKey]) return _tacticalCodeCache[cacheKey];
   const cfg = TACTICAL_CODES[specId] || { text: '01', fill: '#eee', stroke: '#111' };
+  const text = code || cfg.text;
+  const nation = getAircraftNation(specId);
   const c = document.createElement('canvas');
   c.width = 128; c.height = 64;
   const ctx = c.getContext('2d');
   ctx.clearRect(0, 0, 128, 64);
-  ctx.font = cfg.text.length > 4 ? 'bold 30px monospace' : 'bold 42px sans-serif';
+  const fontFamily = (nation === 'lw' || nation === 'vvs') ? 'Impact, "Arial Black", sans-serif'
+    : (nation === 'raf' ? '"Trebuchet MS", sans-serif' : 'monospace');
+  const fontSize = text.length > 4 ? 30 : (text.length === 3 ? 38 : 44);
+  ctx.font = `bold ${fontSize}px ${fontFamily}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 5;
+  ctx.lineJoin = 'round';
   ctx.strokeStyle = cfg.stroke;
-  ctx.strokeText(cfg.text, 64, 34);
+  ctx.strokeText(text, 64, 34);
   ctx.fillStyle = cfg.fill;
-  ctx.fillText(cfg.text, 64, 34);
+  ctx.fillText(text, 64, 34);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshBasicMaterial({
     map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3
   });
-  _tacticalCodeCache[specId] = mat;
+  _tacticalCodeCache[cacheKey] = mat;
+  return mat;
+}
+
+function sampleFuseRadius(pts, z) {
+  if (!pts || !pts.length) return 0.55;
+  if (z <= pts[0].y) return pts[0].x;
+  if (z >= pts[pts.length - 1].y) return pts[pts.length - 1].x;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    if (z >= a.y && z <= b.y) {
+      const t = b.y === a.y ? 0 : (z - a.y) / (b.y - a.y);
+      return a.x + (b.x - a.x) * t;
+    }
+  }
+  return pts[pts.length - 1].x;
+}
+
+function getSharkmouthMaterial(side) {
+  const key = side < 0 ? 'L' : 'R';
+  if (_sharkmouthMatCache[key]) return _sharkmouthMatCache[key];
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 256, 128);
+  // Draw facing +X (nose forward on starboard side); mirror for port side.
+  if (side < 0) {
+    ctx.translate(256, 0);
+    ctx.scale(-1, 1);
+  }
+  // Fierce shark eye above mouth
+  ctx.fillStyle = '#f4f6f8';
+  ctx.strokeStyle = '#141618';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.ellipse(174, 28, 22, 13, -0.18, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#15181c';
+  ctx.beginPath();
+  ctx.arc(182, 28, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(185, 25, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Snarling crimson maw
+  ctx.fillStyle = '#b91e1a';
+  ctx.strokeStyle = '#141618';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(24, 72);
+  ctx.quadraticCurveTo(130, 42, 240, 56);
+  ctx.quadraticCurveTo(222, 108, 122, 112);
+  ctx.quadraticCurveTo(56, 108, 24, 72);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  // Sharp white upper and lower fangs
+  ctx.fillStyle = '#f6f7f2';
+  ctx.strokeStyle = '#1a1c1e';
+  ctx.lineWidth = 2.5;
+  const upperX = [56, 84, 114, 144, 174, 204];
+  for (let i = 0; i < upperX.length; i++) {
+    const x = upperX[i];
+    const topY = 58 - Math.sin((i + 1) / 7 * Math.PI) * 9;
+    ctx.beginPath();
+    ctx.moveTo(x - 11, topY);
+    ctx.lineTo(x + 11, topY - 1);
+    ctx.lineTo(x + 2, topY + 25);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  }
+  const lowerX = [70, 98, 128, 158, 188];
+  for (let i = 0; i < lowerX.length; i++) {
+    const x = lowerX[i];
+    const botY = 104 + Math.sin((i + 1) / 6 * Math.PI) * 4;
+    ctx.beginPath();
+    ctx.moveTo(x - 10, botY);
+    ctx.lineTo(x + 10, botY);
+    ctx.lineTo(x + 1, botY - 22);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4
+  });
+  _sharkmouthMatCache[key] = mat;
+  return mat;
+}
+
+function getCheckeredBandMaterial(variant) {
+  if (_checkerMatCache[variant]) return _checkerMatCache[variant];
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  const colA = variant === 'checkered_ry' ? '#c82620' : '#181b20';
+  const colB = variant === 'checkered_ry' ? '#f2cc34' : '#f2f4f6';
+  const cols = 16, rows = 4;
+  const cw = c.width / cols, ch = c.height / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let col = 0; col < cols; col++) {
+      ctx.fillStyle = (r + col) % 2 === 0 ? colA : colB;
+      ctx.fillRect(col * cw, r * ch, cw, ch);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex, roughness: 0.45, metalness: 0.16, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2
+  });
+  _checkerMatCache[variant] = mat;
+  return mat;
+}
+
+function getFinFlashMaterial() {
+  if (_finFlashMatCache) return _finFlashMatCache;
+  const c = document.createElement('canvas');
+  c.width = 96; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#b82824'; ctx.fillRect(0, 0, 32, 128);
+  ctx.fillStyle = '#f2f4f5'; ctx.fillRect(32, 0, 32, 128);
+  ctx.fillStyle = '#1b3563'; ctx.fillRect(64, 0, 32, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  _finFlashMatCache = new THREE.MeshBasicMaterial({
+    map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4
+  });
+  return _finFlashMatCache;
+}
+
+function getSentaiTailMaterial() {
+  if (_sentaiTailMatCache) return _sentaiTailMatCache;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 128, 128);
+  // Classic Japanese Sentai stylized lightning/arrow tail stripe
+  ctx.strokeStyle = '#181a18';
+  ctx.lineWidth = 4;
+  ctx.fillStyle = '#f4f4ee';
+  ctx.beginPath();
+  ctx.moveTo(14, 24); ctx.lineTo(114, 40); ctx.lineTo(76, 62);
+  ctx.lineTo(116, 74); ctx.lineTo(16, 104); ctx.lineTo(52, 68);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#c42420';
+  ctx.beginPath();
+  ctx.moveTo(26, 32); ctx.lineTo(96, 44); ctx.lineTo(64, 62);
+  ctx.lineTo(98, 73); ctx.lineTo(28, 94); ctx.lineTo(54, 68);
+  ctx.closePath();
+  ctx.fill();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  _sentaiTailMatCache = new THREE.MeshBasicMaterial({
+    map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4
+  });
+  return _sentaiTailMatCache;
+}
+
+function getSquadronEmblemMaterial(emblemId) {
+  if (!emblemId || emblemId === 'none' || !EMBLEM_IDS.includes(emblemId)) return null;
+  if (_emblemMatCache[emblemId]) return _emblemMatCache[emblemId];
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 128, 128);
+
+  const drawShield = (fill, border = '#16191c') => {
+    ctx.beginPath();
+    ctx.moveTo(22, 16);
+    ctx.lineTo(106, 16);
+    ctx.lineTo(106, 66);
+    ctx.quadraticCurveTo(106, 104, 64, 118);
+    ctx.quadraticCurveTo(22, 104, 22, 66);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = border;
+    ctx.stroke();
+  };
+
+  if (emblemId === 'ace_spades') {
+    drawShield('#f4f5f0', '#181b1e');
+    ctx.fillStyle = '#15181c';
+    ctx.beginPath();
+    ctx.moveTo(64, 30);
+    ctx.bezierCurveTo(92, 54, 96, 80, 74, 84);
+    ctx.quadraticCurveTo(68, 84, 66, 78);
+    ctx.lineTo(74, 98);
+    ctx.lineTo(54, 98);
+    ctx.lineTo(62, 78);
+    ctx.quadraticCurveTo(60, 84, 54, 84);
+    ctx.bezierCurveTo(32, 80, 36, 54, 64, 30);
+    ctx.closePath();
+    ctx.fill();
+  } else if (emblemId === 'green_heart') {
+    drawShield('#f2f3ee', '#1d3420');
+    ctx.fillStyle = '#2d823b';
+    ctx.strokeStyle = '#143318';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(64, 98);
+    ctx.bezierCurveTo(26, 74, 26, 38, 48, 36);
+    ctx.bezierCurveTo(58, 35, 64, 44, 64, 50);
+    ctx.bezierCurveTo(64, 44, 70, 35, 80, 36);
+    ctx.bezierCurveTo(102, 38, 102, 74, 64, 98);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  } else if (emblemId === 'red_heart') {
+    // Classic winged red sweetheart nose-art emblem
+    ctx.fillStyle = '#f5d448';
+    ctx.strokeStyle = '#1b1d20';
+    ctx.lineWidth = 4;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(64 + s * 18, 56);
+      ctx.lineTo(64 + s * 56, 36);
+      ctx.lineTo(64 + s * 48, 54);
+      ctx.lineTo(64 + s * 52, 66);
+      ctx.lineTo(64 + s * 36, 74);
+      ctx.lineTo(64 + s * 18, 74);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = '#d42228';
+    ctx.strokeStyle = '#fff3d6';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(64, 102);
+    ctx.bezierCurveTo(26, 76, 26, 38, 48, 36);
+    ctx.bezierCurveTo(58, 35, 64, 45, 64, 51);
+    ctx.bezierCurveTo(64, 45, 70, 35, 80, 36);
+    ctx.bezierCurveTo(102, 38, 102, 76, 64, 102);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  } else if (emblemId === 'flying_mouse') {
+    // Classic WWII cartoon aviator mouse mascot (inspired by vintage fighter squadron art)
+    ctx.fillStyle = '#f4ebd0';
+    ctx.strokeStyle = '#1a1c20';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(64, 64, 50, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Big round ears
+    ctx.fillStyle = '#22252a';
+    ctx.beginPath(); ctx.arc(36, 36, 18, 0, Math.PI * 2); ctx.arc(92, 36, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e89aa4';
+    ctx.beginPath(); ctx.arc(36, 36, 10, 0, Math.PI * 2); ctx.arc(92, 36, 10, 0, Math.PI * 2); ctx.fill();
+    // Head + leather aviator helmet
+    ctx.fillStyle = '#2b2f36';
+    ctx.beginPath(); ctx.arc(64, 66, 28, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#6b4226';
+    ctx.beginPath(); ctx.arc(64, 58, 28, Math.PI, Math.PI * 2); ctx.fill();
+    // Face muzzle
+    ctx.fillStyle = '#f6d8b8';
+    ctx.beginPath(); ctx.ellipse(64, 74, 21, 16, 0, 0, Math.PI * 2); ctx.fill();
+    // Aviator goggles on forehead
+    ctx.fillStyle = '#7ec8e8';
+    ctx.strokeStyle = '#d8a632';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(52, 52, 10, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(76, 52, 10, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Nose & cheeky grin
+    ctx.fillStyle = '#181a1c';
+    ctx.beginPath(); ctx.ellipse(64, 70, 6, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#181a1c';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath(); ctx.arc(64, 74, 11, 0.2, Math.PI - 0.2); ctx.stroke();
+    // Flowing red aviator scarf
+    ctx.fillStyle = '#cf2420';
+    ctx.beginPath();
+    ctx.moveTo(42, 88); ctx.quadraticCurveTo(64, 98, 88, 88);
+    ctx.lineTo(106, 98); ctx.lineTo(94, 108); ctx.lineTo(74, 98); ctx.lineTo(44, 96);
+    ctx.closePath(); ctx.fill();
+  } else if (emblemId === 'black_cat') {
+    // Classic WWII Lucky Black Cat squadron patch
+    ctx.fillStyle = '#f0c438';
+    ctx.strokeStyle = '#16181c';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(64, 64, 50, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#14171c';
+    // Arched cat silhouette
+    ctx.beginPath();
+    ctx.ellipse(64, 74, 24, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath(); ctx.arc(64, 48, 17, 0, Math.PI * 2); ctx.fill();
+    // Pointed ears
+    ctx.beginPath();
+    ctx.moveTo(49, 42); ctx.lineTo(44, 24); ctx.lineTo(58, 34);
+    ctx.moveTo(79, 42); ctx.lineTo(84, 24); ctx.lineTo(70, 34);
+    ctx.fill();
+    // Curled tail
+    ctx.strokeStyle = '#14171c';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(84, 76); ctx.quadraticCurveTo(104, 64, 96, 44); ctx.stroke();
+    // Bright green eyes
+    ctx.fillStyle = '#6ef05a';
+    ctx.beginPath();
+    ctx.ellipse(57, 47, 4.5, 3.2, 0.2, 0, Math.PI * 2);
+    ctx.ellipse(71, 47, 4.5, 3.2, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (emblemId === 'shamrock') {
+    // Classic 4-leaf lucky clover shield
+    drawShield('#f4f4ee', '#1b4a26');
+    ctx.fillStyle = '#2d8e42';
+    ctx.strokeStyle = '#16421f';
+    ctx.lineWidth = 3;
+    const leaves = [[50, 48], [78, 48], [50, 74], [78, 74]];
+    for (const [lx, ly] of leaves) {
+      ctx.beginPath(); ctx.arc(lx, ly, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.strokeStyle = '#1e6e2e';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(64, 70); ctx.quadraticCurveTo(64, 92, 54, 102); ctx.stroke();
+  } else if (emblemId === 'red_devil') {
+    // Classic WWII Flying Red Devil squadron mascot
+    drawShield('#1b1e24', '#f2cf46');
+    ctx.fillStyle = '#d42420';
+    ctx.strokeStyle = '#141416';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(64, 62, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Horns
+    ctx.beginPath();
+    ctx.moveTo(46, 48); ctx.quadraticCurveTo(34, 28, 52, 34); ctx.lineTo(54, 44); ctx.closePath();
+    ctx.moveTo(82, 48); ctx.quadraticCurveTo(94, 28, 76, 34); ctx.lineTo(74, 44); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Fierce yellow eyes & grin
+    ctx.fillStyle = '#f8d43c';
+    ctx.beginPath();
+    ctx.moveTo(49, 54); ctx.lineTo(60, 60); ctx.lineTo(52, 63); ctx.closePath();
+    ctx.moveTo(79, 54); ctx.lineTo(68, 60); ctx.lineTo(76, 63); ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#f4f4ee';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(64, 68, 12, 0.25, Math.PI - 0.25); ctx.stroke();
+    // Golden trident tip below
+    ctx.strokeStyle = '#f2cf46';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(64, 86); ctx.lineTo(64, 106);
+    ctx.moveTo(52, 92); ctx.lineTo(76, 92);
+    ctx.stroke();
+  } else if (emblemId === 'hornet') {
+    // Classic WWII Attacking Hornet / Wasp squadron mascot
+    ctx.fillStyle = '#182438';
+    ctx.strokeStyle = '#f4ce38';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(64, 64, 50, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Translucent wings
+    ctx.fillStyle = 'rgba(230,242,255,0.78)';
+    ctx.beginPath(); ctx.ellipse(48, 44, 22, 10, -0.55, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(76, 42, 20, 9, 0.45, 0, Math.PI * 2); ctx.fill();
+    // Striped yellow/black body
+    ctx.fillStyle = '#f5cc2c';
+    ctx.strokeStyle = '#141618';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(64, 68, 28, 15, -0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#141618';
+    ctx.fillRect(50, 56, 7, 26);
+    ctx.fillRect(64, 53, 7, 28);
+    ctx.fillRect(78, 52, 6, 24);
+    // Stinger
+    ctx.beginPath(); ctx.moveTo(36, 76); ctx.lineTo(22, 84); ctx.lineTo(40, 82); ctx.closePath(); ctx.fill();
+  } else if (emblemId === 'eagle_crest') {
+    // Classic Diving Eagle crest
+    drawShield('#1a2b44', '#e8c43a');
+    ctx.fillStyle = '#f2f3ee';
+    ctx.strokeStyle = '#14181e';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(64, 30);
+    ctx.lineTo(74, 48); ctx.lineTo(100, 38); ctx.lineTo(86, 66);
+    ctx.lineTo(96, 84); ctx.lineTo(64, 74); ctx.lineTo(32, 84);
+    ctx.lineTo(42, 66); ctx.lineTo(28, 38); ctx.lineTo(54, 48);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f2c430';
+    ctx.beginPath(); ctx.moveTo(64, 84); ctx.lineTo(56, 98); ctx.lineTo(64, 94); ctx.lineTo(72, 98); ctx.closePath(); ctx.fill();
+  } else if (emblemId === 'checkered_shield') {
+    // Classic Black & White Checkered Squadron Shield
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(22, 16);
+    ctx.lineTo(106, 16);
+    ctx.lineTo(106, 66);
+    ctx.quadraticCurveTo(106, 104, 64, 118);
+    ctx.quadraticCurveTo(22, 104, 22, 66);
+    ctx.closePath();
+    ctx.clip();
+    const sq = 21;
+    for (let r = 0; r < 6; r++) {
+      for (let col = 0; col < 5; col++) {
+        ctx.fillStyle = (r + col) % 2 === 0 ? '#181b20' : '#f4f5f2';
+        ctx.fillRect(16 + col * sq, 14 + r * sq, sq, sq);
+      }
+    }
+    ctx.restore();
+    ctx.beginPath();
+    ctx.moveTo(22, 16);
+    ctx.lineTo(106, 16);
+    ctx.lineTo(106, 66);
+    ctx.quadraticCurveTo(106, 104, 64, 118);
+    ctx.quadraticCurveTo(22, 104, 22, 66);
+    ctx.closePath();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#d82820';
+    ctx.stroke();
+  } else if (emblemId === 'lightning_bolt') {
+    drawShield('#1b2a44', '#f2cf46');
+    ctx.fillStyle = '#f7d442';
+    ctx.strokeStyle = '#14181e';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(74, 24); ctx.lineTo(42, 68); ctx.lineTo(62, 68);
+    ctx.lineTo(48, 106); ctx.lineTo(88, 56); ctx.lineTo(66, 56);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  } else if (emblemId === 'winged_star') {
+    // Classic golden wings flanking a bold white/blue star
+    ctx.fillStyle = '#efc646';
+    ctx.strokeStyle = '#1c2432';
+    ctx.lineWidth = 4;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(64 + s * 16, 62);
+      ctx.lineTo(64 + s * 56, 36);
+      ctx.lineTo(64 + s * 50, 56);
+      ctx.lineTo(64 + s * 54, 64);
+      ctx.lineTo(64 + s * 42, 74);
+      ctx.lineTo(64 + s * 16, 76);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = '#1b3868';
+    ctx.beginPath(); ctx.arc(64, 64, 26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f4f6f8';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      const r = i % 2 === 0 ? 21 : 9;
+      const x = 64 + Math.cos(a) * r, y = 64 + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath(); ctx.fill();
+  } else if (emblemId === 'soviet_guards') {
+    // Classic Soviet Guards Badge: gold laurel wreath, red banner & gold-rimmed red star
+    ctx.fillStyle = '#f2f3f0';
+    ctx.strokeStyle = '#d9a92a';
+    ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.ellipse(64, 66, 42, 48, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#c82020';
+    ctx.beginPath();
+    ctx.moveTo(28, 34); ctx.lineTo(100, 26); ctx.lineTo(94, 52); ctx.lineTo(30, 56);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#d02222';
+    ctx.strokeStyle = '#efc438';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      const r = i % 2 === 0 ? 28 : 12;
+      const x = 64 + Math.cos(a) * r, y = 74 + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (emblemId === 'sentai_stripes') {
+    // Stylized Japanese Sentai round crest with red/white lightning chevron
+    ctx.fillStyle = '#f4f4ee';
+    ctx.strokeStyle = '#bc1820';
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(64, 64, 48, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#bc1820';
+    ctx.beginPath();
+    ctx.moveTo(24, 52); ctx.lineTo(64, 28); ctx.lineTo(104, 52);
+    ctx.lineTo(104, 70); ctx.lineTo(64, 48); ctx.lineTo(24, 70);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(30, 80); ctx.lineTo(64, 60); ctx.lineTo(98, 80);
+    ctx.lineTo(98, 94); ctx.lineTo(64, 76); ctx.lineTo(30, 94);
+    ctx.closePath(); ctx.fill();
+  } else if (emblemId === 'aa_tomatoes') {
+    // Air Attack Tribute: Bloody Tomatoes
+    ctx.fillStyle = '#181c1a';
+    ctx.strokeStyle = '#f2ce34';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(64, 64, 50, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#d62820';
+    ctx.beginPath(); ctx.ellipse(64, 70, 32, 27, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ff6b57';
+    ctx.beginPath(); ctx.ellipse(52, 60, 8, 5, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3b9a40';
+    ctx.beginPath();
+    ctx.moveTo(64, 44); ctx.lineTo(50, 36); ctx.lineTo(58, 48);
+    ctx.lineTo(44, 48); ctx.lineTo(64, 52); ctx.lineTo(84, 48);
+    ctx.lineTo(70, 48); ctx.lineTo(78, 36);
+    ctx.closePath(); ctx.fill();
+    // Crosshair accent
+    ctx.strokeStyle = 'rgba(248,248,242,0.85)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(64, 24); ctx.lineTo(64, 36);
+    ctx.moveTo(64, 96); ctx.lineTo(64, 108);
+    ctx.moveTo(22, 68); ctx.lineTo(34, 68);
+    ctx.moveTo(94, 68); ctx.lineTo(106, 68);
+    ctx.stroke();
+  } else if (emblemId === 'aa_cobras') {
+    // Air Attack Tribute: Flying Cobras
+    drawShield('#182a20', '#e8c43a');
+    ctx.fillStyle = '#36a856';
+    ctx.strokeStyle = '#0e1812';
+    ctx.lineWidth = 3;
+    // Hooded cobra silhouette
+    ctx.beginPath();
+    ctx.moveTo(64, 26);
+    ctx.quadraticCurveTo(94, 34, 90, 62);
+    ctx.quadraticCurveTo(82, 74, 72, 76);
+    ctx.quadraticCurveTo(78, 92, 64, 104);
+    ctx.quadraticCurveTo(50, 92, 56, 76);
+    ctx.quadraticCurveTo(46, 74, 38, 62);
+    ctx.quadraticCurveTo(34, 34, 64, 26);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Yellow hood stripes & fierce eyes
+    ctx.fillStyle = '#f5d442';
+    ctx.fillRect(56, 54, 16, 6);
+    ctx.fillRect(58, 66, 12, 5);
+    ctx.fillStyle = '#d92820';
+    ctx.beginPath(); ctx.arc(56, 40, 4, 0, Math.PI * 2); ctx.arc(72, 40, 4, 0, Math.PI * 2); ctx.fill();
+  } else if (emblemId === 'aa_mustangs') {
+    // Air Attack Tribute: Flying Mustangs
+    drawShield('#1a325c', '#f2cf46');
+    ctx.fillStyle = '#f4f6f8';
+    ctx.strokeStyle = '#14181e';
+    ctx.lineWidth = 3;
+    // Stylized galloping mustang head/neck crest
+    ctx.beginPath();
+    ctx.moveTo(42, 96);
+    ctx.lineTo(44, 56);
+    ctx.lineTo(36, 48);
+    ctx.lineTo(54, 30);
+    ctx.lineTo(62, 24);
+    ctx.lineTo(66, 34);
+    ctx.lineTo(90, 46);
+    ctx.lineTo(86, 58);
+    ctx.lineTo(70, 56);
+    ctx.lineTo(76, 96);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f2cf46';
+    ctx.fillRect(36, 94, 56, 8);
+  } else if (emblemId === 'aa_agony') {
+    // Air Attack Tribute: Infernal Agony (flame-ringed phoenix crest)
+    ctx.fillStyle = '#1b1416';
+    ctx.strokeStyle = '#e85a1c';
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(64, 64, 50, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Stylized flame wings
+    ctx.fillStyle = '#e8441c';
+    ctx.beginPath();
+    ctx.moveTo(64, 22);
+    ctx.lineTo(74, 46); ctx.lineTo(100, 34); ctx.lineTo(86, 64);
+    ctx.lineTo(98, 86); ctx.lineTo(72, 82); ctx.lineTo(64, 106);
+    ctx.lineTo(56, 82); ctx.lineTo(30, 86); ctx.lineTo(42, 64);
+    ctx.lineTo(28, 34); ctx.lineTo(54, 46);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#f8c834';
+    ctx.beginPath();
+    ctx.moveTo(64, 36);
+    ctx.lineTo(72, 58); ctx.lineTo(86, 54); ctx.lineTo(74, 72);
+    ctx.lineTo(64, 92); ctx.lineTo(54, 72); ctx.lineTo(42, 54);
+    ctx.lineTo(56, 58);
+    ctx.closePath(); ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4
+  });
+  _emblemMatCache[emblemId] = mat;
+  return mat;
+}
+
+function getNoseNameMaterial(rawName, nation) {
+  const name = sanitizeAircraftName(rawName);
+  if (!name) return null;
+  const key = `${nation}:${name}`;
+  if (_noseNameMatCache[key]) return _noseNameMatCache[key];
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 256, 64);
+
+  const fontSize = name.length > 10 ? 24 : (name.length > 7 ? 29 : 34);
+  ctx.font = `italic bold ${fontSize}px Georgia, "Times New Roman", serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+
+  // Retro nose-art swoosh underline
+  const tw = Math.min(224, Math.max(70, ctx.measureText(name).width + 16));
+  const accent = (nation === 'lw' || nation === 'usaaf') ? '#f2cc42' : (nation === 'vvs' ? '#e83428' : '#f4e6b8');
+  ctx.strokeStyle = '#14161a';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(128 - tw * 0.48, 50);
+  ctx.quadraticCurveTo(128, 43, 128 + tw * 0.48, 48);
+  ctx.stroke();
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(128 - tw * 0.48, 50);
+  ctx.quadraticCurveTo(128, 43, 128 + tw * 0.48, 48);
+  ctx.stroke();
+
+  // Hand-painted nose-art lettering with crisp dark outline
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = '#14161a';
+  ctx.strokeText(name, 128, 28, 236);
+  ctx.fillStyle = '#fff3cf';
+  ctx.fillText(name, 128, 28, 236);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4
+  });
+  _noseNameMatCache[key] = mat;
+  return mat;
+}
+
+function getVictoryMarksMaterial(nation, rawCount) {
+  const count = Math.max(0, Math.min(20, Math.floor(rawCount || 0)));
+  if (count <= 0) return null;
+  const key = `${nation}:${count}`;
+  if (_victoryMatCache[key]) return _victoryMatCache[key];
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 48;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 256, 48);
+
+  const fives = Math.floor(count / 5);
+  const ones = count % 5;
+  const items = [];
+  for (let i = 0; i < fives; i++) items.push('five');
+  for (let i = 0; i < ones; i++) items.push('one');
+
+  const step = Math.min(24, 232 / Math.max(1, items.length));
+  const startX = 128 - ((items.length - 1) * step) / 2;
+
+  for (let i = 0; i < items.length; i++) {
+    const x = startX + i * step;
+    const isFive = items[i] === 'five';
+    if (nation === 'lw') {
+      // Classic Luftwaffe vertical victory bars (Abschussbalken)
+      ctx.fillStyle = isFive ? '#f2ce34' : '#f4f6f8';
+      ctx.strokeStyle = '#15181c';
+      ctx.lineWidth = 2;
+      const w = isFive ? 8 : 5;
+      const h = isFive ? 32 : 24;
+      ctx.fillRect(x - w / 2, 24 - h / 2, w, h);
+      ctx.strokeRect(x - w / 2, 24 - h / 2, w, h);
+    } else if (nation === 'jp') {
+      // Classic Japanese cherry-blossom / crimson dot victory tallies
+      ctx.fillStyle = isFive ? '#f2ce34' : '#d22420';
+      ctx.strokeStyle = '#f4f4ee';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, 24, isFive ? 9 : 6.5, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    } else {
+      // Allied / VVS small victory stars
+      ctx.fillStyle = isFive ? '#f5cc38' : (nation === 'vvs' ? '#d42620' : '#f4f6f8');
+      ctx.strokeStyle = '#182028';
+      ctx.lineWidth = 2;
+      const rOuter = isFive ? 11 : 8;
+      const rInner = rOuter * 0.44;
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = -Math.PI / 2 + k * Math.PI / 5;
+        const r = k % 2 === 0 ? rOuter : rInner;
+        const px = x + Math.cos(a) * r, py = 24 + Math.sin(a) * r;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4
+  });
+  _victoryMatCache[key] = mat;
   return mat;
 }
 
@@ -711,11 +1650,13 @@ function getAircraftGunOffsets(s, isCannon) {
       : [-2.6, 2.6]))))));
 }
 
-function buildAircraftMesh(spec) {
+function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
+  const markings = normalizeAircraftMarkings(rawMarkings);
   const root = new THREE.Group();
   const wingSides = { wingL: new THREE.Group(), wingR: new THREE.Group() };
   const sideWing = x => x < 0 ? wingSides.wingL : wingSides.wingR;
   const id = spec.id;
+  const nation = getAircraftNation(id);
   const yak = id === 'yak3' || id === 'yak9t' || id === 'yak9u';
   const lavochkin = id === 'la7' || id === 'la5fn';
   const japanese = getAircraftNation(id) === 'jp';
@@ -1625,7 +2566,7 @@ function buildAircraftMesh(spec) {
   // -------------------------------------------------------------------------
   // 5. HISTORICALLY AUTHENTIC FUSELAGE INSIGNIA, TACTICAL CODES & BANDS
   // -------------------------------------------------------------------------
-  const codeMat = getTacticalCodeMaterial(id);
+  const codeMat = getTacticalCodeMaterial(id, markings.code);
   if (id !== 'p38') {
     for (const s of [-1, 1]) {
       const fMark = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.92), insigniaMat);
@@ -1867,7 +2808,177 @@ function buildAircraftMesh(spec) {
     gunMuzzles.push({ x: rx, y: ry + 0.12, z: rz + 1.15, isCannon: false, isRear: true });
   }
 
-  return { root, propGroup, wings, wingSides, canopy, gearGroup, halfSpan, wingY, wingZ, rearMounts, gunMuzzles };
+  // -------------------------------------------------------------------------
+  // 8. CUSTOM HISTORICAL MARKINGS: NOSE ART, EMBLEMS, THEATER BANDS & KILLS
+  // -------------------------------------------------------------------------
+  const actualNoseZ = fusePts[0].y;
+  const actualTailZ = fusePts[fusePts.length - 1].y;
+  const addFuseBand = (zStart, zEnd, mat, radiusBoost = 1.032) => {
+    const rFwd = Math.max(0.12, sampleFuseRadius(fusePts, zStart));
+    const rAft = Math.max(0.12, sampleFuseRadius(fusePts, zEnd));
+    const len = Math.abs(zEnd - zStart);
+    if (len < 0.05) return;
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(rAft, rFwd, len, 16, 1, true),
+      mat
+    );
+    band.rotation.x = Math.PI / 2;
+    band.scale.set(fuseScaleX * radiusBoost, fuseScaleY * radiusBoost, 1);
+    band.position.set(0, 0.01, (zStart + zEnd) * 0.5);
+    root.add(band);
+  };
+
+  if (markings.noseArt === 'sharkmouth') {
+    const sharkZ = actualNoseZ + (id === 'p38' ? 1.15 : 1.08);
+    const rMid = sampleFuseRadius(fusePts, sharkZ) * fuseScaleX;
+    const dr = (sampleFuseRadius(fusePts, sharkZ + 0.45) - sampleFuseRadius(fusePts, sharkZ - 0.45)) * fuseScaleX;
+    const slope = Math.atan2(dr, 0.90);
+    for (const s of [-1, 1]) {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.64), getSharkmouthMaterial(s));
+      mesh.rotation.y = s * (Math.PI / 2 + slope);
+      mesh.position.set(s * (rMid + 0.035), -0.06, sharkZ);
+      root.add(mesh);
+    }
+  } else if (markings.noseArt === 'checkered_bw' || markings.noseArt === 'checkered_ry') {
+    const checkMat = getCheckeredBandMaterial(markings.noseArt);
+    addFuseBand(actualNoseZ + 0.28, actualNoseZ + 1.12, checkMat, 1.036);
+  } else if (markings.noseArt === 'yellow_theater') {
+    addFuseBand(actualNoseZ + 0.24, actualNoseZ + 1.08, yellowMat, 1.034);
+    if (id !== 'p38') addFuseBand(actualTailZ - 2.05, actualTailZ - 1.48, yellowMat, 1.036);
+  } else if (markings.noseArt === 'reich_band') {
+    if (id !== 'p38') {
+      addFuseBand(actualTailZ - 2.22, actualTailZ - 1.88, redMat, 1.038);
+      addFuseBand(actualTailZ - 1.88, actualTailZ - 1.54, whiteMat, 1.038);
+      addFuseBand(actualTailZ - 1.54, actualTailZ - 1.24, redMat, 1.038);
+    } else {
+      addFuseBand(actualNoseZ + 0.35, actualNoseZ + 0.85, redMat, 1.038);
+      addFuseBand(actualNoseZ + 0.85, actualNoseZ + 1.20, whiteMat, 1.038);
+    }
+  } else if (markings.noseArt === 'raf_fin_flash') {
+    const flashMat = getFinFlashMaterial();
+    if (id === 'he162') {
+      const tPosZ = tailZ - 0.55;
+      for (const fx of [-1.68, 1.68]) {
+        for (const s of [-1, 1]) {
+          const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.54), flashMat);
+          fl.rotation.y = s * Math.PI / 2;
+          fl.position.set(fx + s * 0.065, 0.82, tPosZ + 0.10);
+          root.add(fl);
+        }
+      }
+    } else if (id === 'p38') {
+      for (const bx of [-2.55, 2.55]) {
+        for (const s of [-1, 1]) {
+          const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.58), flashMat);
+          fl.rotation.y = s * Math.PI / 2;
+          fl.position.set(bx + s * 0.075, 0.92, 5.15);
+          root.add(fl);
+        }
+      }
+    } else {
+      const tPosZ = tailZ - 0.55;
+      for (const s of [-1, 1]) {
+        const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.50, 0.66), flashMat);
+        fl.rotation.y = s * Math.PI / 2;
+        fl.position.set(s * 0.085, 0.96, tPosZ - 0.08);
+        root.add(fl);
+      }
+    }
+  } else if (markings.noseArt === 'pacific_stripes') {
+    addFuseBand(actualNoseZ + 0.32, actualNoseZ + 0.64, whiteMat, 1.035);
+    if (id !== 'p38') {
+      addFuseBand(actualTailZ - 2.35, actualTailZ - 2.02, whiteMat, 1.038);
+      addFuseBand(actualTailZ - 1.80, actualTailZ - 1.48, whiteMat, 1.038);
+    }
+  }
+
+  if (markings.emblem !== 'none') {
+    const embMat = getSquadronEmblemMaterial(markings.emblem);
+    if (embMat) {
+      const embZ = id === 'p38'
+        ? -2.25
+        : Math.max(actualNoseZ + 1.45, Math.min(canopyZ - 1.15, -1.55));
+      const embR = sampleFuseRadius(fusePts, embZ) * fuseScaleX;
+      const dr = (sampleFuseRadius(fusePts, embZ + 0.35) - sampleFuseRadius(fusePts, embZ - 0.35)) * fuseScaleX;
+      const slope = Math.atan2(dr, 0.70);
+      for (const s of [-1, 1]) {
+        const embMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.66), embMat);
+        embMesh.rotation.y = s * (Math.PI / 2 + slope);
+        embMesh.position.set(s * (embR + 0.032), 0.08, embZ);
+        root.add(embMesh);
+      }
+    }
+    if (markings.emblem === 'sentai_stripes' && id !== 'p38' && id !== 'he162') {
+      const sentaiMat = getSentaiTailMaterial();
+      const tPosZ = tailZ - 0.55;
+      for (const s of [-1, 1]) {
+        const st = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.76), sentaiMat);
+        st.rotation.y = s * Math.PI / 2;
+        st.position.set(s * 0.09, 1.08, tPosZ - 0.02);
+        root.add(st);
+      }
+    }
+  }
+
+  if (markings.name) {
+    const nameMat = getNoseNameMaterial(markings.name, nation);
+    if (nameMat) {
+      const nameZ = id === 'p38'
+        ? -1.25
+        : Math.max(actualNoseZ + 1.55, Math.min(canopyZ - 0.65, -0.95));
+      const nameR = sampleFuseRadius(fusePts, nameZ) * fuseScaleX;
+      const dr = (sampleFuseRadius(fusePts, nameZ + 0.45) - sampleFuseRadius(fusePts, nameZ - 0.45)) * fuseScaleX;
+      const slope = Math.atan2(dr, 0.90);
+      const nameY = markings.emblem !== 'none' ? -0.22 : 0.02;
+      for (const s of [-1, 1]) {
+        const nameMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.30), nameMat);
+        nameMesh.rotation.y = s * (Math.PI / 2 + slope);
+        nameMesh.position.set(s * (nameR + 0.036), nameY, nameZ);
+        root.add(nameMesh);
+      }
+    }
+  }
+
+  const victoryMeshes = [];
+  const resolveVictoryCount = (liveKills = 0) => {
+    if (markings.kills === 'ace5') return 5;
+    if (markings.kills === 'ace10') return 10;
+    if (markings.kills === 'ace20') return 20;
+    if (markings.kills === 'auto') {
+      if (opts && typeof opts.previewKills === 'number') return opts.previewKills;
+      return liveKills;
+    }
+    return 0;
+  };
+  if (markings.kills !== 'none') {
+    const vZ = canopyZ - 0.10;
+    const vY = Math.max(0.18, canopyY - 0.16);
+    const vR = sampleFuseRadius(fusePts, vZ) * fuseScaleX;
+    for (const s of [-1, 1]) {
+      const vMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.18), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+      vMesh.rotation.y = s * Math.PI / 2;
+      vMesh.position.set(s * (vR + 0.036), vY, vZ);
+      vMesh.visible = false;
+      root.add(vMesh);
+      victoryMeshes.push(vMesh);
+    }
+  }
+  const setVictoryCount = (liveKills) => {
+    if (!victoryMeshes.length) return;
+    const count = resolveVictoryCount(liveKills);
+    const vMat = getVictoryMarksMaterial(nation, count);
+    for (const m of victoryMeshes) {
+      if (vMat) {
+        m.material = vMat;
+        m.visible = true;
+      } else {
+        m.visible = false;
+      }
+    }
+  };
+  setVictoryCount(opts && typeof opts.initialKills === 'number' ? opts.initialKills : 0);
+
+  return { root, propGroup, wings, wingSides, canopy, gearGroup, halfSpan, wingY, wingZ, rearMounts, gunMuzzles, setVictoryCount };
 }
 
 /* Hangar Gunfire Visuals (muzzle flashes + tracers for both gallery cards and 3D viewer) */
