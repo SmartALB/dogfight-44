@@ -138,16 +138,17 @@ const { pathToFileURL } = require('node:url');
         check(!victim.alive, 'sustained airborne engine fire should destroy aircraft');
         check(victim.lastAttacker === attacker, 'airborne fire kill should credit attacker');
 
-        // Ground fire kill path (onGround = true)
-        const af = AIRFIELDS.find(a => a.side === victim.side) || AIRFIELDS[0];
-        victim.spawn(new THREE.Vector3(af.x, af.y + 2.2, af.z), af.angle, true);
+        // Ground fire kill path (onGround = true on enemy runway so serviceOnGround doesn't extinguish it)
+        const enemyAf = AIRFIELDS.find(a => a.side !== victim.side) || AIRFIELDS[0];
+        victim.spawn(new THREE.Vector3(enemyAf.x, enemyAf.y + 2.2, enemyAf.z), enemyAf.angle, true);
         victim.lastAttacker = attacker;
         victim.engineFire = 12;
         victim.hp = 15;
         for (let i = 0; i < 60 * 10 && victim.alive; i++) victim.stepPhysics(1 / 60);
         check(!victim.alive, 'ground engine fire should destroy aircraft cleanly');
 
-        // Runway service extinguishes active engineFire
+        // Friendly runway service extinguishes active engineFire
+        const af = AIRFIELDS.find(a => a.side === victim.side) || AIRFIELDS[0];
         victim.spawn(new THREE.Vector3(af.x, af.y + 2.2, af.z), af.angle, true);
         victim.speed = 0;
         victim.engineFire = 8;
