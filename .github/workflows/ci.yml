@@ -72,3 +72,23 @@ jobs:
           CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           echo "Using browser: $CHROME"
           CHROMIUM="$CHROME" node tests/combat-scenarios.cjs
+
+  ffa-soak:
+    name: Live FFA Soak Test (3:30 min)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run 3:30 min live solo FFA playtest in Chromium
+        run: |
+          CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          echo "Using browser: $CHROME"
+          CHROMIUM="$CHROME" node tests/ffa-soak.cjs --seconds=210
