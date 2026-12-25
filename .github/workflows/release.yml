@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Verify, Package & Publish GitHub Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run full verification checks
+        run: bash tools/check.sh
+
+      - name: Build offline HTML5 release package & SHA-256 checksum
+        run: |
+          bash tools/build-itch.sh
+          TAG="${GITHUB_REF_NAME}"
+          cp dist/dogfight-44-itch.zip "dist/dogfight-44-${TAG}.zip"
+          (cd dist && sha256sum "dogfight-44-${TAG}.zip" > "dogfight-44-${TAG}.zip.sha256")
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          EXTRA_FLAGS=()
+          if [[ "$TAG" == *-* ]]; then
+            EXTRA_FLAGS+=(--prerelease)
+          fi
+          gh release create "$TAG" \
+            "dist/dogfight-44-${TAG}.zip" \
+            "dist/dogfight-44-${TAG}.zip.sha256" \
+            --title "Dogfight '44 ${TAG}" \
+            --generate-notes \
+            "${EXTRA_FLAGS[@]}"
