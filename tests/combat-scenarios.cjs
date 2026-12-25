@@ -249,13 +249,14 @@ const { pathToFileURL } = require('node:url');
         startArena();
         const victim = planes[1];
         const attacker = playerPlane;
+        const killsBefore = attacker.kills;
         victim.spawn(new THREE.Vector3(0, 1400, -300), 0, false);
         victim.parts.wingL = 8;
         victim.wingAttackers.wingL = attacker;
         victim.gForce = 9.5;
         for (let i = 0; i < 120 && victim.alive; i++) victim.stressWings(1 / 60);
         check(!victim.alive && victim.brokenWing === 'wingL', 'damaged wing should break under G-overload');
-        check(victim.lastAttacker === attacker, 'wing overload should credit wing attacker');
+        check(attacker.kills === killsBefore + 1, 'wing overload should credit kill to wing attacker');
         for (let i = 0; i < 60; i++) victim.stepDying(1 / 60);
 
         // Twin-engine wing break kills corresponding side engine
