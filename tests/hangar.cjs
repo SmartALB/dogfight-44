@@ -828,9 +828,9 @@ const { pathToFileURL } = require('node:url');
       console.log('PASS: WebRTC pairing, capacity, movement, wing damage, overload credit, kill, respawn, disconnect, single player');
       return;
     }
-    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 30);
+    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 35);
     assert.deepEqual(await evaluate('nationalFleets.raf.map(s => s.id).sort()'),
-      ['beaufighter','hurricane','mosquito','spitfire','tempest','typhoon']);
+      ['beaufighter','hurricane','meteor','mosquito','spitfire','tempest','typhoon']);
     assert.equal(await evaluate(`Object.values(nationalFleets).every(fleet => {
       const roster = teamRoster(fleet, 3);
       return roster.every(s => fleet.includes(s)) && roster.filter(s => s.groundAttack).length === 1;
@@ -845,7 +845,7 @@ const { pathToFileURL } = require('node:url');
     assert.equal(await evaluate(`document.querySelectorAll('.stat-delta').length`), 5);
     await evaluate(`document.getElementById('plane-prev').click()`);
     assert.equal(await evaluate(`selectedSpecId === comparison.value`), true);
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 35; i++) {
       await evaluate(`document.getElementById('plane-next').click()`);
       assert.equal(await evaluate(`!document.querySelector('.flight-specs').textContent.match(/NaN|undefined/)`), true);
     }
@@ -854,10 +854,10 @@ const { pathToFileURL } = require('node:url');
       await evaluate(`applyLanguage('${lang}')`);
       assert.equal(await evaluate(`document.querySelector('[data-hangar-text="eyebrow"]').textContent === L().hangar.eyebrow`), true);
       await evaluate(`document.getElementById('ftab-allied').click()`);
-      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 17);
+      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 21);
       await evaluate(`document.getElementById('ftab-axis').click(); document.querySelectorAll('.plane-card')[1].click()`);
       assert.equal(await evaluate(`document.getElementById('launch-aircraft').textContent === AIRCRAFT_SPECS[selectedSpecId].name`), true);
-      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 13);
+      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 14);
       for (const mode of ['team', 'nations', 'duel', 'ffa', 'practice']) {
         await evaluate(`document.getElementById('opt-mode').value='${mode}'; document.getElementById('opt-mode').dispatchEvent(new Event('change'))`);
         assert.equal(await evaluate(`document.getElementById('mission-brief').textContent === L().hangar.briefs['${mode}']`), true);
