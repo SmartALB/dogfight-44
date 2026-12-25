@@ -266,13 +266,22 @@ window.addEventListener('orientationchange', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && gameActive && !paused && isTouchControlMode()) togglePause();
 });
-window.addEventListener('blur', () => {
-  keys['AltLeft'] = false;
-  keys['AltRight'] = false;
-  resetCockpitLook();
-  resetChaseLook();
+function resetMouseInputs() {
+  mjX = 0;
+  mjY = 0;
+  mouseNdcX = 0;
+  mouseNdcY = 0;
+  mousePxX = window.innerWidth * 0.5;
+  mousePxY = window.innerHeight * 0.5;
   mouseDownL = false;
   mouseDownR = false;
+}
+
+window.addEventListener('blur', () => {
+  for (const code of Object.keys(keys)) keys[code] = false;
+  resetCockpitLook();
+  resetChaseLook();
+  resetMouseInputs();
   resetTouchInputs();
 });
 
@@ -345,6 +354,11 @@ canvas.addEventListener('mousemove', (e) => {
   const radius = 150;
   mjX = Math.max(-1, Math.min(1, (e.clientX - cx) / radius));
   mjY = Math.max(-1, Math.min(1, (e.clientY - cy) / radius));
+});
+
+canvas.addEventListener('mouseleave', () => {
+  if (document.pointerLockElement === canvas) return;
+  resetMouseInputs();
 });
 
 canvas.addEventListener('mousedown', (e) => {
@@ -471,6 +485,8 @@ function readPlayerControls(p, dt) {
     _right.set(1, 0, 0).applyQuaternion(p.quat);
     const horizonRoll = Math.atan2(_right.y, _up.y);
     const horizonWeight = Math.max(0, 1 - Math.abs(_fwd.y) * 1.4);
+    const uprightWeight = Math.max(0, Math.min(1, (_up.y + 0.25) / 0.75));
+    const autoLevelWeight = horizonWeight * uprightWeight;
     const verticalPull = targetPitch !== 0
       || (Math.abs(pitchErr) > 0.22 && Math.abs(pitchErr) > Math.abs(yawErr) * 1.4);
 
@@ -480,18 +496,19 @@ function readPlayerControls(p, dt) {
         // Keep wings steady through loops and steep climbs/dives; allow gentle lateral trim
         aimRoll = Math.max(-0.6, Math.min(0.6, yawErr * 1.4));
       } else if (Math.abs(yawErr) > 0.14) {
-        // Bank toward target so we can pull with elevator
+        // Bank toward target so we can pull with elevator (shortest angular path across ±π)
         const desiredBank = Math.max(-1.35, Math.min(1.35, yawErr * 2.2));
-        const bankErr = desiredBank - (-horizonRoll);
-        aimRoll = Math.max(-1, Math.min(1, bankErr * 1.45));
+        const bankErr = normalizeAngleRad(desiredBank - (-horizonRoll));
+        const bankScale = 0.35 + 0.65 * horizonWeight;
+        aimRoll = Math.max(-1, Math.min(1, bankErr * 1.45 * bankScale));
       } else {
         // Gentle auto-level when flying straight / fine-aiming near level
-        aimRoll = Math.max(-0.55, Math.min(0.55, horizonRoll * 1.2 * horizonWeight + yawErr * 1.8));
+        aimRoll = Math.max(-0.55, Math.min(0.55, horizonRoll * 1.2 * autoLevelWeight + yawErr * 1.8));
       }
       aimPitch = Math.max(-1, Math.min(1, pitchErr * 3.4));
       aimYaw   = Math.max(-1, Math.min(1, -yawErr * 2.6));
     } else if (!verticalPull) {
-      aimRoll = Math.max(-0.35, Math.min(0.35, horizonRoll * 0.9 * horizonWeight));
+      aimRoll = Math.max(-0.35, Math.min(0.35, horizonRoll * 0.9 * autoLevelWeight));
     }
 
     if (targetPitch === 0) outPitch = aimPitch;
@@ -594,8 +611,11 @@ function readPlayerControls(p, dt) {
   p.inYaw   = Math.max(-1, Math.min(1, outYaw));
 
   const useMouseFire = inputOpts.controlMode === 'mousejoy' || inputOpts.controlMode === 'mouseaim';
-  p.fireMG = (useMouseFire && mouseDownL) || touchFireMG || gpFireMG || !!keys['Space'];
-  p.fireCannon = (useMouseFire && mouseDownR) || touchFireCannon || gpFireCannon || !!(keys['KeyX'] || keys['KeyB']);
+  const primaryFire = (useMouseFire && mouseDownL) || touchFireMG || gpFireMG || !!keys['Space'];
+  const secondaryFire = (useMouseFire && mouseDownR) || touchFireCannon || gpFireCannon || !!(keys['KeyX'] || keys['KeyB']);
+  const cannonOnly = !!(p.spec && p.spec.mgAmmo === 0);
+  p.fireMG = cannonOnly ? false : primaryFire;
+  p.fireCannon = secondaryFire || (cannonOnly && primaryFire);
 }
 
 /* ============================================================================
