@@ -13,7 +13,11 @@ const { pathToFileURL } = require('node:url');
   const dataTest = process.argv.includes('--nostr-data');
   const browser = spawn(process.env.CHROMIUM || '/usr/bin/chromium', [
     '--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-    '--no-first-run', '--no-default-browser-check', '--enable-gpu', '--disable-software-rasterizer', 'about:blank'
+    '--no-first-run', '--no-default-browser-check',
+    ...(process.env.CI
+      ? ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+      : ['--enable-gpu', '--disable-software-rasterizer']),
+    'about:blank'
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
   let socket, server, relay;
   const timeout = setTimeout(() => { console.error('Chromium test timeout'); browser.kill(); }, 60000);

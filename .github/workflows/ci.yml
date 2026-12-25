@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     name: Syntax, Assets & Fast-Miner Check
@@ -18,45 +22,34 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Check JavaScript syntax (js/*.js & sw.js)
-        run: |
-          for f in js/*.js sw.js; do
-            echo "Checking $f"
-            node --check "$f"
-          done
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
-      - name: Check flak mining, sirens and NPC suppression logic
-        run: node tests/flak-sirens.cjs
-
-      - name: Check index.html local script & CSS references
+      - name: Remind PRs targeting main to use develop
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref != 'develop'
         run: |
-          python3 -c '
-          import os, re, sys
-          html = open("index.html", encoding="utf-8").read()
-          refs = re.findall(r"(?:src|href)=\"\./([^\"]+)\"", html)
-          missing = [r for r in refs if not os.path.exists(r)]
-          if missing:
-              print("Missing local assets referenced in index.html:", missing)
-              sys.exit(1)
-          print(f"Verified {len(refs)} local asset references in index.html.")
-          '
+          echo "::warning::Feature and bug-fix PRs should normally target the 'develop' branch rather than 'main' (see CONTRIBUTING.md)."
 
-      - name: Check Python bridge syntax & JSON configs
-        run: |
-          python3 -m py_compile bridge/server.py
-          python3 -m json.tool bridge/config.example.json > /dev/null
-          python3 -m json.tool manifest.webmanifest > /dev/null
+      - name: Run full syntax, unit test, i18n, asset & fast-miner checks
+        run: bash tools/check.sh
 
-      - name: Compile C fast_miner & verify double-SHA256 bit-for-bit
+  hangar-smoke:
+    name: Hangar Browser Smoke Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run Chromium hangar smoke test
         run: |
-          gcc -O3 -Wall -Wextra -Wno-deprecated-declarations bridge/fast_miner.c -lcrypto -lpthread -o /tmp/fast_miner
-          python3 -c '
-          import hashlib, json, struct, subprocess, sys
-          hdr = bytes(range(76))
-          out = json.loads(subprocess.check_output(["/tmp/fast_miner", hdr.hex(), "12345", "10000", "0", "2"]).decode())
-          ref = hashlib.sha256(hashlib.sha256(hdr + struct.pack("<I", out["bestNonce"])).digest()).digest()[::-1].hex()
-          assert out["hashes"] == 10000, f"Unexpected hash count: {out}"
-          bh = out["bestHash"]
-          assert bh == ref, f"Hash mismatch: {bh} != {ref}"
-          print("fast_miner verified OK:", out)
-          '
+          CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          echo "Using browser: $CHROME"
+          CHROMIUM="$CHROME" node tests/hangar.cjs
