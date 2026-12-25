@@ -206,6 +206,9 @@ class SoundEngine {
     this.wilhelm = new Audio('./wilhelm.mp3');
     this.wilhelm.volume = 0.48;
     this.wilhelm.muted = this.muted;
+    this.tireScreech = new Audio('./tire-screech.mp3');
+    this.tireScreech.volume = 0.65;
+    this.tireScreech.muted = this.muted;
 
     // White noise buffer (2s)
     const sr = this.ctx.sampleRate;
@@ -372,6 +375,7 @@ class SoundEngine {
   setMuted(m) {
     this.muted = m;
     if (this.wilhelm) this.wilhelm.muted = m;
+    if (this.tireScreech) this.tireScreech.muted = m;
     if (this.master) this.master.gain.value = m ? 0 : 0.55;
   }
 
@@ -1012,50 +1016,16 @@ class SoundEngine {
     if (!this.started || !this.ctx || this.muted) return;
     const lvl = Math.max(0.35, Math.min(1.4, intensity));
     const now = this.ctx.currentTime;
-    const dur = 0.24 + lvl * 0.14;
 
-    // 1. High-Q rubber-on-concrete skid noise sweep
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuf;
-    const filt = this.ctx.createBiquadFilter();
-    filt.type = 'bandpass';
-    filt.frequency.setValueAtTime(2150 + lvl * 350, now);
-    filt.frequency.exponentialRampToValueAtTime(1320, now + dur);
-    filt.Q.value = 6.5;
-    const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(0.001, now);
-    ng.gain.linearRampToValueAtTime(Math.min(0.46, 0.26 * lvl), now + 0.014);
-    ng.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    src.connect(filt);
-    filt.connect(ng);
-    ng.connect(this.master);
-    src.start(now);
-    src.stop(now + dur + 0.02);
+    // 1. Real CC0 tire screech recording (Freesound #737192 by Sadiquecat)
+    if (this.tireScreech) {
+      this.tireScreech.volume = Math.min(0.85, Math.max(0.35, 0.55 * lvl));
+      this.tireScreech.playbackRate = Math.max(0.92, Math.min(1.12, 0.94 + lvl * 0.10));
+      this.tireScreech.currentTime = 0;
+      this.tireScreech.play().catch(() => {});
+    }
 
-    // 2. Subtle rubber chirp resonance with brief vibrato
-    const squeal = this.ctx.createOscillator();
-    squeal.type = 'triangle';
-    squeal.frequency.setValueAtTime(2420 + lvl * 220, now);
-    squeal.frequency.exponentialRampToValueAtTime(1680, now + dur * 0.85);
-    const vib = this.ctx.createOscillator();
-    vib.type = 'sine';
-    vib.frequency.value = 28;
-    const vibGain = this.ctx.createGain();
-    vibGain.gain.value = 60;
-    vib.connect(vibGain);
-    vibGain.connect(squeal.frequency);
-    const sg = this.ctx.createGain();
-    sg.gain.setValueAtTime(0.001, now);
-    sg.gain.linearRampToValueAtTime(Math.min(0.16, 0.095 * lvl), now + 0.012);
-    sg.gain.exponentialRampToValueAtTime(0.001, now + dur * 0.88);
-    squeal.connect(sg);
-    sg.connect(this.master);
-    vib.start(now);
-    squeal.start(now);
-    vib.stop(now + dur);
-    squeal.stop(now + dur);
-
-    // 3. Landing gear suspension thump on runway contact
+    // 2. Landing gear suspension thump on runway contact
     const thump = this.ctx.createOscillator();
     thump.type = 'sine';
     thump.frequency.setValueAtTime(105 + lvl * 18, now);

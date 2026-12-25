@@ -5,6 +5,7 @@ const ASSETS = [
   './',
   './index.html',
   './wilhelm.mp3',
+  './tire-screech.mp3',
   './manifest.webmanifest',
   './three.min.js',
   './css/style.css',
