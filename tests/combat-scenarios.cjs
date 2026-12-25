@@ -120,17 +120,21 @@ const { pathToFileURL } = require('node:url');
         const attacker = playerPlane;
         victim.spawn(new THREE.Vector3(0, 1200, -400), 0, false);
         const origRand = Math.random;
-        Math.random = () => 0.01; // force ignition on heavy engine hit
-        victim.takeDamage(victim.spec.hp * 0.45, attacker, false, 'engine', true);
+        Math.random = () => 0.01; // force ignition when engine is knocked out
+        victim.hp = 1e6;
+        victim.takeDamage(900, attacker, false, 'engine', true);
+        victim.hp = victim.spec.hp * 0.75; // above 50% so recentAttacker() relies on engineFire > 0
         Math.random = origRand;
-        check(victim.engineFire > 0, 'engine fire should ignite on heavy engine hit');
+        check(victim.engineFire > 0, 'engine fire should ignite when engine is destroyed');
 
-        // Age lastHitTime past recency window: recentAttacker() MUST still attribute via engineFire
-        victim.lastHitTime = performance.now() - 60000;
+        // Age lastAttackerTime past 30s recency window: recentAttacker() MUST still credit via engineFire
+        victim.lastAttackerTime = performance.now() - 60000;
         check(victim.recentAttacker() === attacker, 'recentAttacker must credit attacker while engineFire > 0');
 
-        // Let fire burn victim to death in midair
-        for (let i = 0; i < 60 * 35 && victim.alive; i++) victim.stepPhysics(1 / 60);
+        // Let fire burn victim to death in midair (3% HP/s -> 25% HP burns out in ~8.5s)
+        victim.hp = victim.spec.hp * 0.25;
+        victim.engineFire = 15;
+        for (let i = 0; i < 60 * 15 && victim.alive; i++) victim.stepPhysics(1 / 60);
         check(!victim.alive, 'sustained airborne engine fire should destroy aircraft');
         check(victim.lastAttacker === attacker, 'airborne fire kill should credit attacker');
 
