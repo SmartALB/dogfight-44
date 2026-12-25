@@ -1007,6 +1007,104 @@ class SoundEngine {
     osc.start(now);
     osc.stop(now + 0.32);
   }
+
+  playTireScreech(intensity = 1) {
+    if (!this.started || !this.ctx || this.muted) return;
+    const lvl = Math.max(0.35, Math.min(1.4, intensity));
+    const now = this.ctx.currentTime;
+    const dur = 0.24 + lvl * 0.14;
+
+    // 1. High-Q rubber-on-concrete skid noise sweep
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(2150 + lvl * 350, now);
+    filt.frequency.exponentialRampToValueAtTime(1320, now + dur);
+    filt.Q.value = 6.5;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.001, now);
+    ng.gain.linearRampToValueAtTime(Math.min(0.46, 0.26 * lvl), now + 0.014);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(filt);
+    filt.connect(ng);
+    ng.connect(this.master);
+    src.start(now);
+    src.stop(now + dur + 0.02);
+
+    // 2. Subtle rubber chirp resonance with brief vibrato
+    const squeal = this.ctx.createOscillator();
+    squeal.type = 'triangle';
+    squeal.frequency.setValueAtTime(2420 + lvl * 220, now);
+    squeal.frequency.exponentialRampToValueAtTime(1680, now + dur * 0.85);
+    const vib = this.ctx.createOscillator();
+    vib.type = 'sine';
+    vib.frequency.value = 28;
+    const vibGain = this.ctx.createGain();
+    vibGain.gain.value = 60;
+    vib.connect(vibGain);
+    vibGain.connect(squeal.frequency);
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.001, now);
+    sg.gain.linearRampToValueAtTime(Math.min(0.16, 0.095 * lvl), now + 0.012);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + dur * 0.88);
+    squeal.connect(sg);
+    sg.connect(this.master);
+    vib.start(now);
+    squeal.start(now);
+    vib.stop(now + dur);
+    squeal.stop(now + dur);
+
+    // 3. Landing gear suspension thump on runway contact
+    const thump = this.ctx.createOscillator();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(105 + lvl * 18, now);
+    thump.frequency.exponentialRampToValueAtTime(36, now + 0.16);
+    const tg = this.ctx.createGain();
+    tg.gain.setValueAtTime(Math.min(0.42, 0.24 * lvl), now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+    thump.connect(tg);
+    tg.connect(this.master);
+    thump.start(now);
+    thump.stop(now + 0.18);
+  }
+
+  playBellyScrape(intensity = 1) {
+    if (!this.started || !this.ctx || this.muted) return;
+    const lvl = Math.max(0.45, Math.min(1.4, intensity));
+    const now = this.ctx.currentTime;
+    const dur = 0.72;
+
+    // 1. Abrasive metallic runway scrape noise
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(920, now);
+    filt.frequency.exponentialRampToValueAtTime(380, now + dur);
+    filt.Q.value = 1.4;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(Math.min(0.42, 0.26 * lvl), now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(filt);
+    filt.connect(ng);
+    ng.connect(this.master);
+    src.start(now);
+    src.stop(now + dur + 0.02);
+
+    // 2. Heavy fuselage impact thump
+    const thump = this.ctx.createOscillator();
+    thump.type = 'triangle';
+    thump.frequency.setValueAtTime(115, now);
+    thump.frequency.exponentialRampToValueAtTime(30, now + 0.26);
+    const tg = this.ctx.createGain();
+    tg.gain.setValueAtTime(Math.min(0.48, 0.32 * lvl), now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    thump.connect(tg);
+    tg.connect(this.master);
+    thump.start(now);
+    thump.stop(now + 0.30);
+  }
 }
 
 const sound = new SoundEngine();

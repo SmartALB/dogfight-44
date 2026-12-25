@@ -982,6 +982,12 @@ class Aircraft {
         this.vel.y = 0;
         this.wep = false;
         this.stallAmount = 0;
+        if (this.isPlayer && typeof sound !== 'undefined') {
+          const touchIntensity = (this.speed / Math.max(20, s.stallSpeed * 1.4)) * 0.65
+            + (Math.max(0, sink) / 14) * 0.55;
+          if (this.gearDown) sound.playTireScreech(touchIntensity);
+          else sound.playBellyScrape(touchIntensity);
+        }
         spawnParticle(this.pos, 'smoke', false);
       } else if (safeTouchdown && !this.gearDown && this.speed < s.stallSpeed * 1.9) {
         // Emergency belly landing on airfield runway
@@ -993,6 +999,9 @@ class Aircraft {
         this.vel.y = 0;
         this.wep = false;
         this.throttle = 0;
+        if (this.isPlayer && typeof sound !== 'undefined') {
+          sound.playBellyScrape(this.speed / Math.max(20, s.stallSpeed * 1.3));
+        }
         for (let k = 0; k < 5; k++) spawnParticle(this.pos, 'spark', false);
       } else {
         const c = L().causes;
