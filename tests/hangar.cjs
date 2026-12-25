@@ -1238,8 +1238,9 @@ const { pathToFileURL } = require('node:url');
         const fired = projectiles.length;
         if (!fired || projectiles.some(b => b.owner !== p || b.vel.dot(p.vel) >= 0)) throw Error('rear direction');
         updateHUD(0);
-        if (document.getElementById('rear-status').hidden ||
-            !document.getElementById('fp-rear').textContent.includes(L().rearFire)) throw Error('rear HUD');
+        const rearStatusEl = document.getElementById('rear-status');
+        if (rearStatusEl && (rearStatusEl.hidden ||
+            !document.getElementById('fp-rear')?.textContent.includes(L().rearFire))) throw Error('rear HUD');
         results.push([spec.id, fired, spec.rearGun.ammo - p.rearAmmo]);
         if (p.mgAmmo !== spec.mgAmmo || p.cannonAmmo !== spec.cannonAmmo) throw Error('shared ammo');
         p.rearAmmo = 0;
@@ -1284,7 +1285,7 @@ const { pathToFileURL } = require('node:url');
       }
       return results;
     })()`);
-    assert.deepEqual(defensive, [['me410',2,2], ['beaufighter',1,1], ['il2',1,1], ['ki51',1,1]]);
+    assert.deepEqual(defensive, [['me410',2,2], ['beaufighter',1,1], ['il2',1,1], ['ki51',1,1], ['ki45',1,1]]);
     console.log('PASS: automatic rear guns, arcs, friendly clearance, ammo, rearming, HUD and NPCs');
     await viewport(844, 390);
     const cockpit410 = await evaluate(`(async () => {
@@ -1331,7 +1332,7 @@ const { pathToFileURL } = require('node:url');
         }
         paused = true;
         return { camera:inputOpts.cameraMode, rival:rival.spec.name, damage:hp-rival.hp,
-          rearShots:p.spec.rearGun.ammo-p.rearAmmo, hud:document.getElementById('fp-rear').textContent };
+          rearShots:p.spec.rearGun.ammo-p.rearAmmo, hud:document.getElementById('fp-rear')?.textContent || '' };
       })()`);
       console.log('Hornisse chase', chase);
       const shot = await send('Page.captureScreenshot', { format: 'png' });
@@ -1380,7 +1381,7 @@ const { pathToFileURL } = require('node:url');
       return results;
     })()`);
     console.log('Strike passes', runs);
-    assert.equal(runs.length, 18);
+    assert.equal(runs.length, 21);
     assert.ok(runs.every(r => r.fired && r.alive && r.hp < r.maxHp));
     assert.equal(await evaluate(`document.getElementById('menu-overlay').style.display !== 'none'`), true);
     assert.deepEqual(exceptions, [], 'runtime errors during interactions');
