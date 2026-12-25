@@ -2273,7 +2273,7 @@ function buildCockpit(spec) {
   const nation = spec ? getAircraftNation(id) : 'lw';
   const palKey = (nation === 'lw' && spec && spec.jet) ? 'lwJet' : nation;
   const pal = COCKPIT_PALETTES[palKey] || COCKPIT_PALETTES.lw;
-  const isTwinThrottle = !!(spec && (spec.twinEngine || id === 'me262'));
+  const isTwinThrottle = !!(spec && (spec.twinEngine || id === 'me262' || id === 'meteor'));
   const isP38Yoke = (id === 'p38');
 
   const interiorMat = new THREE.MeshStandardMaterial({ color: pal.interior, roughness: 0.72, metalness: 0.25 });

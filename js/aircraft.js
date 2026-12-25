@@ -339,7 +339,7 @@ class Aircraft {
   }
 
   get isTwin() {
-    return !!(this.spec.twinEngine || this.spec.id === 'me262');
+    return !!(this.spec.twinEngine || this.spec.id === 'me262' || this.spec.id === 'meteor');
   }
 
   // Twins track each engine; parts.engine stays their average for AI and effects.
@@ -1063,7 +1063,7 @@ class Aircraft {
       if (this.contrailTimer <= 0) {
         this.contrailTimer = 0.065;
         const intensity = Math.min(1, (this.pos.y - 4500) / 1400);
-        const offsets = (s.id === 'me262' || s.twinEngine)
+        const offsets = (s.id === 'me262' || s.id === 'meteor' || s.twinEngine)
           ? [[-2.35, -0.35, 2.2], [2.35, -0.35, 2.2]]
           : [[0, 0.05, 4.3]];
         const curPts = offsets.map(([ox, oy, oz]) =>

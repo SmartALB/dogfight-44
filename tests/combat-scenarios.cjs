@@ -1,0 +1,376 @@
+'use strict';
+
+// Dependency-free Chromium combat & edge-case regression suite (Node >= 22).
+// Exercises engine fires, twin-engine failures, landings & touchdown audio,
+// wing breakoff / G-overload, mid-air collisions, stall tip-over, WEP overheat,
+// auto-combat flaps, Easter-egg flags, and a full 35-aircraft combat/HUD sweep.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
+
+(async () => {
+  const tmpRoot = process.env.TEST_TMPDIR || os.tmpdir();
+  const profile = fs.mkdtempSync(path.join(tmpRoot, 'dogfight-combat-'));
+  const browser = spawn(process.env.CHROMIUM || '/usr/bin/chromium', [
+    '--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+    '--no-first-run', '--no-default-browser-check',
+    ...(process.env.CI
+      ? ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+      : ['--enable-gpu', '--disable-software-rasterizer']),
+    'about:blank'
+  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+
+  let socket, session;
+  const timeout = setTimeout(() => { console.error('Chromium combat test timeout'); browser.kill(); }, 90000);
+
+  try {
+    const url = await new Promise((resolve, reject) => {
+      let stderr = '';
+      browser.stderr.on('data', chunk => {
+        stderr += chunk;
+        const match = stderr.match(/DevTools listening on (ws:\/\/\S+)/);
+        if (match) resolve(match[1]);
+      });
+      browser.once('error', reject);
+      browser.once('exit', code => reject(new Error(`Chromium exited (${code}): ${stderr.slice(-1500)}`)));
+    });
+
+    socket = new WebSocket(url);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true });
+      socket.addEventListener('error', reject, { once: true });
+    });
+
+    let id = 0;
+    const pending = new Map(), exceptions = [];
+    socket.addEventListener('message', event => {
+      const msg = JSON.parse(event.data);
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        msg.error ? reject(new Error(JSON.stringify(msg.error))) : resolve(msg.result);
+      }
+      if (msg.method === 'Runtime.exceptionThrown') {
+        const d = msg.params.exceptionDetails;
+        exceptions.push(d.exception?.description || d.text || 'Unknown Runtime.exceptionThrown');
+      }
+    });
+    socket.addEventListener('close', () => {
+      for (const task of pending.values()) task.reject(new Error('Browser connection closed'));
+      pending.clear();
+    });
+
+    const send = (method, params = {}, sid = session) => new Promise((resolve, reject) => {
+      const req = ++id;
+      pending.set(req, { resolve, reject });
+      socket.send(JSON.stringify(sid ? { id: req, method, params, sessionId: sid } : { id: req, method, params }));
+    });
+    const evaluate = async expression => {
+      const res = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+      if (res.exceptionDetails) {
+        throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text);
+      }
+      return res.result.value;
+    };
+
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank' }, null);
+    session = (await send('Target.attachToTarget', { targetId, flatten: true }, null)).sessionId;
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Fetch.enable', { patterns: [{ urlPattern: 'http://*' }, { urlPattern: 'https://*' }] });
+    socket.addEventListener('message', event => {
+      const msg = JSON.parse(event.data);
+      if (msg.method === 'Fetch.requestPaused') {
+        send('Fetch.failRequest', { requestId: msg.params.requestId, errorReason: 'BlockedByClient' }).catch(() => {});
+      }
+    });
+
+    const loaded = new Promise(resolve => {
+      const onMsg = event => {
+        if (JSON.parse(event.data).method === 'Page.loadEventFired') {
+          socket.removeEventListener('message', onMsg);
+          resolve();
+        }
+      };
+      socket.addEventListener('message', onMsg);
+    });
+    await send('Page.navigate', { url: pathToFileURL(path.resolve(__dirname, '../index.html')).href });
+    await loaded;
+    await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+
+    // Run all specialized combat & edge-case scenarios inside the live browser context
+    const report = await evaluate(`(() => {
+      const check = (ok, msg) => { if (!ok) throw new Error(msg); };
+      const finiteVec = v => Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
+      const results = [];
+
+      document.getElementById('opt-mode').value = 'duel';
+      if (typeof llmPilot !== 'undefined') llmPilot.enabled = false;
+      startArena();
+
+      // ---------------------------------------------------------------------
+      // 1. Engine fire -> recentAttacker() -> airborne & ground burn + repair
+      //    (Regression for 5aaeae8: this.engineFire vs nonexistent this.engines)
+      // ---------------------------------------------------------------------
+      {
+        const victim = planes[1];
+        const attacker = playerPlane;
+        victim.spawn(new THREE.Vector3(0, 1200, -400), 0, false);
+        const origRand = Math.random;
+        Math.random = () => 0.01; // force ignition when engine is knocked out
+        victim.hp = 1e6;
+        victim.takeDamage(900, attacker, false, 'engine', true);
+        victim.hp = victim.spec.hp * 0.75; // above 50% so recentAttacker() relies on engineFire > 0
+        Math.random = origRand;
+        check(victim.engineFire > 0, 'engine fire should ignite when engine is destroyed');
+
+        // Age lastAttackerTime past 30s recency window: recentAttacker() MUST still credit via engineFire
+        victim.lastAttackerTime = performance.now() - 60000;
+        check(victim.recentAttacker() === attacker, 'recentAttacker must credit attacker while engineFire > 0');
+
+        // Let fire burn victim to death in midair (3% HP/s -> 25% HP burns out in ~8.5s)
+        victim.hp = victim.spec.hp * 0.25;
+        victim.engineFire = 15;
+        for (let i = 0; i < 60 * 15 && victim.alive; i++) victim.stepPhysics(1 / 60);
+        check(!victim.alive, 'sustained airborne engine fire should destroy aircraft');
+        check(victim.lastAttacker === attacker, 'airborne fire kill should credit attacker');
+
+        // Ground fire kill path (onGround = true on enemy runway so serviceOnGround doesn't extinguish it)
+        const enemyAf = AIRFIELDS.find(a => a.side !== victim.side) || AIRFIELDS[0];
+        victim.spawn(new THREE.Vector3(enemyAf.x, enemyAf.y + 2.2, enemyAf.z), enemyAf.angle, true);
+        victim.lastAttacker = attacker;
+        victim.engineFire = 12;
+        victim.hp = 15;
+        for (let i = 0; i < 60 * 10 && victim.alive; i++) victim.stepPhysics(1 / 60);
+        check(!victim.alive, 'ground engine fire should destroy aircraft cleanly');
+
+        // Friendly runway service extinguishes active engineFire
+        const af = AIRFIELDS.find(a => a.side === victim.side) || AIRFIELDS[0];
+        victim.spawn(new THREE.Vector3(af.x, af.y + 2.2, af.z), af.angle, true);
+        victim.speed = 0;
+        victim.engineFire = 8;
+        victim.hp = victim.spec.hp * 0.5;
+        victim.serviceOnGround(af, 5);
+        check(victim.engineFire === 0, 'friendly runway service should extinguish engineFire');
+        results.push('engineFire-air-ground-repair');
+      }
+
+      // ---------------------------------------------------------------------
+      // 2. Twin-engine asymmetric failure & HUD rendering
+      // ---------------------------------------------------------------------
+      {
+        const twins = ['p38', 'me410', 'me262', 'mosquito', 'meteor', 'ki45'];
+        for (const id of twins) {
+          selectedSpecId = id;
+          startArena();
+          const p = playerPlane;
+          check(p.isTwin && p.parts.engineL === 100 && p.parts.engineR === 100, id + ' should be twin-engine');
+          p.hp = 1e6;
+          p.takeDamage(900, null, false, 'engineL', true);
+          p.hp = p.spec.hp;
+          check(p.parts.engineL === 0 && p.parts.engineR === 100 && p.enginePower === 0.5, id + ' single-engine out');
+          p.inPitch = p.inRoll = p.inYaw = 0;
+          for (let i = 0; i < 20; i++) p.stepPhysics(1 / 60);
+          check(p.angVelY > 0 && finiteVec(p.pos) && finiteVec(p.vel), id + ' asymmetric yaw & finite state');
+          updateHUD(1 / 60);
+          p.hp = 1e6;
+          p.takeDamage(900, null, false, 'engineR', true);
+          p.hp = p.spec.hp;
+          check(p.enginePower === 0 && p.parts.engine === 0, id + ' both engines out');
+          updateHUD(1 / 60);
+        }
+        results.push('twin-engine-asymmetric(' + twins.length + ')');
+      }
+
+      // ---------------------------------------------------------------------
+      // 3. Touchdown audio (tire screech, hard gear collapse, belly landing, water crash)
+      // ---------------------------------------------------------------------
+      {
+        let screeches = 0, scrapes = 0;
+        const origScreech = sound.playTireScreech.bind(sound);
+        const origScrape = sound.playBellyScrape.bind(sound);
+        sound.playTireScreech = (...args) => { screeches++; return origScreech(...args); };
+        sound.playBellyScrape = (...args) => { scrapes++; return origScrape(...args); };
+
+        selectedSpecId = 'spitfire';
+        startArena();
+        const p = playerPlane;
+        const af = AIRFIELDS.find(a => a.side === p.side) || AIRFIELDS[0];
+
+        // 3a. Normal gear-down runway touchdown -> tire screech
+        p.spawn(new THREE.Vector3(af.x, af.y + 2.0, af.z), af.angle, false);
+        p.gearDown = true; p.gearProgress = 1;
+        p.vel.set(0, -4, -p.spec.stallSpeed * 1.25);
+        p.speed = p.vel.length();
+        p.stepPhysics(1 / 60);
+        check(p.alive && p.onGround && p.gearDown, 'normal runway touchdown should succeed');
+        check(screeches === 1 && scrapes === 0, 'normal touchdown should trigger tire screech only');
+
+        // 3b. Hard landing (sink > 18) -> collapses gear & triggers belly scrape
+        screeches = scrapes = 0;
+        p.spawn(new THREE.Vector3(af.x, af.y + 2.0, af.z), af.angle, false);
+        p.gearDown = true; p.gearProgress = 1;
+        p.vel.set(0, -19.5, -p.spec.stallSpeed * 1.2);
+        p.speed = p.vel.length();
+        p.stepPhysics(1 / 60);
+        check(p.alive && p.onGround && !p.gearDown, 'hard landing should collapse gear into belly slide');
+        check(scrapes === 1 && screeches === 0, 'gear-collapse landing should trigger belly scrape');
+
+        // 3c. Gear-up emergency belly landing -> belly scrape
+        screeches = scrapes = 0;
+        p.spawn(new THREE.Vector3(af.x, af.y + 2.0, af.z), af.angle, false);
+        p.gearDown = false; p.gearProgress = 0;
+        p.vel.set(0, -4, -p.spec.stallSpeed * 1.2);
+        p.speed = p.vel.length();
+        p.stepPhysics(1 / 60);
+        check(p.alive && p.onGround && !p.gearDown, 'belly landing should survive on runway');
+        check(scrapes === 1 && screeches === 0, 'belly landing should trigger belly scrape only');
+
+        // 3d. Water crash over river
+        const riverX = getRiverCenterX(0);
+        p.spawn(new THREE.Vector3(riverX, 1.5, 0), 0, false);
+        p.vel.set(0, -25, -80);
+        p.stepPhysics(1 / 60);
+        check(!p.alive, 'water impact should kill aircraft cleanly');
+
+        sound.playTireScreech = origScreech;
+        sound.playBellyScrape = origScrape;
+        results.push('touchdown-audio-and-water-crash');
+      }
+
+      // ---------------------------------------------------------------------
+      // 4. Wing G-overload breakoff & dying spin + twin wing loss kills engine
+      // ---------------------------------------------------------------------
+      {
+        selectedSpecId = 'bf109';
+        startArena();
+        const victim = planes[1];
+        const attacker = playerPlane;
+        const killsBefore = attacker.kills;
+        victim.spawn(new THREE.Vector3(0, 1400, -300), 0, false);
+        victim.parts.wingL = 8;
+        victim.wingAttackers.wingL = attacker;
+        victim.gForce = 9.5;
+        for (let i = 0; i < 120 && victim.alive; i++) victim.stressWings(1 / 60);
+        check(!victim.alive && victim.brokenWing === 'wingL', 'damaged wing should break under G-overload');
+        check(attacker.kills === killsBefore + 1, 'wing overload should credit kill to wing attacker');
+        for (let i = 0; i < 60; i++) victim.stepDying(1 / 60);
+
+        // Twin-engine wing break kills corresponding side engine
+        selectedSpecId = 'p38';
+        startArena();
+        const twin = playerPlane;
+        twin.breakWing('wingR', planes[1]);
+        check(!twin.alive && twin.parts.engineR === 0 && twin.parts.engineL === 100, 'twin wingR loss kills engineR');
+        results.push('wing-overload-and-twin-wing-loss');
+      }
+
+      // ---------------------------------------------------------------------
+      // 5. Mid-air collision
+      // ---------------------------------------------------------------------
+      {
+        selectedSpecId = 'p51';
+        startArena();
+        const a = playerPlane, b = planes[1];
+        a.spawn(new THREE.Vector3(0, 1200, 0), 0, false);
+        b.spawn(new THREE.Vector3(0, 1200, 1), Math.PI, false);
+        checkAircraftCollisions();
+        check(!a.alive && !b.alive, 'mid-air collision should destroy both aircraft cleanly');
+        results.push('midair-collision');
+      }
+
+      // ---------------------------------------------------------------------
+      // 6. Extreme flight envelopes: vertical stall tip-over, WEP overheat cut,
+      //    and N1K1-J automatic combat flaps
+      // ---------------------------------------------------------------------
+      {
+        // 6a. Steep vertical climb stall tip-over (no NaN)
+        selectedSpecId = 'spitfire';
+        startArena();
+        const p = playerPlane;
+        p.spawn(new THREE.Vector3(0, 1500, 0), 0, false);
+        p.quat.setFromEuler(new THREE.Euler(Math.PI * 0.44, 0, 0, 'YXZ'));
+        p.vel.set(0, 14, -2);
+        p.speed = p.vel.length();
+        p.throttle = 0.2;
+        let tipped = false;
+        for (let i = 0; i < 180 && p.alive; i++) {
+          p.stepPhysics(1 / 60);
+          if (p.stallTipOver > 0.05) tipped = true;
+          check(finiteVec(p.pos) && finiteVec(p.vel), 'vertical stall must stay finite');
+        }
+        check(tipped, 'steep climb apex should trigger stallTipOver');
+
+        // 6b. WEP auto-cut on overheat (> 116 C)
+        p.spawn(new THREE.Vector3(0, 1500, 0), 0, false);
+        p.wep = true;
+        p.engineTemp = 118;
+        p.stepPhysics(1 / 60);
+        check(!p.wep, 'WEP should auto-cut when engineTemp > 116');
+
+        // 6c. N1K1-J Shiden automatic combat flaps
+        selectedSpecId = 'n1k1';
+        startArena();
+        const shiden = playerPlane;
+        shiden.spawn(new THREE.Vector3(0, 1200, 0), 0, false);
+        shiden.vel.set(0, 0, -shiden.spec.cruiseSpeed * 0.8);
+        shiden.speed = shiden.vel.length();
+        shiden.inPitch = 0.8;
+        check(shiden.combatFlaps === true, 'N1K1-J should deploy autoCombatFlaps when pulling below cruise');
+        shiden.inPitch = 0;
+        check(shiden.combatFlaps === false, 'N1K1-J should retract autoCombatFlaps when stick neutral');
+        results.push('stall-tipover-wep-overheat-autoflaps');
+      }
+
+      // ---------------------------------------------------------------------
+      // 7. Easter-egg flags presence & wave animation
+      // ---------------------------------------------------------------------
+      {
+        check(Array.isArray(easterEggFlags) && easterEggFlags.length === 3, 'three Easter-egg flags should exist');
+        const ids = easterEggFlags.map(f => f.id).sort();
+        check(ids.join(',') === 'bitcoin,madeira,nostr', 'flags should be bitcoin, madeira, nostr');
+        updateEasterEggFlags(2.5);
+        results.push('easter-egg-flags');
+      }
+
+      // ---------------------------------------------------------------------
+      // 8. Full 35-aircraft combat, weapon fire & HUD stress sweep
+      // ---------------------------------------------------------------------
+      {
+        const allIds = Object.keys(AIRCRAFT_SPECS);
+        check(allIds.length === 35, 'expected 35 aircraft specs, got ' + allIds.length);
+        for (const id of allIds) {
+          selectedSpecId = id;
+          startArena();
+          const p = playerPlane;
+          p.fireMG = true;
+          p.fireCannon = true;
+          for (let i = 0; i < 4; i++) p.stepPhysics(1 / 60);
+          p.fireMG = false;
+          p.fireCannon = false;
+          for (const zone of ['fuselage', 'wingL', 'wingR', 'tail', 'engine']) {
+            if (p.alive) p.takeDamage(12, planes[1], false, zone, true);
+          }
+          updateHUD(1 / 60);
+          updateRadar();
+          check(finiteVec(p.pos) && finiteVec(p.vel), id + ' state must remain finite');
+        }
+        results.push('fleet-35-combat-hud-sweep');
+      }
+
+      return results;
+    })()`);
+
+    assert.deepEqual(exceptions, [], 'uncaught browser runtime exceptions during combat scenarios');
+    console.log('PASS: specialized browser combat scenarios:', report.join(', '));
+  } finally {
+    socket?.close();
+    const exited = new Promise(resolve => browser.once('exit', resolve));
+    if (browser.exitCode === null) { browser.kill(); await exited; }
+    clearTimeout(timeout);
+    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
