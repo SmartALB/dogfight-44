@@ -24,12 +24,10 @@ Dogfight '44 uses classic `<script>` tags and bundled `three.min.js`, so no bund
 
 ## Before Opening a Pull Request
 
-GitHub Actions automatically runs our CI workflow (`.github/workflows/ci.yml`) on every PR. You can run the same checks locally:
+GitHub Actions automatically runs our CI workflow (`.github/workflows/ci.yml`) on every PR. Run the exact same syntax, unit test, `i18n`, asset, and `fast_miner` checks locally with one command:
 
 ```bash
-for f in js/*.js sw.js; do node --check "$f"; done
-python3 -m py_compile bridge/server.py
-gcc -O3 -Wall -Wextra -Wno-deprecated-declarations bridge/fast_miner.c -lcrypto -lpthread -o /tmp/fast_miner
+bash tools/check.sh
 ```
 
 ### Guidelines
