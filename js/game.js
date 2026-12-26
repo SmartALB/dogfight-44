@@ -1157,6 +1157,9 @@ function applyLanguage(lang) {
   for (const element of document.querySelectorAll('[data-hangar-text]')) {
     element.textContent = tr.hangar[element.dataset.hangarText];
   }
+  // The itch.io build runs on a separate host without the history pages.
+  document.getElementById('heritage-link').href =
+    `https://smartalb.github.io/dogfight-44/${currentLang === 'de' ? 'de/' : ''}air-attack/`;
   pilotID.render();
   document.getElementById('opt-llm-model').setAttribute('aria-label', tr.hangar.model);
   document.getElementById('plane-prev').setAttribute('aria-label', tr.hangar.previous);

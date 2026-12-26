@@ -7,6 +7,7 @@ const I18N = {
   de: {
     hangar: {
       eyebrow: 'FLUGBETRIEB / 1944',
+      heritage: 'Erinnerst du dich an Air Attack?',
       intro: 'Fliege 35 Flugzeuge aus dem Zweiten Weltkrieg im Browser – gegen KI-Piloten oder online mit Freunden.',
       orbitReset: 'Ansicht zurücksetzen',
       fireToggle: 'Waffenfeuer umschalten',
@@ -468,6 +469,7 @@ const I18N = {
   en: {
     hangar: {
       eyebrow: 'FLIGHT OPERATIONS / 1944',
+      heritage: 'Remember Air Attack?',
       intro: 'Fly 35 WWII aircraft in your browser. Duel AI pilots or challenge friends in online dogfights.',
       orbitReset: 'Reset view',
       fireToggle: 'Toggle gunfire',

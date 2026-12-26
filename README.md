@@ -1,6 +1,6 @@
 # Dogfight '44
 
-Fly WWII aircraft in your browser. Challenge an AI or local LLM pilot to a duel,
+Inspired by the classic **Air Attack** online game, Dogfight '44 brings WWII dogfights to your browser. Challenge an AI or local LLM pilot to a duel,
 join a large team battle, or fly in public or private WebRTC and Nostr multiplayer arenas.
 
 **[Play Dogfight '44](https://smartalb.github.io/dogfight-44/)** · [Play on itch.io](https://ometi.itch.io/dogfight-44) · No installation or account required. Switch between English and German in the hangar.
@@ -127,6 +127,8 @@ See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) for project guid
 ## Tribute
 
 Dedicated to the **Air Attack** communities of the early 2000s and their famous squadrons including **Bloody Tomatoes**, **Flying Cobras**, **Flying Mustangs**, **Infernal Agony**, and all the other squadrons that filled those virtual skies. *Salute! Check six!*
+
+Read Ometi’s account of flying with the Cobras and Bloody Tomatoes, including links to original match reports and the Game Channel AIRBASE: [English](https://smartalb.github.io/dogfight-44/air-attack/) · [Deutsch](https://smartalb.github.io/dogfight-44/de/air-attack/).
 
 ## Support
 
