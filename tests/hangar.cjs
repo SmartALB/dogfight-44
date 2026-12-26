@@ -935,7 +935,7 @@ const { pathToFileURL } = require('node:url');
       return squad.options.length === 39 && choose('fc', 'Ometi') === 'Cobras_Ometi' &&
         choose('fc', 'Cobras_Ometi') === 'Cobras_Ometi' && choose('bt', 'Ometi') === 'Ometi_BT' &&
         choose('bt', long) === long.slice(0, 17) + '_BT' && nick.value === long &&
-        choose('be', long) === long && choose('', '') === '';
+        choose('be', 'Air_Max') === '334th_Air_Max' && choose('ba', long) === long && choose('', '') === '';
     })()`), true, 'optional historical callsigns preserve the base nickname');
     assert.equal(await evaluate(`['allied','axis'].every(side =>
       planes.some(p => p.side === side && !p.isPlayer && p.spec.groundAttack))`), true);
