@@ -10,25 +10,14 @@
   const normalize = s => s.toLowerCase()
     .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
     .replace(/[\s._-]/g, '');
-  const cards = heritageSquads.map(squad => {
-    const item = document.createElement('li');
-    const title = document.createElement('strong');
-    title.textContent = squad.name;
-    item.append(title);
-    if (squad.pilots) {
-      const roster = document.createElement('p');
-      roster.textContent = squad.pilots;
-      item.append(roster);
-    }
-    if (squad.source) {
-      const source = document.createElement('a');
-      source.href = squad.source;
-      source.textContent = de ? 'Quelle' : 'Source';
-      item.append(source);
-    }
-    list.append(item);
-    return { item, text: normalize([squad.name, squad.alias, squad.pilots].join(' ')) };
-  });
+  const cards = Array.from(list.children, item => ({
+    item,
+    text: normalize([
+      item.querySelector('strong')?.textContent,
+      item.dataset.alias,
+      item.querySelector('p')?.textContent
+    ].join(' '))
+  }));
   function filter() {
     const query = normalize(search.value);
     const names = pilots.filter(p => normalize(p).includes(query));
