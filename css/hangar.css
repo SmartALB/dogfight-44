@@ -26,6 +26,43 @@
 #compare-plane { flex: 1; min-width: 0; max-width: 260px; color: var(--hangar-ink); background: #1b2926; border: 1px solid #46554c; border-radius: 5px; padding: 8px; }
 #comparison-note { color: var(--hangar-muted); font-size: 11px; }
 #comparison-note:empty { display: none; }
+.markings-panel { background: #101917; border-top: 1px solid var(--hangar-line); }
+.markings-summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 12px; cursor: pointer; font-size: 12px; font-weight: 600;
+  color: var(--hangar-ink); list-style: none; user-select: none;
+}
+.markings-summary::-webkit-details-marker { display: none; }
+.markings-summary::before {
+  content: '▸'; color: var(--hangar-accent); font-size: 11px; margin-right: 4px;
+  transition: transform .15s;
+}
+.markings-panel[open] .markings-summary::before { transform: rotate(90deg); }
+.markings-active-tag {
+  margin-left: auto; font-size: 11px; font-weight: 500;
+  color: var(--hangar-accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.markings-active-tag:empty { display: none; }
+.markings-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+  padding: 0 12px 12px; border-top: 1px solid #24312c; padding-top: 10px;
+}
+.markings-preset-field, .markings-name-field { grid-column: 1 / -1; }
+#marking-name { font-style: italic; }
+.markings-field { display: grid; gap: 5px; font-size: 11px; color: var(--hangar-muted); min-width: 0; }
+.markings-field select, .markings-field input {
+  min-height: 34px; width: 100%; min-width: 0; padding: 6px 8px;
+  color: var(--hangar-ink); background: #1b2926; border: 1px solid #46554c;
+  border-radius: 5px; font-size: 12px;
+}
+.markings-code-row { display: flex; gap: 6px; align-items: center; }
+#marking-code { text-transform: uppercase; font-family: monospace; font-weight: 700; letter-spacing: 1px; }
+.markings-reset-btn {
+  flex: none; width: 34px; height: 34px; padding: 0; border-radius: 5px;
+  background: #1b2926; border: 1px solid #46554c; color: var(--hangar-accent);
+  font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.markings-reset-btn:hover { background: #263832; border-color: var(--hangar-accent); }
 .flight-specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; grid-column: 1 / -1; color: #b6c4bc; font-size: 11px; overflow-wrap: anywhere; }
 .flight-specs strong { display: block; font: bold 18px/1.6 monospace; color: var(--hangar-accent); }
 .stat-line { justify-content: space-between; }
@@ -422,6 +459,7 @@
   .fleet-stepper { margin-left: auto; }
   .comparison-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
   #compare-plane { width: 100%; max-width: none; }
+  .markings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fleet, .menu-options { padding: 14px; }
   .panel-title { font-size: 10px; letter-spacing: .8px; }
   .fleet-count { font-size: 10px; }

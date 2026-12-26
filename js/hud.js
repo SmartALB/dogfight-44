@@ -447,9 +447,9 @@ function computeRunwayGuide(p, agl) {
     const ref = p.stallReference * 3.6;
     const min = Math.ceil(ref * 1.18), max = Math.round(ref * 1.48);
     const speed = Math.round(p.speed * 3.6);
-    const issue = !p.gearDown ? 'gear' : p.vel.y < -10 ? 'sink'
+    const issue = !p.gearLocked ? 'gear' : p.vel.y < -10 ? 'sink'
       : Math.abs(p.rollAngle) > 0.35 ? 'bank' : speed < min ? 'slow' : speed > max ? 'fast' : 'stable';
-    state = issue === 'stable' ? 'ok' : (!p.gearDown || p.vel.y < -15 || speed < ref) ? 'danger' : 'caution';
+    state = issue === 'stable' ? 'ok' : (!p.gearLocked || p.vel.y < -15 || speed < ref) ? 'danger' : 'caution';
     text = `${labels[issue]} · ${labels.target} ${min}–${max} · ${Math.round(agl)} m AGL`;
   }
   return { text, state };
@@ -546,9 +546,17 @@ function updateHUD(dt) {
   const engineOut = p.enginePower === 0;
   document.getElementById('light-flaps').hidden = !p.flaps && !p.combatFlaps;
   const lightGear = document.getElementById('light-gear');
-  const gearMoving = p.gearProgress > 0.01 && p.gearProgress < 0.99;
-  lightGear.hidden = p.gearProgress <= 0.01;
-  lightGear.style.opacity = gearMoving ? (Math.floor(performance.now() / 220) % 2 ? '0.35' : '1') : '1';
+  const gearMoving = p.gearProgress !== Number(p.gearDown);
+  lightGear.hidden = !gearMoving && !p.gearDown;
+  const gearText = gearMoving
+    ? `${p.gearDown ? '↓' : '↑'}${Math.floor(p.gearProgress * 100)}%`
+    : L().gearLight;
+  if (lightGear.textContent !== gearText) {
+    lightGear.textContent = gearText;
+    lightGear.setAttribute('aria-label', gearMoving
+      ? (p.gearDown ? L().gearExtending : L().gearRetracting) : L().gearLabel);
+  }
+  lightGear.classList.toggle('moving', gearMoving);
 
   const hpPct = Math.max(0, Math.round((p.hp / p.spec.hp) * 100));
   const hull = document.getElementById('fp-hp');

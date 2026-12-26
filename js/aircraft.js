@@ -23,14 +23,15 @@ function wingLift(health) {
 }
 
 class Aircraft {
-  constructor(id, spec, isPlayer, callsign) {
+  constructor(id, spec, isPlayer, callsign, markings = null) {
     this.id = id;
     this.spec = spec;
     this.isPlayer = isPlayer;
     this.callsign = callsign;
     this.side = spec.side;
+    this.markings = typeof normalizeAircraftMarkings === 'function' ? normalizeAircraftMarkings(markings) : null;
 
-    const built = buildAircraftMesh(spec);
+    const built = buildAircraftMesh(spec, this.markings);
     this.halfSpan = built.halfSpan;
     this.wingY = built.wingY;
     this.wingZ = built.wingZ;
@@ -43,6 +44,7 @@ class Aircraft {
     this.canopyMesh = built.canopy;
     this.gearGroup = built.gearGroup;
     this.rearMounts = built.rearMounts;
+    this._setVictoryCount = built.setVictoryCount || null;
     this.resetRearGunner();
     scene.add(this.mesh);
 
@@ -126,7 +128,12 @@ class Aircraft {
     this.aiBreakDir = Math.random() < 0.5 ? 1 : -1;
   }
 
+  syncVictoryMarks() {
+    if (this._setVictoryCount) this._setVictoryCount(this.kills);
+  }
+
   spawn(pos, headingRad, onRunway = false) {
+    if (this.isPlayer) sound.stopGear();
     this.resetWings();
     this.crashScreamPlayed = false;
     this.flakContact = null;
@@ -290,8 +297,10 @@ class Aircraft {
     const onGround = this.onGround;
     if (!onGround) {
       const panel = this.wingSides[key];
-      panel.leg.visible = this.gearProgress > 0.01;
-      panel.add(panel.leg);
+      if (!panel.leg.userData.fuselageMount) {
+        panel.leg.visible = this.gearProgress > 0.01;
+        panel.add(panel.leg);
+      }
       scene.add(panel);
       panel.position.copy(this.pos);
       panel.quaternion.copy(this.quat);
@@ -339,7 +348,7 @@ class Aircraft {
   }
 
   get isTwin() {
-    return !!(this.spec.twinEngine || this.spec.id === 'me262');
+    return !!(this.spec.twinEngine || this.spec.id === 'me262' || this.spec.id === 'meteor');
   }
 
   // Twins track each engine; parts.engine stays their average for AI and effects.
@@ -432,7 +441,7 @@ class Aircraft {
       s.mgAmmo ? 1 - this.mgAmmo / s.mgAmmo : 0,
       s.cannonAmmo ? 1 - this.cannonAmmo / s.cannonAmmo : 0,
       s.rearGun ? 1 - this.rearAmmo / s.rearGun.ammo : 0,
-      (this.engineTemp - 78) / 46, this.gearDown ? 0 : 0.1);
+      (this.engineTemp - 78) / 46, this.gearLocked ? 0 : 0.1);
   }
 
   serviceOnGround(af, dt) {
@@ -494,11 +503,19 @@ class Aircraft {
     const legs = this.gearGroup.userData?.legs;
     if (legs) {
       for (const leg of legs) {
-        if (leg.parent === this.gearGroup) leg.rotation.z = -leg.userData.side * fold;
+        if (leg.parent !== this.gearGroup) continue;
+        if (leg.userData.fuselageMount) {
+          leg.rotation.x = -fold;
+          leg.rotation.z = leg.userData.splay * e;
+        } else leg.rotation.z = -leg.userData.side * fold;
       }
     }
     const nose = this.gearGroup.userData?.noseLeg;
     if (nose) nose.rotation.x = fold;
+  }
+
+  get gearLocked() {
+    return this.gearDown && this.gearProgress === 1;
   }
 
   stepGear(dt) {
@@ -506,9 +523,14 @@ class Aircraft {
       this.gearProgress = 1;
     } else {
       const target = this.gearDown ? 1 : 0;
-      const step = dt / 2.8;
+      const before = this.gearProgress;
+      const duration = this.gearDown ? this.spec.gearExtendTime : this.spec.gearRetractTime;
+      const step = dt / (duration ?? 2.8); // Legacy aircraft without a profile.
       if (this.gearProgress < target) this.gearProgress = Math.min(target, this.gearProgress + step);
       else if (this.gearProgress > target) this.gearProgress = Math.max(target, this.gearProgress - step);
+      if (this.isPlayer && before !== this.gearProgress) {
+        sound.updateGear(this.spec, this.gearDown, before, this.gearProgress);
+      }
     }
     this.syncGearVisual();
   }
@@ -576,7 +598,7 @@ class Aircraft {
       const effThr = this.effThrottle * power;
       const thrustAcc = s.thrust * (s.jet ? 0.165 : 0.18) * effThr;
       const aeroDrag = (s.dragCoeff + (this.flaps ? 0.00055 : 0)) * this.speed * this.speed * 0.65;
-      const rollingDrag = this.gearDown ? 0.85 : 7.5;
+      const rollingDrag = this.gearLocked ? 0.85 : 7.5;
       const braking = !power || (!this.wep && this.throttle <= 0.04);
       const brakeDecel = braking ? 8.6 - 4 * s.inertia : 0;
       const af = (typeof getAirfieldAt === 'function') ? getAirfieldAt(this.pos.x, this.pos.z) : null;
@@ -594,12 +616,12 @@ class Aircraft {
       // Keep aircraft level on runway (taildragger nose settles level as tail lifts, rotates smoothly when pulling back)
       const isTricycle = (s.id === 'p38' || s.id === 'me262' || s.id === 'he162' || s.id === 'meteor' || s.id === 'p39');
       const takeoffSpd = this.rotationSpeed;
-      const rotatePitch = (this.gearDown && this.speed > takeoffSpd * 0.72 && this.inPitch > 0.10)
+      const rotatePitch = (this.gearLocked && this.speed > takeoffSpd * 0.72 && this.inPitch > 0.10)
         ? Math.min(0.11, this.inPitch * 0.12)
         : 0.0;
       const groundPitch = isTricycle
         ? rotatePitch
-        : (this.gearDown ? Math.max(rotatePitch, 0.07 * Math.max(0, 1 - this.speed / (s.stallSpeed * 0.75))) : 0.0);
+        : (this.gearLocked ? Math.max(rotatePitch, 0.07 * Math.max(0, 1 - this.speed / (s.stallSpeed * 0.75))) : 0.0);
       this.quat.setFromEuler(new THREE.Euler(groundPitch, yaw, 0, 'YXZ'));
       _fwd.set(0, 0, -1).applyQuaternion(this.quat);
       this.vel.copy(_fwd).multiplyScalar(this.speed);
@@ -608,7 +630,7 @@ class Aircraft {
       if (checkFlakContact(this, dt)) return;
 
       const groundH = groundSurfaceY(this.pos.x, this.pos.z);
-      this.pos.y = groundH + (this.gearDown ? 2.2 : 1.0);
+      this.pos.y = groundH + 1 + 1.2 * this.gearProgress;
       this.pitchAngle = groundPitch;
       this.rollAngle = 0;
       this.aoa = 0;
@@ -624,7 +646,7 @@ class Aircraft {
       this.serviceOnGround(af, dt);
 
       // Active pilot rotation liftoff (pull back on stick past Vr; only auto-lifts at extreme overspeed)
-      if (!braking && this.gearDown && this.speed >= takeoffSpd && (this.inPitch > 0.12 || this.speed >= takeoffSpd * 1.65)) {
+      if (!braking && this.gearLocked && this.speed >= takeoffSpd && (this.inPitch > 0.12 || this.speed >= takeoffSpd * 1.65)) {
         this.onGround = false;
         airfieldEvent(this, 'launches');
         if (this.airfieldPlan) this.airfieldPlan.phase = 'climb';
@@ -925,7 +947,7 @@ class Aircraft {
     if (!this.alive) return;
 
     // Gentle flare only during a gear-down approach. Pushing forward overrides it.
-    if (cushion > 0 && this.gearDown && this.vel.y < -2 && this.vel.y >= -22
+    if (cushion > 0 && this.gearLocked && this.vel.y < -2 && this.vel.y >= -22
         && this.speed < s.stallSpeed * 2.55 && this.inPitch > -0.3
         && Math.abs(this.rollAngle) < 0.45 && Math.abs(this.pitchAngle) < 0.32 && this.nearRunway) {
       this.vel.y += Math.min(-2 - this.vel.y, 6 * cushion * dt);
@@ -956,7 +978,7 @@ class Aircraft {
     const surface = groundSurfaceY(this.pos.x, this.pos.z);
     if (this.pos.y < surface + 2.5) {
       const af = (typeof getAirfieldAt === 'function') ? getAirfieldAt(this.pos.x, this.pos.z) : null;
-      const gearLocked = this.gearDown && this.gearProgress > 0.85;
+      const gearLocked = this.gearLocked;
       const safeTouchdown = af
         && (gearLocked ? this.vel.y >= -22 : this.vel.y > -7.5)
         && Math.abs(this.rollAngle) < 0.45
@@ -970,6 +992,7 @@ class Aircraft {
           this.takeDamage(s.hp * (sink - 15) * 0.035, null, false, 'fuselage');
           if (!this.alive) return;
           if (sink > 18) {
+            if (this.isPlayer) sound.stopGear();
             this.gearDown = false;
             this.gearProgress = 0;
             this.syncGearVisual();
@@ -982,17 +1005,30 @@ class Aircraft {
         this.vel.y = 0;
         this.wep = false;
         this.stallAmount = 0;
-        if (this.isPlayer && typeof sound !== 'undefined') {
+        if (typeof sound !== 'undefined') {
           const touchIntensity = (this.speed / Math.max(20, s.stallSpeed * 1.4)) * 0.65
             + (Math.max(0, sink) / 14) * 0.55;
-          if (this.gearDown) sound.playTireScreech(touchIntensity);
-          else sound.playBellyScrape(touchIntensity);
+          if (this.isPlayer) {
+            if (this.gearDown) sound.playTireScreech(touchIntensity);
+            else sound.playBellyScrape(touchIntensity);
+          } else if (this.gearDown && playerPlane && playerPlane.alive) {
+            const d = this.pos.distanceTo(playerPlane.pos);
+            if (d < 550) {
+              _right.set(1, 0, 0).applyQuaternion(playerPlane.quat);
+              const pan = _v1.copy(this.pos).sub(playerPlane.pos).normalize().dot(_right);
+              sound.playDistantTireScreech(touchIntensity, d, pan);
+            }
+          }
         }
         spawnParticle(this.pos, 'smoke', false);
-      } else if (safeTouchdown && !this.gearDown && this.speed < s.stallSpeed * 1.9) {
+      } else if (safeTouchdown && !gearLocked && this.speed < s.stallSpeed * 1.9) {
         // Emergency belly landing on airfield runway
+        if (this.isPlayer) sound.stopGear();
         this.takeDamage(s.hp * 0.22, null, false, 'fuselage');
         if (!this.alive) return;
+        this.gearDown = false;
+        this.gearProgress = 0;
+        this.syncGearVisual();
         this.onGround = true;
         this.pos.y = surface + 1.0;
         this.speed = Math.hypot(this.vel.x, this.vel.z);
@@ -1063,7 +1099,7 @@ class Aircraft {
       if (this.contrailTimer <= 0) {
         this.contrailTimer = 0.065;
         const intensity = Math.min(1, (this.pos.y - 4500) / 1400);
-        const offsets = (s.id === 'me262' || s.twinEngine)
+        const offsets = (s.id === 'me262' || s.id === 'meteor' || s.twinEngine)
           ? [[-2.35, -0.35, 2.2], [2.35, -0.35, 2.2]]
           : [[0, 0.05, 4.3]];
         const curPts = offsets.map(([ox, oy, oz]) =>
@@ -1341,6 +1377,7 @@ class Aircraft {
     if (!this.alive) return;
     if (['return','hold','final','goAround'].includes(this.airfieldPlan?.phase)) airfieldEvent(this, 'lost');
     this.alive = false;
+    if (this.isPlayer) sound.stopGear();
     if (this.cockpit) this.cockpit.group.visible = false;
     this.canopyMesh.visible = true;
     this.respawnTimer = gameMode === 'practice' ? 3.5 : 6.5;
@@ -1367,6 +1404,7 @@ class Aircraft {
       addKillFeed(`${attacker.callsign} ⚠ ${L().friendlyFireTag} · ${this.callsign}`, 'axis');
     } else if (attacker && isHostile(attacker, this)) {
       attacker.kills++;
+      if (typeof attacker.syncVictoryMarks === 'function') attacker.syncVictoryMarks();
       if (gameMode === 'team') {
         if (attacker.side === 'allied') scores.allied++;
         else scores.axis++;

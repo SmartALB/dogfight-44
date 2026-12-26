@@ -163,6 +163,9 @@ class SoundEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.gearClips = new Map();
+    this.gearVoices = new Set();
+    this.gearDirection = null;
     this.started = false;
     this.profile = SOUND_PROFILES.spitfire;
     this.engineOsc1 = null;
@@ -202,10 +205,24 @@ class SoundEngine {
     if (!AC) return;
     this.ctx = new AC();
     this.started = true;
+    for (const name of ['unlock', 'lock', 'lock-short', 'hydraulic', 'electric', 'pneumatic']) {
+      this.loadGearClip(name);
+    }
     // Native audio also works when index.html is opened directly via file://.
     this.wilhelm = new Audio('./wilhelm.mp3');
     this.wilhelm.volume = 0.48;
     this.wilhelm.muted = this.muted;
+    this.tireScreech = new Audio('./tire-screech.mp3');
+    this.tireScreech.volume = 0.65;
+    this.tireScreech.muted = this.muted;
+    this.tireScreechBuf = null;
+    if (typeof fetch === 'function') {
+      fetch('./tire-screech.mp3')
+        .then(r => (r.ok ? r.arrayBuffer() : null))
+        .then(ab => (ab && this.ctx ? this.ctx.decodeAudioData(ab) : null))
+        .then(buf => { if (buf) this.tireScreechBuf = buf; })
+        .catch(() => {});
+    }
 
     // White noise buffer (2s)
     const sr = this.ctx.sampleRate;
@@ -369,9 +386,92 @@ class SoundEngine {
     }
   }
 
+  // Recorded CC0 mechanisms only. Loading never triggers playback: a late
+  // response must not start a motor after a pause, crash or direction change.
+  async loadGearClip(name) {
+    const url = `./audio/gear/${name}.mp3`;
+    if (location.protocol !== 'file:') {
+      try {
+        const response = await fetch(url);
+        if (response.ok) {
+          const buffer = await this.ctx.decodeAudioData(await response.arrayBuffer());
+          this.gearClips.set(name, { buffer });
+          return;
+        }
+      } catch { /* Local files and some browsers require native playback. */ }
+    }
+    this.gearClips.set(name, { audio: new Audio(url) });
+  }
+
+  playGearClip(name, level, loop = false, offset = 0) {
+    const clip = this.gearClips.get(name);
+    if (!clip) return;
+    let stop;
+    if (clip.buffer) {
+      const source = this.ctx.createBufferSource();
+      const gain = this.ctx.createGain();
+      source.buffer = clip.buffer;
+      source.loop = loop;
+      source.connect(gain);
+      gain.connect(this.master);
+      const now = this.ctx.currentTime;
+      gain.gain.value = loop ? 0 : level;
+      if (loop) gain.gain.linearRampToValueAtTime(level, now + 0.045);
+      stop = () => {
+        const t = this.ctx.currentTime;
+        gain.gain.cancelScheduledValues(t);
+        gain.gain.setTargetAtTime(0, t, 0.006);
+        source.stop(t + 0.03);
+      };
+      source.onended = () => {
+        source.disconnect();
+        gain.disconnect();
+        this.gearVoices.delete(stop);
+      };
+      source.start(now, offset % clip.buffer.duration);
+    } else {
+      const audio = clip.audio;
+      audio.volume = level * 0.55;
+      audio.loop = loop;
+      audio.currentTime = audio.duration ? offset % audio.duration : 0;
+      stop = () => audio.pause();
+      audio.onended = () => this.gearVoices.delete(stop);
+      audio.play().catch(() => this.gearVoices.delete(stop));
+    }
+    this.gearVoices.add(stop);
+  }
+
+  stopGear() {
+    for (const stop of this.gearVoices) stop();
+    this.gearVoices.clear();
+    this.gearDirection = null;
+  }
+
+  updateGear(spec, down, before, progress) {
+    if (!this.started || this.muted || spec.fixedGear || before === progress) return;
+    const shortDownLock = down && (spec.id === 'me262' || spec.id === 'he162');
+    if (progress === Number(down)) {
+      this.stopGear();
+      this.playGearClip(shortDownLock ? 'lock-short' : 'lock', 0.85);
+    } else if (shortDownLock && progress >= 0.96) {
+      // Smoothstep leaves <0.5° of leg rotation. Silence the drive, but
+      // keep the latch tied to actual down-lock, even after pause or reversal.
+      if (this.gearDirection !== null) this.stopGear();
+    } else if (this.gearDirection !== down) {
+      this.stopGear();
+      if (before === 0 || before === 1) this.playGearClip('unlock', 0.95);
+      if (!this.gearClips.has(spec.gearType)) return;
+      this.gearDirection = down;
+      const elapsed = down ? before * spec.gearExtendTime : (1 - before) * spec.gearRetractTime;
+      this.playGearClip(spec.gearType, spec.gearType === 'electric' ? 0.55 : 0.4, true, elapsed);
+    }
+  }
+
   setMuted(m) {
     this.muted = m;
+    if (m) this.stopGear();
     if (this.wilhelm) this.wilhelm.muted = m;
+    if (this.tireScreech) this.tireScreech.muted = m;
     if (this.master) this.master.gain.value = m ? 0 : 0.55;
   }
 
@@ -593,6 +693,7 @@ class SoundEngine {
     if (!this.started || !this.ctx) return;
     const now = this.ctx.currentTime;
     if (!active) {
+      this.stopGear();
       this.engineGain.gain.setTargetAtTime(0, now, 0.1);
       if (this.jetGain) this.jetGain.gain.setTargetAtTime(0, now, 0.1);
       this.windGain.gain.setTargetAtTime(0, now, 0.1);
@@ -1012,50 +1113,16 @@ class SoundEngine {
     if (!this.started || !this.ctx || this.muted) return;
     const lvl = Math.max(0.35, Math.min(1.4, intensity));
     const now = this.ctx.currentTime;
-    const dur = 0.24 + lvl * 0.14;
 
-    // 1. High-Q rubber-on-concrete skid noise sweep
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuf;
-    const filt = this.ctx.createBiquadFilter();
-    filt.type = 'bandpass';
-    filt.frequency.setValueAtTime(2150 + lvl * 350, now);
-    filt.frequency.exponentialRampToValueAtTime(1320, now + dur);
-    filt.Q.value = 6.5;
-    const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(0.001, now);
-    ng.gain.linearRampToValueAtTime(Math.min(0.46, 0.26 * lvl), now + 0.014);
-    ng.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    src.connect(filt);
-    filt.connect(ng);
-    ng.connect(this.master);
-    src.start(now);
-    src.stop(now + dur + 0.02);
+    // 1. Real CC0 tire screech recording (Freesound #737192 by Sadiquecat)
+    if (this.tireScreech) {
+      this.tireScreech.volume = Math.min(0.85, Math.max(0.35, 0.55 * lvl));
+      this.tireScreech.playbackRate = Math.max(0.92, Math.min(1.12, 0.94 + lvl * 0.10));
+      this.tireScreech.currentTime = 0;
+      this.tireScreech.play().catch(() => {});
+    }
 
-    // 2. Subtle rubber chirp resonance with brief vibrato
-    const squeal = this.ctx.createOscillator();
-    squeal.type = 'triangle';
-    squeal.frequency.setValueAtTime(2420 + lvl * 220, now);
-    squeal.frequency.exponentialRampToValueAtTime(1680, now + dur * 0.85);
-    const vib = this.ctx.createOscillator();
-    vib.type = 'sine';
-    vib.frequency.value = 28;
-    const vibGain = this.ctx.createGain();
-    vibGain.gain.value = 60;
-    vib.connect(vibGain);
-    vibGain.connect(squeal.frequency);
-    const sg = this.ctx.createGain();
-    sg.gain.setValueAtTime(0.001, now);
-    sg.gain.linearRampToValueAtTime(Math.min(0.16, 0.095 * lvl), now + 0.012);
-    sg.gain.exponentialRampToValueAtTime(0.001, now + dur * 0.88);
-    squeal.connect(sg);
-    sg.connect(this.master);
-    vib.start(now);
-    squeal.start(now);
-    vib.stop(now + dur);
-    squeal.stop(now + dur);
-
-    // 3. Landing gear suspension thump on runway contact
+    // 2. Landing gear suspension thump on runway contact
     const thump = this.ctx.createOscillator();
     thump.type = 'sine';
     thump.frequency.setValueAtTime(105 + lvl * 18, now);
@@ -1067,6 +1134,53 @@ class SoundEngine {
     tg.connect(this.master);
     thump.start(now);
     thump.stop(now + 0.18);
+  }
+
+  playDistantTireScreech(intensity = 1, dist = 100, pan = 0) {
+    if (!this.started || !this.ctx || this.muted) return;
+    if (dist > 550) return;
+    const now = this.ctx.currentTime;
+    if (now - (this._lastDistantScreech || 0) < 0.2) return;
+    this._lastDistantScreech = now;
+
+    const lvl = Math.max(0.45, Math.min(1.4, intensity));
+    const atten = Math.max(0.18, Math.pow(Math.max(0, 1 - dist / 550), 1.15));
+    const rate = Math.max(0.92, Math.min(1.12, 0.94 + lvl * 0.10));
+
+    const inCockpit = typeof inputOpts !== 'undefined' && inputOpts.cameraMode === 'cockpit';
+    const cockpitGain = inCockpit ? 0.48 : 1.0;
+
+    if (this.tireScreechBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.tireScreechBuf;
+      src.playbackRate.value = rate;
+      const g = this.ctx.createGain();
+      g.gain.value = Math.min(0.85, 0.72 * lvl * atten * cockpitGain);
+      let out = this.master;
+      if (this.ctx.createStereoPanner) {
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, pan));
+        panner.connect(this.master);
+        out = panner;
+      }
+      if (inCockpit) {
+        const lpf = this.ctx.createBiquadFilter();
+        lpf.type = 'lowpass';
+        lpf.frequency.value = 1100;
+        src.connect(lpf);
+        lpf.connect(g);
+      } else {
+        src.connect(g);
+      }
+      g.connect(out);
+      src.start(now);
+    } else if (this.tireScreech) {
+      this.tireScreech.muted = this.muted;
+      this.tireScreech.volume = Math.min(0.7, Math.max(0.08, 0.62 * lvl * atten * cockpitGain));
+      this.tireScreech.playbackRate = rate;
+      this.tireScreech.currentTime = 0;
+      this.tireScreech.play().catch(() => {});
+    }
   }
 
   playBellyScrape(intensity = 1) {

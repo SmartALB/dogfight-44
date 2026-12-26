@@ -159,7 +159,8 @@ function teamRoster(pool, count) {
 
 function createPlayerAircraft(spec) {
   const nick = typeof pilotID !== 'undefined' ? pilotID.nickname : '';
-  const plane = new Aircraft(0, spec, true, nick || `${L().you} (${spec.name})`);
+  const markings = typeof loadAircraftMarkings === 'function' ? loadAircraftMarkings(spec.id) : null;
+  const plane = new Aircraft(0, spec, true, nick || `${L().you} (${spec.name})`, markings);
   document.getElementById('hud-plane-name').textContent = spec.name.toUpperCase();
   sound.setAircraft(spec.id);
   return plane;
@@ -247,30 +248,38 @@ async function startArena() {
       ? AIRCRAFT_SPECS[rivalChoice]
       : rivalPool[Math.floor(Math.random() * rivalPool.length)];
     const rivalName = (rivalSpec.side === 'axis' ? CALLSIGNS_AXIS : CALLSIGNS_ALLIED)[0];
-    const ai = new Aircraft(nextId++, rivalSpec, false, rivalName);
+    const activeOpPreset = typeof loadOperationPreset === 'function' ? loadOperationPreset() : 'custom';
+    const aiMarkings = (sp) => (typeof randomNationalMarkings === 'function' ? randomNationalMarkings(sp, Math.random, false, activeOpPreset) : null);
+    const ai = new Aircraft(nextId++, rivalSpec, false, rivalName, aiMarkings(rivalSpec));
     setPilotProfile(ai, pilotPersonality);
     spawnPlaneInArena(ai);
     planes.push(ai);
     lockedTargetId = ai.id;
   } else if (gameMode === 'practice') {
     const labels = L().practiceLabels;
+    const activeOpPreset = typeof loadOperationPreset === 'function' ? loadOperationPreset() : 'custom';
+    const aiMarkings = (sp) => (typeof randomNationalMarkings === 'function' ? randomNationalMarkings(sp, Math.random, false, activeOpPreset) : null);
     for (let i = 0; i < 6; i++) {
       const sp = allPool[i % allPool.length];
-      const ai = new Aircraft(nextId++, sp, false, labels[i]);
+      const ai = new Aircraft(nextId++, sp, false, labels[i], aiMarkings(sp));
       spawnPlaneInArena(ai);
       planes.push(ai);
     }
   } else if (gameMode === 'ffa') {
     inputOpts.flakEnabled = false;
     const totalBots = perSide * 2 - 1;
+    const activeOpPreset = typeof loadOperationPreset === 'function' ? loadOperationPreset() : 'custom';
+    const aiMarkings = (sp) => (typeof randomNationalMarkings === 'function' ? randomNationalMarkings(sp, Math.random, false, activeOpPreset) : null);
     for (let i = 0; i < totalBots; i++) {
       const sp = allPool[i % allPool.length];
-      const ai = new Aircraft(nextId++, sp, false, allNames[i % allNames.length]);
+      const ai = new Aircraft(nextId++, sp, false, allNames[i % allNames.length], aiMarkings(sp));
       assignBattlePilot(ai);
       spawnPlaneInArena(ai);
       planes.push(ai);
     }
   } else {
+    const activeOpPreset = typeof loadOperationPreset === 'function' ? loadOperationPreset() : 'custom';
+    const aiMarkings = (sp) => (typeof randomNationalMarkings === 'function' ? randomNationalMarkings(sp, Math.random, false, activeOpPreset) : null);
     for (const side of ['allied', 'axis']) {
       const pool = teamNations ? nationalFleets[teamNations[side]]
         : (side === 'allied' ? alliedPool : axisPool);
@@ -278,7 +287,7 @@ async function startArena() {
       const count = perSide - (pSpec.side === side ? 1 : 0);
       const roster = teamRoster(pool, count);
       for (let i = 0; i < count; i++) {
-        const ai = new Aircraft(nextId++, roster[i], false, names[i % names.length]);
+        const ai = new Aircraft(nextId++, roster[i], false, names[i % names.length], aiMarkings(roster[i]));
         ai.side = side;
         assignBattlePilot(ai);
         spawnPlaneInArena(ai);
@@ -719,6 +728,119 @@ function buildMenuCards() {
 
 const comparison = document.getElementById('compare-plane');
 comparison.addEventListener('change', updateAircraftPreview);
+
+const markingPresetEl = document.getElementById('marking-preset');
+const markingRandomEl = document.getElementById('marking-random');
+const markingNoseEl = document.getElementById('marking-nose');
+const markingEmblemEl = document.getElementById('marking-emblem');
+const markingKillsEl = document.getElementById('marking-kills');
+const markingCodeEl = document.getElementById('marking-code');
+const markingNameEl = document.getElementById('marking-name');
+const markingResetEl = document.getElementById('marking-reset');
+const markingActiveTagEl = document.getElementById('markings-active-tag');
+
+function populateMarkingsOptions() {
+  const h = L().hangar;
+  if (!markingNoseEl || !h.noseArt) return;
+  const fill = (el, ids, labels) => {
+    if (!el) return;
+    const prev = el.value;
+    el.replaceChildren(...ids.map(id => new Option(labels[id] || id, id)));
+    if (ids.includes(prev)) el.value = prev;
+  };
+  fill(markingPresetEl, OPERATION_PRESET_IDS, h.operationPresets || {});
+  fill(markingNoseEl, NOSE_ART_IDS, h.noseArt);
+  fill(markingEmblemEl, EMBLEM_IDS, h.emblems);
+  fill(markingKillsEl, VICTORY_MARK_IDS, h.victoryMarks);
+  if (markingPresetEl && typeof loadOperationPreset === 'function') {
+    markingPresetEl.value = loadOperationPreset();
+  }
+  if (markingCodeEl) markingCodeEl.placeholder = h.markingsCodePlaceholder || '44';
+  if (markingNameEl) markingNameEl.placeholder = h.markingsNamePlaceholder || 'Old Crow';
+  if (markingRandomEl) {
+    markingRandomEl.title = h.markingsRandom;
+    markingRandomEl.setAttribute('aria-label', h.markingsRandom);
+  }
+  if (markingResetEl) {
+    markingResetEl.title = h.markingsReset;
+    markingResetEl.setAttribute('aria-label', h.markingsReset);
+  }
+}
+
+function syncMarkingsControls(specId) {
+  if (!markingNoseEl || typeof loadAircraftMarkings !== 'function') return normalizeAircraftMarkings(null);
+  const m = loadAircraftMarkings(specId);
+  const preset = typeof loadOperationPreset === 'function' ? loadOperationPreset() : 'custom';
+  if (markingPresetEl) markingPresetEl.value = preset;
+  markingNoseEl.value = m.noseArt;
+  markingEmblemEl.value = m.emblem;
+  markingKillsEl.value = m.kills;
+  if (markingCodeEl && markingCodeEl.value !== m.code) markingCodeEl.value = m.code;
+  if (markingNameEl && document.activeElement !== markingNameEl && markingNameEl.value !== m.name) {
+    markingNameEl.value = m.name;
+  }
+  if (markingActiveTagEl) {
+    const h = L().hangar;
+    const parts = [];
+    if (preset !== 'custom') parts.push(h.operationPresets?.[preset] || preset);
+    if (m.noseArt !== 'none') parts.push(h.noseArt?.[m.noseArt] || m.noseArt);
+    if (m.emblem !== 'none') parts.push(h.emblems?.[m.emblem] || m.emblem);
+    if (m.kills !== 'none') parts.push(h.victoryMarks?.[m.kills] || m.kills);
+    if (m.code) parts.push(m.code);
+    if (m.name) parts.push(`„${m.name}“`);
+    markingActiveTagEl.textContent = parts.join(' · ');
+  }
+  return m;
+}
+
+function onMarkingsChange() {
+  if (!markingNoseEl || typeof saveAircraftMarkings !== 'function') return;
+  const cleanCode = sanitizeTacticalCode(markingCodeEl?.value || '');
+  if (markingCodeEl && markingCodeEl.value !== cleanCode) markingCodeEl.value = cleanCode;
+  const cleanName = sanitizeAircraftName(markingNameEl?.value || '');
+  saveAircraftMarkings(selectedSpecId, {
+    noseArt: markingNoseEl.value,
+    emblem: markingEmblemEl.value,
+    kills: markingKillsEl.value,
+    code: cleanCode,
+    name: cleanName
+  });
+  updateAircraftPreview();
+}
+
+if (markingPresetEl) {
+  markingPresetEl.addEventListener('change', () => {
+    const preset = saveOperationPreset(markingPresetEl.value);
+    const presetMarkings = getOperationPresetMarkings(preset, selectedSpecId);
+    if (presetMarkings) {
+      saveAircraftMarkings(selectedSpecId, presetMarkings);
+      if (markingNameEl) markingNameEl.value = presetMarkings.name;
+    }
+    updateAircraftPreview();
+  });
+}
+if (markingRandomEl) {
+  markingRandomEl.addEventListener('click', () => {
+    const preset = typeof loadOperationPreset === 'function' ? loadOperationPreset() : 'custom';
+    const next = randomNationalMarkings(selectedSpecId, Math.random, true, preset);
+    saveAircraftMarkings(selectedSpecId, next);
+    if (markingNameEl) markingNameEl.value = next.name;
+    updateAircraftPreview();
+  });
+}
+for (const el of [markingNoseEl, markingEmblemEl, markingKillsEl]) {
+  if (el) el.addEventListener('change', onMarkingsChange);
+}
+if (markingCodeEl) markingCodeEl.addEventListener('input', onMarkingsChange);
+if (markingNameEl) markingNameEl.addEventListener('input', onMarkingsChange);
+if (markingResetEl) {
+  markingResetEl.addEventListener('click', () => {
+    saveOperationPreset('custom');
+    saveAircraftMarkings(selectedSpecId, null);
+    if (markingNameEl) markingNameEl.value = '';
+    updateAircraftPreview();
+  });
+}
 for (const [id, step] of [['plane-prev', -1], ['plane-next', 1]]) {
   document.getElementById(id).addEventListener('click', () => {
     const grid = document.getElementById('plane-grid');
@@ -917,16 +1039,18 @@ function getHangarViewer() {
     });
 
     _hangarViewer = {
-      mount(container, id) {
-        if (state.currentId !== id) {
+      mount(container, id, markings = null) {
+        const mKey = `${id}::${typeof markingsKey === 'function' ? markingsKey(markings) : ''}`;
+        if (state.currentKey !== mKey) {
           if (state.meshRoot) vScene.remove(state.meshRoot);
           if (state.gunfire) vScene.remove(state.gunfire.group);
           const spec = AIRCRAFT_SPECS[id];
-          const built = buildAircraftMesh(spec);
+          const built = buildAircraftMesh(spec, markings, { previewKills: 5 });
           state.spec = spec;
           state.meshRoot = built.root;
           state.propGroup = built.propGroup;
           state.currentId = id;
+          state.currentKey = mKey;
           vScene.add(built.root);
           box.setFromObject(built.root);
           box.getBoundingSphere(sphere);
@@ -1011,9 +1135,10 @@ function updateAircraftPreview() {
         </div>`;
       }).join('')}
     </div>`;
+  const activeMarkings = syncMarkingsControls(id);
   if (viewer) {
     const stage = document.getElementById('aircraft-stage');
-    if (stage) viewer.mount(stage, id);
+    if (stage) viewer.mount(stage, id, activeMarkings);
     const fireBtn = document.getElementById('aircraft-fire-toggle');
     if (fireBtn) fireBtn.addEventListener('click', () => {
       fireBtn.setAttribute('aria-pressed', String(viewer.toggleFire()));
@@ -1040,6 +1165,8 @@ function applyLanguage(lang) {
   comparison.replaceChildren(new Option(tr.hangar.noCompare, ''),
     ...Object.values(nationalFleets).flat().map(s => new Option(s.name, s.id)));
   comparison.value = previousComparison;
+  populateMarkingsOptions();
+  syncMarkingsControls(selectedSpecId);
 
   document.getElementById('lang-de').classList.toggle('active', currentLang === 'de');
   document.getElementById('lang-en').classList.toggle('active', currentLang === 'en');

@@ -1,0 +1,249 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+function makeEmitter() {
+  const listeners = new Map();
+  return {
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const list = listeners.get(type);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    },
+    dispatch(type, event = {}) {
+      const list = listeners.get(type) || [];
+      for (const fn of list) fn(event);
+    }
+  };
+}
+
+class Vec3 {
+  constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+  set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+  normalize() {
+    const len = Math.hypot(this.x, this.y, this.z) || 1;
+    this.x /= len; this.y /= len; this.z /= len;
+    return this;
+  }
+  applyMatrix4() {
+    // Simple symmetric perspective-like unprojection for cockpit mouseaim:
+    // NDC (x, y) maps to ray (x * 0.7, y * 0.5, -1)
+    this.z = -1;
+    this.x *= 0.7;
+    this.y *= 0.5;
+    return this;
+  }
+  applyQuaternion(q) {
+    const x = this.x, y = this.y, z = this.z;
+    const qx = q.x, qy = q.y, qz = q.z, qw = q.w;
+    const ix = qw * x + qy * z - qz * y;
+    const iy = qw * y + qz * x - qx * z;
+    const iz = qw * z + qx * y - qy * x;
+    const iw = -qx * x - qy * y - qz * z;
+    this.x = ix * qw + iw * -qx + iy * -qz - iz * -qy;
+    this.y = iy * qw + iw * -qy + iz * -qx - ix * -qz;
+    this.z = iz * qw + iw * -qz + ix * -qy - iy * -qx;
+    return this;
+  }
+}
+
+class Quat {
+  constructor(x = 0, y = 0, z = 0, w = 1) { this.x = x; this.y = y; this.z = z; this.w = w; }
+  copy(q) { this.x = q.x; this.y = q.y; this.z = q.z; this.w = q.w; return this; }
+  invert() { this.x = -this.x; this.y = -this.y; this.z = -this.z; return this; }
+  static fromAxisAngle(ax, ay, az, rad) {
+    const half = rad * 0.5;
+    const s = Math.sin(half);
+    return new Quat(ax * s, ay * s, az * s, Math.cos(half));
+  }
+}
+
+const win = Object.assign(makeEmitter(), {
+  innerWidth: 1000,
+  innerHeight: 600,
+  matchMedia: () => ({ matches: false })
+});
+const doc = Object.assign(makeEmitter(), {
+  hidden: false,
+  pointerLockElement: null,
+  getElementById: () => null
+});
+const canvas = makeEmitter();
+
+const ctx = {
+  window: win,
+  document: doc,
+  navigator: { maxTouchPoints: 0, getGamepads: () => [] },
+  localStorage: { getItem: () => null },
+  canvas,
+  camera: { projectionMatrixInverse: {}, position: new Vec3() },
+  sound: { init() {}, muted: false, setMuted() {} },
+  THREE: { Vector3: Vec3, Quaternion: Quat },
+  _fwd: new Vec3(),
+  _up: new Vec3(),
+  _right: new Vec3(),
+  _qStep: new Quat(),
+  playerPlane: null,
+  Math,
+  Object,
+  Array
+};
+
+const source = fs.readFileSync(path.join(__dirname, '../js/input.js'), 'utf8');
+vm.runInNewContext(
+  source + '\nthis.__exports = { keys, inputOpts, readPlayerControls, setGameActive: (v) => { gameActive = v; }, getMouseState: () => ({ mjX, mjY, mouseNdcX, mouseNdcY, mousePxX, mousePxY, mouseDownL, mouseDownR }) };',
+  ctx
+);
+
+const { keys, inputOpts, readPlayerControls, setGameActive, getMouseState } = ctx.__exports;
+setGameActive(true);
+
+function makePlane(spec, quat = new Quat()) {
+  return {
+    spec,
+    quat,
+    throttle: 0.8,
+    wep: false,
+    flaps: false,
+    gearDown: false,
+    onGround: false,
+    alive: true,
+    inPitch: 0,
+    inRoll: 0,
+    inYaw: 0,
+    fireMG: false,
+    fireCannon: false
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 1. Issue #27: Normalized bank error in inverted flight & softened auto-level
+// ---------------------------------------------------------------------------
+inputOpts.controlMode = 'mouseaim';
+inputOpts.cameraMode = 'cockpit';
+
+// Roll aircraft around Z by -3.0 rad -> inverted, right.y = sin(-3.0) ≈ -0.141, up.y = cos(-3.0) ≈ -0.990
+// horizonRoll = atan2(right.y, up.y) = atan2(-0.141, -0.990) ≈ -3.00 rad? Let's test +3.0 rad where raw bankErr wraps!
+// Roll around Z by +3.0 rad -> right = (cos 3, sin 3, 0), up = (-sin 3, cos 3, 0)
+// horizonRoll = atan2(+0.141, -0.990) ≈ +3.00 rad -> -horizonRoll = -3.00 rad.
+// Aim right (clientX = 850 -> NDC = +0.7 -> yawErr > 0.4 -> desiredBank ≈ +1.0).
+// Without normalizeAngleRad: desiredBank - (-horizonRoll) = +1.0 - (-3.0) = +4.0 rad (rolls RIGHT the long way!).
+// With normalizeAngleRad: normalizeAngleRad(+4.0) ≈ -2.28 rad (rolls LEFT the shortest way!).
+canvas.dispatch('mousemove', { clientX: 850, clientY: 300 });
+const invertedPlane = makePlane({ mgAmmo: 1000, cannonAmmo: 200 }, Quat.fromAxisAngle(0, 0, 1, 3.0));
+readPlayerControls(invertedPlane, 0.016);
+assert.ok(
+  invertedPlane.inRoll < -0.5,
+  `Expected shortest-path negative roll when inverted at +3.0 rad aiming right, got ${invertedPlane.inRoll}`
+);
+
+// Inverted aircraft with centered cursor: auto-leveling must be softened (no snap across ±π)
+canvas.dispatch('mousemove', { clientX: 500, clientY: 300 });
+const invertedPlus = makePlane({ mgAmmo: 1000, cannonAmmo: 200 }, Quat.fromAxisAngle(0, 0, 1, 3.1));
+const invertedMinus = makePlane({ mgAmmo: 1000, cannonAmmo: 200 }, Quat.fromAxisAngle(0, 0, 1, -3.1));
+readPlayerControls(invertedPlus, 0.016);
+readPlayerControls(invertedMinus, 0.016);
+assert.equal(Math.abs(invertedPlus.inRoll), 0, `Expected softened auto-level when strongly inverted (+3.1 rad), got ${invertedPlus.inRoll}`);
+assert.equal(Math.abs(invertedMinus.inRoll), 0, `Expected softened auto-level when strongly inverted (-3.1 rad), got ${invertedMinus.inRoll}`);
+
+// Upright aircraft slightly banked (+0.25 rad) with centered cursor: gentle auto-level still works
+const uprightBanked = makePlane({ mgAmmo: 1000, cannonAmmo: 200 }, Quat.fromAxisAngle(0, 0, 1, 0.25));
+readPlayerControls(uprightBanked, 0.016);
+assert.ok(uprightBanked.inRoll > 0.1, `Expected gentle upright auto-level, got ${uprightBanked.inRoll}`);
+
+// ---------------------------------------------------------------------------
+// 2. Issue #28: Clean reset of mouse steering, fire & keys on blur / mouseleave
+// ---------------------------------------------------------------------------
+inputOpts.controlMode = 'mousejoy';
+canvas.dispatch('mousemove', { clientX: 900, clientY: 500 });
+canvas.dispatch('mousedown', { button: 0 });
+canvas.dispatch('mousedown', { button: 2 });
+win.dispatch('keydown', { code: 'KeyD', preventDefault() {} });
+win.dispatch('keydown', { code: 'Space', preventDefault() {} });
+
+let ms = getMouseState();
+assert.ok(ms.mjX > 0.5 && ms.mjY > 0.5 && ms.mouseDownL && ms.mouseDownR);
+assert.equal(keys['KeyD'], true);
+
+win.dispatch('blur');
+ms = getMouseState();
+assert.equal(ms.mjX, 0);
+assert.equal(ms.mjY, 0);
+assert.equal(ms.mouseNdcX, 0);
+assert.equal(ms.mouseNdcY, 0);
+assert.equal(ms.mousePxX, 500);
+assert.equal(ms.mousePxY, 300);
+assert.equal(ms.mouseDownL, false);
+assert.equal(ms.mouseDownR, false);
+assert.equal(keys['KeyD'], false);
+assert.equal(keys['Space'], false);
+
+// mouseleave resets mouse steering & fire when NOT in Pointer Lock
+canvas.dispatch('mousemove', { clientX: 950, clientY: 100 });
+canvas.dispatch('mousedown', { button: 0 });
+canvas.dispatch('mouseleave');
+ms = getMouseState();
+assert.equal(ms.mjX, 0);
+assert.equal(ms.mjY, 0);
+assert.equal(ms.mouseNdcX, 0);
+assert.equal(ms.mouseNdcY, 0);
+assert.equal(ms.mouseDownL, false);
+
+// mouseleave does NOT reset while Pointer Lock is active on canvas
+doc.pointerLockElement = canvas;
+canvas.dispatch('mousemove', { clientX: 950, clientY: 100 });
+canvas.dispatch('mousedown', { button: 0 });
+canvas.dispatch('mouseleave');
+ms = getMouseState();
+assert.ok(ms.mjX > 0.5, 'Pointer Lock mouseleave should preserve stick state');
+assert.equal(ms.mouseDownL, true, 'Pointer Lock mouseleave should preserve fire state');
+doc.pointerLockElement = null;
+win.dispatch('blur');
+
+// ---------------------------------------------------------------------------
+// 3. Issue #26: Primary fire (LMB / Space) fallback to cannons on cannon-only aircraft
+// ---------------------------------------------------------------------------
+inputOpts.controlMode = 'mouseaim';
+const me262 = makePlane({ mgAmmo: 0, cannonAmmo: 400 });
+const bf109 = makePlane({ mgAmmo: 1000, cannonAmmo: 200 });
+
+// LMB on cannon-only aircraft fires cannons
+canvas.dispatch('mousedown', { button: 0 });
+readPlayerControls(me262, 0.016);
+assert.equal(me262.fireCannon, true, 'LMB should fire cannons on cannon-only aircraft');
+assert.equal(me262.fireMG, false, 'LMB should not set fireMG on cannon-only aircraft');
+
+// LMB on mixed-armament aircraft fires only MGs
+readPlayerControls(bf109, 0.016);
+assert.equal(bf109.fireMG, true, 'LMB should fire MGs on mixed-armament aircraft');
+assert.equal(bf109.fireCannon, false, 'LMB should not fire cannons on mixed-armament aircraft');
+win.dispatch('mouseup', { button: 0 });
+
+// Space on cannon-only aircraft fires cannons
+win.dispatch('keydown', { code: 'Space', preventDefault() {} });
+readPlayerControls(me262, 0.016);
+assert.equal(me262.fireCannon, true, 'Space should fire cannons on cannon-only aircraft');
+assert.equal(me262.fireMG, false);
+
+// Space on mixed-armament aircraft fires only MGs
+readPlayerControls(bf109, 0.016);
+assert.equal(bf109.fireMG, true);
+assert.equal(bf109.fireCannon, false);
+win.dispatch('keyup', { code: 'Space' });
+
+// RMB / KeyX still fire cannons on mixed-armament aircraft
+canvas.dispatch('mousedown', { button: 2 });
+readPlayerControls(bf109, 0.016);
+assert.equal(bf109.fireMG, false);
+assert.equal(bf109.fireCannon, true);
+win.dispatch('mouseup', { button: 2 });
+
+console.log('PASS: mouse-aim inverted bank normalization (#27), blur/mouseleave reset (#28), cannon-only primary fire (#26)');

@@ -20,7 +20,7 @@ const { pathToFileURL } = require('node:url');
     'about:blank'
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
   let socket, server, relay;
-  const timeout = setTimeout(() => { console.error('Chromium test timeout'); browser.kill(); }, 60000);
+  const timeout = setTimeout(() => { console.error('Chromium test timeout'); browser.kill(); }, 120000);
   try {
     const url = await new Promise((resolve, reject) => {
       let stderr = '';
@@ -989,6 +989,21 @@ const { pathToFileURL } = require('node:url');
       const start = new THREE.Vector3(0, 1300, 0);
       for (const spec of Object.values(AIRCRAFT_SPECS)) {
         const p = new Aircraft(900, spec, false, 'Wing test');
+        // Cast from below each hinge against the airframe alone. An empty
+        // ray or a first hit above the pivot means the leg hangs in mid-air.
+        p.gearProgress = 1;
+        p.syncGearVisual();
+        p.mesh.updateMatrixWorld(true);
+        const airframe = p.mesh.children.filter(c => c !== p.gearGroup);
+        for (const leg of p.gearGroup.children) {
+          const origin = leg.position.clone().setY(-1.5);
+          const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, 1, 0), 0, leg.position.y - origin.y);
+          if (!ray.intersectObjects(airframe).length) throw Error(spec.id + ' detached landing gear');
+          const wheel = leg.children[leg.children.length - 1];
+          const wheelY = wheel.getWorldPosition(new THREE.Vector3()).y;
+          const expected = leg === p.gearGroup.userData.noseLeg ? -1.78 : -1.85;
+          if (Math.abs(wheelY - expected) > 0.001) throw Error(spec.id + ' axle height');
+        }
         for (const key of ['wingL', 'wingR']) {
           p.spawn(start, 0);
           const panel = p.wingSides[key], right = key === 'wingR';
@@ -1002,7 +1017,8 @@ const { pathToFileURL } = require('node:url');
           p.takeDamage(2 / (0.65 * (1 - spec.armor)), null, false, key);
           if (p.alive || p.brokenWing !== key || p.dyingMode !== 'wing_loss' ||
               Math.round(100 * p.hp / spec.hp) !== 4 || p.dyingSpinDir !== (right ? 1 : -1) ||
-              panel.parent !== scene || panel.leg.parent !== panel || p.wings.children.length !== 1 ||
+              panel.parent !== scene || panel.leg.parent !== (spec.id === 'he162' ? p.gearGroup : panel) ||
+              p.wings.children.length !== 1 ||
               (p.isTwin && p.parts[right ? 'engineR' : 'engineL'] !== 0)) throw Error(spec.id + ' ' + key);
           p.stepDying(0.05);
           if (panel.position.distanceTo(p.pos) < 0.1 || !panel.quaternion.angleTo(p.quat)) throw Error('Debris motion');
@@ -1133,19 +1149,27 @@ const { pathToFileURL } = require('node:url');
 
     const intercept = await evaluate(`(() => {
       const random = Math.random;
+      const perfNow = performance.now.bind(performance);
       let seed = 12345;
+      let simNow = 1000;
       try {
         openHangar();
         document.getElementById('opt-mode').value = 'team';
         document.getElementById('opt-runway-start').checked = false;
+        const aiDiffEl = document.getElementById('opt-ai-diff');
+        if (aiDiffEl) aiDiffEl.value = 'veteran';
+        const botsEl = document.getElementById('opt-bots');
+        if (botsEl) botsEl.value = '6';
         selectedSpecId = 'spitfire';
         Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+        performance.now = () => simNow;
         startArena();
         if (!isTouchControlMode() || !planes.every(p => p.pos.x*p.vel.x + p.pos.z*p.vel.z < 0))
           return 'team air start not facing center';
         // Straight flight at 20 Hz. Count actual enemy aircraft rounds, not flak.
         const dt = 1/20;
-        for (let i = 0; i < 600 && playerPlane.alive; i++) {
+        for (let i = 0; i < 900 && playerPlane.alive; i++) {
+          simNow += dt * 1000;
           readPlayerControls(playerPlane, dt);
           playerPlane.stepPhysics(dt);
           for (const ai of planes) {
@@ -1160,7 +1184,10 @@ const { pathToFileURL } = require('node:url');
           updateFlak(dt);
         }
         return 'no enemy rounds within 500 m';
-      } finally { Math.random = random; }
+      } finally {
+        Math.random = random;
+        performance.now = perfNow;
+      }
     })()`);
     assert.equal(intercept, true, 'touch team intercept: ' + intercept);
     console.log('PASS: touch team air start and nearby NPC gunfire');

@@ -39,6 +39,14 @@ const path = require('node:path');
         updateAI(a,1/60);
         check(a.airfieldPlan.phase==='goAround','go around');
         v.onGround=false;
+        // Otherwise stable, but too close to the threshold without down-lock.
+        a.pos.set(af.x,af.y+30,af.z+410);
+        a.airfieldPlan.phase='final';
+        a.speed=a.spec.stallSpeed*1.3;
+        a.gearDown=true;
+        a.gearProgress=0.95;
+        updateAirfieldPilot(a);
+        check(a.airfieldPlan.phase==='goAround','go around with unlocked gear');
         park(u,0,0);
         check(!runwayAvailable(af,a),'blocked centerline');
         p.side=af.side;
@@ -60,6 +68,38 @@ const path = require('node:path');
         p.hp=hp;
         p.stepPhysics(1/60);
         check(!p.repairing && p.hp===hp,'enemy runway');
+        u.onGround=false;
+        const roll=(z=120)=>{
+          park(a,0,z);
+          a.airfieldPlan={af,phase:'takeoff'};
+          a.speed=40;
+          updateAirfieldPilot(a);
+        };
+        park(p,25,0);
+        roll();
+        check(a.throttle===1 && a.wep,'shoulder must not interrupt takeoff');
+        park(p,0,80);
+        roll(180);
+        check(a.throttle===0 && a.airfieldPlan.phase==='takeoff','hold near threshold without backtracking');
+        park(p,0,0);
+        roll();
+        check(a.throttle===0 && !a.wep,'brake for centerline obstruction');
+        park(p,25,0); // Clearing early must not restart a shortened roll.
+        for(let i=0;i<600 && a.speed>=10;i++) {
+          a.stepPhysics(1/60);
+          updateAirfieldPilot(a);
+        }
+        check(a.alive && a.speed<10 && a.airfieldPlan.phase==='taxi','backtrack after aborted takeoff');
+        for(let i=0;i<60*90 && a.alive && a.onGround && a.airfieldPlan.phase!=='takeoff';i++) {
+          updateAirfieldPilot(a);
+          a.stepPhysics(1/60);
+        }
+        check(a.airfieldPlan.phase==='takeoff' && a.pos.z-af.z>210,'restart from threshold');
+        for(let i=0;i<60*30 && a.alive && a.onGround;i++) {
+          updateAirfieldPilot(a);
+          a.stepPhysics(1/60);
+        }
+        check(a.alive && !a.onGround,'take off past parked aircraft');
         gameActive=false;
         return [['traffic & service','OK','']];
       }
@@ -88,7 +128,7 @@ const path = require('node:path');
           }
           last=phase;
           if (!phase) {
-            done=!a.onGround && !a.gearDown && a.hp===a.spec.hp && a.parts.wingL===100 &&
+            done=!a.onGround && a.gearDown===!!a.spec.fixedGear && a.hp===a.spec.hp && a.parts.wingL===100 &&
               a.parts.engine===100 && a.mgAmmo===a.spec.mgAmmo && a.cannonAmmo===a.spec.cannonAmmo;
             break;
           }

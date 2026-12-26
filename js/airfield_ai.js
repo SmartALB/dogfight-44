@@ -37,7 +37,7 @@ function runwayAvailable(af, self) {
     }
     // Reserve the entire strip from final approach through departure.
     const r = p.airfieldPlan;
-    if (r?.af === af && ['final','service','taxi','turn','takeoff','climb'].includes(r.phase)) return false;
+    if (r?.af === af && ['final','service','taxi','turn','takeoff','abort','climb'].includes(r.phase)) return false;
   }
   return true;
 }
@@ -75,7 +75,12 @@ function returnThreat(ai, r) {
 function groundPilot(ai, r, x, z, heading) {
   ai.inRoll = ai.inPitch = ai.inYaw = ai.throttle = 0;
   ai.wep = false;
-  if (!['taxi','turn','takeoff'].includes(r.phase)) r.phase = 'service';
+  if (!['taxi','turn','takeoff','abort'].includes(r.phase)) r.phase = 'service';
+  // Finish braking even if the obstacle clears before we stop.
+  if (r.phase === 'abort') {
+    if (ai.speed >= 10) return;
+    r.phase = 'taxi';
+  }
   if (r.phase === 'service') {
     if (ai.speed > 0 || ai.serviceDeficit > 0) return;
     // Backtrack to the threshold to leave enough takeoff roll for jets.
@@ -85,8 +90,13 @@ function groundPilot(ai, r, x, z, heading) {
   for (const other of planes) {
     if (other === ai || !other.alive || !other.onGround) continue;
     if (getAirfieldAt(other.pos.x, other.pos.z) !== r.af) continue;
-    const ahead = (other.pos.x - ai.pos.x) * runwayNose.x + (other.pos.z - ai.pos.z) * runwayNose.z;
-    if (ahead > 0 && ai.pos.distanceTo(other.pos) < 28 + ai.speed * ai.speed / 14) return;
+    const ox = other.pos.x - ai.pos.x, oz = other.pos.z - ai.pos.z;
+    const ahead = ox * runwayNose.x + oz * runwayNose.z;
+    const lateral = Math.abs(ox * runwayNose.z - oz * runwayNose.x);
+    if (ahead > 0 && lateral < 18 && ai.pos.distanceTo(other.pos) < 28 + ai.speed * ai.speed / 14) {
+      if (r.phase === 'takeoff' && z < 180) r.phase = 'abort';
+      return;
+    }
   }
   ai.flaps = true;
   let error;
@@ -144,7 +154,9 @@ function updateAirfieldPilot(ai) {
   if (r.phase === 'final') {
     const unstable = distance < 700 && (Math.abs(x) > 80 || Math.abs(heading) > 0.35 ||
       h > 180 || speed > ai.spec.stallSpeed * 2.35);
-    if (!runwayAvailable(af, ai) || unstable || distance < -160 ||
+    // A late final must not land on partially extended gear.
+    const gearLate = distance < 220 && !ai.gearLocked;
+    if (!runwayAvailable(af, ai) || unstable || gearLate || distance < -160 ||
         (distance < 220 && (Math.abs(x) > 26 || Math.abs(ai.rollAngle) > 0.36 || h > 65))) {
       r.phase = 'goAround';
     }
@@ -172,7 +184,7 @@ function updateAirfieldPilot(ai) {
   ai.gearDown = !!ai.spec.fixedGear || final || (climb && h < 15);
   ai.flaps = final || (climb && speed < approachSpeed * 1.2);
   ai.wep = climb && ai.engineTemp < 104;
-  const drag = ai.spec.dragCoeff + (ai.flaps ? 0.00055 : 0) + (ai.gearDown && !ai.spec.fixedGear ? 0.00065 : 0);
+  const drag = ai.spec.dragCoeff + (ai.flaps ? 0.00055 : 0) + (ai.spec.fixedGear ? 0 : 0.00065 * ai.gearProgress);
   ai.throttle = climb ? 1 : runwayClamp((drag * speed * speed + 1 + (targetSpeed - speed) * 0.9) /
     (ai.spec.thrust * Math.max(0.1, ai.enginePower)), 0, 1);
   const error = runwayAngle(course - heading);

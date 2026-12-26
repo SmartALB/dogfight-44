@@ -10,10 +10,14 @@ done
 
 echo "==> Running pure-Node unit tests"
 node tests/flak-sirens.cjs
+node tests/head-on.cjs
+node tests/input-controls.cjs
+node tests/matchups.cjs
 node tests/shot-budget.cjs
 node tests/nostr-shots.cjs
 node tests/nostr-limits.cjs
 node tests/nostr-lobby.cjs
+node tests/markings.cjs
 
 echo "==> Checking i18n DE/EN key parity (js/i18n.js)"
 node -e '

@@ -14,6 +14,8 @@ rm -f "$OUT_ZIP"
     index.html \
     three.min.js \
     wilhelm.mp3 \
+    tire-screech.mp3 \
+    audio \
     css \
     js \
     icons \

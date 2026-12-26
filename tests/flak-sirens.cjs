@@ -36,6 +36,12 @@ vm.runInContext(`
     airfieldName: 'Flieger Ost', turretGroup: { visible: true }, craterMesh: { visible: false }
   });
   const fb = battery();
+  const scene = new THREE.Scene();
+  fireFlakTracer(fb, new THREE.Vector3(500, 100, 0));
+  const initialVelocity = projectiles[0].vel.clone();
+  fireFlakTracer(fb, new THREE.Vector3(0, 100, 500));
+  assert.ok(projectiles[0].vel.equals(initialVelocity), 'new flak shot must not redirect an airborne tracer');
+  assert.notEqual(projectiles[0].vel, projectiles[1].vel, 'drag and gravity need independent velocities');
   damageFlakBattery(fb, 50, attacker);
 `, context);
 assert.equal(requests.length, 0, 'non-lethal hits do not mine');
