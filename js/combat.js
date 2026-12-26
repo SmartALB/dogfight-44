@@ -703,7 +703,7 @@ function fireFlakTracer(fb, targetPos) {
 
   const mesh = createTracerMesh(fb.side, false);
   const pos = _flakMuzzle.clone();
-  const vel = dir.multiplyScalar(FLAK_LIGHT_SPEED);
+  const vel = dir.clone().multiplyScalar(FLAK_LIGHT_SPEED);
   mesh.position.copy(pos);
   mesh.lookAt(pos.x + vel.x, pos.y + vel.y, pos.z + vel.z);
   scene.add(mesh);
