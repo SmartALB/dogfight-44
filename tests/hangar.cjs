@@ -989,6 +989,21 @@ const { pathToFileURL } = require('node:url');
       const start = new THREE.Vector3(0, 1300, 0);
       for (const spec of Object.values(AIRCRAFT_SPECS)) {
         const p = new Aircraft(900, spec, false, 'Wing test');
+        // Cast from below each hinge against the airframe alone. An empty
+        // ray or a first hit above the pivot means the leg hangs in mid-air.
+        p.gearProgress = 1;
+        p.syncGearVisual();
+        p.mesh.updateMatrixWorld(true);
+        const airframe = p.mesh.children.filter(c => c !== p.gearGroup);
+        for (const leg of p.gearGroup.children) {
+          const origin = leg.position.clone().setY(-1.5);
+          const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, 1, 0), 0, leg.position.y - origin.y);
+          if (!ray.intersectObjects(airframe).length) throw Error(spec.id + ' detached landing gear');
+          const wheel = leg.children[leg.children.length - 1];
+          const wheelY = wheel.getWorldPosition(new THREE.Vector3()).y;
+          const expected = leg === p.gearGroup.userData.noseLeg ? -1.78 : -1.85;
+          if (Math.abs(wheelY - expected) > 0.001) throw Error(spec.id + ' axle height');
+        }
         for (const key of ['wingL', 'wingR']) {
           p.spawn(start, 0);
           const panel = p.wingSides[key], right = key === 'wingR';
@@ -1002,7 +1017,8 @@ const { pathToFileURL } = require('node:url');
           p.takeDamage(2 / (0.65 * (1 - spec.armor)), null, false, key);
           if (p.alive || p.brokenWing !== key || p.dyingMode !== 'wing_loss' ||
               Math.round(100 * p.hp / spec.hp) !== 4 || p.dyingSpinDir !== (right ? 1 : -1) ||
-              panel.parent !== scene || panel.leg.parent !== panel || p.wings.children.length !== 1 ||
+              panel.parent !== scene || panel.leg.parent !== (spec.id === 'he162' ? p.gearGroup : panel) ||
+              p.wings.children.length !== 1 ||
               (p.isTwin && p.parts[right ? 'engineR' : 'engineL'] !== 0)) throw Error(spec.id + ' ' + key);
           p.stepDying(0.05);
           if (panel.position.distanceTo(p.pos) < 0.1 || !panel.quaternion.angleTo(p.quat)) throw Error('Debris motion');

@@ -2228,6 +2228,8 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
   const wingY = spec.dorsalJet ? 0.34 : id === 'n1k1' ? 0 : -0.34;
   const wingZ = id === 'corsair' ? -0.75 : -0.45;
   const dihedral = spec.dorsalJet ? 0.02 : (id === 'bf109' || id === 'spitfire' ? 0.095 : 0.065);
+  const innerWingY = id === 'corsair' ? wingY + 0.14 : wingY;
+  const innerAngle = id === 'corsair' ? -0.30 : dihedral;
 
   const wingBottomMat = (isBareMetal || isGlossyNavy) ? bodyMat : bellyMat;
   const wingPaint = mat => spec.invasionStripes
@@ -2239,7 +2241,7 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
       // Unmistakable F4U-1D Inverted Gull Wing!
       const innerLen = 2.25;
       const outerLen = halfSpan - innerLen;
-      const anhedral = 0.30; // steep -17 deg downward inner wing
+      const anhedral = -innerAngle; // steep -17 deg downward inner wing
       const outerDih = 0.22; // crisp +12.5 deg upward outer wing
 
       const inSh = new THREE.Shape();
@@ -2249,7 +2251,7 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
       inSh.lineTo(0, -1.12);
       inSh.closePath();
       const inWing = createExtrudedWingMesh(inSh, 0.18, bodyMat, wingBottomMat);
-      inWing.position.set(0, wingY + 0.14, wingZ);
+      inWing.position.set(0, innerWingY, wingZ);
       inWing.rotation.z = -s * anhedral;
       panel.add(inWing);
 
@@ -2261,7 +2263,7 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
       outSh.lineTo(0, -1.00);
       outSh.closePath();
       const outWing = createExtrudedWingMesh(outSh, 0.15, bodyMat, wingBottomMat);
-      outWing.position.set(s * innerLen * Math.cos(anhedral), wingY + 0.14 - innerLen * Math.sin(anhedral), wingZ);
+      outWing.position.set(s * innerLen * Math.cos(anhedral), innerWingY - innerLen * Math.sin(anhedral), wingZ);
       outWing.rotation.z = s * outerDih;
       panel.add(outWing);
       panel.skin = outWing;
@@ -2725,44 +2727,54 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
   });
 
   // -------------------------------------------------------------------------
-  // 7. RETRACTABLE 3D LANDING GEAR (toggled via L key; animates smoothly)
+  // 7. RETRACTABLE 3D LANDING GEAR (G)
   // -------------------------------------------------------------------------
   const gearGroup = new THREE.Group();
   const isTricycle = (id === 'p38' || id === 'me262' || id === 'he162' || id === 'meteor' || id === 'p39');
   const strutMat = new THREE.MeshStandardMaterial({ color: 0x8e969e, roughness: 0.4, metalness: 0.72 });
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x181a1c, roughness: 0.9, metalness: 0.08 });
-  const mainX = spec.twinEngine ? 2.45 : 1.75;
+  const fuselageMount = id === 'he162';
+  const mainX = fuselageMount ? 0.34 : spec.twinEngine ? 2.45 : 1.75;
   const mainZ = isTricycle ? 0.35 : -1.05;
-  const hingeY = -0.35;
+  // Embed the pivot in the local wing section, not at a universal height.
+  // The He 162 mounts below its high wing, on the sides of the belly.
+  const hingeY = fuselageMount ? -0.30 : spec.twinEngine ? -0.35
+    : innerWingY + mainX * Math.tan(innerAngle);
+  const splay = fuselageMount ? Math.atan2(0.78, hingeY + 1.85) : 0;
+  const axleDistance = (hingeY + 1.85) / Math.cos(splay);
   const legs = [];
   for (const s of [-1, 1]) {
     const leg = sideWing(s).leg = new THREE.Group();
     leg.position.set(s * mainX, hingeY, mainZ);
     leg.userData.side = s;
+    leg.userData.fuselageMount = fuselageMount;
+    leg.userData.splay = s * splay;
+    leg.rotation.z = leg.userData.splay;
     gearGroup.add(leg);
     legs.push(leg);
-    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 1.55, 8), strutMat);
-    strut.position.set(0, -1.12 - hingeY, 0);
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, axleDistance + 0.06, 8), strutMat);
+    strut.position.y = -axleDistance / 2;
     leg.add(strut);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.15, 0.45), bellyMat);
-    door.position.set(s * 0.14, -0.95 - hingeY, 0);
+    const doorLength = axleDistance - 0.35;
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.08, doorLength, 0.45), bellyMat);
+    door.position.set(s * 0.09, -doorLength / 2, 0);
     leg.add(door);
     const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 12), tireMat);
-    tire.rotation.z = Math.PI / 2;
-    tire.position.set(-s * 0.12, -1.85 - hingeY, 0);
+    tire.rotation.z = Math.PI / 2 - leg.userData.splay;
+    tire.position.set(-s * 0.10 * Math.cos(splay), -axleDistance + 0.10 * Math.sin(splay), 0);
     leg.add(tire);
   }
   let noseLeg = null;
   if (isTricycle) {
     noseLeg = new THREE.Group();
-    noseLeg.position.set(0, hingeY, -2.85);
+    noseLeg.position.set(0, -0.35, -2.85);
     gearGroup.add(noseLeg);
     const noseStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 1.45, 8), strutMat);
-    noseStrut.position.set(0, -1.08 - hingeY, 0);
+    noseStrut.position.set(0, -1.08 - noseLeg.position.y, 0);
     noseLeg.add(noseStrut);
     const noseTire = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.18, 10), tireMat);
     noseTire.rotation.z = Math.PI / 2;
-    noseTire.position.set(0, -1.78 - hingeY, 0);
+    noseTire.position.set(0, -1.78 - noseLeg.position.y, 0);
     noseLeg.add(noseTire);
   }
   gearGroup.userData.legs = legs;
