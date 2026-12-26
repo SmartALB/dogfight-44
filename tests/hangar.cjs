@@ -908,6 +908,29 @@ const { pathToFileURL } = require('node:url');
         fs.writeFileSync(process.env.SCREENSHOT.replace(/\.png$/, '-mobile.png'), Buffer.from(shot.data, 'base64'));
       }
     }
+    assert.ok(await evaluate(`(() => {
+      const original = window.confirm;
+      const toggle = document.getElementById('book-persist');
+      const key = 'dogfight44_logbook_v1';
+      document.getElementById('book-open').click();
+      try {
+        if (toggle.checked || localStorage.getItem(key)) return false;
+        toggle.click();
+        if (!toggle.checked || !localStorage.getItem(key)) return false;
+        window.confirm = () => false;
+        toggle.click();
+        if (!toggle.checked || !localStorage.getItem(key)) return false;
+        window.confirm = () => true;
+        toggle.click();
+        if (toggle.checked || localStorage.getItem(key)) return false;
+        toggle.click();
+        document.getElementById('book-delete').click();
+        return !toggle.checked && !localStorage.getItem(key) && logbook.summary().rank === 0;
+      } finally {
+        window.confirm = original;
+        document.getElementById('book').close();
+      }
+    })()`), 'logbook opt-in, cancellation, revocation and deletion');
     await evaluate(`document.getElementById('opt-mode').value='team'; syncModeOptionVisibility(); document.getElementById('menu-overlay').scrollTop=0`);
     await viewport(1440, 1080);
     if (process.env.SCREENSHOT) {

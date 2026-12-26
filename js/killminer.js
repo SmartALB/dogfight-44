@@ -5,7 +5,7 @@
    ============================================================================ */
 const killMiner = {
   available: false,
-  enabled: true,
+  enabled: false,
   preset: (() => {
     try {
       const v = localStorage.getItem('dogfight44_km_preset');
