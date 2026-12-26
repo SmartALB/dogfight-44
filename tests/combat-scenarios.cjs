@@ -412,10 +412,16 @@ const { pathToFileURL } = require('node:url');
             p.stepGear(gearRetractTime / 4);
             check(p.gearProgress === 0.25, id + ' reverse in place');
             p.gearDown = true;
+            const shortLock = id === 'me262' || id === 'he162';
+            p.stepGear(gearExtendTime * 0.72);
+            check(sound.gearClips.get(gearType).audio.paused === shortLock, id + ' drive at 97%');
+            check(sound.gearClips.get('lock-short').audio.paused, id + ' no premature down-lock');
             p.stepGear(gearExtendTime);
             check(p.gearLocked, id + ' down and locked');
+            check(!sound.gearClips.get(shortLock ? 'lock-short' : 'lock').audio.paused, id + ' down-lock clip');
             p.gearDown = false;
             p.stepGear(gearRetractTime);
+            check(!sound.gearClips.get('lock').audio.paused, id + ' normal up-lock');
             check(!p.gearLocked && p.gearProgress === 0, id + ' stowed');
           }
           p.fireMG = true;

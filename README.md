@@ -141,4 +141,4 @@ Dedicated to the **Air Attack** communities of the early 2000s and their famous 
   - Hydraulic: [hydraulics](https://freesound.org/people/nuckan/sounds/212941/) by nuckan (forklift).
   - Electric: [Electric Screwdriver](https://freesound.org/people/Tim_Verberne/sounds/504962/) by Tim_Verberne.
   - Pneumatic: [Pressure Hiss](https://freesound.org/people/unfa/sounds/211096/) by unfa (compressor).
-  - Lock: [Metallic clunk](https://freesound.org/people/michael_grinnell/sounds/512475/) by michael_grinnell.
+  - Lock and short down-lock (Me 262 and He 162): [Metallic clunk](https://freesound.org/people/michael_grinnell/sounds/512475/) by michael_grinnell.

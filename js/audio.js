@@ -205,7 +205,7 @@ class SoundEngine {
     if (!AC) return;
     this.ctx = new AC();
     this.started = true;
-    for (const name of ['unlock', 'lock', 'hydraulic', 'electric', 'pneumatic']) {
+    for (const name of ['unlock', 'lock', 'lock-short', 'hydraulic', 'electric', 'pneumatic']) {
       this.loadGearClip(name);
     }
     // Native audio also works when index.html is opened directly via file://.
@@ -449,9 +449,14 @@ class SoundEngine {
 
   updateGear(spec, down, before, progress) {
     if (!this.started || this.muted || spec.fixedGear || before === progress) return;
+    const shortDownLock = down && (spec.id === 'me262' || spec.id === 'he162');
     if (progress === Number(down)) {
       this.stopGear();
-      this.playGearClip('lock', 0.85);
+      this.playGearClip(shortDownLock ? 'lock-short' : 'lock', 0.85);
+    } else if (shortDownLock && progress >= 0.96) {
+      // Smoothstep leaves <0.5° of leg rotation. Silence the drive, but
+      // keep the latch tied to actual down-lock, even after pause or reversal.
+      if (this.gearDirection !== null) this.stopGear();
     } else if (this.gearDirection !== down) {
       this.stopGear();
       if (before === 0 || before === 1) this.playGearClip('unlock', 0.95);
