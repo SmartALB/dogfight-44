@@ -185,7 +185,10 @@ const arenaFlight = (() => {
     return -1;
   }
 
-  function addRemotePlane(s, id, specId, callsign, team, kills, life, proof) {
+  const packMarkings = m => (typeof serializeAircraftMarkings === 'function' ? serializeAircraftMarkings(m) : null);
+  const unpackMarkings = raw => (typeof parseAircraftMarkings === 'function' ? parseAircraftMarkings(raw) : null);
+
+  function addRemotePlane(s, id, specId, callsign, team, kills, life, proof, markings) {
     if (!Object.hasOwn(AIRCRAFT_SPECS, specId)) return null;
     let peer = s.peers.get(id);
     if (!peer) {
@@ -201,17 +204,20 @@ const arenaFlight = (() => {
       if (idx >= 0) planes.splice(idx, 1);
     }
     if (proof) peer.proof = proof;
+    const cleanMarkings = unpackMarkings(markings);
     // Slot 0 is the host. Its local "YOU (...)" is not a guest-facing identity.
     const spec = AIRCRAFT_SPECS[specId];
     const cleanCallsign = peer.proof ? callsign : (typeof pilotID !== 'undefined' ? pilotID.clean(callsign) : '');
     const name = cleanCallsign || (id === 0 ? `Pilot 1 (${spec.name})` : `Pilot ${id + 1}`);
-    const plane = new Aircraft(id + 10, spec, false, name);
+    const plane = new Aircraft(id + 10, spec, false, name, cleanMarkings);
     plane.verifiedPilot = !!peer.proof;
     if (peer.plane) playerPlane.replaceWingAttacker(peer.plane, plane);
     plane.side = s.mode === 'team' ? team : (team === 'axis' ? 'axis' : 'allied');
     plane.kills = kills || 0;
+    if (typeof plane.syncVictoryMarks === 'function') plane.syncVictoryMarks();
     spawnAtSlot(plane, id, s.mode, team);
     peer.plane = plane;
+    peer.markings = cleanMarkings;
     peer.team = team;
     peer.life = life || 0;
     if (s.data) peer.motion = new ArenaMotion();
@@ -268,12 +274,16 @@ const arenaFlight = (() => {
     display();
   }
 
-  function applySpawn(s, peerId, life, specId) {
+  function applySpawn(s, peerId, life, specId, rawMarkings) {
     const peer = s.peers.get(peerId);
     if (!peer || !peer.plane || peer.plane.alive || life !== peer.life + 1) return;
     peer.life = life;
-    if (typeof specId === 'string' && Object.hasOwn(AIRCRAFT_SPECS, specId) && specId !== peer.plane.spec.id) {
-      addRemotePlane(s, peerId, specId, peer.plane.callsign, peer.team, peer.plane.kills, life);
+    const nextSpecId = (typeof specId === 'string' && Object.hasOwn(AIRCRAFT_SPECS, specId)) ? specId : peer.plane.spec.id;
+    const nextMarkings = rawMarkings !== undefined ? unpackMarkings(rawMarkings) : peer.markings;
+    const markingsChanged = typeof markingsKey === 'function'
+      && markingsKey(nextMarkings) !== markingsKey(peer.markings);
+    if (nextSpecId !== peer.plane.spec.id || markingsChanged) {
+      addRemotePlane(s, peerId, nextSpecId, peer.plane.callsign, peer.team, peer.plane.kills, life, peer.proof, nextMarkings);
       return;
     }
     spawnAtSlot(peer.plane, peerId, s.mode, peer.team);
@@ -348,11 +358,12 @@ const arenaFlight = (() => {
           if (nick) sender.callsign = nick;
         }
         sender.wideShots = s.data && pkt[3] === 'shots96';
-        addRemotePlane(s, fromId, pkt[1], sender.callsign, sender.team, 0, 0);
+        const guestMarkings = unpackMarkings(pkt[5]);
+        addRemotePlane(s, fromId, pkt[1], sender.callsign, sender.team, 0, 0, null, guestMarkings);
         notify('joined', sender.callsign);
         // Only live arrivals carry this flag, not the initial roster sent on welcome.
         broadcastCombat(s, ['join', fromId, pkt[1], sender.callsign, sender.team, 0, 0, true,
-          0, false, sender.proof, sender.proof && sender.pub], fromId);
+          0, false, sender.proof, sender.proof && sender.pub, packMarkings(guestMarkings)], fromId);
         s.signaling?.setPlayers(activeCount(s));
         s.lobby?.setPlayers(activeCount(s));
         return;
@@ -382,9 +393,12 @@ const arenaFlight = (() => {
         applyDown(s, fromId, victimLife, attackerId, cause);
         broadcastCombat(s, ['down', fromId, victimLife, attackerId, cause], fromId);
       } else if (type === 'spawn') {
-        const [, life, specId] = pkt;
-        applySpawn(s, fromId, life, specId);
-        broadcastCombat(s, ['spawn', fromId, life, specId], fromId);
+        const [, life, specId, rawMarkings] = pkt;
+        const safeMarkings = rawMarkings !== undefined ? packMarkings(unpackMarkings(rawMarkings)) : null;
+        applySpawn(s, fromId, life, specId, rawMarkings !== undefined ? safeMarkings : undefined);
+        const out = ['spawn', fromId, life, specId];
+        if (safeMarkings) out.push(safeMarkings);
+        broadcastCombat(s, out, fromId);
       } else if (type === 'flak') {
         const [, idx, hp, alert] = pkt;
         if (Number.isInteger(idx) && Number.isFinite(hp) && Number.isFinite(alert) && typeof syncFlakBattery === 'function') {
@@ -413,7 +427,7 @@ const arenaFlight = (() => {
       notify('selfJoined');
       display();
     } else if (type === 'join') {
-      const [, peerId, specId, callsign, team, kills, life, live, marks, down, proof, pub] = pkt;
+      const [, peerId, specId, callsign, team, kills, life, live, marks, down, proof, pub, rawMarkings] = pkt;
       if (peerId === s.myId || s.peers.has(peerId)) return;
       if (s.data && (!Number.isInteger(peerId) || peerId < 0 || peerId >= s.max)) return;
       let label = typeof pilotID !== 'undefined' ? pilotID.clean(callsign) : '';
@@ -421,7 +435,7 @@ const arenaFlight = (() => {
         label = pilotID.verified(proof, s.host, s.expires, peerId === 0 ? s.host : pub);
         if (!label || (peerId !== 0 && pub === s.host)) return stop('signer');
       }
-      const peer = addRemotePlane(s, peerId, specId, label, team, kills, life, proof);
+      const peer = addRemotePlane(s, peerId, specId, label, team, kills, life, proof, rawMarkings);
       if (peer) {
         peer.plane.applyWingMarks(marks);
         if (down) {
@@ -449,8 +463,8 @@ const arenaFlight = (() => {
       const [, victimId, victimLife, attackerId, cause] = pkt;
       if (victimId !== s.myId) applyDown(s, victimId, victimLife, attackerId, cause);
     } else if (type === 'spawn') {
-      const [, peerId, life, specId] = pkt;
-      if (peerId !== s.myId) applySpawn(s, peerId, life, specId);
+      const [, peerId, life, specId, rawMarkings] = pkt;
+      if (peerId !== s.myId) applySpawn(s, peerId, life, specId, rawMarkings);
     } else if (type === 'flak') {
       const [, idx, hp, alert] = pkt;
       if (Number.isInteger(idx) && Number.isFinite(hp) && Number.isFinite(alert) && typeof syncFlakBattery === 'function') {
@@ -578,11 +592,11 @@ const arenaFlight = (() => {
           sendChannel(combatCh, welcome);
           const hostLabel = s.identity || (typeof pilotID !== 'undefined' ? pilotID.nickname : '');
           sendChannel(combatCh, ['join', 0, playerPlane.spec.id, hostLabel, s.team, playerPlane.kills, s.life,
-            false, playerPlane.wingMarks, !playerPlane.alive, s.proof, s.proof && room.pub]);
+            false, playerPlane.wingMarks, !playerPlane.alive, s.proof, s.proof && room.pub, packMarkings(playerPlane.markings)]);
           for (const other of s.peers.values()) {
             if (other.id !== id && other.plane) {
               sendChannel(combatCh, ['join', other.id, other.plane.spec.id, other.plane.callsign, other.team, other.plane.kills, other.life,
-                false, other.plane.wingMarks, !other.plane.alive, other.proof, other.proof && other.pub]);
+                false, other.plane.wingMarks, !other.plane.alive, other.proof, other.proof && other.pub, packMarkings(other.plane.markings)]);
             }
           }
           if (typeof flakBatteries !== 'undefined') {
@@ -641,8 +655,10 @@ const arenaFlight = (() => {
     combatCh.onopen = () => {
       if (session !== s) return;
       const nick = !s.proof && typeof pilotID !== 'undefined' ? pilotID.nickname : '';
+      const m = packMarkings(playerPlane.markings);
       const hello = ['hello', playerPlane.spec.id, s.proof, s.data ? 'shots96' : null];
-      if (nick) hello.push(nick);
+      if (nick || m) hello.push(nick || '');
+      if (m) hello.push(m);
       sendChannel(combatCh, hello);
     };
     combatCh.onmessage = e => { if (session === s) handleCombat(s, 0, e.data); };
@@ -907,8 +923,9 @@ const arenaFlight = (() => {
     spawnAtSlot(playerPlane, s.myId, s.mode, s.team);
     s.life++;
     s.sentMarks = 0;
-    if (s.isHost) broadcastCombat(s, ['spawn', 0, s.life, playerPlane.spec.id]);
-    else sendChannel(s.hostCombat, ['spawn', s.life, playerPlane.spec.id]);
+    const m = packMarkings(playerPlane.markings);
+    if (s.isHost) broadcastCombat(s, m ? ['spawn', 0, s.life, playerPlane.spec.id, m] : ['spawn', 0, s.life, playerPlane.spec.id]);
+    else sendChannel(s.hostCombat, m ? ['spawn', s.life, playerPlane.spec.id, m] : ['spawn', s.life, playerPlane.spec.id]);
     display();
     return true;
   }
