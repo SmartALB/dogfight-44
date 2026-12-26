@@ -1058,12 +1058,15 @@ class SoundEngine {
     const atten = Math.max(0.18, Math.pow(Math.max(0, 1 - dist / 550), 1.15));
     const rate = Math.max(0.92, Math.min(1.12, 0.94 + lvl * 0.10));
 
+    const inCockpit = typeof inputOpts !== 'undefined' && inputOpts.cameraMode === 'cockpit';
+    const cockpitGain = inCockpit ? 0.48 : 1.0;
+
     if (this.tireScreechBuf) {
       const src = this.ctx.createBufferSource();
       src.buffer = this.tireScreechBuf;
       src.playbackRate.value = rate;
       const g = this.ctx.createGain();
-      g.gain.value = Math.min(0.85, 0.72 * lvl * atten);
+      g.gain.value = Math.min(0.85, 0.72 * lvl * atten * cockpitGain);
       let out = this.master;
       if (this.ctx.createStereoPanner) {
         const panner = this.ctx.createStereoPanner();
@@ -1071,12 +1074,20 @@ class SoundEngine {
         panner.connect(this.master);
         out = panner;
       }
-      src.connect(g);
+      if (inCockpit) {
+        const lpf = this.ctx.createBiquadFilter();
+        lpf.type = 'lowpass';
+        lpf.frequency.value = 1100;
+        src.connect(lpf);
+        lpf.connect(g);
+      } else {
+        src.connect(g);
+      }
       g.connect(out);
       src.start(now);
     } else if (this.tireScreech) {
       this.tireScreech.muted = this.muted;
-      this.tireScreech.volume = Math.min(0.7, Math.max(0.16, 0.62 * lvl * atten));
+      this.tireScreech.volume = Math.min(0.7, Math.max(0.08, 0.62 * lvl * atten * cockpitGain));
       this.tireScreech.playbackRate = rate;
       this.tireScreech.currentTime = 0;
       this.tireScreech.play().catch(() => {});
