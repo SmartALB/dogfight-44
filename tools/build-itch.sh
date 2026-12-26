@@ -12,6 +12,8 @@ rm -f "$OUT_ZIP"
   cd "$ROOT_DIR"
   zip -rq "$OUT_ZIP" \
     index.html \
+    privacy.html \
+    LICENSE \
     three.min.js \
     wilhelm.mp3 \
     tire-screech.mp3 \
@@ -22,6 +24,9 @@ rm -f "$OUT_ZIP"
     -x "*.DS_Store" "*~"
 )
 
+for notice in LICENSE privacy.html; do
+  unzip -p "$OUT_ZIP" "$notice" | cmp - "$ROOT_DIR/$notice"
+done
 FILE_COUNT="$(zipinfo -1 "$OUT_ZIP" | wc -l | tr -d ' ')"
 ZIP_SIZE="$(du -h "$OUT_ZIP" | cut -f1)"
 

@@ -1,9 +1,10 @@
 'use strict';
 
-const CACHE_NAME = 'dogfight44-v122';
+const CACHE_NAME = 'dogfight44-v123';
 const ASSETS = [
   './',
   './index.html',
+  './privacy.html',
   './wilhelm.mp3',
   './tire-screech.mp3',
   './audio/gear/unlock.mp3',

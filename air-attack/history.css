@@ -31,7 +31,6 @@ section, footer { padding-top: 2rem; margin-top: 2rem; border-top: 1px solid var
 ol { list-style: none; padding: 0 0 0 1.25rem; border-left: 2px solid var(--line); }
 li { margin-bottom: 1rem; }
 time { display: block; }
-.roster { font: .9rem/2 monospace; color: #c9dcd3; }
 #squad-search { display: block; width: 100%; padding: .6rem; font: inherit; border: 1px solid var(--line); background: #192b26; color: inherit; }
 #squad-count { color: var(--gold); font-size: .85rem; }
 #squad-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .6rem; }

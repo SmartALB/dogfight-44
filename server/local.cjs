@@ -76,7 +76,7 @@ const server = http.createServer(async (req, res) => {
     return res.writeHead(204).end();
   }
   const file = req.url === '/' ? '/index.html' : req.url;
-  if (req.method !== 'GET' || !/^\/(index\.html|three\.min\.js|sw\.js|wilhelm\.mp3|tire-screech\.mp3|manifest\.webmanifest|audio\/gear\/[\w-]+\.mp3|js\/[\w-]+\.js|css\/\w+\.css|icons\/[\w-]+\.(png|svg))$/.test(file)) return fail(404);
+  if (req.method !== 'GET' || !/^\/(index\.html|privacy\.html|three\.min\.js|sw\.js|wilhelm\.mp3|tire-screech\.mp3|manifest\.webmanifest|audio\/gear\/[\w-]+\.mp3|js\/[\w-]+\.js|css\/\w+\.css|icons\/[\w-]+\.(png|svg))$/.test(file)) return fail(404);
   try {
     const data = await readFile(join(__dirname, '..', file));
     res.writeHead(200, { 'Content-Type': types[file.split('.').pop()], 'Cache-Control': 'no-store' });

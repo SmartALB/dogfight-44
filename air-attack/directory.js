@@ -5,8 +5,6 @@
   const search = document.querySelector('#squad-search');
   const list = document.querySelector('#squad-list');
   const count = document.querySelector('#squad-count');
-  const memories = document.querySelector('.roster');
-  const pilots = memories.textContent.split(' · ');
   const normalize = s => s.toLowerCase()
     .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
     .replace(/[\s._-]/g, '');
@@ -14,21 +12,17 @@
     item,
     text: normalize([
       item.querySelector('strong')?.textContent,
-      item.dataset.alias,
-      item.querySelector('p')?.textContent
+      item.dataset.alias
     ].join(' '))
   }));
   function filter() {
     const query = normalize(search.value);
-    const names = pilots.filter(p => normalize(p).includes(query));
-    memories.textContent = names.join(' · ') || '—';
     let matches = 0;
     for (const card of cards) {
       card.item.hidden = !card.text.includes(query);
       if (!card.item.hidden) matches++;
     }
-    count.textContent = de ? `${matches} Einheiten · ${names.length} persönliche Erinnerungen`
-      : `${matches} units · ${names.length} remembered callsigns`;
+    count.textContent = de ? `${matches} von ${cards.length} Einheiten` : `${matches} of ${cards.length} units`;
   }
   search.addEventListener('input', filter);
   filter();

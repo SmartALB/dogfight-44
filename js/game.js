@@ -29,7 +29,7 @@ document.addEventListener('visibilitychange', () => {
 const bookButton = document.getElementById('book-open');
 let lastRank = logbook.summary().rank;
 function showLogbook() {
-  const { totals: t, rank, favorite, next, recent, temporary } = logbook.summary();
+  const { totals: t, rank, favorite, next, recent, temporary, failed } = logbook.summary();
   const tr = L().hangar;
   const el = key => document.getElementById('book-' + key);
   const duration = seconds => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
@@ -51,12 +51,22 @@ function showLogbook() {
   el('recent').replaceChildren(...recent.map(r => node('li',
     `${new Date(r.date).toLocaleDateString(currentLang)} · ${AIRCRAFT_SPECS[r.id].name} · ${duration(r.seconds)} · ${tr.bookStats[2]}: ${r.kills}`)));
   if (!recent.length) el('recent').append(node('li', tr.bookEmpty));
-  el('storage').textContent = temporary ? tr.bookTemporary : tr.bookLocal;
+  el('persist').checked = !temporary;
+  el('storage').textContent = failed ? tr.bookError : temporary ? tr.bookTemporary : tr.bookLocal;
   lastRank = rank;
   bookButton.textContent = tr.bookTitle;
-  document.getElementById('book').showModal();
+  const dialog = document.getElementById('book');
+  if (!dialog.open) dialog.showModal();
 }
 bookButton.onclick = showLogbook;
+document.getElementById('book-persist').onchange = e => {
+  if (e.target.checked || window.confirm(L().hangar.bookRevoke)) logbook.persist(e.target.checked);
+  showLogbook();
+};
+document.getElementById('book-delete').onclick = () => {
+  if (window.confirm(L().hangar.bookConfirm)) logbook.clear();
+  showLogbook();
+};
 document.getElementById('book-export').onclick = () => {
   const link = document.createElement('a');
   link.download = 'dogfight-44-logbook.json';
@@ -1211,6 +1221,7 @@ function applyLanguage(lang) {
     element.textContent = tr.hangar[element.dataset.hangarText];
   }
   // The itch.io build runs on a separate host without the history pages.
+  document.getElementById('privacy-link').href = './privacy.html#' + currentLang;
   const localHost = /^(localhost|127\.0\.0\.1|192\.168\.|10\.|100\.)/.test(location.hostname) || location.protocol === 'file:';
   document.getElementById('heritage-link').href =
     `${localHost ? './' : 'https://smartalb.github.io/dogfight-44/'}${currentLang === 'de' ? 'de/' : ''}air-attack/`;

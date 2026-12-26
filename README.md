@@ -126,6 +126,10 @@ See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) for project guid
 
 ## Tribute
 
+Dogfight '44 is independent, not an official Air Attack successor. See [Privacy and licenses](privacy.html) for browser storage and network connections. Mining requires activation each session.
+
+The logbook starts in memory. Enable **Save logbook on this device** to import older entries and keep progress across reloads. Turning it off deletes the saved copy after confirmation; **Delete logbook** also resets the current session.
+
 Choose a historical squadron in the guest pilot profile. A documented tag such as `Cobras_` or `_BT` appears in the callsign preview and travels with your guest nickname in online matches. Other selections stay local. The choice is a tribute, not proof of membership. Signed identities stay unchanged.
 
 Open **Logbook** in the hangar to see local totals, your most flown aircraft by sortie count and the last eight sorties. Each launch or respawn counts once, including practice. Only airborne simulation time earns promotions (5, 15, 30, 60, 120, 240, 480 and 960 minutes). These are game ranks, not historical records. The logbook is shared by pilots using this browser on this site, not synced to an account. Export a JSON copy before clearing site data.
@@ -142,6 +146,8 @@ Read Ometi’s account of flying with the Cobras and Bloody Tomatoes, including 
 
 - Project source code: [MIT License](LICENSE).
 - Bundles `three.min.js` (Three.js, MIT License, Copyright © Three.js Authors).
+- `wilhelm.mp3`: MP3 conversion of [Wilhelm Scream.ogg](https://commons.wikimedia.org/wiki/File:Wilhelm_Scream.ogg) (22 May 2023 revision), excerpted from the [Sunset Editorial sound effects collection, USC](https://archive.org/details/SSE_Library_VOICES). Both sources list [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- `tire-screech.mp3`: [Distant car tire screetch](https://freesound.org/people/Sadiquecat/sounds/737192/) by Sadiquecat, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 - Landing gear cues in `audio/gear/` are edited [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) Freesound recordings, not recordings of the historical aircraft. The clips are trimmed, level-adjusted and converted to mono MP3; the three drive loops have crossfaded seams.
   - Unlock: [Metallic latch release](https://freesound.org/people/Crinkem/sounds/481789/) by Crinkem.
   - Hydraulic: [hydraulics](https://freesound.org/people/nuckan/sounds/212941/) by nuckan (forklift).
