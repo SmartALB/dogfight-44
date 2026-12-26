@@ -21,6 +21,50 @@ let blackoutLevel = 0;
 let lockedTargetId = null;
 let matchEnded = false;
 
+const logbook = createLogbook(window, AIRCRAFT_SPECS);
+window.addEventListener('pagehide', logbook.save);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) logbook.save();
+});
+const bookButton = document.getElementById('book-open');
+let lastRank = logbook.summary().rank;
+function showLogbook() {
+  const { totals: t, rank, favorite, next, recent, temporary } = logbook.summary();
+  const tr = L().hangar;
+  const el = key => document.getElementById('book-' + key);
+  const duration = seconds => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(n => String(n).padStart(2, '0')).join(':');
+  el('rank').textContent = tr.bookRanks[rank];
+  el('progress').max = next ? next * 60 : 1;
+  el('progress').value = next ? t.seconds : 1;
+  el('progress').setAttribute('aria-label', tr.bookStats[0]);
+  el('next').textContent = next ? tr.bookNext.replace('{min}', Math.ceil(next - t.seconds / 60))
+    .replace('{rank}', tr.bookRanks[rank + 1]) : tr.bookTop;
+  const values = [duration(t.seconds), t.sorties, t.kills, t.losses,
+    t.losses ? (t.kills / t.losses).toFixed(2) : '—', t.landings, AIRCRAFT_SPECS[favorite]?.name || '—'];
+  const node = (tag, text) => {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    return element;
+  };
+  el('stats').replaceChildren(...values.flatMap((v, i) => [node('dt', tr.bookStats[i]), node('dd', v)]));
+  el('recent').replaceChildren(...recent.map(r => node('li',
+    `${new Date(r.date).toLocaleDateString(currentLang)} · ${AIRCRAFT_SPECS[r.id].name} · ${duration(r.seconds)} · ${tr.bookStats[2]}: ${r.kills}`)));
+  if (!recent.length) el('recent').append(node('li', tr.bookEmpty));
+  el('storage').textContent = temporary ? tr.bookTemporary : tr.bookLocal;
+  lastRank = rank;
+  bookButton.textContent = tr.bookTitle;
+  document.getElementById('book').showModal();
+}
+bookButton.onclick = showLogbook;
+document.getElementById('book-export').onclick = () => {
+  const link = document.createElement('a');
+  link.download = 'dogfight-44-logbook.json';
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(logbook.snapshot(), null, 2)], { type: 'application/json' }));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+
 function checkMatchEnd() {
   if (gameMode === 'flight') return;
   if (!gameActive || matchEnded || gameMode === 'practice' || !playerPlane || !playerPlane.alive) return;
@@ -171,6 +215,7 @@ async function startArena() {
   let invite = mode === 'arena' ? nostrArena.take() : null;
   if (invite instanceof Promise) invite = await invite;
   if (mode === 'arena' && !invite) return;
+  logbook.finish(playerPlane);
   if (gameMode === 'flight') flight.stop();
   llmPilot.benchmark?.abort();
   showPilotDebug = document.getElementById('opt-pilot-debug').checked;
@@ -314,6 +359,7 @@ async function startArena() {
   if (cnBtn) cnBtn.classList.toggle('unavailable', !(pSpec.cannonAmmo > 0));
   paused = false;
   gameActive = true;
+  if (gameMode !== 'flight') logbook.begin(playerPlane);
   updateCameraVisibility();
   updateMouseJoyVisibility();
 }
@@ -327,6 +373,7 @@ function togglePause() {
   document.getElementById('btn-pause-hangar').textContent = hostGuard ? L().btnCloseArena : L().btnToHangar;
   document.getElementById('pause-overlay').style.display = paused ? 'flex' : 'none';
   if (paused) {
+    logbook.save();
     renderLeaderboard('pause-leaderboard', { limit: 10, onlyScorers: false });
     sound.updateFlight(0, 0, 0, false);
   }
@@ -359,6 +406,7 @@ function respawnPlayer() {
     selectedSpecId = playerPlane.spec.id;
     updateScoreUI();
   } else spawnPlaneInArena(playerPlane);
+  logbook.begin(playerPlane);
   syncRespawnPlanePicker(false);
   blackoutLevel = 0;
   mjX = 0; mjY = 0;
@@ -373,6 +421,9 @@ function respawnPlayer() {
 }
 
 function openHangar() {
+  logbook.finish(playerPlane);
+  const rank = logbook.summary().rank;
+  if (rank > lastRank) bookButton.textContent = `★ ${L().hangar.bookRanks[rank]}`;
   if (gameMode === 'flight') flight.stop();
   document.getElementById('arena-notices').replaceChildren();
   gameActive = false;
@@ -391,6 +442,7 @@ function openHangar() {
 }
 
 function showDeathScreen(reason) {
+  logbook.finish(playerPlane, true);
   renderAirTraffic(true);
   clearKillBanner();
   renderLeaderboard('match-leaderboard', { limit: 10, onlyScorers: false });
@@ -410,6 +462,7 @@ function showDeathScreen(reason) {
 }
 
 function showVictoryScreen() {
+  logbook.finish(playerPlane);
   renderAirTraffic(true);
   clearKillBanner();
   renderLeaderboard('match-leaderboard', { limit: 10, onlyScorers: false });

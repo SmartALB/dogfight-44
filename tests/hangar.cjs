@@ -894,6 +894,14 @@ const { pathToFileURL } = require('node:url');
         document.getElementById('pilot-close').click();
         return fits;
       })()`), `login dialog clipped at ${width}`);
+      assert.ok(await evaluate(`(() => {
+        const dialog = document.getElementById('book');
+        document.getElementById('book-open').click();
+        const fits = dialog.open && dialog.scrollWidth <= dialog.clientWidth + 1 &&
+          document.getElementById('book-rank').textContent === L().hangar.bookRanks[logbook.summary().rank];
+        dialog.close();
+        return fits;
+      })()`), `logbook clipped at ${width}`);
       if (process.env.SCREENSHOT && width === 390) {
         await evaluate(`document.getElementById('menu-overlay').scrollTop=0`);
         const shot = await send('Page.captureScreenshot', { format: 'png' });
@@ -912,6 +920,7 @@ const { pathToFileURL } = require('node:url');
     }
     await evaluate(`document.getElementById('btn-launch').click()`);
     assert.equal(await evaluate('gameActive && playerPlane.alive'), true, 'launch still works');
+    assert.ok(await evaluate('logbook.active && logbook.summary().totals.sorties > 0'), 'logbook records launch');
     assert.equal(await evaluate(`(() => {
       const nick = document.getElementById('pilot-nick');
       const squad = document.getElementById('pilot-squad');

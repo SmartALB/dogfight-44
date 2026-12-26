@@ -18,6 +18,7 @@ node tests/nostr-shots.cjs
 node tests/nostr-limits.cjs
 node tests/nostr-lobby.cjs
 node tests/markings.cjs
+node tests/logbook.cjs
 
 echo "==> Checking i18n DE/EN key parity (js/i18n.js)"
 node -e '
