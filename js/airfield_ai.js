@@ -37,7 +37,7 @@ function runwayAvailable(af, self) {
     }
     // Reserve the entire strip from final approach through departure.
     const r = p.airfieldPlan;
-    if (r?.af === af && ['final','service','taxi','turn','takeoff','climb'].includes(r.phase)) return false;
+    if (r?.af === af && ['final','service','taxi','turn','takeoff','abort','climb'].includes(r.phase)) return false;
   }
   return true;
 }
@@ -75,7 +75,12 @@ function returnThreat(ai, r) {
 function groundPilot(ai, r, x, z, heading) {
   ai.inRoll = ai.inPitch = ai.inYaw = ai.throttle = 0;
   ai.wep = false;
-  if (!['taxi','turn','takeoff'].includes(r.phase)) r.phase = 'service';
+  if (!['taxi','turn','takeoff','abort'].includes(r.phase)) r.phase = 'service';
+  // Finish braking even if the obstacle clears before we stop.
+  if (r.phase === 'abort') {
+    if (ai.speed >= 10) return;
+    r.phase = 'taxi';
+  }
   if (r.phase === 'service') {
     if (ai.speed > 0 || ai.serviceDeficit > 0) return;
     // Backtrack to the threshold to leave enough takeoff roll for jets.
@@ -85,8 +90,13 @@ function groundPilot(ai, r, x, z, heading) {
   for (const other of planes) {
     if (other === ai || !other.alive || !other.onGround) continue;
     if (getAirfieldAt(other.pos.x, other.pos.z) !== r.af) continue;
-    const ahead = (other.pos.x - ai.pos.x) * runwayNose.x + (other.pos.z - ai.pos.z) * runwayNose.z;
-    if (ahead > 0 && ai.pos.distanceTo(other.pos) < 28 + ai.speed * ai.speed / 14) return;
+    const ox = other.pos.x - ai.pos.x, oz = other.pos.z - ai.pos.z;
+    const ahead = ox * runwayNose.x + oz * runwayNose.z;
+    const lateral = Math.abs(ox * runwayNose.z - oz * runwayNose.x);
+    if (ahead > 0 && lateral < 18 && ai.pos.distanceTo(other.pos) < 28 + ai.speed * ai.speed / 14) {
+      if (r.phase === 'takeoff' && z < 180) r.phase = 'abort';
+      return;
+    }
   }
   ai.flaps = true;
   let error;
