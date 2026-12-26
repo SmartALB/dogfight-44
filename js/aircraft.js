@@ -982,11 +982,16 @@ class Aircraft {
         this.vel.y = 0;
         this.wep = false;
         this.stallAmount = 0;
-        if (this.isPlayer && typeof sound !== 'undefined') {
+        if (typeof sound !== 'undefined') {
           const touchIntensity = (this.speed / Math.max(20, s.stallSpeed * 1.4)) * 0.65
             + (Math.max(0, sink) / 14) * 0.55;
-          if (this.gearDown) sound.playTireScreech(touchIntensity);
-          else sound.playBellyScrape(touchIntensity);
+          if (this.isPlayer) {
+            if (this.gearDown) sound.playTireScreech(touchIntensity);
+            else sound.playBellyScrape(touchIntensity);
+          } else if (this.gearDown && playerPlane && playerPlane.alive) {
+            const d = this.pos.distanceTo(playerPlane.pos);
+            if (d < 280) sound.playDistantTireScreech(touchIntensity, d);
+          }
         }
         spawnParticle(this.pos, 'smoke', false);
       } else if (safeTouchdown && !this.gearDown && this.speed < s.stallSpeed * 1.9) {

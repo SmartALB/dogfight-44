@@ -1039,6 +1039,22 @@ class SoundEngine {
     thump.stop(now + 0.18);
   }
 
+  playDistantTireScreech(intensity = 1, dist = 100) {
+    if (!this.started || !this.ctx || this.muted || !this.tireScreech) return;
+    if (dist > 280) return;
+    const now = this.ctx.currentTime;
+    if (now - (this._lastDistantScreech || 0) < 0.25) return;
+    this._lastDistantScreech = now;
+
+    const lvl = Math.max(0.35, Math.min(1.4, intensity));
+    const atten = Math.pow(Math.max(0, 1 - dist / 280), 1.5);
+    const clip = this.tireScreech.cloneNode(false);
+    clip.muted = this.muted;
+    clip.volume = Math.min(0.55, Math.max(0.04, 0.48 * lvl * atten));
+    clip.playbackRate = Math.max(0.92, Math.min(1.12, 0.94 + lvl * 0.10));
+    clip.play().catch(() => {});
+  }
+
   playBellyScrape(intensity = 1) {
     if (!this.started || !this.ctx || this.muted) return;
     const lvl = Math.max(0.45, Math.min(1.4, intensity));
