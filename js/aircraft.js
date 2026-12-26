@@ -990,7 +990,11 @@ class Aircraft {
             else sound.playBellyScrape(touchIntensity);
           } else if (this.gearDown && playerPlane && playerPlane.alive) {
             const d = this.pos.distanceTo(playerPlane.pos);
-            if (d < 280) sound.playDistantTireScreech(touchIntensity, d);
+            if (d < 550) {
+              _right.set(1, 0, 0).applyQuaternion(playerPlane.quat);
+              const pan = _v1.copy(this.pos).sub(playerPlane.pos).normalize().dot(_right);
+              sound.playDistantTireScreech(touchIntensity, d, pan);
+            }
           }
         }
         spawnParticle(this.pos, 'smoke', false);

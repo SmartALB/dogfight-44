@@ -209,6 +209,14 @@ class SoundEngine {
     this.tireScreech = new Audio('./tire-screech.mp3');
     this.tireScreech.volume = 0.65;
     this.tireScreech.muted = this.muted;
+    this.tireScreechBuf = null;
+    if (typeof fetch === 'function') {
+      fetch('./tire-screech.mp3')
+        .then(r => (r.ok ? r.arrayBuffer() : null))
+        .then(ab => (ab && this.ctx ? this.ctx.decodeAudioData(ab) : null))
+        .then(buf => { if (buf) this.tireScreechBuf = buf; })
+        .catch(() => {});
+    }
 
     // White noise buffer (2s)
     const sr = this.ctx.sampleRate;
@@ -1039,20 +1047,40 @@ class SoundEngine {
     thump.stop(now + 0.18);
   }
 
-  playDistantTireScreech(intensity = 1, dist = 100) {
-    if (!this.started || !this.ctx || this.muted || !this.tireScreech) return;
-    if (dist > 280) return;
+  playDistantTireScreech(intensity = 1, dist = 100, pan = 0) {
+    if (!this.started || !this.ctx || this.muted) return;
+    if (dist > 550) return;
     const now = this.ctx.currentTime;
-    if (now - (this._lastDistantScreech || 0) < 0.25) return;
+    if (now - (this._lastDistantScreech || 0) < 0.2) return;
     this._lastDistantScreech = now;
 
-    const lvl = Math.max(0.35, Math.min(1.4, intensity));
-    const atten = Math.pow(Math.max(0, 1 - dist / 280), 1.5);
-    const clip = this.tireScreech.cloneNode(false);
-    clip.muted = this.muted;
-    clip.volume = Math.min(0.55, Math.max(0.04, 0.48 * lvl * atten));
-    clip.playbackRate = Math.max(0.92, Math.min(1.12, 0.94 + lvl * 0.10));
-    clip.play().catch(() => {});
+    const lvl = Math.max(0.45, Math.min(1.4, intensity));
+    const atten = Math.max(0.18, Math.pow(Math.max(0, 1 - dist / 550), 1.15));
+    const rate = Math.max(0.92, Math.min(1.12, 0.94 + lvl * 0.10));
+
+    if (this.tireScreechBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.tireScreechBuf;
+      src.playbackRate.value = rate;
+      const g = this.ctx.createGain();
+      g.gain.value = Math.min(0.85, 0.72 * lvl * atten);
+      let out = this.master;
+      if (this.ctx.createStereoPanner) {
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, pan));
+        panner.connect(this.master);
+        out = panner;
+      }
+      src.connect(g);
+      g.connect(out);
+      src.start(now);
+    } else if (this.tireScreech) {
+      this.tireScreech.muted = this.muted;
+      this.tireScreech.volume = Math.min(0.7, Math.max(0.16, 0.62 * lvl * atten));
+      this.tireScreech.playbackRate = rate;
+      this.tireScreech.currentTime = 0;
+      this.tireScreech.play().catch(() => {});
+    }
   }
 
   playBellyScrape(intensity = 1) {
