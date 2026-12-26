@@ -2,11 +2,17 @@ name: Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -16,27 +22,85 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Determine release tag
+        id: version
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "create_tag=false" >> "$GITHUB_OUTPUT"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if git tag --points-at HEAD 'v*' | grep -q .; then
+            echo "HEAD is already tagged with a release tag; skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          LAST_TAG="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)"
+          if [[ -z "$LAST_TAG" ]]; then
+            MAJOR=0; MINOR=0; PATCH=0
+            RANGE="HEAD"
+          else
+            VER="${LAST_TAG#v}"
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$VER"
+            RANGE="${LAST_TAG}..HEAD"
+          fi
+
+          LOG="$(git log "$RANGE" --format='%s%n%b')"
+          if grep -Eq '(^BREAKING CHANGE:|^[a-z]+(\([^)]+\))?!:)' <<< "$LOG"; then
+            MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0
+          elif grep -Eq '^feat(\([^)]+\))?:' <<< "$LOG"; then
+            MINOR=$((MINOR + 1)); PATCH=0
+          else
+            PATCH=$((PATCH + 1))
+          fi
+
+          TAG="v${MAJOR}.${MINOR}.${PATCH}"
+          echo "Auto-selected release tag: ${TAG} (previous: ${LAST_TAG:-none})"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "create_tag=true" >> "$GITHUB_OUTPUT"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
 
       - name: Set up Node.js 22
+        if: steps.version.outputs.skip != 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
       - name: Run full verification checks
+        if: steps.version.outputs.skip != 'true'
         run: bash tools/check.sh
 
       - name: Build offline HTML5 release package & SHA-256 checksum
+        if: steps.version.outputs.skip != 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           bash tools/build-itch.sh
-          TAG="${GITHUB_REF_NAME}"
           cp dist/dogfight-44-itch.zip "dist/dogfight-44-${TAG}.zip"
           (cd dist && sha256sum "dogfight-44-${TAG}.zip" > "dogfight-44-${TAG}.zip.sha256")
 
+      - name: Create and push release tag
+        if: steps.version.outputs.skip != 'true' && steps.version.outputs.create_tag == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release $TAG"
+          git push origin "$TAG"
+
       - name: Create GitHub Release
+        if: steps.version.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
           EXTRA_FLAGS=()
           if [[ "$TAG" == *-* ]]; then
             EXTRA_FLAGS+=(--prerelease)
