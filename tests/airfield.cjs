@@ -88,7 +88,7 @@ const path = require('node:path');
           }
           last=phase;
           if (!phase) {
-            done=!a.onGround && !a.gearDown && a.hp===a.spec.hp && a.parts.wingL===100 &&
+            done=!a.onGround && a.gearDown===!!a.spec.fixedGear && a.hp===a.spec.hp && a.parts.wingL===100 &&
               a.parts.engine===100 && a.mgAmmo===a.spec.mgAmmo && a.cannonAmmo===a.spec.cannonAmmo;
             break;
           }
