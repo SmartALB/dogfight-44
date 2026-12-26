@@ -133,6 +133,7 @@ class Aircraft {
   }
 
   spawn(pos, headingRad, onRunway = false) {
+    if (this.isPlayer) sound.stopGear();
     this.resetWings();
     this.crashScreamPlayed = false;
     this.flakContact = null;
@@ -516,10 +517,14 @@ class Aircraft {
       this.gearProgress = 1;
     } else {
       const target = this.gearDown ? 1 : 0;
+      const before = this.gearProgress;
       const duration = this.gearDown ? this.spec.gearExtendTime : this.spec.gearRetractTime;
       const step = dt / (duration ?? 2.8); // Legacy aircraft without a profile.
       if (this.gearProgress < target) this.gearProgress = Math.min(target, this.gearProgress + step);
       else if (this.gearProgress > target) this.gearProgress = Math.max(target, this.gearProgress - step);
+      if (this.isPlayer && before !== this.gearProgress) {
+        sound.updateGear(this.spec, this.gearDown, before, this.gearProgress);
+      }
     }
     this.syncGearVisual();
   }
@@ -981,6 +986,7 @@ class Aircraft {
           this.takeDamage(s.hp * (sink - 15) * 0.035, null, false, 'fuselage');
           if (!this.alive) return;
           if (sink > 18) {
+            if (this.isPlayer) sound.stopGear();
             this.gearDown = false;
             this.gearProgress = 0;
             this.syncGearVisual();
@@ -1011,6 +1017,7 @@ class Aircraft {
         spawnParticle(this.pos, 'smoke', false);
       } else if (safeTouchdown && !gearLocked && this.speed < s.stallSpeed * 1.9) {
         // Emergency belly landing on airfield runway
+        if (this.isPlayer) sound.stopGear();
         this.takeDamage(s.hp * 0.22, null, false, 'fuselage');
         if (!this.alive) return;
         this.gearDown = false;
@@ -1364,6 +1371,7 @@ class Aircraft {
     if (!this.alive) return;
     if (['return','hold','final','goAround'].includes(this.airfieldPlan?.phase)) airfieldEvent(this, 'lost');
     this.alive = false;
+    if (this.isPlayer) sound.stopGear();
     if (this.cockpit) this.cockpit.group.visible = false;
     this.canopyMesh.visible = true;
     this.respawnTimer = gameMode === 'practice' ? 3.5 : 6.5;

@@ -136,3 +136,9 @@ Dedicated to the **Air Attack** communities of the early 2000s and their famous 
 
 - Project source code: [MIT License](LICENSE).
 - Bundles `three.min.js` (Three.js, MIT License, Copyright © Three.js Authors).
+- Landing gear cues in `audio/gear/` are edited [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) Freesound recordings, not recordings of the historical aircraft. The clips are trimmed, level-adjusted and converted to mono MP3; the three drive loops have crossfaded seams.
+  - Unlock: [Metallic latch release](https://freesound.org/people/Crinkem/sounds/481789/) by Crinkem.
+  - Hydraulic: [hydraulics](https://freesound.org/people/nuckan/sounds/212941/) by nuckan (forklift).
+  - Electric: [Electric Screwdriver](https://freesound.org/people/Tim_Verberne/sounds/504962/) by Tim_Verberne.
+  - Pneumatic: [Pressure Hiss](https://freesound.org/people/unfa/sounds/211096/) by unfa (compressor).
+  - Lock: [Metallic clunk](https://freesound.org/people/michael_grinnell/sounds/512475/) by michael_grinnell.
