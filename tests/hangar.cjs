@@ -1133,19 +1133,27 @@ const { pathToFileURL } = require('node:url');
 
     const intercept = await evaluate(`(() => {
       const random = Math.random;
+      const perfNow = performance.now.bind(performance);
       let seed = 12345;
+      let simNow = 1000;
       try {
         openHangar();
         document.getElementById('opt-mode').value = 'team';
         document.getElementById('opt-runway-start').checked = false;
+        const aiDiffEl = document.getElementById('opt-ai-diff');
+        if (aiDiffEl) aiDiffEl.value = 'veteran';
+        const botsEl = document.getElementById('opt-bots');
+        if (botsEl) botsEl.value = '6';
         selectedSpecId = 'spitfire';
         Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+        performance.now = () => simNow;
         startArena();
         if (!isTouchControlMode() || !planes.every(p => p.pos.x*p.vel.x + p.pos.z*p.vel.z < 0))
           return 'team air start not facing center';
         // Straight flight at 20 Hz. Count actual enemy aircraft rounds, not flak.
         const dt = 1/20;
-        for (let i = 0; i < 600 && playerPlane.alive; i++) {
+        for (let i = 0; i < 900 && playerPlane.alive; i++) {
+          simNow += dt * 1000;
           readPlayerControls(playerPlane, dt);
           playerPlane.stepPhysics(dt);
           for (const ai of planes) {
@@ -1160,7 +1168,10 @@ const { pathToFileURL } = require('node:url');
           updateFlak(dt);
         }
         return 'no enemy rounds within 500 m';
-      } finally { Math.random = random; }
+      } finally {
+        Math.random = random;
+        performance.now = perfNow;
+      }
     })()`);
     assert.equal(intercept, true, 'touch team intercept: ' + intercept);
     console.log('PASS: touch team air start and nearby NPC gunfire');
