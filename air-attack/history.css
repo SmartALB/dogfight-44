@@ -32,6 +32,12 @@ ol { list-style: none; padding: 0 0 0 1.25rem; border-left: 2px solid var(--line
 li { margin-bottom: 1rem; }
 time { display: block; }
 .roster { font: .9rem/2 monospace; color: #c9dcd3; }
+#squad-search { display: block; width: 100%; padding: .6rem; font: inherit; border: 1px solid var(--line); background: #192b26; color: inherit; }
+#squad-count { color: var(--gold); font-size: .85rem; }
+#squad-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .6rem; }
+#squad-list li { margin: 0; padding: .8rem; border: 1px solid var(--line); border-radius: .35rem; font-size: .9rem; }
+#squad-list p { margin: .25rem 0; }
+#squad-list a { display: block; font-size: .8rem; }
 figure { margin: 2rem 0; }
 img { width: 100%; height: auto; display: block; }
 figcaption, footer { font-size: .88rem; color: #b6c8c0; }
