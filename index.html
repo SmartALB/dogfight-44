@@ -181,17 +181,33 @@
         <p class="hangar-eyebrow" data-hangar-text="eyebrow">FLUGBETRIEB / 1944</p>
         <h1 class="menu-title">Dogfight <span>'44</span></h1>
         <p class="hangar-intro" data-hangar-text="intro">Fliege 35 Flugzeuge aus dem Zweiten Weltkrieg im Browser – gegen KI-Piloten oder online mit Freunden.</p>
+        <a id="heritage-link" data-hangar-text="heritage" href="https://smartalb.github.io/dogfight-44/de/air-attack/" target="_blank" rel="noopener noreferrer">Erinnerst du dich an Air Attack?</a>
       </div>
       <div class="lang-switch">
         <a class="donate-btn" id="btn-donate" href="https://njump.me/npub1lg7fsn24xm47yx7yr7xl2wgwjw2wcn06daxtverq068dtgwkd98sf6ge63" target="_blank" rel="noopener noreferrer">⚡ Spenden</a>
         <button class="lang-btn" id="lang-de">DE</button>
         <button class="lang-btn" id="lang-en">EN</button>
+        <button type="button" class="lang-btn" id="book-open" aria-haspopup="dialog" aria-controls="book" data-hangar-text="bookTitle"></button>
         <button type="button" class="pilot-trigger" id="pilot-open" aria-haspopup="dialog" aria-controls="pilot-id">
           <span class="pilot-avatar" aria-hidden="true"><span id="pilot-initial">✈︎</span><img id="pilot-photo" alt="" crossorigin="anonymous" referrerpolicy="no-referrer" hidden></span>
           <span id="pilot-label-top"></span>
         </button>
       </div>
     </div>
+    <dialog id="book" class="pilot-card" aria-labelledby="book-title">
+      <form method="dialog" class="pilot-head">
+        <strong id="book-title" data-hangar-text="bookTitle"></strong>
+        <button class="lang-btn" data-hangar-text="bookClose"></button>
+      </form>
+      <p id="book-rank"></p>
+      <progress id="book-progress"></progress>
+      <p id="book-next"></p>
+      <dl id="book-stats"></dl>
+      <h3 data-hangar-text="bookRecent"></h3>
+      <ol id="book-recent"></ol>
+      <p id="book-storage"></p>
+      <button type="button" class="lang-btn" id="book-export">JSON ↓</button>
+    </dialog>
     <div class="hangar-layout">
     <section class="fleet" aria-labelledby="menu-sub">
     <div class="hangar-section-head">
@@ -298,6 +314,10 @@
                 </div>
               </div>
               <p id="pilot-nick-status" class="pilot-nick-status" role="status"></p>
+              <label for="pilot-squad" data-hangar-text="squadLabel"></label>
+              <select id="pilot-squad" autocomplete="off" aria-describedby="pilot-squad-info"></select>
+              <output id="pilot-callsign" for="pilot-squad pilot-nick"></output>
+              <p id="pilot-squad-info" data-hangar-text="squadInfo"></p>
             </div>
             <div id="pilot-divider" class="pilot-divider"><span data-hangar-text="pilotNostrDivider"></span></div>
             <div id="pilot-qr-wrap" class="pilot-qr-wrap" hidden>
@@ -630,7 +650,9 @@
 <script src="./js/ai.js"></script>
 <script src="./js/input.js"></script>
 <script src="./js/flight-log.js"></script>
+<script src="./js/logbook.js"></script>
 <script src="./js/nostr-vendor.js"></script>
+<script src="./js/heritage.js"></script>
 <script src="./js/pilot-id.js"></script>
 <script src="./js/nostr.js"></script>
 <script src="./js/nostr-data.js"></script>

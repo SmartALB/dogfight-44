@@ -894,6 +894,14 @@ const { pathToFileURL } = require('node:url');
         document.getElementById('pilot-close').click();
         return fits;
       })()`), `login dialog clipped at ${width}`);
+      assert.ok(await evaluate(`(() => {
+        const dialog = document.getElementById('book');
+        document.getElementById('book-open').click();
+        const fits = dialog.open && dialog.scrollWidth <= dialog.clientWidth + 1 &&
+          document.getElementById('book-rank').textContent === L().hangar.bookRanks[logbook.summary().rank];
+        dialog.close();
+        return fits;
+      })()`), `logbook clipped at ${width}`);
       if (process.env.SCREENSHOT && width === 390) {
         await evaluate(`document.getElementById('menu-overlay').scrollTop=0`);
         const shot = await send('Page.captureScreenshot', { format: 'png' });
@@ -912,6 +920,23 @@ const { pathToFileURL } = require('node:url');
     }
     await evaluate(`document.getElementById('btn-launch').click()`);
     assert.equal(await evaluate('gameActive && playerPlane.alive'), true, 'launch still works');
+    assert.ok(await evaluate('logbook.active && logbook.summary().totals.sorties > 0'), 'logbook records launch');
+    assert.equal(await evaluate(`(() => {
+      const nick = document.getElementById('pilot-nick');
+      const squad = document.getElementById('pilot-squad');
+      function choose(id, name) {
+        nick.value = name;
+        nick.oninput();
+        squad.value = id;
+        squad.onchange();
+        return pilotID.nickname;
+      }
+      const long = 'abcdefghijklmnopqrst';
+      return squad.options.length === 39 && choose('fc', 'Ometi') === 'Cobras_Ometi' &&
+        choose('fc', 'Cobras_Ometi') === 'Cobras_Ometi' && choose('bt', 'Ometi') === 'Ometi_BT' &&
+        choose('bt', long) === long.slice(0, 17) + '_BT' && nick.value === long &&
+        choose('be', 'Air_Max') === '334th_Air_Max' && choose('ba', long) === long && choose('', '') === '';
+    })()`), true, 'optional historical callsigns preserve the base nickname');
     assert.equal(await evaluate(`['allied','axis'].every(side =>
       planes.some(p => p.side === side && !p.isPlayer && p.spec.groundAttack))`), true);
     assert.equal(await evaluate(`(async () => {

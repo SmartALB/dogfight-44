@@ -17,6 +17,7 @@
 .hangar-eyebrow { color: var(--hangar-accent); font: 10px/1.5 monospace; letter-spacing: 2px; }
 .menu-title { font-size: clamp(32px, 4vw, 52px); line-height: 1.15; letter-spacing: -1px; }
 .menu-title span { color: var(--hangar-accent); }
+#heritage-link { color: var(--hangar-accent); font: 13px/1.6 system-ui, sans-serif; text-underline-offset: 3px; }
 .hangar-intro { max-width: min(52ch, 100%); color: var(--hangar-muted); font: 13px/1.4 system-ui, sans-serif; }
 .fleet-stepper, .comparison-bar, .stat-line { display: flex; align-items: center; gap: 10px; }
 .fleet-stepper { flex: none; }
@@ -188,6 +189,16 @@
   box-shadow: 0 24px 80px #0009; overscroll-behavior: contain;
 }
 .pilot-card::backdrop { background: #030908c9; }
+#book { font: 14px/1.5 system-ui, sans-serif; }
+#book .pilot-head { justify-content: space-between; }
+#book-rank { margin: 14px 0 4px; font-size: 20px; color: var(--hangar-accent); }
+#book-progress { width: 100%; accent-color: var(--hangar-accent); }
+#book-next, #book-storage { color: var(--hangar-muted); font-size: 12px; }
+#book-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 16px 0; }
+#book-stats dd { text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#book-recent { list-style: none; font-size: 12px; margin: 8px 0; padding: 0; }
+#book-recent li { border-top: 1px solid var(--hangar-line); padding: 5px 0; }
+#book-export { margin-top: 10px; }
 #pilot-id [hidden], #menu-overlay .mission-fields > [hidden], #menu-overlay .opt-label[hidden], .pilot-avatar [hidden] { display: none; }
 #pilot-id p { font-size: 12px; line-height: 1.55; }
 #pilot-title { font-size: 17px; }
@@ -290,6 +301,9 @@
 }
 .pilot-nick-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .pilot-nick-wrap label { font-size: 12px; font-weight: 600; color: var(--hangar-ink); }
+#pilot-squad { width: 100%; min-width: 0; max-width: 100%; padding: 8px; color: var(--hangar-ink); background: #101917; border: 1px solid var(--hangar-line); border-radius: 6px; }
+#pilot-callsign { display: block; color: var(--hangar-accent); font: bold 13px/1.6 monospace; overflow-wrap: anywhere; }
+#pilot-squad-info { color: var(--hangar-muted); }
 .pilot-nick-count { font: 11px/1 monospace; color: var(--hangar-muted); }
 .pilot-nick-row { position: relative; display: flex; align-items: center; }
 #pilot-nick {

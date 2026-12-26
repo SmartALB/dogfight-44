@@ -1,6 +1,6 @@
 # Dogfight '44
 
-Fly WWII aircraft in your browser. Challenge an AI or local LLM pilot to a duel,
+Inspired by the classic **Air Attack** online game, Dogfight '44 brings WWII dogfights to your browser. Challenge an AI or local LLM pilot to a duel,
 join a large team battle, or fly in public or private WebRTC and Nostr multiplayer arenas.
 
 **[Play Dogfight '44](https://smartalb.github.io/dogfight-44/)** · [Play on itch.io](https://ometi.itch.io/dogfight-44) · No installation or account required. Switch between English and German in the hangar.
@@ -126,7 +126,13 @@ See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) for project guid
 
 ## Tribute
 
+Choose a historical squadron in the guest pilot profile. A documented tag such as `Cobras_` or `_BT` appears in the callsign preview and travels with your guest nickname in online matches. Other selections stay local. The choice is a tribute, not proof of membership. Signed identities stay unchanged.
+
+Open **Logbook** in the hangar to see local totals, your most flown aircraft by sortie count and the last eight sorties. Each launch or respawn counts once, including practice. Only airborne simulation time earns promotions (5, 15, 30, 60, 120, 240, 480 and 960 minutes). These are game ranks, not historical records. The logbook is shared by pilots using this browser on this site, not synced to an account. Export a JSON copy before clearing site data.
+
 Dedicated to the **Air Attack** communities of the early 2000s and their famous squadrons including **Bloody Tomatoes**, **Flying Cobras**, **Flying Mustangs**, **Infernal Agony**, and all the other squadrons that filled those virtual skies. *Salute! Check six!*
+
+Read Ometi’s account of flying with the Cobras and Bloody Tomatoes, including links to original match reports and the Game Channel AIRBASE: [English](https://smartalb.github.io/dogfight-44/air-attack/) · [Deutsch](https://smartalb.github.io/dogfight-44/de/air-attack/).
 
 ## Support
 

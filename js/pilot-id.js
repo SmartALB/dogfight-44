@@ -58,6 +58,28 @@ const pilotID = (() => {
     try { return clean(localStorage.getItem(nickKey) || ''); } catch { return ''; }
   }
   let nickname = loadNickname();
+  const squadField = el('squad');
+  const squadKey = 'dogfight44_squad';
+  squadField.add(new Option('', ''));
+  for (const squad of heritageSquads) {
+    const tag = squad.prefix || squad.suffix;
+    squadField.add(new Option(squad.name + (tag ? ` (${tag})` : ''), squad.id));
+  }
+  try { squadField.value = localStorage.getItem(squadKey) || ''; } catch {}
+  if (squadField.selectedIndex < 0) squadField.selectedIndex = 0;
+  squadField.onchange = () => {
+    try { localStorage.setItem(squadKey, squadField.value); } catch {}
+    render();
+  };
+  // Keep the editable nickname intact when changing tags or shortening a long callsign.
+  function callsign() {
+    const squad = heritageSquads.find(s => s.id === squadField.value);
+    if (!nickname || !squad) return nickname;
+    const { prefix = '', suffix = '' } = squad;
+    if ((prefix && nickname.toLowerCase().startsWith(prefix.toLowerCase())) ||
+        (suffix && nickname.toLowerCase().endsWith(suffix.toLowerCase()))) return nickname;
+    return prefix + Array.from(nickname).slice(0, 20 - prefix.length - suffix.length).join('').trimEnd() + suffix;
+  }
   let nickFeedbackTimer = null;
   function flashNickStatus(key) {
     if (!nickStatus) return;
@@ -92,12 +114,14 @@ const pilotID = (() => {
     state = next;
     const connected = !!active?.pub;
     const tr = L().hangar;
-    const name = connected ? active.name || shortNpub(active.pub) : nickname || tr.pilotGuest;
+    const name = connected ? active.name || shortNpub(active.pub) : callsign() || tr.pilotGuest;
+    squadField.options[0].textContent = tr.squadNone;
+    el('callsign').textContent = `${tr.squadCall}: ${name}`;
     const busy = active?.busy;
     const status = busy && tr[state] ? tr[state] : state === 'pilotDenied' ? tr.pilotDenied : '';
     dialog.classList.toggle('connected', connected);
     el('open').classList.toggle('connected', connected);
-    el('label-top').textContent = connected ? `✓ ${name}` : (nickname || tr.pilotLogin);
+    el('label-top').textContent = connected ? `✓ ${name}` : (nickname ? name : tr.pilotLogin);
     el('initial').textContent = connected || nickname ? Array.from(name)[0].toUpperCase() : '✈︎';
     el('close').setAttribute('aria-label', tr.pilotClose);
     const doneBtn = el('done');
@@ -109,7 +133,7 @@ const pilotID = (() => {
     if (connected && active.picture) {
       el('avatar-hint').textContent = tr.pilotPicture.replace('{host}', active.picture.hostname);
     }
-    el('badge').textContent = connected ? `✓ ${tr.pilotSignedIn}` : nickname || tr.pilotGuest;
+    el('badge').textContent = connected ? `✓ ${tr.pilotSignedIn}` : name;
     const hideNick = connected || !!active || !!checking || changing;
     if (nickWrap) nickWrap.hidden = hideNick;
     if (nickDivider) nickDivider.hidden = hideNick;
@@ -585,7 +609,8 @@ const pilotID = (() => {
     sign, verified, clean, render, resume,
     get checking() { return checking; },
     get selected() { return !!active; },
-    get nickname() { return nickname; },
+    get nickname() { return active?.pub ? nickname : callsign(); },
+    get squad() { return heritageSquads.find(s => s.id === squadField.value)?.name || ''; },
     get label() { return active?.pub ? `✓ ${active.name || npubEncode(active.pub).slice(0, 14) + '…'}` : ''; }
   };
 })();
