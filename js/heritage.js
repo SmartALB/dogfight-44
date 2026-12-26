@@ -27,8 +27,8 @@ const heritageSquads = [
     pilots: 'Babsack · MasterBlaster · Matrix · Mjölnir · Ometi · Vossi · Warrior',
     source: 'http://www.flyingcobras.de/hp/html/events/neu/event041.htm' },
   { id: 'fm', name: 'Flying Mustangs' },
-  { id: 'ff', name: 'Foo Fighters' },
   { id: 'fcm', name: 'Forecast-Maniacs' },
+  { id: 'ff', name: 'Freedom Fighters' },
   { id: 'gh', name: 'Guardian Hawks' },
   { id: 'hlw', name: 'Happy Lightwarriors' },
   { id: 'loe', name: "Löf's" },
@@ -48,6 +48,6 @@ const heritageSquads = [
     source: 'http://www.flyingcobras.de/hp/html/events/neu/vevent001.htm' },
   { id: 'ia', name: 'Infernal Agony',
     source: 'http://www.flyingcobras.de/hp/html/events/neu/event035.htm' },
-  { id: 'jg509', name: 'JG509', source: 'http://www.flyingcobras.de/hp/html/links-mid.htm' },
-  { id: 'elite', name: '128th Elitegeschwader', source: 'http://www.flyingcobras.de/hp/html/histo-mid1.htm' }
+  { id: 'jg509', name: 'JG509', source: 'https://web.archive.org/web/20051223192307/http://www.flyingcobras.de:80/hp/html/links-mid.htm' },
+  { id: 'elite', name: '128th Elitegeschwader', source: 'https://web.archive.org/web/20120216230338/http://www.flyingcobras.de/hp/html/histo-mid1.htm' }
 ];

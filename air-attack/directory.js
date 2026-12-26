@@ -7,7 +7,9 @@
   const count = document.querySelector('#squad-count');
   const memories = document.querySelector('.roster');
   const pilots = memories.textContent.split(' · ');
-  const normalize = s => s.toLowerCase().replace(/ö/g, 'oe').replace(/[\s._-]/g, '');
+  const normalize = s => s.toLowerCase()
+    .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .replace(/[\s._-]/g, '');
   const cards = heritageSquads.map(squad => {
     const item = document.createElement('li');
     const title = document.createElement('strong');

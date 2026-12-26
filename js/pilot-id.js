@@ -610,6 +610,7 @@ const pilotID = (() => {
     get checking() { return checking; },
     get selected() { return !!active; },
     get nickname() { return active?.pub ? nickname : callsign(); },
+    get squad() { return heritageSquads.find(s => s.id === squadField.value)?.name || ''; },
     get label() { return active?.pub ? `✓ ${active.name || npubEncode(active.pub).slice(0, 14) + '…'}` : ''; }
   };
 })();

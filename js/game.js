@@ -34,7 +34,7 @@ function showLogbook() {
   const el = key => document.getElementById('book-' + key);
   const duration = seconds => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(n => String(n).padStart(2, '0')).join(':');
-  el('rank').textContent = tr.bookRanks[rank];
+  el('rank').textContent = pilotID.squad ? `${tr.bookRanks[rank]} · ${pilotID.squad}` : tr.bookRanks[rank];
   el('progress').max = next ? next * 60 : 1;
   el('progress').value = next ? t.seconds : 1;
   el('progress').setAttribute('aria-label', tr.bookStats[0]);
@@ -1211,8 +1211,9 @@ function applyLanguage(lang) {
     element.textContent = tr.hangar[element.dataset.hangarText];
   }
   // The itch.io build runs on a separate host without the history pages.
+  const localHost = /^(localhost|127\.0\.0\.1|192\.168\.|10\.|100\.)/.test(location.hostname) || location.protocol === 'file:';
   document.getElementById('heritage-link').href =
-    `https://smartalb.github.io/dogfight-44/${currentLang === 'de' ? 'de/' : ''}air-attack/`;
+    `${localHost ? './' : 'https://smartalb.github.io/dogfight-44/'}${currentLang === 'de' ? 'de/' : ''}air-attack/`;
   pilotID.render();
   document.getElementById('opt-llm-model').setAttribute('aria-label', tr.hangar.model);
   document.getElementById('plane-prev').setAttribute('aria-label', tr.hangar.previous);
