@@ -1,7 +1,7 @@
 {
   "name": "Dogfight '44 — WWII Cockpit Flight Combat",
   "short_name": "Dogfight '44",
-  "description": "WWII Cockpit Dogfight browser game built with Three.js and procedural Web Audio.",
+  "description": "Fly 35 WWII aircraft in your browser. Duel AI pilots, join team battles or play online with 2–6 players.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

@@ -3,7 +3,7 @@
 Fly WWII aircraft in your browser. Challenge an AI or local LLM pilot to a duel,
 join a large team battle, or fly in public or private WebRTC and Nostr multiplayer arenas.
 
-**[Play Dogfight '44](https://smartalb.github.io/dogfight-44/)** · No installation or account required. Switch between English and German in the hangar.
+**[Play Dogfight '44](https://smartalb.github.io/dogfight-44/)** · [Play on itch.io](https://ometi.itch.io/dogfight-44) · No installation or account required. Switch between English and German in the hangar.
 
 ![Cockpit view of a Spitfire pursuit with the lead indicator enabled](screenshots/duel-telemetry.webp)
 
