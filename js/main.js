@@ -50,6 +50,9 @@ function animate(now) {
 
   pollGamepadGlobal();
   const testFlight = gameMode === 'flight';
+  if (testFlight && flight.ready && gameActive && playerPlane?.alive && !logbook.active) {
+    logbook.begin(playerPlane);
+  }
   if (testFlight) flight.tick(now, elapsed);
 
   if (gameActive && paused) {
@@ -63,6 +66,7 @@ function animate(now) {
       readPlayerControls(playerPlane, dt);
       playerPlane.stepPhysics(dt);
     }
+    if (!testFlight || flight.ready) logbook.sample(playerPlane, testFlight ? Math.min(elapsed, 0.25) : dt);
 
     // Animate 3D cockpit stick, throttle quadrant, flaps lever & instruments
     if (playerPlane.cockpit && !clearTouchView()) {
