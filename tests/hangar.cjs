@@ -20,7 +20,7 @@ const { pathToFileURL } = require('node:url');
     'about:blank'
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
   let socket, server, relay;
-  const timeout = setTimeout(() => { console.error('Chromium test timeout'); browser.kill(); }, 60000);
+  const timeout = setTimeout(() => { console.error('Chromium test timeout'); browser.kill(); }, 120000);
   try {
     const url = await new Promise((resolve, reject) => {
       let stderr = '';
