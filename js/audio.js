@@ -163,6 +163,9 @@ class SoundEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.gearClips = new Map();
+    this.gearVoices = new Set();
+    this.gearDirection = null;
     this.started = false;
     this.profile = SOUND_PROFILES.spitfire;
     this.engineOsc1 = null;
@@ -202,6 +205,9 @@ class SoundEngine {
     if (!AC) return;
     this.ctx = new AC();
     this.started = true;
+    for (const name of ['unlock', 'lock', 'lock-short', 'hydraulic', 'electric', 'pneumatic']) {
+      this.loadGearClip(name);
+    }
     // Native audio also works when index.html is opened directly via file://.
     this.wilhelm = new Audio('./wilhelm.mp3');
     this.wilhelm.volume = 0.48;
@@ -380,8 +386,90 @@ class SoundEngine {
     }
   }
 
+  // Recorded CC0 mechanisms only. Loading never triggers playback: a late
+  // response must not start a motor after a pause, crash or direction change.
+  async loadGearClip(name) {
+    const url = `./audio/gear/${name}.mp3`;
+    if (location.protocol !== 'file:') {
+      try {
+        const response = await fetch(url);
+        if (response.ok) {
+          const buffer = await this.ctx.decodeAudioData(await response.arrayBuffer());
+          this.gearClips.set(name, { buffer });
+          return;
+        }
+      } catch { /* Local files and some browsers require native playback. */ }
+    }
+    this.gearClips.set(name, { audio: new Audio(url) });
+  }
+
+  playGearClip(name, level, loop = false, offset = 0) {
+    const clip = this.gearClips.get(name);
+    if (!clip) return;
+    let stop;
+    if (clip.buffer) {
+      const source = this.ctx.createBufferSource();
+      const gain = this.ctx.createGain();
+      source.buffer = clip.buffer;
+      source.loop = loop;
+      source.connect(gain);
+      gain.connect(this.master);
+      const now = this.ctx.currentTime;
+      gain.gain.value = loop ? 0 : level;
+      if (loop) gain.gain.linearRampToValueAtTime(level, now + 0.045);
+      stop = () => {
+        const t = this.ctx.currentTime;
+        gain.gain.cancelScheduledValues(t);
+        gain.gain.setTargetAtTime(0, t, 0.006);
+        source.stop(t + 0.03);
+      };
+      source.onended = () => {
+        source.disconnect();
+        gain.disconnect();
+        this.gearVoices.delete(stop);
+      };
+      source.start(now, offset % clip.buffer.duration);
+    } else {
+      const audio = clip.audio;
+      audio.volume = level * 0.55;
+      audio.loop = loop;
+      audio.currentTime = audio.duration ? offset % audio.duration : 0;
+      stop = () => audio.pause();
+      audio.onended = () => this.gearVoices.delete(stop);
+      audio.play().catch(() => this.gearVoices.delete(stop));
+    }
+    this.gearVoices.add(stop);
+  }
+
+  stopGear() {
+    for (const stop of this.gearVoices) stop();
+    this.gearVoices.clear();
+    this.gearDirection = null;
+  }
+
+  updateGear(spec, down, before, progress) {
+    if (!this.started || this.muted || spec.fixedGear || before === progress) return;
+    const shortDownLock = down && (spec.id === 'me262' || spec.id === 'he162');
+    if (progress === Number(down)) {
+      this.stopGear();
+      this.playGearClip(shortDownLock ? 'lock-short' : 'lock', 0.85);
+    } else if (shortDownLock && progress >= 0.96) {
+      // Smoothstep leaves <0.5° of leg rotation. Silence the drive, but
+      // keep the latch tied to actual down-lock, even after pause or reversal.
+      if (this.gearDirection !== null) this.stopGear();
+    } else if (this.gearDirection !== down) {
+      this.stopGear();
+      if (before === 0 || before === 1) this.playGearClip('unlock', 0.95);
+      if (!this.gearClips.has(spec.gearType)) return;
+      this.gearDirection = down;
+      const elapsed = down ? before * spec.gearExtendTime : (1 - before) * spec.gearRetractTime;
+      this.playGearClip(spec.gearType, spec.gearType === 'electric' ? 0.55 : 0.4, true, elapsed);
+    }
+  }
+
   setMuted(m) {
     this.muted = m;
+    if (m) this.stopGear();
     if (this.wilhelm) this.wilhelm.muted = m;
     if (this.tireScreech) this.tireScreech.muted = m;
     if (this.master) this.master.gain.value = m ? 0 : 0.55;
@@ -605,6 +693,7 @@ class SoundEngine {
     if (!this.started || !this.ctx) return;
     const now = this.ctx.currentTime;
     if (!active) {
+      this.stopGear();
       this.engineGain.gain.setTargetAtTime(0, now, 0.1);
       if (this.jetGain) this.jetGain.gain.setTargetAtTime(0, now, 0.1);
       this.windGain.gain.setTargetAtTime(0, now, 0.1);

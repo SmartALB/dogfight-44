@@ -69,7 +69,7 @@ const { pathToFileURL } = require('node:url');
       socket.send(JSON.stringify(sid ? { id: req, method, params, sessionId: sid } : { id: req, method, params }));
     });
     const evaluate = async expression => {
-      const res = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+      const res = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
       if (res.exceptionDetails) {
         throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text);
       }
@@ -347,6 +347,43 @@ const { pathToFileURL } = require('node:url');
       }
 
       // ---------------------------------------------------------------------
+      // Local file playback uses the native MP3 path. Observe the actual
+      // elements, including interruption and resumption without a new latch.
+      {
+        selectedSpecId = 'fw190';
+        startArena();
+        const p = playerPlane;
+        const clip = name => sound.gearClips.get(name).audio;
+        const moving = name => !clip(name).paused && clip(name).loop;
+        const quiet = () => [...sound.gearClips.values()].every(c => c.audio.paused);
+        planes[1].gearDown = true;
+        planes[1].stepGear(0.1);
+        check(quiet(), 'AI gear should be silent');
+        p.gearDown = true;
+        p.stepGear(1);
+        check(moving('electric') && !clip('unlock').paused, 'electric drive and unlock');
+        sound.setMuted(true);
+        check(quiet(), 'mute stops gear');
+        sound.setMuted(false);
+        p.stepGear(0.1);
+        check(moving('electric') && clip('unlock').paused, 'resume without a second latch');
+        p.gearDown = false;
+        p.stepGear(0.1);
+        check(sound.gearVoices.size === 1 && sound.gearDirection === false, 'reverse without overlap');
+        sound.updateFlight(0, 0, 0, false);
+        check(quiet(), 'pause stops gear');
+        p.stepGear(2);
+        check(!clip('lock').paused && !moving('electric'), 'stowed lock');
+        p.spawn(new THREE.Vector3(0, 1200, 0), 0);
+        check(quiet(), 'respawn stops lock');
+        p.gearDown = true;
+        p.stepGear(0.5);
+        check(moving('electric'), 'drive restarted after respawn');
+        p.kill(null, L().causes.ground);
+        check(quiet() && !sound.gearVoices.size, 'crash clears all gear cues');
+        results.push('recorded-gear-lifecycle');
+      }
+
       // 8. Full 35-aircraft combat, weapon fire & HUD stress sweep
       // ---------------------------------------------------------------------
       {
@@ -359,6 +396,7 @@ const { pathToFileURL } = require('node:url');
           if (p.spec.fixedGear) {
             p.stepGear(1);
             check(p.gearLocked && !p.spec.gearType, id + ' fixed gear');
+            check(!sound.gearVoices.size, id + ' silent fixed gear');
           } else {
             const {gearExtendTime, gearRetractTime, gearType} = p.spec;
             check(gearExtendTime > 0 && gearRetractTime > 0 && gearType, id + ' gear profile');
@@ -366,16 +404,24 @@ const { pathToFileURL } = require('node:url');
             if (id === 'mosquito') check(Math.abs(gearRetractTime - 40 / 3) < 1e-8, 'Mosquito timing scale');
             p.gearDown = true;
             p.stepGear(gearExtendTime / 2);
+            check(sound.gearClips.get(gearType).audio.loop && !sound.gearClips.get(gearType).audio.paused,
+              id + ' active drive recording');
             updateHUD(1 / 60);
             check(!p.gearLocked && document.getElementById('light-gear').textContent === '↓50%', id + ' extending');
             p.gearDown = false;
             p.stepGear(gearRetractTime / 4);
             check(p.gearProgress === 0.25, id + ' reverse in place');
             p.gearDown = true;
+            const shortLock = id === 'me262' || id === 'he162';
+            p.stepGear(gearExtendTime * 0.72);
+            check(sound.gearClips.get(gearType).audio.paused === shortLock, id + ' drive at 97%');
+            check(sound.gearClips.get('lock-short').audio.paused, id + ' no premature down-lock');
             p.stepGear(gearExtendTime);
             check(p.gearLocked, id + ' down and locked');
+            check(!sound.gearClips.get(shortLock ? 'lock-short' : 'lock').audio.paused, id + ' down-lock clip');
             p.gearDown = false;
             p.stepGear(gearRetractTime);
+            check(!sound.gearClips.get('lock').audio.paused, id + ' normal up-lock');
             check(!p.gearLocked && p.gearProgress === 0, id + ' stowed');
           }
           p.fireMG = true;

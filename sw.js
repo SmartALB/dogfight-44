@@ -1,11 +1,17 @@
 'use strict';
 
-const CACHE_NAME = 'dogfight44-v118';
+const CACHE_NAME = 'dogfight44-v120';
 const ASSETS = [
   './',
   './index.html',
   './wilhelm.mp3',
   './tire-screech.mp3',
+  './audio/gear/unlock.mp3',
+  './audio/gear/hydraulic.mp3',
+  './audio/gear/electric.mp3',
+  './audio/gear/pneumatic.mp3',
+  './audio/gear/lock.mp3',
+  './audio/gear/lock-short.mp3',
   './manifest.webmanifest',
   './three.min.js',
   './css/style.css',
