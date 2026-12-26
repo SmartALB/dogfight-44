@@ -912,6 +912,22 @@ const { pathToFileURL } = require('node:url');
     }
     await evaluate(`document.getElementById('btn-launch').click()`);
     assert.equal(await evaluate('gameActive && playerPlane.alive'), true, 'launch still works');
+    assert.equal(await evaluate(`(() => {
+      const nick = document.getElementById('pilot-nick');
+      const squad = document.getElementById('pilot-squad');
+      function choose(id, name) {
+        nick.value = name;
+        nick.oninput();
+        squad.value = id;
+        squad.onchange();
+        return pilotID.nickname;
+      }
+      const long = 'abcdefghijklmnopqrst';
+      return squad.options.length === 39 && choose('fc', 'Ometi') === 'Cobras_Ometi' &&
+        choose('fc', 'Cobras_Ometi') === 'Cobras_Ometi' && choose('bt', 'Ometi') === 'Ometi_BT' &&
+        choose('bt', long) === long.slice(0, 17) + '_BT' && nick.value === long &&
+        choose('be', long) === long && choose('', '') === '';
+    })()`), true, 'optional historical callsigns preserve the base nickname');
     assert.equal(await evaluate(`['allied','axis'].every(side =>
       planes.some(p => p.side === side && !p.isPlayer && p.spec.groundAttack))`), true);
     assert.equal(await evaluate(`(async () => {

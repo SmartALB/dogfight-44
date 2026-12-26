@@ -299,6 +299,10 @@
                 </div>
               </div>
               <p id="pilot-nick-status" class="pilot-nick-status" role="status"></p>
+              <label for="pilot-squad" data-hangar-text="squadLabel"></label>
+              <select id="pilot-squad" autocomplete="off" aria-describedby="pilot-squad-info"></select>
+              <output id="pilot-callsign" for="pilot-squad pilot-nick"></output>
+              <p id="pilot-squad-info" data-hangar-text="squadInfo"></p>
             </div>
             <div id="pilot-divider" class="pilot-divider"><span data-hangar-text="pilotNostrDivider"></span></div>
             <div id="pilot-qr-wrap" class="pilot-qr-wrap" hidden>
@@ -632,6 +636,7 @@
 <script src="./js/input.js"></script>
 <script src="./js/flight-log.js"></script>
 <script src="./js/nostr-vendor.js"></script>
+<script src="./js/heritage.js"></script>
 <script src="./js/pilot-id.js"></script>
 <script src="./js/nostr.js"></script>
 <script src="./js/nostr-data.js"></script>

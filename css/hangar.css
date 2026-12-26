@@ -291,6 +291,9 @@
 }
 .pilot-nick-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .pilot-nick-wrap label { font-size: 12px; font-weight: 600; color: var(--hangar-ink); }
+#pilot-squad { width: 100%; min-width: 0; max-width: 100%; padding: 8px; color: var(--hangar-ink); background: #101917; border: 1px solid var(--hangar-line); border-radius: 6px; }
+#pilot-callsign { display: block; color: var(--hangar-accent); font: bold 13px/1.6 monospace; overflow-wrap: anywhere; }
+#pilot-squad-info { color: var(--hangar-muted); }
 .pilot-nick-count { font: 11px/1 monospace; color: var(--hangar-muted); }
 .pilot-nick-row { position: relative; display: flex; align-items: center; }
 #pilot-nick {

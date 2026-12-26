@@ -8,6 +8,9 @@ const I18N = {
     hangar: {
       eyebrow: 'FLUGBETRIEB / 1944',
       heritage: 'Erinnerst du dich an Air Attack?',
+      squadLabel: 'Historische Staffel (freiwillig)', squadNone: 'Keine Staffel',
+      squadInfo: 'Nur als Hommage. Ohne belegte Kennung bleibt die Wahl lokal. Dein Rufzeichen ist in der Arena sichtbar (max. 20 Zeichen).',
+      squadCall: 'Rufzeichen',
       intro: 'Fliege 35 Flugzeuge aus dem Zweiten Weltkrieg im Browser – gegen KI-Piloten oder online mit Freunden.',
       orbitReset: 'Ansicht zurücksetzen',
       fireToggle: 'Waffenfeuer umschalten',
@@ -470,6 +473,9 @@ const I18N = {
     hangar: {
       eyebrow: 'FLIGHT OPERATIONS / 1944',
       heritage: 'Remember Air Attack?',
+      squadLabel: 'Historical squadron (optional)', squadNone: 'No squadron',
+      squadInfo: 'A tribute only. Without a documented tag the choice stays local. Your callsign is visible in the arena (max. 20 characters).',
+      squadCall: 'Callsign',
       intro: 'Fly 35 WWII aircraft in your browser. Duel AI pilots or challenge friends in online dogfights.',
       orbitReset: 'Reset view',
       fireToggle: 'Toggle gunfire',
