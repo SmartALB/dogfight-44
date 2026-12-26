@@ -1052,6 +1052,30 @@ Object.assign(AIRCRAFT_SPECS, {
   }
 });
 
+// Normal gear travel, after airframe inheritance. Inputs are unscaled gameplay
+// references in seconds, NOT factory timings. See #58 for sources and caveats.
+const GEAR_TIME_FACTOR = 2 / 3;
+function gearProfile(ids, gearType, retract, extend) {
+  for (const id of ids) {
+    Object.assign(AIRCRAFT_SPECS[id], {
+      gearType,
+      gearRetractTime: retract * GEAR_TIME_FACTOR,
+      gearExtendTime: extend * GEAR_TIME_FACTOR
+    });
+  }
+}
+gearProfile(['spitfire', 'tempest', 'he162', 'la5fn', 'la7', 'ki84', 'ki44'], 'hydraulic', 10, 8);
+gearProfile(['ta152', 'hs129', 'hurricane', 'typhoon', 'meteor', 'zero', 'ki61',
+  'p51', 'corsair', 'hellcat', 'a36'], 'hydraulic', 12, 10);
+gearProfile(['bf109', 'me410', 'beaufighter', 'ki45', 'p47', 'p38'], 'hydraulic', 15, 12);
+gearProfile(['mosquito', 'n1k1'], 'hydraulic', 20, 15);
+gearProfile(['me262'], 'hydraulic', 20, 18);
+gearProfile(['fw190'], 'electric', 10, 10);
+gearProfile(['p39'], 'electric', 22, 18);
+gearProfile(['yak3', 'yak9u'], 'pneumatic', 6, 5);
+gearProfile(['yak9t', 'mig3'], 'pneumatic', 7, 6);
+gearProfile(['il2'], 'pneumatic', 10, 8);
+
 // Secondary role only: these aircraft still fill fighter slots, not the
 // reserved ground-attack slots. Assign after sharing airframe defaults.
 for (const id of ['spitfire', 'hurricane', 'tempest', 'typhoon', 'mosquito',

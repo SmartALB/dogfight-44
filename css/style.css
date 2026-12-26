@@ -125,6 +125,9 @@
     border: 1px solid #ee7668; border-radius: 5px; text-shadow: 0 0 8px #f54b43aa;
   }
   #light-gear { grid-row: 2; }
+  #deployment-lights #light-gear.moving {
+    width: 5ch; font-size: 15px; color: #ffcd64; border-color: currentColor;
+  }
   .radar-label {
     position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
     white-space: nowrap; padding: 4px 10px; background: #06151def; border-radius: 4px;

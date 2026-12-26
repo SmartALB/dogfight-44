@@ -229,6 +229,16 @@ const { pathToFileURL } = require('node:url');
         check(p.alive && p.onGround && !p.gearDown, 'belly landing should survive on runway');
         check(scrapes === 1 && screeches === 0, 'belly landing should trigger belly scrape only');
 
+        // A down command is not a lock, even near the end of travel.
+        screeches = scrapes = 0;
+        p.spawn(new THREE.Vector3(af.x, af.y + 2.0, af.z), af.angle, false);
+        p.gearDown = true; p.gearProgress = 0.95;
+        p.vel.set(0, -4, -p.spec.stallSpeed * 1.2);
+        p.speed = p.vel.length();
+        p.stepPhysics(1 / 60);
+        check(p.onGround && !p.gearDown && !p.gearProgress && scrapes === 1 && !screeches,
+          'unlocked gear cannot support a normal landing');
+
         // 3d. Water crash over river
         const riverX = getRiverCenterX(0);
         p.spawn(new THREE.Vector3(riverX, 1.5, 0), 0, false);
@@ -346,6 +356,28 @@ const { pathToFileURL } = require('node:url');
           selectedSpecId = id;
           startArena();
           const p = playerPlane;
+          if (p.spec.fixedGear) {
+            p.stepGear(1);
+            check(p.gearLocked && !p.spec.gearType, id + ' fixed gear');
+          } else {
+            const {gearExtendTime, gearRetractTime, gearType} = p.spec;
+            check(gearExtendTime > 0 && gearRetractTime > 0 && gearType, id + ' gear profile');
+            if (id === 'p39') check(Math.abs(gearRetractTime - 44 / 3) < 1e-8, 'P-39 timing scale');
+            if (id === 'mosquito') check(Math.abs(gearRetractTime - 40 / 3) < 1e-8, 'Mosquito timing scale');
+            p.gearDown = true;
+            p.stepGear(gearExtendTime / 2);
+            updateHUD(1 / 60);
+            check(!p.gearLocked && document.getElementById('light-gear').textContent === '↓50%', id + ' extending');
+            p.gearDown = false;
+            p.stepGear(gearRetractTime / 4);
+            check(p.gearProgress === 0.25, id + ' reverse in place');
+            p.gearDown = true;
+            p.stepGear(gearExtendTime);
+            check(p.gearLocked, id + ' down and locked');
+            p.gearDown = false;
+            p.stepGear(gearRetractTime);
+            check(!p.gearLocked && p.gearProgress === 0, id + ' stowed');
+          }
           p.fireMG = true;
           p.fireCannon = true;
           for (let i = 0; i < 4; i++) p.stepPhysics(1 / 60);
