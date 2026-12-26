@@ -297,8 +297,10 @@ class Aircraft {
     const onGround = this.onGround;
     if (!onGround) {
       const panel = this.wingSides[key];
-      panel.leg.visible = this.gearProgress > 0.01;
-      panel.add(panel.leg);
+      if (!panel.leg.userData.fuselageMount) {
+        panel.leg.visible = this.gearProgress > 0.01;
+        panel.add(panel.leg);
+      }
       scene.add(panel);
       panel.position.copy(this.pos);
       panel.quaternion.copy(this.quat);
@@ -501,7 +503,11 @@ class Aircraft {
     const legs = this.gearGroup.userData?.legs;
     if (legs) {
       for (const leg of legs) {
-        if (leg.parent === this.gearGroup) leg.rotation.z = -leg.userData.side * fold;
+        if (leg.parent !== this.gearGroup) continue;
+        if (leg.userData.fuselageMount) {
+          leg.rotation.x = -fold;
+          leg.rotation.z = leg.userData.splay * e;
+        } else leg.rotation.z = -leg.userData.side * fold;
       }
     }
     const nose = this.gearGroup.userData?.noseLeg;
