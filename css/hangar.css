@@ -17,6 +17,7 @@
 .hangar-eyebrow { color: var(--hangar-accent); font: 10px/1.5 monospace; letter-spacing: 2px; }
 .menu-title { font-size: clamp(32px, 4vw, 52px); line-height: 1.15; letter-spacing: -1px; }
 .menu-title span { color: var(--hangar-accent); }
+.hangar-intro { max-width: min(52ch, 100%); color: var(--hangar-muted); font: 13px/1.4 system-ui, sans-serif; }
 .fleet-stepper, .comparison-bar, .stat-line { display: flex; align-items: center; gap: 10px; }
 .fleet-stepper { flex: none; }
 .fleet-stepper .ftab-btn { min-width: 38px; padding: 0; font: 22px/1 monospace; }
