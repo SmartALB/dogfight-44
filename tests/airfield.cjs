@@ -39,6 +39,14 @@ const path = require('node:path');
         updateAI(a,1/60);
         check(a.airfieldPlan.phase==='goAround','go around');
         v.onGround=false;
+        // Otherwise stable, but too close to the threshold without down-lock.
+        a.pos.set(af.x,af.y+30,af.z+410);
+        a.airfieldPlan.phase='final';
+        a.speed=a.spec.stallSpeed*1.3;
+        a.gearDown=true;
+        a.gearProgress=0.95;
+        updateAirfieldPilot(a);
+        check(a.airfieldPlan.phase==='goAround','go around with unlocked gear');
         park(u,0,0);
         check(!runwayAvailable(af,a),'blocked centerline');
         p.side=af.side;
