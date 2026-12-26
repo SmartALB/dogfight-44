@@ -26,6 +26,8 @@ for (const file of ['three.min.js', 'js/audio.js', 'js/combat.js', 'js/killminer
 vm.runInContext(`
   spawnParticle = () => {};
   killMiner.available = true;
+  assert.equal(killMiner.enabled, false, 'bridge availability does not opt in');
+  killMiner.enabled = true;
   const attacker = {
     isPlayer: true, side: 'allied', spec: { id: 'spitfire' }, callsign: 'Player',
     kills: 2, shotsMG: 10, shotsCannon: 2, shotsSinceLastKill: 12,
