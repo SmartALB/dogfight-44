@@ -136,7 +136,7 @@ function updateAirfieldPilot(ai) {
   }
   if (r.phase === 'takeoff') r.phase = 'climb';
   const speed = Math.max(20, ai.speed);
-  const stall = ai.stallReference * (ai.flaps ? 1 : 0.84);
+  const stall = ai.stallReferenceAt(1);
   const approachSpeed = stall * 1.32;
   const distance = z - 220;
   const entry = 2200;
@@ -184,7 +184,7 @@ function updateAirfieldPilot(ai) {
   ai.gearDown = !!ai.spec.fixedGear || final || (climb && h < 15);
   ai.flaps = final || (climb && speed < approachSpeed * 1.2);
   ai.wep = climb && ai.engineTemp < 104;
-  const drag = ai.spec.dragCoeff + (ai.flaps ? 0.00055 : 0) + (ai.spec.fixedGear ? 0 : 0.00065 * ai.gearProgress);
+  const drag = ai.spec.dragCoeff + ai.spec.flaps.drag * ai.flapExtension + (ai.spec.fixedGear ? 0 : 0.00065 * ai.gearProgress);
   ai.throttle = climb ? 1 : runwayClamp((drag * speed * speed + 1 + (targetSpeed - speed) * 0.9) /
     (ai.spec.thrust * Math.max(0.1, ai.enginePower)), 0, 1);
   const error = runwayAngle(course - heading);

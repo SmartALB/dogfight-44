@@ -1260,7 +1260,7 @@ function updateAircraftPreview() {
       </div>` : (src ? `<img src="${src}" alt="" draggable="false">` : '')}
       <div class="plane-guns">${tr.guns[id] || s.gunsDesc}${s.rearGun
         ? `<br>${tr.rearLabel}: ${s.rearGun.label.replace(',', currentLang === 'en' ? '.' : ',')} · AUTO` : ''}</div>
-      <p class="handling-tip">${tr.handlingTips[id]}</p>
+      <p class="handling-tip">${tr.handlingTips[id]}<br>${tr.flapTips[s.flaps.type]}</p>
     </div>
     <div class="aircraft-stats">
       <div class="flight-specs">

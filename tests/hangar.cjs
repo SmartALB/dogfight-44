@@ -831,6 +831,8 @@ const { pathToFileURL } = require('node:url');
       return;
     }
     assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 35);
+    assert.equal(await evaluate(`document.querySelector('.handling-tip').textContent.endsWith(
+      L().flapTips[AIRCRAFT_SPECS[selectedSpecId].flaps.type])`), true, 'selected aircraft flap tip');
     assert.deepEqual(await evaluate('nationalFleets.raf.map(s => s.id).sort()'),
       ['beaufighter','hurricane','meteor','mosquito','spitfire','tempest','typhoon']);
     assert.equal(await evaluate(`Object.values(nationalFleets).every(fleet => {
