@@ -917,6 +917,56 @@ const { pathToFileURL } = require('node:url');
         fs.writeFileSync(process.env.SCREENSHOT.replace(/\.png$/, '-mobile.png'), Buffer.from(shot.data, 'base64'));
       }
     }
+    await evaluate(`(async () => {
+      const el = key => document.getElementById('arena-chat-' + key);
+      const hud = document.getElementById('hud');
+      const display = hud.style.display, send = arenaFlight.sendChat;
+      const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      const ctx = {arenaId:'test', team:'allied', mode:'team', accountPub:'pilot', squadPub:'unit'};
+      try {
+        hud.style.display = 'block';
+        arenaRadio.syncContext(ctx);
+        arenaRadio.open();
+        arenaRadio.receive({senderKey:'peer:1', callsign:'Test', scope:'team', team:'allied',
+          audience:'squadron', squad:'unit', text:'Private message'});
+        el('history').querySelector('.chat-hist-actions button:last-child').click();
+        Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{
+          writeText: async () => { throw Error('denied'); }
+        }});
+        await el('report').querySelector('button').onclick();
+        if (el('report').hidden || el('note').textContent !== L().radio.reportFailed)
+          throw Error('Clipboard failure must leave manual copy available');
+        arenaRadio.syncContext({...ctx, squadPub:''});
+        if (!el('report').hidden || el('report').textContent || el('history').textContent)
+          throw Error('Private report retained after revocation');
+        arenaRadio.receive({senderKey:'peer:2', callsign:'Guest', scope:'arena', audience:'everyone', text:'Test'});
+        el('history').querySelector('.chat-hist-actions button:nth-child(2)').click();
+        if (!arenaRadio.core.isMuted('peer:2')) throw Error('Guest mute failed');
+        el('history').querySelector('button').click();
+        if (arenaRadio.core.isMuted('peer:2')) throw Error('Guest unmute failed');
+        el('audience').value = 'nostr';
+        el('audience').dispatchEvent(new Event('change'));
+        el('input').value = 'Retry privately';
+        el('input').dispatchEvent(new Event('input'));
+        for (const error of ['noRecipients','offline']) {
+          arenaFlight.sendChat = () => ({ok:false, error});
+          el('send').click();
+          if (!el('note').getClientRects().length || el('note').textContent !== L().radio[error] ||
+              el('input').value !== 'Retry privately' || arenaRadio.core.draft !== 'Retry privately')
+            throw Error('Failed handoff must preserve draft and show ' + error);
+        }
+        arenaFlight.sendChat = msg => ({ok:msg.audience === 'nostr' && msg.text === 'Retry privately', recipients:1});
+        el('send').click();
+        if (arenaRadio.isOpen || arenaRadio.core.draft) throw Error('Retry did not complete');
+      } finally {
+        arenaFlight.sendChat = send;
+        if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+        else delete navigator.clipboard;
+        arenaRadio.syncContext(null);
+        hud.style.display = display;
+      }
+    })()`);
+    console.log('PASS: radio report revocation, clipboard failure, visible warnings and private retry');
     assert.ok(await evaluate(`(() => {
       const original = window.confirm;
       const toggle = document.getElementById('book-persist');

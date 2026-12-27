@@ -264,7 +264,8 @@ function updateMarkers() {
         div.innerHTML += `<div class="tgt-meta"><div class="tgt-range">${Math.round(e.dist)} m</div></div>${hpHtml}`;
       }
     } else if (e.hostile) {
-      const prefix = e.other.verifiedPilot ? e.other.callsign : isTracked ? L().markerTarget : L().markerEnemy;
+      const showCallsign = e.other.verifiedPilot || (typeof arenaFlight !== 'undefined' && arenaFlight.active && e.other.callsign);
+      const prefix = showCallsign ? e.other.callsign : isTracked ? L().markerTarget : L().markerEnemy;
       div.innerHTML = `<div class="tgt-icon-enemy"></div><div class="tgt-meta"><div class="tgt-pill"></div></div>${hpHtml}`;
       div.querySelector('.tgt-pill').textContent = `${prefix} · ${shortAircraftType(e.other.spec.name)} · ${Math.round(e.dist)}m`;
     } else {

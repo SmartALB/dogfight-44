@@ -446,6 +446,7 @@ async function startArena() {
 
 function togglePause() {
   if (!gameActive) return;
+  if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.close();
   paused = !paused;
   mouseDownL = false; mouseDownR = false;
   resetTouchInputs();
@@ -502,6 +503,7 @@ function respawnPlayer() {
 
 function openHangar() {
   finishSortie();
+  if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.close();
   const rank = logbook.summary().rank;
   if (rank > lastRank) bookButton.textContent = `★ ${L().hangar.bookRanks[rank]}`;
   if (gameMode === 'flight') flight.stop();
@@ -523,6 +525,7 @@ function openHangar() {
 
 function showDeathScreen(reason) {
   finishSortie(true);
+  if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.close();
   renderAirTraffic(true);
   clearKillBanner();
   renderLeaderboard('match-leaderboard', { limit: 10, onlyScorers: false });
@@ -543,6 +546,7 @@ function showDeathScreen(reason) {
 
 function showVictoryScreen() {
   finishSortie();
+  if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.close();
   renderAirTraffic(true);
   clearKillBanner();
   renderLeaderboard('match-leaderboard', { limit: 10, onlyScorers: false });
@@ -1442,6 +1446,7 @@ function applyLanguage(lang) {
 
   buildMenuCards();
   updateScoreUI();
+  if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.applyLanguage();
 }
 
 document.getElementById('lang-de').addEventListener('click', () => applyLanguage('de'));
