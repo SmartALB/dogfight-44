@@ -60,6 +60,25 @@
     <span class="score-axis" id="hud-score-right">ACHSE <span id="sc-axis">0</span></span>
   </div>
 
+  <div id="arena-chat-feed" role="log" aria-live="polite"></div>
+  <div id="arena-chat-composer" hidden>
+    <div class="chat-bar-head">
+      <span id="arena-chat-dest" class="chat-dest-pill"></span>
+      <select id="arena-chat-scope" class="chat-select" aria-label="Where" hidden></select>
+      <select id="arena-chat-audience" class="chat-select" aria-label="Who" hidden></select>
+      <button type="button" id="arena-chat-quick-btn" class="chat-act-btn" aria-expanded="false">Funk</button>
+      <button type="button" id="arena-chat-close" class="chat-close-btn" aria-label="Close">×</button>
+    </div>
+    <div id="arena-chat-quick-menu" class="chat-quick-menu" hidden></div>
+    <div id="arena-chat-history" class="chat-history" hidden></div>
+    <div id="arena-chat-report" class="chat-report-box" hidden></div>
+    <div class="chat-input-row">
+      <input type="text" id="arena-chat-input" maxlength="160" autocomplete="off" spellcheck="false">
+      <button type="button" id="arena-chat-send" class="chat-send-btn">Senden</button>
+    </div>
+    <div id="arena-chat-note" class="chat-note" role="status" aria-live="polite"></div>
+  </div>
+
   <div id="killfeed"></div>
   <div id="leaderboard-hud" class="lb-panel" hidden></div>
   <div id="pilot-debug" hidden></div>
@@ -133,6 +152,7 @@
       <button type="button" class="touch-mini-btn" id="btn-touch-pause">PAUSE</button>
       <button type="button" class="touch-mini-btn" id="btn-touch-cam">KAM</button>
       <button type="button" class="touch-mini-btn" id="btn-touch-lock">ZIEL</button>
+      <button type="button" class="touch-mini-btn" id="btn-touch-chat" hidden>FUNK</button>
       <button type="button" class="touch-mini-btn" id="btn-touch-more" aria-expanded="false" aria-label="HUD">⋯</button>
       <div class="touch-extras">
       <button type="button" class="touch-mini-btn" id="btn-touch-flaps">KLAPP</button>
@@ -731,6 +751,7 @@
 <script src="./js/nostr.js"></script>
 <script src="./js/nostr-data.js"></script>
 <script src="./js/arena-motion.js"></script>
+<script src="./js/radio.js"></script>
 <script src="./js/arena.js"></script>
 <script src="./js/flight.js"></script>
 <script src="./js/game.js"></script>

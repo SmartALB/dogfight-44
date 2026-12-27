@@ -146,7 +146,7 @@ function nostrData(room, onFailure, accept, probe = null) {
           return fail('dataWrite');
         }
         deferred.push(raw);
-        return;
+        return true;
       }
       if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > 65536) {
         record('socket-unavailable', socket.bufferedAmount);
@@ -206,7 +206,7 @@ function nostrData(room, onFailure, accept, probe = null) {
         get readyState() { return subscribed && links.has(pub) ? 'open' : 'connecting'; },
         // Drop stale motion under pressure, but let send() fail closed for combat.
         get bufferedAmount() { return type === 1 ? socket?.bufferedAmount || 0 : 0; },
-        send(raw, shots = 0) { return send(type, raw, false, shots); }
+        send(raw, shots = 0) { return send(type, raw, false, shots) === true; }
       };
     }
     const link = {

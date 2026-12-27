@@ -80,9 +80,9 @@ function fixture(dataUrl = 'ws://localhost') {
 }
 {
   const { combat, ack, writes, advance, packet, errors, transport } = fixture();
-  combat.send('first');
+  assert.equal(combat.send('first'), true);
   ack(false, 'rate-limited: busy');
-  combat.send('second');
+  assert.equal(combat.send('second'), true, 'accepted into ordered retry queue');
   assert.equal(writes.length, 2); // join + refused
   advance(1000);
   assert.equal(writes.length, 3);

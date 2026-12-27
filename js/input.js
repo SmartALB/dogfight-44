@@ -286,6 +286,8 @@ window.addEventListener('blur', () => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (typeof arenaRadio !== 'undefined' && arenaRadio && arenaRadio.isOpen) return;
+  if (e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) return;
   keys[e.code] = true;
   if (gameActive && !paused && (e.code === 'AltLeft' || e.code === 'AltRight')) {
     e.preventDefault();
@@ -300,6 +302,11 @@ window.addEventListener('keydown', (e) => {
       if (matchEnded) startArena();
       else respawnPlayer();
     }
+    return;
+  }
+  if (e.code === 'Enter' && !e.repeat && typeof arenaFlight !== 'undefined' && arenaFlight.ready && typeof arenaRadio !== 'undefined' && arenaRadio) {
+    e.preventDefault();
+    arenaRadio.open();
     return;
   }
   if (e.code === 'Tab') { e.preventDefault(); if (playerPlane) playerPlane.wep = !playerPlane.wep; }
@@ -751,6 +758,11 @@ function initTouchControls() {
   };
 
   bindTap('btn-touch-lock', () => { if (!paused) lockClosestTargetToCrosshair(); });
+  bindTap('btn-touch-chat', () => {
+    if (paused || typeof arenaRadio === 'undefined' || !arenaRadio) return;
+    if (arenaRadio.isOpen) arenaRadio.close();
+    else arenaRadio.open();
+  });
   bindTap('btn-touch-flaps', () => { if (!paused && playerPlane) playerPlane.flaps = !playerPlane.flaps; });
   bindTap('btn-touch-gear', () => {
     if (!paused && playerPlane && !playerPlane.onGround && !playerPlane.spec.fixedGear) playerPlane.gearDown = !playerPlane.gearDown;
