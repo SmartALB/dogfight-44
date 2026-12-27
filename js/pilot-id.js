@@ -74,6 +74,8 @@ const pilotID = (() => {
   // Keep the editable nickname intact when changing tags or shortening a long callsign.
   function callsign() {
     const squad = heritageSquads.find(s => s.id === squadField.value);
+    const safe = squadrons.strip(nickname);
+    if (safe !== nickname) return safe;
     if (!nickname || !squad) return nickname;
     const { prefix = '', suffix = '' } = squad;
     if ((prefix && nickname.toLowerCase().startsWith(prefix.toLowerCase())) ||
@@ -110,11 +112,13 @@ const pilotID = (() => {
     const encoded = npubEncode(pub);
     return `${encoded.slice(0, 14)}…${encoded.slice(-4)}`;
   }
+  const units = createSquadPanel(() => active, render);
   function render(next = state) {
     state = next;
     const connected = !!active?.pub;
     const tr = L().hangar;
-    const name = connected ? active.name || shortNpub(active.pub) : callsign() || tr.pilotGuest;
+    const name = connected ? squadrons.label(active.pub, active.name || shortNpub(active.pub)) : callsign() || tr.pilotGuest;
+    units.render();
     squadField.options[0].textContent = tr.squadNone;
     el('callsign').textContent = `${tr.squadCall}: ${name}`;
     const busy = active?.busy;
@@ -161,7 +165,7 @@ const pilotID = (() => {
       const full = npubEncode(active.pub);
       const nameEl = document.createElement('span');
       nameEl.className = 'pilot-name';
-      nameEl.textContent = active.name || shortNpub(active.pub);
+      nameEl.textContent = name;
       const nodes = [nameEl];
       if (active.name) {
         const keyEl = document.createElement('code');
@@ -209,6 +213,8 @@ const pilotID = (() => {
   function disconnect(status = 'pilotGuest') {
     const old = active;
     active = null;
+    units.load(false);
+    if (old?.pub) window.dispatchEvent(new Event('pilot-change'));
     clearPhoto();
     hideQR();
     if (old) {
@@ -225,7 +231,7 @@ const pilotID = (() => {
   function clean(value) {
     if (typeof value !== 'string') return '';
     return Array.from(value.normalize('NFKC').replace(/[^\p{L}\p{N} ._@-]/gu, '')
-      .replace(/\s+/g, ' ').trim()).slice(0, 20).join('');
+      .replace(/\s+/g, ' ').trim().replace(/^(?:redclu_\s*)+/i, '')).slice(0, 20).join('');
   }
   function clearPhoto() {
     avatar.checked = false;
@@ -467,9 +473,12 @@ const pilotID = (() => {
       if (a !== active) return;
       if (!hex.test(pub) || (a.saved && pub !== a.expected)) throw Error('identity');
       render('pilotProfile');
-      a.name = await profile(a.pool, pub, a);
+      const [profileName, reached] = await Promise.all([profile(a.pool, pub, a), squadrons.refresh(pub)]);
       if (a !== active) return;
+      a.name = profileName;
       a.pub = pub;
+      units.load(reached);
+      window.dispatchEvent(new Event('pilot-change'));
       clearTimeout(a.timer);
       a.restoring = false;
       a.busy = false;
@@ -505,7 +514,7 @@ const pilotID = (() => {
           proof.content !== expected.content || !Number.isInteger(proof.created_at) ||
           proof.created_at > now + 60 || proof.created_at < expires - 7260 || expires < now ||
           JSON.stringify(proof.tags) !== JSON.stringify(expected.tags) || !verifyEvent(proof)) return null;
-      return name ? `✓ ${name}` : `✓ ${npubEncode(proof.pubkey).slice(0, 14)}…`;
+      return `✓ ${squadrons.label(proof.pubkey, name)}`;
     } catch { return null; }
   }
   async function sign(room) {
@@ -533,6 +542,7 @@ const pilotID = (() => {
     el('extension').classList.toggle('pilot-primary', extension);
     el('amber').classList.toggle('pilot-primary', !extension);
     resume();
+    if (active?.pub) units.refresh();
     render();
     dialog.showModal();
     if (nickField && nickWrap && !nickWrap.hidden && window.matchMedia?.('(pointer: fine)').matches) {
@@ -606,11 +616,20 @@ const pilotID = (() => {
   });
   render();
   return {
-    sign, verified, clean, render, resume,
+    sign, verified, clean: value => squadrons.strip(clean(value)), render, resume, refreshSquad: units.refresh,
+    get bookOwner() { return active?.pub || ''; },
+    async syncBook(book, selected) {
+      const a = active;
+      if (!a?.pub || a.pub !== book.owner || a.busy) throw Error('Pilot unavailable');
+      await syncPilotBook(book, a.signer, () => a === active && selected());
+    },
     get checking() { return checking; },
     get selected() { return !!active; },
-    get nickname() { return active?.pub ? nickname : callsign(); },
-    get squad() { return heritageSquads.find(s => s.id === squadField.value)?.name || ''; },
-    get label() { return active?.pub ? `✓ ${active.name || npubEncode(active.pub).slice(0, 14) + '…'}` : ''; }
+    get nickname() { return active?.pub ? squadrons.label(active.pub, active.name || '') : callsign(); },
+    get squad() {
+      if (active?.pub) return squadrons.active(active.pub)?.name || '';
+      return heritageSquads.find(s => s.id === squadField.value)?.name || '';
+    },
+    get label() { return active?.pub ? `✓ ${squadrons.label(active.pub, active.name || '')}` : ''; }
   };
 })();

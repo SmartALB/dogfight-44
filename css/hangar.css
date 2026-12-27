@@ -199,6 +199,10 @@
 #book-recent { list-style: none; font-size: 12px; margin: 8px 0; padding: 0; }
 #book-recent li { border-top: 1px solid var(--hangar-line); padding: 5px 0; }
 #book-export { margin-top: 10px; }
+#book-account { margin: 12px 0; border-top: 1px solid var(--hangar-line); padding-top: 10px; }
+#book-info, #book-result { font-size: 12px; color: var(--hangar-muted); }
+#book-info { margin: 6px 0; }
+#book [hidden] { display: none; }
 #pilot-id [hidden], #menu-overlay .mission-fields > [hidden], #menu-overlay .opt-label[hidden], .pilot-avatar [hidden] { display: none; }
 #pilot-id p { font-size: 12px; line-height: 1.55; }
 #pilot-title { font-size: 17px; }
@@ -293,6 +297,15 @@
 #pilot-id .pilot-primary { background: #263122; border-color: var(--hangar-accent); color: var(--hangar-accent); font-weight: 600; }
 #pilot-id .pilot-subtle { border-color: var(--hangar-line); color: var(--hangar-muted); font-size: 11px; padding: 7px 10px; }
 #pilot-id .pilot-subtle:hover:not(:disabled) { border-color: #7c8d84; color: var(--hangar-ink); }
+#pilot-squads { margin: 12px 0; font-size: 13px; overflow-wrap: anywhere; }
+#pilot-squads [hidden], #pilot-squads[hidden] { display: none; }
+#pilot-squads summary { cursor: pointer; margin: 9px 0; color: var(--hangar-accent); }
+#pilot-squads :is(textarea,input,select) { width: 100%; box-sizing: border-box; margin: 6px 0; background: #101917; color: var(--hangar-ink); font: 12px monospace; padding: 6px; }
+#pilot-squads button { font-size: 12px; margin: 5px 4px 0 0; padding: 6px 9px; }
+#pilot-squads article { border-top: 1px solid var(--hangar-line); padding: 8px 0; }
+#pilot-squads code { font-size: 11px; display: block; user-select: all; }
+#pilot-unit-list { max-height: 34vh; overflow: auto; }
+#pilot-unit-close { color: #ffb18e; }
 #pilot-id #pilot-storage { flex-direction: row; align-items: center; gap: 8px; font-size: 12px; margin-top: 8px; padding: 4px 0; color: var(--hangar-ink); }
 #pilot-remember { min-height: 0; width: 16px; height: 16px; }
 .pilot-nick-wrap {

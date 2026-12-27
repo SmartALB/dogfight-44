@@ -108,7 +108,10 @@ const nostrArena = (() => {
   let pending = null, message = '', browser = null, selectedLobby = null;
 
   function updatePanel() {
-    if (!panel.hidden) pilotID.resume();
+    if (!panel.hidden) {
+      pilotID.resume();
+      pilotID.refreshSquad?.();
+    }
     const invited = !!pending && !hosting && !pending.isPublic;
     const tr = L().hangar;
     const data = dataMode();
