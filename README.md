@@ -16,6 +16,8 @@ Choose one of **35 aircraft** and select **Practice** to start in the air. Steer
 
 ## Pilot guides
 
+**New to Nostr?** [Quick start in English](docs/NOSTR.md#english) · [Kurzanleitung auf Deutsch](docs/NOSTR.md#deutsch). You can also open the guide under **Sign in** in the hangar.
+
 | Guide | What you can do |
 | --- | --- |
 | [Flying and controls](docs/FLYING.md) | Learn the [controls](docs/FLYING.md#controls), repair at an airfield, fly a 40-pilot team battle or duel a [local LLM](docs/FLYING.md#local-llm-opponent). |
@@ -32,6 +34,8 @@ You can keep a local logbook as a guest. Sign in with Nostr to join a squadron o
 | [![Kestrel finds Night Owls in the squadron directory](screenshots/squad-apply.webp)](docs/SQUADRONS.md#apply-to-join) | [![Merlin reviews Kestrel’s application](screenshots/squad-review.webp)](docs/SQUADRONS.md#manage-a-squadron) | [![Kestrel’s logbook after joining Night Owls](screenshots/pilot-logbook.webp)](docs/PILOTS.md#your-logbook) |
 
 *Example with test pilots:* Kestrel applies to Night Owls. Merlin approves the request. After a roster refresh, Kestrel flies as `OWL_Kestrel`.
+
+**Former Air Attack commander?** [Contact Ometi to reopen a historical squadron](docs/SQUADRONS.md#reopen-a-historical-squadron). Once authorized, the commander decides who joins. Pilots apply directly to the active squadron.
 
 ## Running locally
 
