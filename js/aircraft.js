@@ -44,6 +44,7 @@ class Aircraft {
     this.canopyMesh = built.canopy;
     this.gearGroup = built.gearGroup;
     this.controlSurfaces = built.controlSurfaces;
+    this.jetPlumes = built.jetPlumes;
     this.rearMounts = built.rearMounts;
     this._setVictoryCount = built.setVictoryCount || null;
     this.resetRearGunner();
@@ -208,6 +209,7 @@ class Aircraft {
     this.prevContrailPts = null;
     this.prevVortexPts = null;
     this.mesh.visible = true;
+    this.syncJetExhaust(0);
     this.syncMesh();
   }
 
@@ -383,6 +385,7 @@ class Aircraft {
     const before = this.parts[key];
     this.parts[key] = Math.max(0, before - amount);
     this.syncEngineParts();
+    this.syncJetExhaust(0);
     // Destroyed engines often catch fire; air-cooled radials less often than inline engines and jets.
     if (before > 0 && this.parts[key] === 0 && !this.engineFire) {
       const chance = this.spec.jet ? 0.5 : (this.spec.radial ? 0.3 : 0.45);
@@ -489,6 +492,14 @@ class Aircraft {
     this.serviceProgress = Math.max(0, 1 - remaining / this.serviceStart);
     this.repairing = remaining > 0;
     if (!this.repairing) this.repairDoneTimer = 5;
+  }
+
+  syncJetExhaust(dt) {
+    if (!this.jetPlumes.length) return;
+    const running = this.engineRunning && this.alive;
+    for (const jet of this.jetPlumes) {
+      updateJetExhaust(jet, this.effThrottle, running ? this.parts[jet.key] / 100 : 0, dt);
+    }
   }
 
   syncPropVisual() {
@@ -610,6 +621,7 @@ class Aircraft {
     const startReady = this.engineStartTimer > 0 ? Math.max(0, 1 - this.engineStartTimer / 0.85) : 1;
     const targetThr = (!power || !this.engineRunning) ? 0 : (this.wep ? s.wepMult : this.throttle) * startReady;
     this.effThrottle += (targetThr - this.effThrottle) * (1 - Math.exp(-dt * handling.spool));
+    this.syncJetExhaust(dt);
 
     // -----------------------------------------------------------------------
     // GROUND ROLL, TAXI TURNING, BRAKING, TAKEOFF & HOME AIRFIELD REPAIR
@@ -1410,6 +1422,7 @@ class Aircraft {
     if (!this.alive) return;
     if (['return','hold','final','goAround'].includes(this.airfieldPlan?.phase)) airfieldEvent(this, 'lost');
     this.alive = false;
+    this.syncJetExhaust(0);
     if (this.isPlayer) sound.stopGear();
     if (this.cockpit) this.cockpit.group.visible = false;
     this.canopyMesh.visible = true;
