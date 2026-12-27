@@ -6,6 +6,32 @@ function createSquadPanel(session, renderPilot) {
   const tr = () => L().hangar;
   const npub = pub => DuelCrypto.npubEncode(pub);
   const status = el('status'), field = el('members');
+  const history = el('history'), owner = el('owner');
+  el('key').textContent = npub(squadrons.admin);
+  el('copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(el('key').textContent);
+      el('copied').textContent = tr().historyCopied;
+    } catch { el('copied').textContent = tr().historyManual; }
+  };
+  for (const h of heritageSquads) history.add(new Option(h.name, h.id));
+  function showApproval() {
+    const grant = squadrons.approval(history.value);
+    owner.value = grant?.owner ? npub(grant.owner) : '';
+    owner.readOnly = !!grant?.owner;
+    el('grant').hidden = !!grant?.owner;
+    el('revoke').hidden = !grant?.owner;
+  }
+  history.onchange = showApproval;
+  function changeApproval(action) {
+    if (session()?.pub !== squadrons.admin) return;
+    const unit = history.value, text = owner.value.trim();
+    const previous = squadrons.approval(unit)?.id || '';
+    const caption = action === 'grant' ? tr().historyGrant : tr().historyRevokeConfirm;
+    return publish(action, { unit, previous, text }, `${caption}\n${history.selectedOptions[0].textContent}\n${text}`);
+  }
+  el('grant').onclick = () => changeApproval('grant');
+  el('revoke').onclick = () => changeApproval('revoke');
   let version, savedText, checked = 0, online = false;
   function node(tag, text) {
     const n = document.createElement(tag);
@@ -32,6 +58,10 @@ function createSquadPanel(session, renderPilot) {
     for (const key of ['admin','directory','create']) el(key).open = false;
     el('list').replaceChildren();
     el('requests').replaceChildren();
+    el('reopen').replaceChildren();
+    el('grants').open = false;
+    owner.value = '';
+    if (pub === squadrons.admin) showApproval();
   }
   async function refresh(force = false) {
     if (!force && Date.now() - checked < 30000) return;
@@ -103,7 +133,7 @@ function createSquadPanel(session, renderPilot) {
       const key = npub(s.pub);
       if (!`${s.name} ${s.tag} ${key}`.toLowerCase().includes(q)) continue;
       const row = document.createElement('article');
-      const category = squadrons.verified(s) ? t.unitVerified : t.unitCommunity;
+      const category = s.heritage ? t.historyActive : squadrons.verified(s) ? t.unitVerified : t.unitCommunity;
       const members = s.members.filter(p => squadrons.active(p) === s);
       row.append(node('strong', `${s.name} · ${category}`), node('code', key),
         node('p', `${squadrons.format(s, 'Pilot')} · ${t.unitPilots}: ${members.length + 1}`));
@@ -125,8 +155,14 @@ function createSquadPanel(session, renderPilot) {
       container.append(row);
     }
     for (const s of heritageSquads) {
-      if (`${s.name} ${s.alias || ''} ${s.prefix || s.suffix || ''}`.toLowerCase().includes(q))
-        container.append(node('article', `${s.name} · ${t.unitHeritage}`));
+      if (squadrons.list().some(row => row.heritage === s.id)) continue;
+      if (!`${s.name} ${s.alias || ''} ${s.prefix || s.suffix || ''}`.toLowerCase().includes(q)) continue;
+      const row = node('article', `${s.name} · ${t.unitHeritage}`);
+      row.append(document.createElement('br'), button(t.historyContact, () => {
+        el('contact').open = true;
+        el('contact').scrollIntoView({ block: 'center' });
+      }));
+      container.append(row);
     }
     if (!container.childElementCount) container.append(node('p', t.unitNone));
   }
@@ -146,6 +182,15 @@ function createSquadPanel(session, renderPilot) {
     el('leave').hidden = !canLeave;
     el('leave').textContent = unit ? t.unitLeave : request && !request.reviewed ? t.unitWithdraw : t.unitReset;
     el('cache').hidden = online;
+    el('grants').hidden = pub !== squadrons.admin;
+    const reopen = el('reopen');
+    reopen.replaceChildren();
+    if (!mine && !canLeave) for (const h of heritageSquads) {
+      const grant = squadrons.approval(h.id);
+      if (grant?.owner !== pub) continue;
+      const caption = `${tr().historyReopen}: ${h.name}`;
+      reopen.append(button(caption, () => publish('reopen', { unit: h.id, grant: grant.id }, caption)));
+    }
     const requests = el('requests');
     requests.replaceChildren();
     if (mine) for (const r of squadrons.applications(mine)) {

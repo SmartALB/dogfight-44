@@ -890,9 +890,16 @@ const { pathToFileURL } = require('node:url');
         const dialog = document.getElementById('pilot-id');
         document.getElementById('pilot-open').click();
         await pilotID.checking;
+        const guide = document.getElementById('pilot-guide');
+        if (guide.hidden || guide.open || guide.querySelector('summary').textContent !== L().hangar.guideTitle)
+          throw Error('Guest Nostr guide unavailable');
+        guide.open = true;
+        if (!guide.innerText.includes('npub') || !guide.innerText.includes('nsec') ||
+            guide.querySelectorAll('li').length !== 3) throw Error('Incomplete Nostr guide');
         const rect = dialog.getBoundingClientRect();
         const fits = dialog.open && rect.left >= 0 && rect.right <= innerWidth &&
           rect.top >= 0 && rect.bottom <= innerHeight && dialog.scrollWidth <= dialog.clientWidth + 1;
+        guide.open = false;
         document.getElementById('pilot-close').click();
         return fits;
       })()`), `login dialog clipped at ${width}`);
@@ -989,7 +996,16 @@ const { pathToFileURL } = require('node:url');
         };
         id('pilot-open').click();
         const unit = key => id('pilot-unit-' + key);
+        if (!unit('grants').hidden || unit('key').textContent !== DuelCrypto.npubEncode(squadrons.admin))
+          throw Error('Wrong historical commander controls');
         unit('directory').open = true;
+        unit('search').value = 'Flying Cobras';
+        unit('search').oninput();
+        const contact = unit('list').querySelector('button');
+        if (contact?.textContent !== L().hangar.historyContact) throw Error('Reserved squadron not protected');
+        contact.click();
+        if (!unit('contact').open) throw Error('Contact not shown');
+        unit('contact').open = false;
         unit('search').value = 'RedClu';
         unit('search').oninput();
         const apply = unit('list').querySelector('button');
@@ -1038,20 +1054,16 @@ const { pathToFileURL } = require('node:url');
     assert.ok(await evaluate('logbook.active && logbook.summary().totals.sorties > 0'), 'logbook records launch');
     assert.equal(await evaluate(`(() => {
       const nick = document.getElementById('pilot-nick');
-      const squad = document.getElementById('pilot-squad');
-      function choose(id, name) {
+      function choose(name) {
         nick.value = name;
         nick.oninput();
-        squad.value = id;
-        squad.onchange();
         return pilotID.nickname;
       }
       const long = 'abcdefghijklmnopqrst';
-      return squad.options.length === 39 && choose('fc', 'Ometi') === 'Cobras_Ometi' &&
-        choose('fc', 'Cobras_Ometi') === 'Cobras_Ometi' && choose('bt', 'Ometi') === 'Ometi_BT' &&
-        choose('bt', long) === long.slice(0, 17) + '_BT' && nick.value === long &&
-        choose('be', 'Air_Max') === '334th_Air_Max' && choose('ba', long) === long && choose('', '') === '';
-    })()`), true, 'optional historical callsigns preserve the base nickname');
+      return !document.getElementById('pilot-squad') && pilotID.squad === '' &&
+        choose('Cobras_Ometi') === 'Ometi' && choose('Ometi_BT') === 'Ometi' &&
+        choose('334th_Air_Max') === 'Air_Max' && choose(long) === long && choose('') === '';
+    })()`), true, 'guest callsigns cannot claim historical tags');
     assert.equal(await evaluate(`['allied','axis'].every(side =>
       planes.some(p => p.side === side && !p.isPlayer && p.spec.groundAttack))`), true);
     assert.equal(await evaluate(`(async () => {

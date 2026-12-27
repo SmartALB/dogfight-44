@@ -7,6 +7,12 @@ const squadrons = (() => {
   const legacy = 'dogfight44-squad-redclu';
   const topic = 'dogfight44-squad';
   const choice = 'dogfight44-squad-choice';
+  // Separate replaceable address per unit: granting command never edits RedClu.
+  const approval = id => `dogfight44-heritage-${id}`;
+  const archive = new Map(heritageSquads.map(s => [s.id, s]));
+  const grants = new Map();
+  const historyTag = s => (s.prefix || s.suffix || '').replaceAll('_', '');
+  const historyPosition = s => s.suffix ? 'suffix' : 'prefix';
   const address = pub => pub === founder ? legacy : topic;
   const trial = 'dogfight44-squad-redclu-local-v1';
   const relays = ['wss://relay.primal.net', 'wss://nos.lol'];
@@ -35,6 +41,12 @@ const squadrons = (() => {
     return pub;
   }
   function checkDefinition(s) {
+    if (s.heritage) {
+      const h = archive.get(s.heritage);
+      flag(h && validPub(s.grant) && s.name === h.name && s.tag === historyTag(h) &&
+        s.position === historyPosition(h) && s.description === '', 'reserved');
+      return;
+    }
     flag(typeof s.name === 'string' && /^[\p{Script=Latin}0-9][\p{Script=Latin}0-9 .'-]{2,39}$/u.test(s.name) &&
       s.name === s.name.trim() && norm(s.name).length >= 3 &&
       typeof s.tag === 'string' && /^[A-Za-z0-9]{2,10}$/.test(s.tag) &&
@@ -48,6 +60,7 @@ const squadrons = (() => {
     if (s.closed) return [...tags, ['status', 'closed']];
     return [...tags, ['title', s.name], ['tag', s.tag], ['position', s.position],
       ['description', s.description], ['generation', s.generation],
+      ...(s.heritage ? [['heritage', s.heritage, s.grant]] : []),
       ...(s.handled?.length ? [['handled', ...s.handled]] : []),
       ...s.members.map(p => ['p', p, '', s.tokens[p]])];
   }
@@ -62,9 +75,18 @@ const squadrons = (() => {
   function parse(event, draft = false) {
     const { pubkey: pub, kind, created_at: time, id, tags, content } = event;
     flag(validPub(pub) && Number.isSafeInteger(time) && time > 0 && time <= now() + 60 &&
-      Array.isArray(tags) && tags.length <= 72 && content === '' && validPub(id));
+      Array.isArray(tags) && tags.length <= 73 && content === '' && validPub(id));
     const s = { pub, id, time, event };
     if (kind === 30078) {
+      if (tags[0]?.[1] !== choice) {
+        const key = tags[0]?.[1];
+        const h = heritageSquads.find(row => approval(row.id) === key);
+        flag(!draft && pub === founder && h);
+        const owner = tags[1]?.[1];
+        flag(tags.length === 1 || (validPub(owner) && owner !== founder));
+        flag(exact(tags, grantTags(h.id, owner)) && verifyEvent(event));
+        return { ...s, unit: h.id, owner };
+      }
       s.owner = tags[2]?.[1];
       if (tags[3]?.[0] === 'request') s.request = tags[3][1];
       s.token = s.request ? id.slice(0,24) : tags[3]?.[1];
@@ -82,11 +104,16 @@ const squadrons = (() => {
         s.closed = tags[2]?.[0] === 'status';
         if (!s.closed) {
           [s.name, s.tag, s.position, s.description, s.generation] = tags.slice(2,7).map(tag => tag[1]);
+          let start = 7;
+          if (tags[start]?.[0] === 'heritage') {
+            [, s.heritage, s.grant] = tags[start++];
+            flag(archive.has(s.heritage));
+          }
           checkDefinition(s);
           flag(validToken(s.generation));
-          s.handled = tags[7]?.[0] === 'handled' ? tags[7].slice(1) : [];
+          s.handled = tags[start]?.[0] === 'handled' ? tags[start++].slice(1) : [];
           flag(s.handled.length <= 128 && s.handled.every(validToken));
-          const entries = tags.slice(s.handled.length ? 8 : 7);
+          const entries = tags.slice(start);
           s.members = entries.map(tag => tag[1]);
           s.tokens = Object.fromEntries(entries.map(tag => [tag[1],tag[3]]));
           flag(s.members.every(p => validToken(s.tokens[p])));
@@ -99,14 +126,25 @@ const squadrons = (() => {
     flag(verifyEvent(event));
     return s;
   }
+  function grantTags(unit, owner) {
+    return [['d', approval(unit)], ...(owner ? [['p', owner]] : [])];
+  }
+  function authorized(s) {
+    if (!s?.heritage) return true;
+    const grant = grants.get(s.heritage);
+    return grant?.owner === s.pub && grant.id === s.grant;
+  }
   let directory;
   function accept(event) {
-    const map = event.kind === 30000 ? rosters : choices;
-    const old = map.get(event.pubkey);
+    const isGrant = event.kind === 30078 && event.tags?.[0]?.[1] !== choice;
+    const grant = isGrant ? parse(event) : null;
+    const map = grant ? grants : event.kind === 30000 ? rosters : choices;
+    const key = grant ? grant.unit : event.pubkey;
+    const old = map.get(key);
     if (old && (old.time > event.created_at || (old.time === event.created_at && old.id <= event.id))) return;
     if (!old && map.size >= (map === rosters ? 256 : 1024)) return;
-    const next = parse(event);
-    map.set(next.pub, next);
+    const next = grant || parse(event);
+    map.set(key, next);
     directory = undefined;
   }
   function restore() {
@@ -114,13 +152,13 @@ const squadrons = (() => {
       const old = localStorage.getItem(legacy);
       if (old) accept(JSON.parse(old));
       const saved = JSON.parse(localStorage.getItem(cache) || '[]');
-      if (Array.isArray(saved)) for (const event of saved.slice(0,1280)) {
+      if (Array.isArray(saved)) for (const event of saved.slice(0,1280 + archive.size)) {
         try { accept(event); } catch { /* ignore corrupt entries */ }
       }
     } catch { /* optional offline cache */ }
   }
   function persist() {
-    try { localStorage.setItem(cache, JSON.stringify([...rosters.values(), ...choices.values()].map(s => s.event))); }
+    try { localStorage.setItem(cache, JSON.stringify([...grants.values(), ...rosters.values(), ...choices.values()].map(s => s.event))); }
     catch { /* still usable in memory */ }
   }
   function draft() {
@@ -129,17 +167,17 @@ const squadrons = (() => {
   }
   function own(pub) {
     const s = rosters.get(pub) || (pub === founder ? red : null);
-    return s?.closed ? null : s;
+    return s?.closed || !authorized(s) ? null : s;
   }
   function list() {
     if (directory) return directory;
-    const rows = [...rosters.values()].filter(s => !s.closed);
+    const rows = [...rosters.values()].filter(s => !s.closed && authorized(s));
     if (!rosters.has(founder)) rows.push(red);
     // A verified squad has priority. Otherwise use a stable tie break, not relay arrival order.
     rows.sort((a,b) => a.pub === founder ? -1 : b.pub === founder ? 1 : a.pub.localeCompare(b.pub));
     const used = new Set();
     directory = rows.filter(s => {
-      const keys = [norm(s.name), norm(s.tag)];
+      const keys = [norm(s.name), norm(s.tag)].filter(Boolean);
       if (keys.some(key => used.has(key))) return false;
       keys.forEach(key => used.add(key));
       return true;
@@ -174,14 +212,15 @@ const squadrons = (() => {
     });
   }
   function strip(name) {
-    const tags = new Set(['redclu', ...list().map(s => s.tag.toLowerCase())]);
+    const tags = new Set(['redclu', ...heritageSquads.map(historyTag).filter(Boolean).map(tag => tag.toLowerCase()),
+      ...list().filter(s => s.tag).map(s => s.tag.toLowerCase())]);
     const parts = name.split('_');
     while (parts.length > 1 && tags.has(parts[0].trim().toLowerCase())) parts.shift();
     while (parts.length > 1 && tags.has(parts.at(-1).trim().toLowerCase())) parts.pop();
     return parts.join('_').trim();
   }
   function format(s, name) {
-    if (!s) return name;
+    if (!s?.tag) return name;
     const base = Array.from(name).slice(0, 19 - s.tag.length).join('').trimEnd();
     return s.position === 'prefix' ? `${s.tag}_${base}` : `${base}_${s.tag}`;
   }
@@ -205,7 +244,8 @@ const squadrons = (() => {
         const filters = [
           { kinds: [30000], authors: [founder], '#d': [legacy], limit: 1 },
           { kinds: [30000], '#t': [topic], '#d': [topic], limit: 256 },
-          { kinds: [30078], '#d': [choice], limit: 1024 }
+          { kinds: [30078], '#d': [choice], limit: 1024 },
+          { kinds: [30078], authors: [founder], '#d': heritageSquads.map(h => approval(h.id)), limit: archive.size }
         ];
         if (pub) filters.push(
           { kinds: [30000], authors: [pub], '#d': [address(pub)], limit: 1 },
@@ -219,7 +259,7 @@ const squadrons = (() => {
           const [type, sub, event] = JSON.parse(data);
           if (sub !== 'squads') return;
           if (type === 'EVENT') {
-            if (++received > 1300) return finish(false);
+            if (++received > 1300 + archive.size) return finish(false);
             try { accept(event); } catch { /* an untrusted entry must not break discovery */ }
           }
           if (type === 'EOSE' || type === 'CLOSED') finish(type === 'EOSE');
@@ -237,10 +277,32 @@ const squadrons = (() => {
     return pending.get(pub);
   }
   function version(pub) {
-    return [rosters.get(pub)?.id, choices.get(pub)?.id].join(':');
+    const relevant = [...grants.values()].filter(g => pub === founder || g.owner === pub ||
+      rosters.get(pub)?.heritage === g.unit).map(g => g.id).sort();
+    return [rosters.get(pub)?.id, choices.get(pub)?.id, ...relevant].join(':');
   }
   function prepare(pub, action, input) {
     const mine = own(pub);
+    if (action === 'grant' || action === 'revoke') {
+      flag(pub === founder && archive.has(input.unit), 'reserved');
+      const old = grants.get(input.unit);
+      flag((old?.id || '') === input.previous, 'stale');
+      if (action === 'revoke') {
+        flag(old?.owner, 'stale');
+        return grantTags(input.unit);
+      }
+      const owner = decode(input.text);
+      flag(owner !== founder, 'npub');
+      flag(!old?.owner, 'stale');
+      return grantTags(input.unit, owner);
+    }
+    if (action === 'reopen') {
+      const h = archive.get(input.unit), grant = grants.get(input.unit);
+      flag(h && grant?.owner === pub && grant.id === input.grant, 'reserved');
+      flag(!mine && !choices.get(pub)?.owner, 'stale');
+      return rosterTags({ pub, heritage: h.id, grant: grant.id, name: h.name, tag: historyTag(h),
+        position: historyPosition(h), description: '', generation: randomId(), members: [], tokens: {} });
+    }
     if (action === 'create') {
       flag(!mine && !active(pub) && !choices.get(pub)?.owner, 'stale');
       const { name, tag, description, position } = input;
@@ -288,18 +350,20 @@ const squadrons = (() => {
   }
   async function publish(signer, pub, action, input, previous, current) {
     flag(validPub(pub));
-    const kind = ['join','leave','request'].includes(action) ? 30078 : 30000;
-    const map = kind === 30000 ? rosters : choices;
+    const admin = action === 'grant' || action === 'revoke';
+    const kind = admin || ['join','leave','request'].includes(action) ? 30078 : 30000;
+    const map = admin ? grants : kind === 30000 ? rosters : choices;
+    const key = admin ? input.unit : pub;
     const tags = prepare(pub, action, input);
     async function check() {
       const count = await refresh(pub);
       flag(current() && version(pub) === previous, 'stale');
-      flag(count && (map.has(pub) || count === relays.length), 'offline');
+      flag(count && (map.has(key) || count === relays.length), 'offline');
       prepare(pub, action, input);
     }
     await check();
     flag(current(), 'stale');
-    const created_at = Math.max((map.get(pub)?.time || 0) + 1, now());
+    const created_at = Math.max((map.get(key)?.time || 0) + 1, now());
     const template = { kind, created_at, tags, content: '' };
     const { id, sig, pubkey } = await signer.signEvent(JSON.parse(JSON.stringify(template)));
     const event = { ...template, id, sig, pubkey };
@@ -315,12 +379,13 @@ const squadrons = (() => {
       if (!count) throw Error('offline');
       accept(event);
       persist();
-      flag(map.get(pub)?.id === id, 'stale');
+      flag(map.get(key)?.id === id, 'stale');
       return count;
     } finally { pool.destroy(); }
   }
   restore();
   return { own, active, list, strip, label, format, invite, application, applications, publish, refresh, version, draft,
+    admin: founder, approval: unit => grants.get(unit),
     verified: s => s.pub === founder && s.name === red.name && s.tag === red.tag,
     canLeave: pub => !!choices.get(pub)?.owner && !own(pub) };
 })();
