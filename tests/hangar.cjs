@@ -109,6 +109,8 @@ const { pathToFileURL } = require('node:url');
     await send('Page.navigate', { url: flightTest ? 'http://127.0.0.1:8045/' : pathToFileURL(path.resolve(__dirname, '../index.html')).href });
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
+    // Roster transport is covered with isolated relays in tests/squadrons.cjs.
+    await evaluate('squadrons.refresh = async () => 0; void 0');
     const shots = process.argv.find(arg => arg.startsWith('--shots='));
     if (shots) {
       const size = Number(shots.split('=')[1]);
@@ -931,6 +933,96 @@ const { pathToFileURL } = require('node:url');
         document.getElementById('book').close();
       }
     })()`), 'logbook opt-in, cancellation, revocation and deletion');
+    await evaluate(`(async () => {
+      const { SimplePool, generateSecretKey, getPublicKey, nip44, finalizeEvent } = DuelCrypto;
+      const secret = generateSecretKey(), pub = getPublicKey(secret);
+      const key = nip44.utils.getConversationKey(secret, pub);
+      const original = window.confirm, socket = window.WebSocket, proto = SimplePool.prototype;
+      const { get, querySync, publish } = proto;
+      const id = name => document.getElementById(name);
+      const login = async () => {
+        id('pilot-open').click();
+        await pilotID.checking;
+        await id('pilot-extension').onclick();
+        id('book-open').click();
+      };
+      const history = [];
+      try {
+        window.nostr = {
+          getPublicKey: async () => pub, signEvent: async e => finalizeEvent(e, secret),
+          nip44: { encrypt: (p,t) => nip44.encrypt(t,key), decrypt: (p,t) => nip44.decrypt(t,key) }
+        };
+        proto.get = async () => null;
+        proto.querySync = async () => history.slice();
+        proto.publish = (urls, event) => { history.push(event); return [Promise.resolve('ok')]; };
+        await login();
+        if (id('book-account').hidden || id('book-private').checked || logbook.owner) throw Error('Unexpected opt-in');
+        id('book-private').click();
+        if (logbook.owner !== pub || id('book-sync').hidden) throw Error('Cannot enable personal book');
+        const plane = { spec: { id: 'spitfire' }, kills: 0, alive: true, onGround: false };
+        logbook.begin(plane);
+        logbook.finish(plane);
+        if (history.length) throw Error('Automatic upload');
+        await id('book-sync').onclick();
+        if (history.length !== 1 || history[0].kind !== 30078) throw Error('Sync failed');
+        id('book').close();
+        id('pilot-logout').click();
+        if (logbook.owner || logbook.summary().totals.sorties) throw Error('Logout leaked personal data');
+        await login();
+        if (logbook.owner !== pub || logbook.summary().totals.sorties !== 1) throw Error('Personal book not restored');
+        window.confirm = () => true;
+        id('book-private').click();
+        if (logbook.owner) throw Error('Opt-out failed');
+        id('book-private').click();
+        await id('book-sync').onclick();
+        if (logbook.summary().totals.sorties !== 1 || history.length !== 1) throw Error('Relay restore failed');
+        id('book-private').click();
+        id('book').close();
+        window.WebSocket = class {
+          constructor() { queueMicrotask(() => this.onopen()); }
+          send(message) {
+            const [type, sub] = JSON.parse(message);
+            if (type !== 'REQ' || sub !== 'squads') throw Error('Unexpected request');
+            this.onmessage({data:JSON.stringify(['EOSE',sub])});
+          }
+          close() {}
+        };
+        id('pilot-open').click();
+        const unit = key => id('pilot-unit-' + key);
+        unit('directory').open = true;
+        unit('search').value = 'RedClu';
+        unit('search').oninput();
+        const apply = unit('list').querySelector('button');
+        if (!apply || apply.textContent !== L().hangar.unitRequest) throw Error('No application action');
+        window.confirm = () => false;
+        await apply.onclick();
+        if (history.length !== 1) throw Error('Application sent without consent');
+        window.confirm = () => true;
+        await apply.onclick();
+        if (!unit('role').textContent.includes(L().hangar.unitPending) || pilotID.squad ||
+            history.at(-1).tags[0][1] !== 'dogfight44-squad-choice') throw Error('Application status');
+        await unit('leave').onclick();
+        if (unit('create').hidden || unit('role').textContent !== L().hangar.unitFree) throw Error('Withdrawal failed');
+        unit('create').open = true;
+        unit('name').value = 'Flying Tigers';
+        unit('tag').value = 'FT';
+        unit('position').value = 'suffix';
+        await unit('found').onclick();
+        if (pilotID.squad !== 'Flying Tigers' || !pilotID.label.endsWith('_FT')) throw Error('Founding failed');
+        await unit('close').onclick();
+        if (pilotID.squad || unit('create').hidden) throw Error('Disband failed');
+        id('pilot-close').click();
+      } finally {
+        window.WebSocket = socket;
+        id('book').close();
+        id('pilot-logout').click();
+        Object.assign(proto, { get, querySync, publish });
+        window.confirm = original;
+        delete window.nostr;
+      }
+    })()`);
+    console.log('PASS: personal logbook opt-in, manual sync, sign-out, local and relay restore');
+    console.log('PASS: squad search, application consent, withdrawal, founding and disbanding');
     await evaluate(`document.getElementById('opt-mode').value='team'; syncModeOptionVisibility(); document.getElementById('menu-overlay').scrollTop=0`);
     await viewport(1440, 1080);
     if (process.env.SCREENSHOT) {

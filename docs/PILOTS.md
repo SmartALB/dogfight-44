@@ -1,0 +1,53 @@
+# Pilot profiles and logbooks
+
+[Dogfight '44](../README.md) · [Squadrons](SQUADRONS.md) · [Multiplayer](MULTIPLAYER.md)
+
+You can fly as a guest, keep a local logbook and join an arena without an account. Sign in with Nostr to use a verified callsign, join a squadron or sync a personal logbook. Your choice of WebRTC or Nostr for the game connection is independent of your pilot identity.
+
+## Sign in
+
+Use **HTTPS** or **localhost**. An ordinary HTTP address on your LAN may load the hangar but block browser features needed for sign-in. Select **Sign in** in the hangar header or the multiplayer panel.
+
+| Signer | What to do |
+| --- | --- |
+| Browser extension (NIP-07) | Select the browser signer and approve the public-key request. |
+| Amber on another device (NIP-46) | Scan the QR code in Amber and approve the connection. |
+| Amber on this device | Select **Copy Nostr Connect URL** and paste it into Amber. |
+| Existing bunker | Select **Enter bunker URL**, paste the private `bunker://` URL and confirm. The game contacts the listed `wss://` relays. |
+
+**Never enter your `nsec`.** Keep the QR code, pairing URL and bunker URL private. The QR code and Nostr Connect URL expire after two minutes. The initial bunker pairing secret is not saved.
+
+### Your callsign
+
+![Verified pilot callsign above the aircraft in chase view](../screenshots/nostr-chase-callsign.webp)
+
+The game reads your public `kind: 0` profile from `relay.primal.net`, `purplepag.es` and `nos.lol`. Without a published name, it uses a shortened `npub`. Amber's local account label isn't a published profile. Loading a profile photo is optional for each session and reveals your IP to the image host.
+
+At arena launch, approve one `kind: 24445` signature binding the callsign and temporary session key to that arena. The proof isn't published in the public lobby. Gameplay and respawns require no further signatures. The verified name appears on the scoreboard, HUD markers, kill feed and in chase view (`C`). [Squadron actions](SQUADRONS.md) and logbook sync request their own permissions.
+
+### Manage the session
+
+Select your callsign to open **Pilot profile**. Amber and bunker pairings last for the current tab by default. **Stay signed in on this device** stores the delegated credential and relay list encrypted in IndexedDB using a non-exportable Web Crypto AES-GCM key. If the signer is unavailable, cancel restoration or wait 12 seconds. **Forget saved pairing** stops future retries.
+
+## Your logbook
+
+Open **Logbook** in the hangar to see flight time, sorties, kills, losses, K/D, landings, your most flown aircraft and the eight most recent sorties.
+
+<img src="../screenshots/pilot-logbook.webp" width="370" alt="Kestrel’s personal logbook: Night Owls, flight-time rank, three sorties and the Sync now button">
+
+*Example with a test pilot and sample flights.* Each launch or respawn counts once, including practice. Your favorite aircraft is the one with the most sorties. Only airborne simulation time earns promotions: 5, 15, 30, 60, 120, 240, 480 and 960 minutes. These are game ranks.
+
+**Shared logbook:** By default, new flights stay in memory until reload. **Save logbook on this device** imports older local entries and saves progress for everyone using this browser profile on this site. Turning it off deletes the saved copy after confirmation. **Delete logbook** also resets the current session.
+
+## Sync a personal logbook
+
+Use a signer that supports NIP-44. Sign in **before flying** on each device.
+
+1. **On your original device**, open **Logbook** and enable **Save a separate logbook locally for this Nostr ID**. Copy shared history only if those flights are yours and haven't already been synced.
+2. Select **Sync now** and approve the signer prompts. This is a manual operation, not a background upload.
+3. **On the second device**, sign in with the same key and enable the separate book. If asked to copy shared history, choose **Cancel** to start without a copy. Then select **Sync now** to retrieve the first device's flights.
+4. After flying offline, sync the device you flew on first. Then sync your other device to fetch the update.
+
+Each browser installation publishes **only its own** encrypted totals and last eight sorties in a signed `kind: 30078` event. Repeated syncs replace that installation's contribution rather than adding it again. Manually copying the same shared history into multiple installations can still double-count it.
+
+**Privacy and recovery:** The signer sees the contents. Relays see encrypted data and public metadata including your public key, installation identifier and timestamp. Local copies are unencrypted. Signing out switches to the shared book without deleting either. Disabling the personal book deletes the local copy, including unsynced flights, not relay events. Relay retention isn't guaranteed. Use **JSON ↓** before clearing site data. See [Privacy](../privacy.html).

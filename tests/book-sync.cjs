@@ -1,0 +1,94 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const createBook = require('../js/logbook.js');
+const sync = require('../js/book-sync.js');
+const tools = vm.runInThisContext(fs.readFileSync(require.resolve('../js/nostr-vendor.js'), 'utf8') + '\nDuelCrypto');
+const secret = tools.generateSecretKey();
+const owner = tools.getPublicKey(secret);
+const key = tools.nip44.utils.getConversationKey(secret, owner);
+const nip44 = {
+  encrypt(pub, text) { assert.equal(pub, owner); return tools.nip44.encrypt(text, key); },
+  decrypt(pub, text) { assert.equal(pub, owner); return tools.nip44.decrypt(text, key); }
+};
+const signer = { nip44, signEvent: e => tools.finalizeEvent(e, secret) };
+const bunker = { nip44Encrypt: nip44.encrypt, nip44Decrypt: nip44.decrypt, signEvent: signer.signEvent };
+let history = [], offline = false;
+class SimplePool {
+  async querySync(urls, filter) {
+    assert.deepEqual(filter.authors, [owner]);
+    return offline ? [] : structuredClone(history);
+  }
+  publish(urls, event) {
+    assert.ok(tools.verifyEvent(event));
+    assert.ok(!JSON.stringify(event).includes('spitfire'));
+    if (offline) return [Promise.reject(Error('offline'))];
+    history.push(structuredClone(event));
+    return [Promise.resolve('ok'), Promise.reject(Error('relay unavailable'))];
+  }
+  destroy() {}
+}
+const run = (book, who = signer, live = () => true) =>
+  sync(book, who, live, { SimplePool, verifyEvent: tools.verifyEvent });
+function browser() {
+  const store = new Map();
+  return { crypto, localStorage: {
+    getItem: k => store.get(k), setItem: (k,v) => store.set(k,v), removeItem: k => store.delete(k)
+  } };
+}
+const fleet = { spitfire: {}, corsair: {} };
+function fly(book, seconds) {
+  const plane = { spec: { id: 'spitfire' }, alive: true, onGround: false, kills: 0 };
+  book.begin(plane);
+  plane.kills++;
+  book.sample(plane, seconds);
+  book.finish(plane);
+}
+(async () => {
+  const first = browser(), second = browser();
+  const guest = createBook(first, fleet);
+  fly(guest, 25);
+  const a = createBook(first, fleet, owner), b = createBook(second, fleet, owner);
+  await assert.rejects(run(guest));
+  await assert.rejects(run(a));
+  assert.ok(a.persist(true, guest.local()));
+  assert.ok(b.persist(true));
+  await assert.rejects(run(a, {}), /NIP-44/);
+  await run(a);
+  await run(b, bunker);
+  assert.equal(b.summary().totals.seconds, 25);
+  assert.equal(history.length, 1, 'restore must not upload imported totals');
+  fly(a, 100);
+  fly(b, 200);
+  await run(b);
+  await run(a);
+  history.push(history[0], { ...history[1], created_at: history[1].created_at + 1, sig: '0'.repeat(128) });
+  await run(b);
+  await run(a);
+  assert.deepEqual(a.summary().totals, b.summary().totals);
+  assert.equal(a.summary().totals.seconds, 325);
+  assert.equal(a.summary().rank, 1);
+  assert.equal(a.snapshot().aircraft.spitfire, 3);
+  assert.equal(a.snapshot().recent.length, 3);
+  assert.equal(guest.summary().totals.seconds, 25);
+  assert.equal(createBook(first, fleet, 'f'.repeat(64)).summary().totals.sorties, 0);
+  const restored = createBook(second, fleet, owner);
+  assert.equal(restored.snapshot().totals.seconds, 325);
+  offline = true;
+  await assert.rejects(run(restored), /Publish/);
+  assert.equal(restored.snapshot().totals.seconds, 325);
+  offline = false;
+  const before = history.length;
+  await assert.rejects(run(a, { nip44, signEvent: e => signer.signEvent({ ...e, tags: [] }) }));
+  let live = true;
+  await assert.rejects(run(b, { nip44, signEvent(e) { live = false; return signer.signEvent(e); } }, () => live));
+  const fresh = createBook(second, fleet, owner);
+  fly(fresh, 10);
+  assert.equal(restored.persist(false), false, 'a stale tab cannot erase a newer book');
+  await assert.rejects(run(b));
+  assert.ok(fresh.persist(false));
+  await assert.rejects(run(b));
+  assert.equal(history.length, before);
+  console.log('PASS: encrypted logbook, two devices, restore, opt-in, invalid signatures and revocation');
+})().catch(err => { console.error(err); process.exitCode = 1; });

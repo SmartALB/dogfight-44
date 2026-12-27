@@ -1,9 +1,10 @@
 'use strict';
 
 // Local career, independent of flight-log.js (optional network diagnostics).
-function createLogbook(browser, fleet) {
+function createLogbook(browser, fleet, owner = '') {
   let storage;
-  const key = 'dogfight44_logbook_v1';
+  const key = 'dogfight44_logbook_v1' + (owner ? ':' + owner : '');
+  let device, stored, peers = {};
   const consent = key + '_enabled';
   const thresholds = [0, 5, 15, 30, 60, 120, 240, 480, 960];
   const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
@@ -11,9 +12,17 @@ function createLogbook(browser, fleet) {
   const aircraft = Object.create(null);
   let recent = [], current, previousKills, airborne, unsaved = 0, temporary = true;
   let loaded = false, failed = false;
-  function restore() {
+  function restore(seed) {
     if (loaded) return;
-    const saved = JSON.parse(storage.getItem(key) || '{}');
+    stored = storage.getItem(key);
+    const saved = seed || JSON.parse(stored || '{}');
+    if (owner) {
+      if (stored && (!/^[a-f0-9]{32}$/.test(saved.device) || !saved.peers ||
+          Object.values(saved.peers).some(row => !validBookData(row?.data)))) throw Error('Invalid local book');
+      device = saved.device || Array.from(browser.crypto.getRandomValues(new Uint8Array(16)),
+        n => n.toString(16).padStart(2, '0')).join('');
+      peers = saved.peers || {};
+    }
     for (const field of Object.keys(totals)) totals[field] += count(saved?.totals?.[field]);
     for (const id of Object.keys(fleet)) aircraft[id] = (aircraft[id] || 0) + count(saved?.aircraft?.[id]);
     if (Array.isArray(saved?.recent)) {
@@ -31,22 +40,56 @@ function createLogbook(browser, fleet) {
       temporary = false;
     }
   } catch { failed = true; }
-  function snapshot() {
+  function local() {
     return { totals: { ...totals, seconds: Math.floor(totals.seconds) },
-      aircraft, recent: recent.map(r => ({ ...r, seconds: Math.floor(r.seconds) })) };
+      aircraft: { ...aircraft }, recent: recent.map(r => ({ ...r, seconds: Math.floor(r.seconds) })) };
   }
-  function persist(enable) {
+  function snapshot() {
+    const result = local();
+    for (const { data } of Object.values(peers)) {
+      for (const k of Object.keys(totals)) result.totals[k] += data.totals[k];
+      for (const id of Object.keys(fleet)) result.aircraft[id] += data.aircraft[id] || 0;
+      result.recent.push(...data.recent.filter(r => Object.hasOwn(fleet, r.id)));
+    }
+    if (owner) result.recent = result.recent.sort((a,b) => b.date - a.date).slice(0, 8);
+    return result;
+  }
+  function write(next = peers) {
+    const value = JSON.stringify(owner ? { ...local(), device, peers: next } : local());
+    storage.setItem(key, value);
+    stored = value;
+  }
+  function permitted() {
+    return !temporary && storage.getItem(consent) === 'yes' &&
+      (!owner || storage.getItem(key) === stored);
+  }
+  function cached(id, event) {
+    const row = peers[id];
+    return row && (row.time > event.created_at || (row.time === event.created_at && row.id <= event.id));
+  }
+  function merge(updates) {
+    if (!owner || !permitted()) throw Error('Consent revoked');
+    const next = { ...peers };
+    for (const row of updates) {
+      if (row.device !== device && !cached(row.device, { created_at: row.time, id: row.id }))
+        next[row.device] = row;
+    }
+    write(next);
+    peers = next;
+  }
+  function persist(enable, seed) {
     try {
       if (enable) {
-        restore();
+        restore(seed);
         storage.setItem(consent, 'yes');
-        try { storage.setItem(key, JSON.stringify(snapshot())); }
+        try { write(); }
         catch (error) {
           storage.removeItem(consent);
           throw error;
         }
         temporary = false;
       } else {
+        if (owner && storage.getItem(key) !== stored) throw Error('Changed in another tab');
         storage.removeItem(consent);
         temporary = true;
         storage.removeItem(key);
@@ -60,6 +103,7 @@ function createLogbook(browser, fleet) {
     for (const field of Object.keys(totals)) totals[field] = 0;
     for (const id of Object.keys(aircraft)) delete aircraft[id];
     recent = [];
+    peers = {};
     current = null;
     unsaved = 0;
     loaded = false;
@@ -70,8 +114,8 @@ function createLogbook(browser, fleet) {
     if (temporary) return;
     try {
       // Another tab may have revoked permission or deleted the book.
-      if (storage.getItem(consent) !== 'yes') { temporary = true; return; }
-      storage.setItem(key, JSON.stringify(snapshot()));
+      if (!permitted()) { temporary = true; failed = !!owner; return; }
+      write();
       failed = false;
     } catch { failed = true; }
   }
@@ -112,12 +156,23 @@ function createLogbook(browser, fleet) {
     current = null;
   }
   function summary() {
-    const rank = thresholds.findLastIndex(min => totals.seconds >= min * 60);
+    const data = snapshot();
+    const rank = thresholds.findLastIndex(min => data.totals.seconds >= min * 60);
+    const aircraft = data.aircraft;
     const favorite = Object.keys(aircraft).filter(id => aircraft[id])
       .sort((a, b) => aircraft[b] - aircraft[a])[0];
-    return { ...snapshot(), rank, favorite, temporary, failed, next: thresholds[rank + 1] };
+    return { ...data, rank, favorite, temporary, failed, next: thresholds[rank + 1] };
   }
-  return { begin, sample, finish, save, persist, clear, summary, snapshot, get active() { return !!current; } };
+  return { begin, sample, finish, save, persist, clear, summary, snapshot, owner, local, merge, permitted, cached, validBookData,
+    get device() { return device; }, get active() { return !!current; } };
 }
 
+function validBookData(data) {
+  const count = v => Number.isSafeInteger(v) && v >= 0 && v <= 1e12;
+  return ['sorties','kills','losses','landings','seconds'].every(k => count(data?.totals?.[k])) &&
+    data.aircraft && typeof data.aircraft === 'object' && !Array.isArray(data.aircraft) &&
+    Object.values(data.aircraft).every(count) && Array.isArray(data.recent) && data.recent.length <= 8 &&
+    data.recent.every(r => typeof r?.id === 'string' && Number.isSafeInteger(r.date) &&
+      r.date > 0 && r.date < 8.64e15 && count(r.seconds) && count(r.kills));
+}
 if (typeof module !== 'undefined') module.exports = createLogbook;
