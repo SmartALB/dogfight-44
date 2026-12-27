@@ -111,6 +111,46 @@ assert.equal(ctrl.receive({
   side: 'allied', scope: 'arena', audience: 'everyone', text: 'more spam'
 }), null);
 
+ctrl.mute('account-key', 'Pilot');
+ctrl.syncContext(null);
+ctrl.syncContext({ ...teamRedClu, arenaId: 'other' });
+assert.equal(ctrl.isMuted('peer:5'), false, 'guest slots are arena-local');
+assert.equal(ctrl.isMuted('account-key'), true);
+ctrl.unmute('account-key');
+assert.equal(ctrl.mutedPilots.length, 0);
+
+// Exercise the actual arena send path with isolated channel doubles.
+{
+  const peer = { plane: {}, team: 'allied', combat: { readyState: 'open', bufferedAmount: 65537 } };
+  const room = { ready: true, isHost: true, host: 'other', mode: 'team', team: 'allied', peers: new Map([[1, peer]]) };
+  const echoes = [];
+  const source = fs.readFileSync(path.join(root, 'js/arena.js'), 'utf8');
+  const dispatch = vm.runInNewContext(source.replace('let session = null;', 'let session = room;') + ';arenaFlight.sendChat', {
+    document: { getElementById() {} }, window: { addEventListener() {} }, playerPlane: { callsign: 'Test' },
+    room, RadioCore, arenaRadio: { receive: msg => echoes.push(msg) }
+  });
+  ctrl.setDraft('Try again');
+  const send = () => ctrl.prepareSend(ctrl.draft, null, dispatch);
+  room.peers.clear();
+  assert.equal(send().error, 'noRecipients');
+  room.peers.set(1, peer);
+  assert.equal(send().error, 'offline', 'buffer full');
+  peer.combat.bufferedAmount = 0;
+  peer.combat.readyState = 'closed';
+  assert.equal(send().error, 'offline');
+  peer.combat.readyState = 'open';
+  peer.combat.send = () => false;
+  assert.equal(send().error, 'offline', 'relay rejected handoff');
+  peer.combat.send = () => { throw Error('closed'); };
+  assert.equal(send().error, 'offline', 'RTC send threw');
+  assert.equal(ctrl.draft, 'Try again');
+  assert.equal(echoes.length, 0);
+  room.peers.set(2, { plane: {}, combat: { readyState: 'open', send() {} } });
+  assert.equal(send().partial, true, 'one successful RTC handoff');
+  assert.equal(ctrl.draft, '');
+  assert.equal(echoes.length, 1);
+}
+
 // 4. End-to-end mixed-identity arena simulation over BOTH WebRTC-style and Nostr-data-style combat channels
 function makePilot(id, name, team, verified, squad) {
   const secretKey = DuelCrypto.generateSecretKey();

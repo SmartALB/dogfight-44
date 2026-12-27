@@ -127,7 +127,7 @@ const RadioCore = (() => {
     let lastSentSig = '';
     let lastSentSigAt = 0;
     const drafts = new Map();
-    const muted = new Set();
+    const muted = new Map();
     const recvRate = new Map();
     const seenIds = new Set();
     const messages = [];
@@ -145,6 +145,8 @@ const RadioCore = (() => {
       let changed = false;
 
       if (!ctx?.arenaId || prev?.arenaId !== ctx.arenaId) {
+        for (const key of muted.keys()) if (key.startsWith('peer:')) muted.delete(key);
+        lastSentAt = 0;
         drafts.clear();
         recvRate.clear();
         seenIds.clear();
@@ -224,7 +226,7 @@ const RadioCore = (() => {
       return true;
     }
 
-    function prepareSend(rawText, preset = null) {
+    function prepareSend(rawText, preset = null, dispatch = null) {
       if (!ctx?.arenaId) return { ok: false, error: 'offline' };
       if (!isDestinationValid(ctx, scope, audience)) return { ok: false, error: 'unauthorized' };
       const isPreset = validPreset(preset);
@@ -239,6 +241,21 @@ const RadioCore = (() => {
         return { ok: false, error: 'duplicate' };
       }
 
+      const envelope = {
+        scope, audience,
+        team: scope === 'team' ? ctx.team : 'ffa',
+        squad: audience === 'squadron' ? ctx.squadPub : '',
+        text, preset: isPreset ? preset : null,
+        id: `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+      };
+      // Only commit draft removal and duplicate suppression after local handoff.
+      let result;
+      if (dispatch) {
+        try { result = dispatch(envelope); }
+        catch { return { ok: false, error: 'offline' }; }
+        if (!result?.ok) return { ok: false, error: result?.error || 'offline' };
+        if (result.recipients === 0) return { ok: false, error: 'noRecipients' };
+      }
       lastSentAt = now;
       lastSentSig = sig;
       lastSentSigAt = now;
@@ -247,18 +264,7 @@ const RadioCore = (() => {
         drafts.delete(draftKey(ctx, scope, audience));
       }
 
-      return {
-        ok: true,
-        envelope: {
-          scope,
-          audience,
-          team: scope === 'team' ? ctx.team : 'ffa',
-          squad: audience === 'squadron' ? ctx.squadPub : '',
-          text,
-          preset: isPreset ? preset : null,
-          id: `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-        }
-      };
+      return { ok: true, envelope, partial: !!result?.partial };
     }
 
     function receive(msg) {
@@ -285,6 +291,7 @@ const RadioCore = (() => {
       }
 
       const entry = {
+        arena: ctx.arenaId,
         id: msg.id || `${nowFn().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
         time: nowFn(),
         senderId: msg.senderId,
@@ -306,9 +313,9 @@ const RadioCore = (() => {
       return entry;
     }
 
-    function mute(senderKey) {
+    function mute(senderKey, callsign) {
       if (!senderKey) return;
-      muted.add(senderKey);
+      muted.set(senderKey, callsign || senderKey.slice(0, 12));
       for (let i = messages.length - 1; i >= 0; i--) {
         if (messages[i].senderKey === senderKey) messages.splice(i, 1);
       }
@@ -333,6 +340,7 @@ const RadioCore = (() => {
       mute,
       unmute,
       isMuted: k => muted.has(k),
+      get mutedPilots() { return [...muted]; },
       visibleMessages,
       get ctx() { return ctx; },
       get scope() { return scope; },
@@ -405,6 +413,10 @@ const arenaRadio = (typeof document === 'undefined') ? null : (() => {
       teamPublicHint: 'Visible to your team (including guests)',
       protectedHint: 'End-to-end encrypted',
       noRecipients: 'No eligible recipients currently in this arena.',
+      offline: 'Not sent. Check the connection and try again.',
+      partial: 'Only some messages could be queued. No automatic retry.',
+      unmute: 'Unmute',
+      reportFailed: 'Copy failed. Select and copy the summary manually.',
       rateLimit: 'Wait a moment before sending again.',
       duplicate: 'Duplicate message suppressed.',
       unauthorized: 'Channel no longer available. Draft cleared.',
@@ -499,8 +511,17 @@ const arenaRadio = (typeof document === 'undefined') ? null : (() => {
     if (!el) return;
     el.replaceChildren();
     const visible = core.visibleMessages().slice(-6);
-    el.hidden = !visible.length;
+    const muted = core.mutedPilots;
+    el.hidden = !visible.length && !muted.length;
     const t = tr();
+    for (const [key, name] of muted) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chat-mini-act';
+      btn.textContent = `${t.unmute}: ${name}`;
+      btn.onclick = () => { core.unmute(key); renderHistory(); };
+      el.appendChild(btn);
+    }
     for (const msg of visible) {
       const row = document.createElement('div');
       row.className = `chat-hist-row side-${msg.side}`;
@@ -529,7 +550,7 @@ const arenaRadio = (typeof document === 'undefined') ? null : (() => {
         muteBtn.className = 'chat-mini-act';
         muteBtn.textContent = t.mute;
         muteBtn.onclick = () => {
-          core.mute(msg.senderKey);
+          core.mute(msg.senderKey, msg.callsign);
           if (reportTarget?.id === msg.id) closeReport();
           renderHudFeed();
           renderHistory();
@@ -584,10 +605,12 @@ const arenaRadio = (typeof document === 'undefined') ? null : (() => {
     copyBtn.onclick = async () => {
       try {
         await navigator.clipboard.writeText(summary);
-        showNote(t.reportCopied);
       } catch {
-        showNote(t.reportCopied);
+        if (reportTarget === msg) showNote(t.reportFailed, true);
+        return;
       }
+      if (reportTarget !== msg) return;
+      showNote(t.reportCopied);
       closeReport();
     };
     const muteBtn = document.createElement('button');
@@ -595,7 +618,7 @@ const arenaRadio = (typeof document === 'undefined') ? null : (() => {
     muteBtn.className = 'chat-mini-act';
     muteBtn.textContent = t.mute;
     muteBtn.onclick = () => {
-      core.mute(msg.senderKey);
+      core.mute(msg.senderKey, msg.callsign);
       closeReport();
       renderHudFeed();
       renderHistory();
@@ -733,6 +756,7 @@ const arenaRadio = (typeof document === 'undefined') ? null : (() => {
 
   function close() {
     if (!openState) return;
+    showNote('');
     const inp = inputEl();
     if (inp) {
       core.setDraft(inp.value);
@@ -747,11 +771,12 @@ const arenaRadio = (typeof document === 'undefined') ? null : (() => {
   function submit(rawText = null, preset = null) {
     const inp = inputEl();
     const text = rawText !== null ? rawText : (inp ? inp.value : core.draft);
-    const prepared = core.prepareSend(text, preset);
+    const prepared = core.prepareSend(text, preset, envelope => arenaFlight.sendChat(envelope));
     if (!prepared.ok) {
       const t = tr();
       if (prepared.error === 'rateLimit') showNote(t.rateLimit, true);
       else if (prepared.error === 'duplicate') showNote(t.duplicate, true);
+      else if (prepared.error === 'noRecipients' || prepared.error === 'offline') showNote(t[prepared.error], true);
       else if (prepared.error === 'unauthorized') {
         showNote(t.unauthorized, true);
         renderComposer();
@@ -761,31 +786,34 @@ const arenaRadio = (typeof document === 'undefined') ? null : (() => {
       return false;
     }
 
-    if (typeof arenaFlight !== 'undefined' && typeof arenaFlight.sendChat === 'function') {
-      const res = arenaFlight.sendChat(prepared.envelope);
-      if (res && res.ok === false) {
-        showNote(tr()[res.error] || tr().unauthorized, true);
-        renderComposer();
-        return false;
-      }
-      if (res && res.recipients === 0 && prepared.envelope.audience !== 'everyone') {
-        showNote(tr().noRecipients);
-      }
-    }
     if (inp && preset === null) inp.value = '';
+    if (prepared.partial) {
+      showNote(tr().partial, true);
+      return true;
+    }
+    showNote('');
     close();
     return true;
   }
 
   function syncContext(nextCtx) {
+    const previous = core.ctx;
     const result = core.syncContext(nextCtx);
+    if (reportTarget && (previous?.accountPub !== nextCtx?.accountPub ||
+        !RadioCore.isAuthorizedRecipient(nextCtx, reportTarget))) closeReport();
     if (result.reset && result.reason === 'scope' && openState) {
       showNote(tr().unauthorized, true);
     }
     if (!nextCtx?.arenaId) {
       openState = false;
       quickOpen = false;
+      showNote('');
       closeReport();
+    }
+    if (!openState) {
+      historyEl()?.replaceChildren();
+      const input = inputEl();
+      if (input) input.value = '';
     }
     renderHudFeed();
     renderComposer();

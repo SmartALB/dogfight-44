@@ -163,8 +163,9 @@ const arenaFlight = (() => {
   }
 
   function sendChannel(ch, packet) {
-    if (!ch || ch.readyState !== 'open' || ch.bufferedAmount > 65536) return;
-    ch.send(JSON.stringify(packet));
+    if (!ch || ch.readyState !== 'open' || ch.bufferedAmount > 65536) return false;
+    // RTCDataChannel.send returns void on success; the relay adapter can reject explicitly.
+    return ch.send(JSON.stringify(packet)) !== false;
   }
 
   function broadcastCombat(s, packet, exceptId = -1) {
@@ -234,6 +235,7 @@ const arenaFlight = (() => {
     const peer = s.peers.get(id);
     if (!peer) return;
     s.peers.delete(id);
+    if (!peer.accountPub && typeof arenaRadio !== 'undefined') arenaRadio?.core.unmute(`peer:${id}`);
     s.shots?.queues.delete(id);
     if (peer.pub) s.byPub.delete(peer.pub);
     try { peer.pc?.close(); } catch { /* ignore */ }
@@ -442,7 +444,9 @@ const arenaFlight = (() => {
     const s = session;
     if (!s || !s.ready || typeof RadioCore === 'undefined') return { ok: false, error: 'offline' };
     const ctx = radioContext(s);
-    if (!RadioCore.isDestinationValid(ctx, envelope.scope, envelope.audience)) {
+    if (!RadioCore.isDestinationValid(ctx, envelope.scope, envelope.audience) ||
+        (envelope.scope === 'team' && envelope.team !== ctx.team) ||
+        (envelope.audience === 'squadron' && envelope.squad !== ctx.squadPub)) {
       syncRadioContext();
       return { ok: false, error: 'unauthorized' };
     }
@@ -450,19 +454,33 @@ const arenaFlight = (() => {
     const text = isPreset ? '' : RadioCore.sanitizeText(envelope.text);
     if (!isPreset && !text) return { ok: false, error: 'empty' };
 
+    // Count local handoffs only, not remote delivery acknowledgements.
+    let accepted = 0, attempted = 0;
+    function queue(channel, packet) {
+      attempted++;
+      try {
+        if (sendChannel(channel, packet)) accepted++;
+      } catch { /* Channel may close between readyState and send(). */ }
+    }
+    function finish() {
+      if (!attempted) return { ok: false, error: 'noRecipients' };
+      if (!accepted) return { ok: false, error: 'offline' };
+      if (session !== s) return { ok: false, error: 'offline' };
+      const protectedChat = envelope.audience !== 'everyone';
+      deliverChat(s, null, envelope.scope, envelope.audience, text, isPreset ? envelope.preset : null,
+        envelope.id, protectedChat ? ctx.squadPub : '', protectedChat ? ctx.squadName : '', true);
+      return { ok: true, recipients: accepted, partial: accepted < attempted };
+    }
     if (envelope.audience === 'everyone') {
+      const peers = [...s.peers.values()].filter(p => p.plane && (envelope.scope !== 'team' || p.team === s.team));
+      if (!peers.length) return finish();
       if (s.isHost) {
         const pkt = ['chat', 0, envelope.scope, text, isPreset ? envelope.preset : null];
-        for (const p of s.peers.values()) {
-          if (!p.plane || p.combat?.readyState !== 'open') continue;
-          if (envelope.scope === 'team' && p.team !== s.team) continue;
-          sendChannel(p.combat, pkt);
-        }
+        for (const p of peers) queue(p.combat, pkt);
       } else {
-        sendChannel(s.hostCombat, ['chat', envelope.scope, text, isPreset ? envelope.preset : null]);
+        queue(s.hostCombat, ['chat', envelope.scope, text, isPreset ? envelope.preset : null]);
       }
-      deliverChat(s, null, envelope.scope, 'everyone', text, isPreset ? envelope.preset : null, envelope.id, '', '', true);
-      return { ok: true };
+      return finish();
     }
 
     // Protected end-to-end encrypted delivery (Nostr / Squadron)
@@ -472,7 +490,7 @@ const arenaFlight = (() => {
     }
     const peerList = [...s.peers.values()].map(p => ({
       id: p.id,
-      active: !!p.plane && (s.isHost ? p.combat?.readyState === 'open' : s.hostCombat?.readyState === 'open'),
+      active: !!p.plane,
       team: p.team,
       verified: !!p.proof,
       pub: p.pub || '',
@@ -491,14 +509,13 @@ const arenaFlight = (() => {
       text,
       preset: isPreset ? envelope.preset : null
     };
-    for (const target of targets) {
-      const cipher = RadioCore.encryptProtected(DuelCrypto.nip44, s.secretKey, target.pub, inner);
-      if (s.isHost) sendChannel(target.ref.combat, ['chatx', 0, cipher]);
-      else sendChannel(s.hostCombat, ['chatx', target.id, cipher]);
+    // Prepare the entire batch before handing off any packets.
+    const packets = targets.map(target => RadioCore.encryptProtected(DuelCrypto.nip44, s.secretKey, target.pub, inner));
+    for (const [i, target] of targets.entries()) {
+      if (s.isHost) queue(target.ref.combat, ['chatx', 0, packets[i]]);
+      else queue(s.hostCombat, ['chatx', target.id, packets[i]]);
     }
-    deliverChat(s, null, envelope.scope, envelope.audience, text, isPreset ? envelope.preset : null,
-      envelope.id, ctx.squadPub, ctx.squadName, true);
-    return { ok: true, recipients: targets.length };
+    return finish();
   }
 
   function handleCombat(s, fromId, raw) {
