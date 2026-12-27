@@ -293,6 +293,11 @@ const I18N = {
     modeNations: 'Team (Nation gegen Nation)',
     nations: { raf: 'Großbritannien', usaaf: 'USA', vvs: 'UdSSR', lw: 'Deutschland', jp: 'Japan' },
     against: 'gegen',
+    flapTips: {
+      fowler: 'Fowlerklappen: viel Auftrieb für enge Kurven.',
+      plain: 'Standardklappen: mehr Auftrieb bei mäßigem Widerstand.',
+      split: 'Spreizklappen: starke Bremswirkung, wenig Kurvenvorteil.'
+    },
     handlingTips: {
       spitfire: 'Das Höhenruder reagiert schon bei wenig Fahrt sensibel. Zieh sanft an.',
       bf109: 'Bei Vollgas im Langsamflug nach rechts gegenrollen. Bei hoher Fahrt werden die Querruder schwer.',
@@ -865,6 +870,11 @@ const I18N = {
     modeNations: 'Team (Nation vs. Nation)',
     nations: { raf: 'United Kingdom', usaaf: 'USA', vvs: 'USSR', lw: 'Germany', jp: 'Japan' },
     against: 'vs.',
+    flapTips: {
+      fowler: 'Fowler flaps: high lift for tight turns.',
+      plain: 'Standard flaps: extra lift with moderate drag.',
+      split: 'Split flaps: strong braking, little turning benefit.'
+    },
     handlingTips: {
       spitfire: 'The elevator stays sensitive at low speed. Pull gently.',
       bf109: 'Counter left roll at high power and low speed. Ailerons stiffen at speed.',

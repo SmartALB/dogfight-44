@@ -13,8 +13,10 @@ for (const spec of Object.values(specs)) {
   assert.ok([fowler, plain, split].includes(spec.flaps), spec.id);
 }
 for (const id of ['p38', 'ki44', 'ki84', 'n1k1']) assert.equal(specs[id].flaps, fowler, id);
-for (const id of ['bf109', 'p51', 'p47', 'hellcat', 'corsair', 'tempest']) assert.equal(specs[id].flaps, plain, id);
-for (const id of ['spitfire', 'hurricane', 'fw190', 'yak3', 'yak9t', 'yak9u', 'zero']) assert.equal(specs[id].flaps, split, id);
+for (const id of ['bf109', 'p51', 'p47', 'hellcat', 'corsair', 'tempest',
+  'mosquito', 'beaufighter']) assert.equal(specs[id].flaps, plain, id);
+for (const id of ['spitfire', 'hurricane', 'fw190', 'yak3', 'yak9t', 'yak9u', 'zero',
+  'typhoon', 'meteor']) assert.equal(specs[id].flaps, split, id);
 
 // Hold the airframe, controls and starting velocity constant across profiles.
 function flight(flaps, speed = 90, spec = specs.p51) {
@@ -62,4 +64,28 @@ for (const [profile, expected] of [[fowler, true], [plain, true], [split, false]
     400, 1000, 1 / 60, { useFlaps: true, maxPitch: 1 }, ai.quat);
   assert.equal(ai.flaps, expected);
 }
+// In a planned reversal, only the braking phase benefits from split flaps.
+const defender = flight(split, 90, specs.spitfire);
+defender.duelState = { active: false };
+for (const step of ['brakeTurn', 'reverse']) {
+  const plan = { name: 'OVERSHOOT_REVERSAL', step, defensive: true, dir: 1, elapsed: 0 };
+  ctx.flyPilotPhase(defender, { pos: new THREE.Vector3() }, plan, new THREE.Vector3(),
+    250, 1000, 1 / 60, { useFlaps: true, maxPitch: 1 }, defender.quat);
+  assert.equal(defender.flaps, step === 'brakeTurn', step);
+}
+
+// Continue evading the last attacker after target lock has been lost.
+Object.assign(ctx, { planes: [], needsAirfieldService: () => false });
+vm.runInContext("aiDifficulty = 'veteran'", ctx);
+defender.aiEvadeTimer = 1;
+defender.lastAttacker = { alive: true, pos: new THREE.Vector3(0, 1000, 250),
+  vel: new THREE.Vector3(0, 0, -120) };
+ctx.updateAI(defender, 1 / 60);
+assert.equal(defender.throttle, 0.25);
+assert.equal(defender.wep, false);
+assert.equal(defender.flaps, true);
+defender.lastAttacker.vel.z = -95;
+ctx.updateAI(defender, 1 / 60);
+assert.equal(defender.throttle, 1);
+assert.equal(defender.flaps, false);
 console.log('PASS: flap profiles, flight physics, rotation, automatic extension and AI combat use');

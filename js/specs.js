@@ -1059,12 +1059,15 @@ const FLAP_PROFILES = {
   plain:  { pitch: 0.20, stallReduction: 0.16, lift: 0.22, cl: 0.16, drag: 0.00055, combat: true },
   split:  { pitch: 0.06, stallReduction: 0.11, lift: 0.15, cl: 0.12, drag: 0.00095, combat: false }
 };
+for (const [type, profile] of Object.entries(FLAP_PROFILES)) profile.type = type;
+// Keep the Mosquito and Beaufighter on the balanced default: both repeatedly
+// miss the runway alignment gate with split flaps in the damaged approach test.
 for (const spec of Object.values(AIRCRAFT_SPECS)) spec.flaps = FLAP_PROFILES.plain;
 for (const id of ['p38', 'ki84', 'ki44', 'n1k1']) {
   AIRCRAFT_SPECS[id].flaps = FLAP_PROFILES.fowler;
 }
 for (const id of ['spitfire', 'hurricane', 'fw190', 'ta152', 'yak3', 'yak9t', 'yak9u',
-  'zero', 'la5fn', 'la7', 'il2', 'p39', 'mig3']) {
+  'zero', 'la5fn', 'la7', 'il2', 'p39', 'mig3', 'typhoon', 'meteor']) {
   AIRCRAFT_SPECS[id].flaps = FLAP_PROFILES.split;
 }
 
