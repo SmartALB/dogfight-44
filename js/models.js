@@ -1767,6 +1767,89 @@ function getAircraftGunOffsets(s, isCannon) {
       : [-2.6, 2.6]))))));
 }
 
+// Shared by the hangar and all jets. Only the materials vary per engine.
+let jetExhaustAssets;
+function getJetExhaustAssets() {
+  if (jetExhaustAssets) return jetExhaustAssets;
+  const disc = document.createElement('canvas');
+  disc.width = disc.height = 64;
+  const ctx = disc.getContext('2d');
+  const glow = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  glow.addColorStop(0, '#552414');
+  glow.addColorStop(0.52, '#fff0bd');
+  glow.addColorStop(0.78, '#cf6332');
+  glow.addColorStop(1, '#211818');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 64, 64);
+  const nozzleMap = new THREE.CanvasTexture(disc);
+  nozzleMap.colorSpace = THREE.SRGBColorSpace;
+
+  const strip = document.createElement('canvas');
+  strip.width = 4;
+  strip.height = 64;
+  const paint = strip.getContext('2d');
+  const fade = paint.createLinearGradient(0, 64, 0, 0);
+  fade.addColorStop(0, 'rgba(255,255,255,1)');
+  fade.addColorStop(0.4, 'rgba(255,255,255,0.44)');
+  fade.addColorStop(1, 'rgba(255,255,255,0)');
+  paint.fillStyle = fade;
+  paint.fillRect(0, 0, 4, 64);
+  // UV v=0 at the nozzle, v=1 aft. No cap at the transparent end.
+  const plume = new THREE.CylinderGeometry(0.09, 1, 1, 16, 1, true);
+  plume.translate(0, 0.5, 0);
+  plume.rotateX(Math.PI / 2);
+  jetExhaustAssets = {
+    disc: new THREE.CircleGeometry(1, 24), nozzleMap,
+    plume, fadeMap: new THREE.CanvasTexture(strip)
+  };
+  return jetExhaustAssets;
+}
+
+function createJetExhaust(pod, outlet, key) {
+  const assets = getJetExhaustAssets();
+  const nozzle = new THREE.Mesh(assets.disc, new THREE.MeshBasicMaterial({ map: assets.nozzleMap }));
+  nozzle.position.z = outlet.y - 0.012;
+  nozzle.scale.setScalar(outlet.x);
+  pod.add(nozzle);
+  const layer = color => {
+    const mesh = new THREE.Mesh(assets.plume, new THREE.MeshBasicMaterial({
+      color, map: assets.fadeMap, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending
+    }));
+    mesh.position.z = outlet.y;
+    pod.add(mesh);
+    return mesh;
+  };
+  const jet = { key, nozzle, core: layer(0xffcb70), outer: layer(0xff7722), phase: pod.id };
+  updateJetExhaust(jet, 0, 1, 0);
+  return jet;
+}
+
+function updateJetExhaust(jet, throttle, health, dt) {
+  const { nozzle, core, outer } = jet;
+  if (health <= 0) {
+    nozzle.material.color.setHex(0x161616);
+    core.visible = outer.visible = false;
+    return;
+  }
+  // effThrottle already includes spool-up and WEP. Keep the exhaust short:
+  // these turbojets have no afterburner, even at emergency power.
+  const power = Math.max(0, throttle) * health;
+  const heat = Math.min(1, power / 1.25);
+  nozzle.material.color.setRGB(0.12 + 0.88 * heat, 0.008 + 0.36 * heat * heat, 0.003 + 0.06 * heat);
+  const strength = THREE.MathUtils.smoothstep(power, 0.08, 1.3);
+  core.visible = outer.visible = strength > 0;
+  if (!core.visible) return;
+  jet.phase += dt;
+  const flicker = 1 + 0.045 * Math.sin(jet.phase * 71) + 0.025 * Math.sin(jet.phase * 113);
+  const length = (0.12 + 0.83 * strength * strength) * flicker;
+  const radius = nozzle.scale.x * (0.48 + 0.46 * strength);
+  core.scale.set(radius * 0.62, radius * 0.62, length * 0.65);
+  outer.scale.set(radius, radius, length);
+  core.material.opacity = 0.57 * strength * flicker;
+  outer.material.opacity = 0.34 * strength * flicker;
+}
+
 function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
   const markings = normalizeAircraftMarkings(rawMarkings);
   const root = new THREE.Group();
@@ -2183,6 +2266,7 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
   // 2. PROPELLER(S) / TWIN ENGINE NACELLES / JET PODS
   // -------------------------------------------------------------------------
   const propGroup = new THREE.Group();
+  const jetPlumes = [];
   const propBlades = (sabre || id === 'spitfire' || id === 'p51' || id === 'p47' || id === 'ki84' || id === 'n1k1') ? 4 : 3;
 
   if (spec.twinEngine) {
@@ -2270,7 +2354,6 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
     root.add(propGroup);
   } else if (spec.dorsalJet) {
     // He 162 iconic dorsal BMW 003 jet engine pod!
-    const glowMat = new THREE.MeshBasicMaterial({ color: 0xff7722, transparent: true, opacity: 0.85 });
     const podPts = [
       new THREE.Vector2(0.38, -1.05), new THREE.Vector2(0.50, -0.35),
       new THREE.Vector2(0.48,  1.35), new THREE.Vector2(0.34,  2.75)
@@ -2284,13 +2367,9 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
     intake.rotation.y = Math.PI;
     intake.position.set(0, 1.06, -0.81);
     root.add(intake);
-    const exhaust = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 10), glowMat);
-    exhaust.rotation.x = Math.PI / 2;
-    exhaust.position.set(0, 1.06, 3.22);
-    root.add(exhaust);
+    jetPlumes.push(createJetExhaust(pod, podPts[podPts.length - 1], 'engine'));
   } else {
     // Twin jet nacelles: Me 262 underslung Jumo 004 vs Gloster Meteor mid-wing Derwent pods
-    const glowMat = new THREE.MeshBasicMaterial({ color: 0xff7722, transparent: true, opacity: 0.85 });
     const isMeteor = id === 'meteor';
     const jPts = isMeteor
       ? [
@@ -2306,7 +2385,6 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
     const nacX = isMeteor ? 2.15 : 2.30;
     const nacY = isMeteor ? -0.34 : -0.74;
     const inZ = isMeteor ? -2.31 : -2.61;
-    const exZ = isMeteor ? 2.54 : 2.24;
     for (const s of [-1, 1]) {
       const nac = new THREE.Mesh(jGeo, bodyMat);
       nac.position.set(s * nacX, nacY, -0.05);
@@ -2315,10 +2393,7 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
       intake.rotation.y = Math.PI;
       intake.position.set(s * nacX, nacY, inZ);
       sideWing(s).add(intake);
-      const exhaust = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 10), glowMat);
-      exhaust.rotation.x = Math.PI / 2;
-      exhaust.position.set(s * nacX, nacY, exZ);
-      sideWing(s).add(exhaust);
+      jetPlumes.push(createJetExhaust(nac, jPts[jPts.length - 1], s < 0 ? 'engineL' : 'engineR'));
     }
   }
 
@@ -3150,7 +3225,7 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
   };
   setVictoryCount(opts && typeof opts.initialKills === 'number' ? opts.initialKills : 0);
 
-  return { root, propGroup, wings, wingSides, canopy, gearGroup, controlSurfaces, halfSpan, wingY, wingZ, rearMounts, gunMuzzles, setVictoryCount };
+  return { root, propGroup, jetPlumes, wings, wingSides, canopy, gearGroup, controlSurfaces, halfSpan, wingY, wingZ, rearMounts, gunMuzzles, setVictoryCount };
 }
 
 /* Hangar Gunfire Visuals (muzzle flashes + tracers for both gallery cards and 3D viewer) */
