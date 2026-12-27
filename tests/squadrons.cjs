@@ -14,11 +14,14 @@ const address = 'dogfight44-squad-redclu';
 class Socket {
   constructor() { queueMicrotask(() => online ? this.onopen() : this.onerror()); }
   send(message) {
-    const [type, sub, filter, directory, choices] = JSON.parse(message);
+    const [type, sub, filter, directory, choices, grants] = JSON.parse(message);
     assert.equal(type, 'REQ');
     assert.deepEqual(filter, { kinds: [30000], authors: [commander], '#d': [address], limit: 1 });
     assert.deepEqual(directory['#t'], ['dogfight44-squad']);
     assert.deepEqual(choices['#d'], ['dogfight44-squad-choice']);
+    assert.deepEqual(grants.authors, [commander]);
+    assert.equal(grants['#d'].length, 38);
+    assert.ok(grants['#d'].includes('dogfight44-heritage-fc'));
     for (const event of remote) this.onmessage?.({ data: JSON.stringify(['EVENT', sub, event]) });
     this.onmessage?.({ data: JSON.stringify(['EOSE', sub]) });
   }
@@ -28,7 +31,10 @@ class Pool {
   publish(urls, event) {
     publishes++;
     assert.equal(urls.length, 2);
-    assert.equal(event.tags[0][1], event.kind === 30078 ? 'dogfight44-squad-choice' :
+    if (event.tags[0][1].startsWith('dogfight44-heritage-')) {
+      assert.equal(event.pubkey, commander);
+      assert.equal(event.kind, 30078);
+    } else assert.equal(event.tags[0][1], event.kind === 30078 ? 'dogfight44-squad-choice' :
       event.pubkey === commander ? address : 'dogfight44-squad');
     assert.ok(DuelCrypto.verifyEvent(event));
     if (acknowledgements) remote.push(event);
@@ -120,4 +126,43 @@ const sign = key => ({ signEvent: e => finalizeEvent(e, key) });
   assert.deepEqual(roster.draft(), [pilot]);
   assert.equal(roster.active(pilot), null);
   console.log('PASS: RedClu, community founding, applications, invitation consent, departure, dissolution and signature checks');
+
+  const approval = { unit:'fc', text:pub, previous:'' };
+  assert.equal(roster.strip('Cobras_Test_BT'), 'Test');
+  await assert.rejects(send(other, 'grant', approval), /reserved/);
+  await assert.rejects(send(other, 'reopen', {unit:'fc',grant:'x'}), /reserved/);
+  const forged = finalizeEvent({kind:30078, created_at:Math.floor(Date.now()/1000),content:'',
+    tags:[['d','dogfight44-heritage-fc'],['p',pilot]]}, other);
+  remote.push(forged);
+  await roster.refresh();
+  assert.equal(roster.approval('fc'), undefined);
+  await send(secret,'grant',approval);
+  const original = roster.approval('fc').id;
+  assert.equal(roster.active(pilot), null, 'approval alone does not reopen');
+  await assert.rejects(send(applicant,'reopen',{unit:'fc',grant:original}), /reserved/);
+  await send(other,'reopen',{unit:'fc',grant:original});
+  assert.equal(roster.label(pilot,'Leader'),'Cobras_Leader');
+  await send(applicant,'request',{owner:pilot,generation:roster.own(pilot).generation});
+  await review('approve');
+  assert.equal(roster.label(candidate,'Ace'),'Cobras_Ace');
+  assert.equal(roster.label(commander,'Leader'),'RedClu_Leader');
+  await second.refresh();
+  assert.equal(second.active(candidate).name,'Flying Cobras');
+  await send(secret,'revoke',{unit:'fc',previous:original});
+  remote.reverse();
+  await second.refresh();
+  assert.equal(second.active(candidate), null);
+  assert.equal(second.own(pilot), null);
+  assert.equal(make().label(pilot,'Leader'),'Leader');
+  await assert.rejects(send(other,'save',{text:''}), /stale/);
+  await send(secret,'grant',{...approval,previous:roster.approval('fc').id});
+  assert.equal(roster.active(pilot), null, 'regrant cannot resurrect the old roster');
+  await assert.rejects(send(other,'reopen',{unit:'fc',grant:original}), /reserved/);
+  for (const [unit, name] of [['bt','Leader_BT'],['ba','Leader'],['vipers','Vipers_Leader']]) {
+    await send(secret,'grant',{...approval,unit});
+    await send(other,'reopen',{unit, grant:roster.approval(unit).id});
+    assert.equal(roster.label(pilot,'Leader'), name);
+    await send(other,'close');
+  }
+  console.log('PASS: signed historical grants, commander-only reopening, admissions, revocation and reauthorization');
 })().catch(err => { console.error(err); process.exitCode = 1; });

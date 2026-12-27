@@ -324,10 +324,7 @@
                 </div>
               </div>
               <p id="pilot-nick-status" class="pilot-nick-status" role="status"></p>
-              <label for="pilot-squad" data-hangar-text="squadLabel"></label>
-              <select id="pilot-squad" autocomplete="off" aria-describedby="pilot-squad-info"></select>
-              <output id="pilot-callsign" for="pilot-squad pilot-nick"></output>
-              <p id="pilot-squad-info" data-hangar-text="squadInfo"></p>
+              <output id="pilot-callsign" for="pilot-nick"></output>
             </div>
             <div id="pilot-divider" class="pilot-divider"><span data-hangar-text="pilotNostrDivider"></span></div>
             <div id="pilot-qr-wrap" class="pilot-qr-wrap" hidden>
@@ -355,11 +352,27 @@
                 </div>
               </details>
             </div>
+            <details id="pilot-unit-contact">
+              <summary data-hangar-text="historyContact"></summary>
+              <p data-hangar-text="historyInfo"></p>
+              <code id="pilot-unit-key"></code>
+              <button type="button" class="pilot-subtle" id="pilot-unit-copy" data-hangar-text="historyCopy"></button>
+              <span id="pilot-unit-copied" role="status"></span>
+            </details>
             <section id="pilot-squads" hidden>
               <strong id="pilot-unit-role"></strong>
               <p id="pilot-unit-cache" data-hangar-text="redCache" hidden></p>
               <p id="pilot-unit-status" role="status"></p>
               <button type="button" id="pilot-unit-leave" hidden></button>
+              <div id="pilot-unit-reopen"></div>
+              <details id="pilot-unit-grants" hidden>
+                <summary data-hangar-text="historyAdmin"></summary>
+                <p data-hangar-text="historyAdminInfo"></p>
+                <label><span data-hangar-text="historySelect"></span><select id="pilot-unit-history"></select></label>
+                <label><span data-hangar-text="historyOwner"></span><input id="pilot-unit-owner" placeholder="npub1…" autocomplete="off" spellcheck="false" maxlength="63"></label>
+                <button type="button" id="pilot-unit-grant" data-hangar-text="historyGrant"></button>
+                <button type="button" id="pilot-unit-revoke" data-hangar-text="historyRevoke" hidden></button>
+              </details>
               <details id="pilot-unit-directory">
                 <summary data-hangar-text="unitBrowse"></summary>
                 <input type="search" id="pilot-unit-search" aria-label="Staffel / Squadron" placeholder="🔎">

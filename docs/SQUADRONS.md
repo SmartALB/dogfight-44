@@ -49,9 +49,16 @@ Check the callsign preview. The game shortens the pilot name if needed to fit th
 | --- | --- |
 | Verified | The game recognizes the founder's key. RedClu keeps its original founder and `RedClu_` prefix. |
 | Community | A Nostr pilot created the squadron. Verify the commander's key yourself. |
-| Historical | An *Air Attack* tribute, not an active roster. Historical names and documented tags are reserved. |
+| Historical | An *Air Attack* squadron. Its name and documented tag are reserved. Only an authorized commander can reopen it. |
 
-Guests can choose a historical squadron as a tribute. Documented tags such as `Cobras_` or `_BT` appear in the callsign preview and travel with the guest nickname. Other selections stay local. Neither is proof of membership.
+### Reopen a historical squadron
+
+1. **Former commander:** Open **Pilot profile → Reopen a historical squadron**. Copy Ometi's public key and send him a private message in your Nostr client with the squadron name, your former callsign and your `npub`. Never share a private key. The game does not send a message for you.
+2. **Ometi:** After verifying the request personally, use **Authorize historical commanders**, select the squadron and sign the public authorization for the commander's `npub`.
+3. **Commander:** Sign in with the approved key and choose **Reload roster**. Leave any other squadron and clear any pending choice first. Select **Reopen squadron** and sign. The original name and documented prefix or suffix are fixed. Squadrons without a documented tag use the historical name without adding a tag.
+4. **Pilots:** Apply to the active squadron as usual. Its commander decides who joins. You do not need individual approval from Ometi.
+
+Guest selections do not confer membership. Authorization is separate from the roster and remains valid until revoked. Revoking it disables that roster and its callsigns on the next successful refresh. A new authorization requires a fresh reopening. Cached clients may be out of date.
 
 ### If a change doesn't appear
 

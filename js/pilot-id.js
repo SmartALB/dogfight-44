@@ -58,29 +58,9 @@ const pilotID = (() => {
     try { return clean(localStorage.getItem(nickKey) || ''); } catch { return ''; }
   }
   let nickname = loadNickname();
-  const squadField = el('squad');
-  const squadKey = 'dogfight44_squad';
-  squadField.add(new Option('', ''));
-  for (const squad of heritageSquads) {
-    const tag = squad.prefix || squad.suffix;
-    squadField.add(new Option(squad.name + (tag ? ` (${tag})` : ''), squad.id));
-  }
-  try { squadField.value = localStorage.getItem(squadKey) || ''; } catch {}
-  if (squadField.selectedIndex < 0) squadField.selectedIndex = 0;
-  squadField.onchange = () => {
-    try { localStorage.setItem(squadKey, squadField.value); } catch {}
-    render();
-  };
-  // Keep the editable nickname intact when changing tags or shortening a long callsign.
+  // An old guest preference is not proof of membership.
   function callsign() {
-    const squad = heritageSquads.find(s => s.id === squadField.value);
-    const safe = squadrons.strip(nickname);
-    if (safe !== nickname) return safe;
-    if (!nickname || !squad) return nickname;
-    const { prefix = '', suffix = '' } = squad;
-    if ((prefix && nickname.toLowerCase().startsWith(prefix.toLowerCase())) ||
-        (suffix && nickname.toLowerCase().endsWith(suffix.toLowerCase()))) return nickname;
-    return prefix + Array.from(nickname).slice(0, 20 - prefix.length - suffix.length).join('').trimEnd() + suffix;
+    return squadrons.strip(nickname);
   }
   let nickFeedbackTimer = null;
   function flashNickStatus(key) {
@@ -119,7 +99,6 @@ const pilotID = (() => {
     const tr = L().hangar;
     const name = connected ? squadrons.label(active.pub, active.name || shortNpub(active.pub)) : callsign() || tr.pilotGuest;
     units.render();
-    squadField.options[0].textContent = tr.squadNone;
     el('callsign').textContent = `${tr.squadCall}: ${name}`;
     const busy = active?.busy;
     const status = busy && tr[state] ? tr[state] : state === 'pilotDenied' ? tr.pilotDenied : '';
@@ -628,7 +607,7 @@ const pilotID = (() => {
     get nickname() { return active?.pub ? squadrons.label(active.pub, active.name || '') : callsign(); },
     get squad() {
       if (active?.pub) return squadrons.active(active.pub)?.name || '';
-      return heritageSquads.find(s => s.id === squadField.value)?.name || '';
+      return '';
     },
     get label() { return active?.pub ? `✓ ${squadrons.label(active.pub, active.name || '')}` : ''; }
   };

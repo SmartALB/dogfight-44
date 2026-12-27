@@ -33,6 +33,8 @@ You can keep a local logbook as a guest. Sign in with Nostr to join a squadron o
 
 *Example with test pilots:* Kestrel applies to Night Owls. Merlin approves the request. After a roster refresh, Kestrel flies as `OWL_Kestrel`.
 
+**Former Air Attack commander?** [Contact Ometi to reopen a historical squadron](docs/SQUADRONS.md#reopen-a-historical-squadron). Once authorized, the commander decides who joins. Pilots apply directly to the active squadron.
+
 ## Running locally
 
 Open `index.html` in a modern browser for solo play. No build step is required. For multiplayer or Nostr sign-in, run this from the project root with Node.js 22+:

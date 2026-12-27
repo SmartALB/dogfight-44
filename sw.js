@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'dogfight44-v127';
+const CACHE_NAME = 'dogfight44-v128';
 const ASSETS = [
   './',
   './index.html',
