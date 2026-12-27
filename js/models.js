@@ -1391,7 +1391,7 @@ function taperWingGeo(geo, spanLimit = 0) {
   }
 }
 
-function createExtrudedWingMesh(shape, thickness, topMat, bottomMat) {
+function createExtrudedWingMesh(shape, thickness, topMat, bottomMat, spanLimit = 0) {
   if (!bottomMat || bottomMat === topMat) {
     const geo = new THREE.ExtrudeGeometry(shape, {
       depth: thickness * 0.68,
@@ -1402,7 +1402,7 @@ function createExtrudedWingMesh(shape, thickness, topMat, bottomMat) {
     });
     geo.translate(0, 0, -thickness * 0.34);
     geo.rotateX(-Math.PI / 2);
-    taperWingGeo(geo);
+    taperWingGeo(geo, spanLimit);
     return new THREE.Mesh(geo, topMat);
   }
   // True WWII two-tone wing: camouflaged upper skin + lighter underside skin
@@ -1416,7 +1416,7 @@ function createExtrudedWingMesh(shape, thickness, topMat, bottomMat) {
   });
   topGeo.rotateX(-Math.PI / 2);
   topGeo.translate(0, 0.004, 0);
-  taperWingGeo(topGeo);
+  taperWingGeo(topGeo, spanLimit);
   grp.add(new THREE.Mesh(topGeo, topMat));
 
   const botGeo = new THREE.ExtrudeGeometry(shape, {
@@ -1428,7 +1428,7 @@ function createExtrudedWingMesh(shape, thickness, topMat, bottomMat) {
   });
   botGeo.rotateX(-Math.PI / 2);
   botGeo.translate(0, -thickness * 0.34, 0);
-  taperWingGeo(botGeo);
+  taperWingGeo(botGeo, spanLimit);
   grp.add(new THREE.Mesh(botGeo, bottomMat));
   return grp;
 }
@@ -1538,62 +1538,72 @@ function createVerticalFinAssembly(height, rootChord, tipChord, sweep, mat) {
   return { group, rudder };
 }
 
-function createWingControlSurface(parent, s, x0, z0, x1, z1, chord0, chord1, thick, topMat, botMat, yOff = 0) {
-  const len = Math.hypot(x1 - x0, z1 - z0);
-  const halfLen = len * 0.5;
-  const mount = new THREE.Group();
-  mount.position.set(s * (x0 + x1) * 0.5, yOff, (z0 + z1) * 0.5);
-  // Orient local +X rightward along the hinge line so +Z always points aft and +Y up
-  mount.rotation.y = -s * Math.atan2(z1 - z0, x1 - x0);
-
-  const pivot = new THREE.Group();
-  const cLeft = s > 0 ? chord0 : chord1;
-  const cRight = s > 0 ? chord1 : chord0;
-  const sh = new THREE.Shape();
-  sh.moveTo(-halfLen, 0);
-  sh.lineTo(halfLen, 0);
-  sh.lineTo(halfLen, -cRight);
-  sh.lineTo(-halfLen, -cLeft);
-  sh.closePath();
-
-  if (!botMat || botMat === topMat) {
-    const geo = new THREE.ExtrudeGeometry(sh, {
-      depth: thick * 0.68,
-      bevelEnabled: true,
-      bevelThickness: thick * 0.15,
-      bevelSize: 0.018,
-      bevelSegments: 1
-    });
-    geo.translate(0, 0, -thick * 0.34);
-    geo.rotateX(-Math.PI / 2);
-    pivot.add(new THREE.Mesh(geo, topMat));
-  } else {
-    const topGeo = new THREE.ExtrudeGeometry(sh, {
-      depth: thick * 0.36,
-      bevelEnabled: true,
-      bevelThickness: thick * 0.14,
-      bevelSize: 0.016,
-      bevelSegments: 1
-    });
-    topGeo.rotateX(-Math.PI / 2);
-    topGeo.translate(0, 0.003, 0);
-    pivot.add(new THREE.Mesh(topGeo, topMat));
-
-    const botGeo = new THREE.ExtrudeGeometry(sh, {
-      depth: thick * 0.34,
-      bevelEnabled: true,
-      bevelThickness: thick * 0.12,
-      bevelSize: 0.016,
-      bevelSegments: 1
-    });
-    botGeo.rotateX(-Math.PI / 2);
-    botGeo.translate(0, -thick * 0.34, 0);
-    pivot.add(new THREE.Mesh(botGeo, botMat));
+// Wing outlines run root -> tip -> root. Sample exactly as ExtrudeGeometry
+// does, so the moving edge follows even the Spitfire's curved planform.
+function trailingEdgeAt(points, s, x) {
+  for (let i = points.length - 1; i > 0; i--) {
+    const a = points[i], b = points[i - 1];
+    if (s * a.x <= x && x < s * b.x) {
+      return a.clone().lerp(b, (s * x - a.x) / (b.x - a.x));
+    }
   }
+  throw new RangeError(`Control surface outside wing at ${x}`);
+}
 
+function mountWingSurface(parent, s, inner, outer, mesh, y) {
+  const mount = new THREE.Group();
+  mount.position.set(inner.x, y, -inner.y);
+  mount.rotation.y = Math.atan2(s * (outer.y - inner.y), Math.abs(outer.x - inner.x));
+
+  // Keep the mesh in wing coordinates at rest; rotate only about the hinge.
+  const pivot = new THREE.Group();
+  mesh.rotation.y = -mount.rotation.y;
+  mesh.position.set(-inner.x, 0, inner.y).applyQuaternion(mesh.quaternion);
+  pivot.add(mesh);
   mount.add(pivot);
   parent.add(mount);
   return pivot;
+}
+
+function createWingWithAileron(shape, s, x0, x1, thickness, top, bottom, controls) {
+  const points = shape.getPoints();
+  const inner = trailingEdgeAt(points, s, x0);
+  const outer = trailingEdgeAt(points, s, x1);
+  const h0 = inner.clone(), h1 = outer.clone();
+  h0.y += 0.32;
+  h1.y += 0.24;
+  // Leave room for the bevels on both edges of the cut.
+  const gap = 0.09;
+  const cut0 = trailingEdgeAt(points, s, x0 - gap);
+  const cut1 = trailingEdgeAt(points, s, x1 + gap);
+  const tip = points.findIndex(p => s * p.x > x1 + gap);
+  const before = points.filter((p, i) => i <= tip || s * p.x > x1 + gap);
+  const after = points.filter((p, i) => i > tip && s * p.x < x0 - gap);
+  const edge = points.filter((p, i) => i > tip && s * p.x > x0 && s * p.x < x1);
+  const fixed = new THREE.Shape([...before, cut1,
+    new THREE.Vector2(cut1.x, h1.y + gap), new THREE.Vector2(cut0.x, h0.y + gap),
+    cut0, ...after]);
+  const moving = new THREE.Shape([h0, h1, outer, ...edge, inner]);
+  const span = Math.max(...points.map(p => s * p.x));
+  const wing = createExtrudedWingMesh(fixed, thickness, top, bottom, span);
+  const mesh = createExtrudedWingMesh(moving, thickness, top, bottom, span);
+  const pivot = mountWingSurface(wing, s, h0, h1, mesh, 0);
+  controls.ailerons.push({ pivot, side: s });
+  return wing;
+}
+
+function createSplitFlap(wing, shape, s, x0, x1, thickness, mat) {
+  const points = shape.getPoints();
+  const inner = trailingEdgeAt(points, s, x0);
+  const outer = trailingEdgeAt(points, s, x1);
+  const h0 = inner.clone(), h1 = outer.clone();
+  h0.y += 0.34;
+  h1.y += 0.30;
+  const flap = new THREE.Shape([h0, h1, outer, inner]);
+  const geo = new THREE.ExtrudeGeometry(flap, { depth: 0.028, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, mat);
+  return mountWingSurface(wing, s, h0, h1, mesh, -thickness * 0.48);
 }
 
 function buildPropellerAssembly(radius, bladeCount, darkMat, yellowTipMat) {
@@ -2371,28 +2381,19 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
       outSh.quadraticCurveTo(s * outerLen, -0.48, s * (outerLen - 0.35), -0.52);
       outSh.lineTo(0, -1.00);
       outSh.closePath();
-      const outWing = createExtrudedWingMesh(outSh, 0.15, bodyMat, wingBottomMat);
+      const outWing = createWingWithAileron(outSh, s, outerLen * 0.28, outerLen * 0.84,
+        0.15, bodyMat, wingBottomMat, controlSurfaces);
       outWing.position.set(s * innerLen * Math.cos(anhedral), innerWingY - innerLen * Math.sin(anhedral), wingZ);
       outWing.rotation.z = s * outerDih;
       panel.add(outWing);
       panel.skin = outWing;
       panel.scarCenter = [s * outerLen * 0.39, 0, 0.135];
 
-      // Hinged aileron on outer gull wing + split flap on inner gull wing
-      const outTE = (ax) => 1.00 + (0.52 - 1.00) * (ax / (outerLen - 0.35));
-      const a0 = outerLen * 0.28, a1 = outerLen * 0.84;
-      controlSurfaces.ailerons.push({
-        pivot: createWingControlSurface(outWing, s, a0, outTE(a0) - 0.03, a1, outTE(a1) - 0.03, 0.32, 0.24, 0.09, bodyMat, wingBottomMat, 0),
-        side: s
-      });
-      const inTE = (ax) => 1.12 + (1.00 - 1.12) * (ax / innerLen);
-      const f0 = 0.78, f1 = innerLen - 0.12;
       controlSurfaces.flaps.push(
-        createWingControlSurface(inWing, s, f0, inTE(f0) - 0.22, f1, inTE(f1) - 0.22, 0.34, 0.32, 0.07, bodyMat, wingBottomMat, -0.055)
+        createSplitFlap(inWing, inSh, s, 0.78, innerLen - 0.12, 0.18, wingBottomMat)
       );
     } else {
       const sh = new THREE.Shape();
-      let zTE;
       if (id === 'spitfire') {
         // Broad, unmistakable Spitfire Elliptical Wing!
         sh.moveTo(0, 1.24);
@@ -2400,15 +2401,6 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
         sh.quadraticCurveTo(s * halfSpan * 0.99, -0.52, s * halfSpan * 0.62, -0.96);
         sh.quadraticCurveTo(s * halfSpan * 0.28, -1.28, 0, -1.22);
         sh.closePath();
-        zTE = (ax) => {
-          const r = ax / halfSpan;
-          if (r <= 0.62) {
-            const t = r / 0.62, u = 1 - t;
-            return -(u * u * -1.22 + 2 * u * t * -1.28 + t * t * -0.96);
-          }
-          const t = Math.min(1, (r - 0.62) / 0.38), u = 1 - t;
-          return -(u * u * -0.96 + 2 * u * t * -0.52 + t * t * 0.12);
-        };
       } else if (id === 'me262') {
         // Sharply swept 18.5-deg Me 262 jet wing
         sh.moveTo(0, 1.20);
@@ -2416,7 +2408,6 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
         sh.lineTo(s * halfSpan, -1.58);
         sh.lineTo(0, -1.04);
         sh.closePath();
-        zTE = (ax) => 1.04 + (1.58 - 1.04) * (ax / halfSpan);
       } else if (id === 'bf109' || id === 'fw190' || id === 'p51' || id === 'a36') {
         // Crisp straight-tapered square-tipped wing (Bf 109 / Fw 190 / P-51 laminar)
         const rL = id === 'p51' ? 1.12 : 1.04;
@@ -2428,7 +2419,6 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
         sh.lineTo(s * halfSpan, tT);
         sh.lineTo(0, rT);
         sh.closePath();
-        zTE = (ax) => -rT + (-tT + rT) * (ax / halfSpan);
       } else if (id === 'ta152') {
         // Ultra-long, narrow high-aspect-ratio Ta 152 H-1 wings!
         sh.moveTo(0, 1.02);
@@ -2436,7 +2426,6 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
         sh.lineTo(s * halfSpan, -0.36);
         sh.lineTo(0, -0.96);
         sh.closePath();
-        zTE = (ax) => 0.96 + (0.36 - 0.96) * (ax / halfSpan);
       } else if (id === 'p47' || id === 'tempest') {
         // Broad semi-elliptical Thunderbolt wings
         sh.moveTo(0, 1.28);
@@ -2445,7 +2434,6 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
         sh.quadraticCurveTo(s * halfSpan, -0.55, s * (halfSpan - 0.75), -0.68);
         sh.lineTo(0, -1.20);
         sh.closePath();
-        zTE = (ax) => 1.20 + (0.68 - 1.20) * Math.min(1, ax / (halfSpan - 0.75));
       } else {
         // Tapered WWII wing with rounded tips (Hurricane, Zero, Ki-84, Yak-3, La-7, He 162, P-38, Me 410)
         const broad = id === 'hurricane' || id === 'typhoon' || id === 'il2' || spec.twinEngine;
@@ -2459,29 +2447,23 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
         sh.quadraticCurveTo(s * halfSpan, tT * 0.80, s * (halfSpan - 0.45), tT);
         sh.lineTo(0, rT);
         sh.closePath();
-        zTE = (ax) => -rT + (-tT + rT) * Math.min(1, ax / (halfSpan - 0.45));
       }
       const thickness = id === 'typhoon' ? 0.19 : id === 'hurricane' ? 0.18 : 0.15;
-      const half = createExtrudedWingMesh(sh, thickness, mainTop, mainBottom);
+      const twinPod = spec.twinEngine || id === 'me262' || id === 'meteor';
+      const half = createWingWithAileron(sh, s, halfSpan * (twinPod ? 0.54 : 0.50),
+        halfSpan * 0.88, thickness, mainTop, mainBottom, controlSurfaces);
       half.position.set(0, wingY, wingZ);
       half.rotation.z = s * dihedral;
       panel.add(half);
       panel.skin = half;
       panel.scarCenter = [s * halfSpan * 0.43, id === 'me262' ? 0.49 : 0, thickness * 0.42 + 0.012];
 
-      // Hinged aileron (outer trailing edge) & split flap (inner trailing edge)
-      const twinPod = spec.twinEngine || id === 'me262' || id === 'meteor';
-      const a0 = halfSpan * (twinPod ? 0.54 : 0.50);
-      const a1 = halfSpan * 0.88;
-      controlSurfaces.ailerons.push({
-        pivot: createWingControlSurface(half, s, a0, zTE(a0) - 0.03, a1, zTE(a1) - 0.03, 0.32, 0.24, 0.09, bodyMat, wingBottomMat, 0),
-        side: s
-      });
+      // Split flaps move below the intact upper skin.
       const f0 = twinPod ? 0.88 : 0.82;
       const f1 = twinPod ? Math.min(1.92, halfSpan * 0.42) : halfSpan * 0.46;
       if (f1 > f0 + 0.35) {
         controlSurfaces.flaps.push(
-          createWingControlSurface(half, s, f0, zTE(f0) - 0.22, f1, zTE(f1) - 0.22, 0.34, 0.30, 0.068, bodyMat, wingBottomMat, -0.05)
+          createSplitFlap(half, sh, s, f0, f1, thickness, mainBottom)
         );
       }
 
@@ -3059,10 +3041,10 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
     } else if (id === 'p38') {
       for (const bx of [-2.55, 2.55]) {
         for (const s of [-1, 1]) {
-          const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.58), flashMat);
+          const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.58), flashMat);
           fl.rotation.y = s * Math.PI / 2;
-          fl.position.set(bx + s * 0.075, 0.92, 5.15);
-          root.add(fl);
+          fl.position.set(bx + s * 0.075, 0.92, 5.13);
+          sideWing(bx).add(fl);
         }
       }
     } else {

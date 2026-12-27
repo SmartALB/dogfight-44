@@ -168,10 +168,7 @@ class Aircraft {
     }
     this.wep = false;
     this.flaps = false;
-    this.ctrlPitch = 0;
-    this.ctrlRoll = 0;
-    this.ctrlYaw = 0;
-    this.ctrlFlap = 0;
+    this.inPitch = this.inRoll = this.inYaw = 0;
     this.syncControlSurfaces(0);
     this.repairing = false;
     this.serviceProgress = 0;
@@ -504,6 +501,10 @@ class Aircraft {
     }
   }
 
+  get flapExtension() {
+    return this.flaps ? 1 : this.combatFlaps ? 0.6 : 0;
+  }
+
   syncControlSurfaces(dt = 0) {
     const cs = this.controlSurfaces;
     if (!cs) return;
@@ -512,8 +513,7 @@ class Aircraft {
     this.ctrlPitch += (this.inPitch - this.ctrlPitch) * k;
     this.ctrlRoll  += (this.inRoll  - this.ctrlRoll)  * k;
     this.ctrlYaw   += (this.inYaw   - this.ctrlYaw)   * k;
-    const targetFlap = this.flaps ? 1 : (this.combatFlaps ? 0.5 : 0);
-    this.ctrlFlap  += (targetFlap - this.ctrlFlap) * kf;
+    this.ctrlFlap  += (this.flapExtension - this.ctrlFlap) * kf;
 
     const elevAngle = -this.ctrlPitch * 0.44;
     for (const e of cs.elevators) e.rotation.x = elevAngle;
@@ -739,7 +739,7 @@ class Aircraft {
     const rollCompress = Math.max(handling.rollFloor, stiffness
       ? 1 - Math.max(0, this.speed - stiffness[0]) / stiffness[1] : compress);
     // Partial automatic extension, independent of the manual landing flaps.
-    const flap = this.flaps ? 1 : this.combatFlaps ? 0.6 : 0;
+    const flap = this.flapExtension;
     const flapBonus = 1 + 0.2 * flap;
 
     // Stall evaluation (low speed OR excessive AoA)
