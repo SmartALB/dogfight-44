@@ -209,6 +209,7 @@ const pilotID = (() => {
   function disconnect(status = 'pilotGuest') {
     const old = active;
     active = null;
+    if (old?.pub) window.dispatchEvent(new Event('pilot-change'));
     clearPhoto();
     hideQR();
     if (old) {
@@ -470,6 +471,7 @@ const pilotID = (() => {
       a.name = await profile(a.pool, pub, a);
       if (a !== active) return;
       a.pub = pub;
+      window.dispatchEvent(new Event('pilot-change'));
       clearTimeout(a.timer);
       a.restoring = false;
       a.busy = false;
@@ -607,6 +609,12 @@ const pilotID = (() => {
   render();
   return {
     sign, verified, clean, render, resume,
+    get bookOwner() { return active?.pub || ''; },
+    async syncBook(book, selected) {
+      const a = active;
+      if (!a?.pub || a.pub !== book.owner || a.busy) throw Error('Pilot unavailable');
+      await syncPilotBook(book, a.signer, () => a === active && selected());
+    },
     get checking() { return checking; },
     get selected() { return !!active; },
     get nickname() { return active?.pub ? nickname : callsign(); },

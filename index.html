@@ -208,6 +208,12 @@
       <h3 data-hangar-text="bookRecent"></h3>
       <ol id="book-recent"></ol>
       <p id="book-storage" role="status"></p>
+      <div id="book-account" hidden>
+        <label><input id="book-private" type="checkbox"> <span data-hangar-text="bookPrivate"></span></label>
+        <p id="book-info" data-hangar-text="bookInfo"></p>
+        <button type="button" class="lang-btn" id="book-sync" data-hangar-text="bookSync"></button>
+        <span id="book-result" role="status"></span>
+      </div>
       <label><input id="book-persist" type="checkbox" aria-describedby="book-storage"> <span data-hangar-text="bookRemember"></span></label><br>
       <button type="button" class="lang-btn" id="book-export">JSON ↓</button>
       <button type="button" class="lang-btn" id="book-delete" data-hangar-text="bookDelete"></button>
@@ -655,6 +661,7 @@
 <script src="./js/input.js"></script>
 <script src="./js/flight-log.js"></script>
 <script src="./js/logbook.js"></script>
+<script src="./js/book-sync.js"></script>
 <script src="./js/nostr-vendor.js"></script>
 <script src="./js/heritage.js"></script>
 <script src="./js/pilot-id.js"></script>

@@ -132,7 +132,11 @@ The logbook starts in memory. Enable **Save logbook on this device** to import o
 
 Choose a historical squadron in the guest pilot profile. A documented tag such as `Cobras_` or `_BT` appears in the callsign preview and travels with your guest nickname in online matches. Other selections stay local. The choice is a tribute, not proof of membership. Signed identities stay unchanged.
 
-Open **Logbook** in the hangar to see local totals, your most flown aircraft by sortie count and the last eight sorties. Each launch or respawn counts once, including practice. Only airborne simulation time earns promotions (5, 15, 30, 60, 120, 240, 480 and 960 minutes). These are game ranks, not historical records. The logbook is shared by pilots using this browser on this site, not synced to an account. Export a JSON copy before clearing site data.
+Open **Logbook** in the hangar to see totals, your most flown aircraft by sortie count and the last eight sorties. Each launch or respawn counts once, including practice. Only airborne simulation time earns promotions (5, 15, 30, 60, 120, 240, 480 and 960 minutes). These are game ranks, not historical records. By default the book is shared within this browser profile on this site.
+
+**Optional private Nostr logbook:** Sign in, open **Logbook** and enable a separate local book for your Nostr ID. Copy shared history only once, on its original device. Choose Cancel on other devices to avoid counting the same flights twice. Use **Sync now** after flying and on each other device to fetch updates. Flights work offline; there is no background upload. Sign in before flying to use the personal book. Signing out switches back to the shared book without erasing either.
+
+Sync needs a signer with NIP-44 support. Each browser installation publishes only its own encrypted totals and last eight sorties as a signed kind 30078 event. Other installations are merged by device, not added repeatedly. Relay retention and availability vary. Local copies are unencrypted; disabling the personal book deletes its local copy, not relay events. See [Privacy](privacy.html) for public metadata. Export JSON before clearing site data.
 
 Dedicated to the **Air Attack** communities of the early 2000s and their famous squadrons including **Bloody Tomatoes**, **Flying Cobras**, **Flying Mustangs**, **Infernal Agony**, and all the other squadrons that filled those virtual skies. *Salute! Check six!*
 

@@ -21,17 +21,39 @@ let blackoutLevel = 0;
 let lockedTargetId = null;
 let matchEnded = false;
 
-const logbook = createLogbook(window, AIRCRAFT_SPECS);
-window.addEventListener('pagehide', logbook.save);
+const guestBook = createLogbook(window, AIRCRAFT_SPECS);
+let logbook = guestBook;
+window.addEventListener('pagehide', () => logbook.save());
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) logbook.save();
 });
 const bookButton = document.getElementById('book-open');
 let lastRank = logbook.summary().rank;
+const bookEl = key => document.getElementById('book-' + key);
+let syncingBook, bookResult = '', pendingBookChange = false;
+function selectBook(book) {
+  logbook = book;
+  lastRank = book.summary().rank;
+  bookResult = '';
+  bookButton.textContent = L().hangar.bookTitle;
+  if (document.getElementById('book').open) showLogbook();
+}
+function pilotBookChanged() {
+  pendingBookChange = logbook.active;
+  if (pendingBookChange) return;
+  const pub = pilotID.bookOwner;
+  const account = pub && createLogbook(window, AIRCRAFT_SPECS, pub);
+  selectBook(account && !account.summary().temporary ? account : guestBook);
+}
+window.addEventListener('pilot-change', pilotBookChanged);
+function finishSortie(lost = false) {
+  logbook.finish(playerPlane, lost);
+  if (pendingBookChange) pilotBookChanged();
+}
 function showLogbook() {
   const { totals: t, rank, favorite, next, recent, temporary, failed } = logbook.summary();
   const tr = L().hangar;
-  const el = key => document.getElementById('book-' + key);
+  const el = bookEl;
   const duration = seconds => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(n => String(n).padStart(2, '0')).join(':');
   el('rank').textContent = pilotID.squad ? `${tr.bookRanks[rank]} · ${pilotID.squad}` : tr.bookRanks[rank];
@@ -52,13 +74,61 @@ function showLogbook() {
     `${new Date(r.date).toLocaleDateString(currentLang)} · ${AIRCRAFT_SPECS[r.id].name} · ${duration(r.seconds)} · ${tr.bookStats[2]}: ${r.kills}`)));
   if (!recent.length) el('recent').append(node('li', tr.bookEmpty));
   el('persist').checked = !temporary;
-  el('storage').textContent = failed ? tr.bookError : temporary ? tr.bookTemporary : tr.bookLocal;
+  const personal = !!logbook.owner;
+  el('account').hidden = !pilotID.bookOwner;
+  el('private').checked = personal;
+  el('private').disabled = syncingBook === logbook;
+  el('persist').parentElement.hidden = personal;
+  el('delete').hidden = personal;
+  el('sync').hidden = !personal;
+  el('sync').disabled = syncingBook === logbook;
+  el('result').textContent = tr[bookResult] || '';
+  el('storage').textContent = failed ? tr.bookError : personal ? pilotID.label :
+    temporary ? tr.bookTemporary : tr.bookLocal;
   lastRank = rank;
   bookButton.textContent = tr.bookTitle;
   const dialog = document.getElementById('book');
   if (!dialog.open) dialog.showModal();
 }
-bookButton.onclick = showLogbook;
+bookButton.onclick = () => {
+  if (!syncingBook) bookResult = '';
+  showLogbook();
+};
+bookEl('private').onchange = e => {
+  const tr = L().hangar;
+  const pub = pilotID.bookOwner;
+  if (!pub || logbook.active || syncingBook === logbook) return showLogbook();
+  if (e.target.checked) {
+    const account = createLogbook(window, AIRCRAFT_SPECS, pub);
+    if (!account.summary().temporary) return selectBook(account);
+    if (!account.summary().failed) {
+      const seed = guestBook.local();
+      const copy = seed.totals.sorties && window.confirm(tr.bookImport);
+      if (account.persist(true, copy ? seed : undefined)) return selectBook(account);
+    }
+    bookResult = 'bookError';
+  } else if (window.confirm(tr.bookDisconnect)) {
+    if (logbook.persist(false)) return selectBook(guestBook);
+    bookResult = 'bookError';
+  }
+  showLogbook();
+};
+bookEl('sync').onclick = async () => {
+  const book = logbook;
+  if (!book.owner || syncingBook === book) return;
+  syncingBook = book;
+  bookResult = 'bookBusy';
+  showLogbook();
+  try {
+    await pilotID.syncBook(book, () => logbook === book);
+    if (book === logbook) bookResult = 'bookDone';
+  } catch (error) {
+    if (book === logbook) bookResult = error?.message === 'NIP-44' ? 'bookUnsupported' : 'bookFailed';
+  } finally {
+    if (syncingBook === book) syncingBook = null;
+    if (book === logbook && document.getElementById('book').open) showLogbook();
+  }
+};
 document.getElementById('book-persist').onchange = e => {
   if (e.target.checked || window.confirm(L().hangar.bookRevoke)) logbook.persist(e.target.checked);
   showLogbook();
@@ -225,7 +295,7 @@ async function startArena() {
   let invite = mode === 'arena' ? nostrArena.take() : null;
   if (invite instanceof Promise) invite = await invite;
   if (mode === 'arena' && !invite) return;
-  logbook.finish(playerPlane);
+  finishSortie();
   if (gameMode === 'flight') flight.stop();
   llmPilot.benchmark?.abort();
   showPilotDebug = document.getElementById('opt-pilot-debug').checked;
@@ -431,7 +501,7 @@ function respawnPlayer() {
 }
 
 function openHangar() {
-  logbook.finish(playerPlane);
+  finishSortie();
   const rank = logbook.summary().rank;
   if (rank > lastRank) bookButton.textContent = `★ ${L().hangar.bookRanks[rank]}`;
   if (gameMode === 'flight') flight.stop();
@@ -452,7 +522,7 @@ function openHangar() {
 }
 
 function showDeathScreen(reason) {
-  logbook.finish(playerPlane, true);
+  finishSortie(true);
   renderAirTraffic(true);
   clearKillBanner();
   renderLeaderboard('match-leaderboard', { limit: 10, onlyScorers: false });
@@ -472,7 +542,7 @@ function showDeathScreen(reason) {
 }
 
 function showVictoryScreen() {
-  logbook.finish(playerPlane);
+  finishSortie();
   renderAirTraffic(true);
   clearKillBanner();
   renderLeaderboard('match-leaderboard', { limit: 10, onlyScorers: false });
