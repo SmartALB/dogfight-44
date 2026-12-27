@@ -250,6 +250,7 @@ const arenaFlight = (() => {
       s.signaling?.setPlayers(activeCount(s));
       s.lobby?.setPlayers(activeCount(s));
     }
+    syncRadioContext();
     display();
   }
 
@@ -337,8 +338,171 @@ const arenaFlight = (() => {
     }
   }
 
+  function currentAccountPub(s) {
+    if (!s?.accountPub) return '';
+    if (typeof pilotID !== 'undefined' && pilotID.bookOwner !== s.accountPub) return '';
+    return s.accountPub;
+  }
+
+  function activeSquad(pub) {
+    if (!pub || typeof squadrons === 'undefined') return null;
+    return squadrons.active(pub) || null;
+  }
+
+  function radioContext(s) {
+    if (!s || !s.ready) return null;
+    const accountPub = currentAccountPub(s);
+    const squad = activeSquad(accountPub);
+    return {
+      arenaId: s.host,
+      mode: s.mode,
+      team: s.team,
+      accountPub,
+      squadPub: squad?.pub || '',
+      squadName: squad?.name || ''
+    };
+  }
+
+  function syncRadioContext() {
+    if (typeof arenaRadio !== 'undefined' && arenaRadio) {
+      arenaRadio.syncContext(radioContext(session));
+    }
+  }
+
+  function chatRateOk(s, key, minMs = 950) {
+    const now = performance.now();
+    const prev = s.chatRate.get(key) || 0;
+    if (now - prev < minMs) return false;
+    s.chatRate.set(key, now);
+    return true;
+  }
+
+  function deliverChat(s, sender, scope, audience, text, preset, id = '', squadPub = '', squadName = '', self = false) {
+    if (typeof arenaRadio === 'undefined' || !arenaRadio) return;
+    const senderId = self ? s.myId : sender.id;
+    const senderKey = self
+      ? (currentAccountPub(s) || `peer:${s.myId}`)
+      : (sender.accountPub || `peer:${sender.id}`);
+    const callsign = self ? playerPlane.callsign : sender.plane.callsign;
+    const team = self ? s.team : sender.team;
+    const side = s.mode === 'team' ? team : (self ? playerPlane.side : sender.plane.side);
+    arenaRadio.receive({
+      id,
+      arena: s.host,
+      senderId,
+      senderKey,
+      callsign,
+      side,
+      verified: self ? !!currentAccountPub(s) : !!sender.proof,
+      self,
+      scope,
+      audience,
+      team,
+      squad: squadPub,
+      squadName,
+      text,
+      preset
+    });
+  }
+
+  function receiveProtected(s, senderId, cipher) {
+    if (typeof RadioCore === 'undefined' || typeof DuelCrypto === 'undefined') return;
+    const myAccount = currentAccountPub(s);
+    if (!myAccount || !s.secretKey) return;
+    const sender = s.peers.get(senderId);
+    if (!sender?.plane || !sender.proof || !sender.pub || !sender.accountPub) return;
+    if (!chatRateOk(s, `rx:${senderId}`, 850)) return;
+    const inner = RadioCore.decryptProtected(DuelCrypto.nip44, s.secretKey, sender.pub, cipher);
+    if (!inner || inner.arena !== s.host) return;
+    if (inner.scope !== 'arena' && !(inner.scope === 'team' && s.mode === 'team' && inner.team === s.team && sender.team === s.team)) {
+      return;
+    }
+    if (inner.audience !== 'nostr' && inner.audience !== 'squadron') return;
+    let squadName = '';
+    if (inner.audience === 'squadron') {
+      const mySquad = activeSquad(myAccount);
+      const senderSquad = activeSquad(sender.accountPub);
+      if (!mySquad || !senderSquad || mySquad.pub !== inner.squad || senderSquad.pub !== inner.squad) return;
+      squadName = mySquad.name;
+    }
+    if (typeof inner.id === 'string' && inner.id) {
+      const dedup = `${senderId}:${inner.id}`;
+      if (s.chatSeen.has(dedup)) return;
+      s.chatSeen.add(dedup);
+      if (s.chatSeen.size > 256) s.chatSeen.delete(s.chatSeen.values().next().value);
+    }
+    const isPreset = RadioCore.validPreset(inner.preset);
+    const text = isPreset ? '' : RadioCore.sanitizeText(inner.text);
+    if (!isPreset && !text) return;
+    deliverChat(s, sender, inner.scope, inner.audience, text, isPreset ? inner.preset : null,
+      typeof inner.id === 'string' ? inner.id : '', inner.squad || '', squadName, false);
+  }
+
+  function sendChat(envelope) {
+    const s = session;
+    if (!s || !s.ready || typeof RadioCore === 'undefined') return { ok: false, error: 'offline' };
+    const ctx = radioContext(s);
+    if (!RadioCore.isDestinationValid(ctx, envelope.scope, envelope.audience)) {
+      syncRadioContext();
+      return { ok: false, error: 'unauthorized' };
+    }
+    const isPreset = RadioCore.validPreset(envelope.preset);
+    const text = isPreset ? '' : RadioCore.sanitizeText(envelope.text);
+    if (!isPreset && !text) return { ok: false, error: 'empty' };
+
+    if (envelope.audience === 'everyone') {
+      if (s.isHost) {
+        const pkt = ['chat', 0, envelope.scope, text, isPreset ? envelope.preset : null];
+        for (const p of s.peers.values()) {
+          if (!p.plane || p.combat?.readyState !== 'open') continue;
+          if (envelope.scope === 'team' && p.team !== s.team) continue;
+          sendChannel(p.combat, pkt);
+        }
+      } else {
+        sendChannel(s.hostCombat, ['chat', envelope.scope, text, isPreset ? envelope.preset : null]);
+      }
+      deliverChat(s, null, envelope.scope, 'everyone', text, isPreset ? envelope.preset : null, envelope.id, '', '', true);
+      return { ok: true };
+    }
+
+    // Protected end-to-end encrypted delivery (Nostr / Squadron)
+    if (!s.secretKey || !ctx.accountPub || typeof DuelCrypto === 'undefined') {
+      syncRadioContext();
+      return { ok: false, error: 'unauthorized' };
+    }
+    const peerList = [...s.peers.values()].map(p => ({
+      id: p.id,
+      active: !!p.plane && (s.isHost ? p.combat?.readyState === 'open' : s.hostCombat?.readyState === 'open'),
+      team: p.team,
+      verified: !!p.proof,
+      pub: p.pub || '',
+      accountPub: p.accountPub || '',
+      ref: p
+    }));
+    const targets = RadioCore.eligiblePeers(ctx, peerList, envelope.scope, envelope.audience, pub => activeSquad(pub)?.pub || '');
+    const inner = {
+      v: 1,
+      arena: s.host,
+      scope: envelope.scope,
+      audience: envelope.audience,
+      team: envelope.scope === 'team' ? s.team : 'ffa',
+      squad: envelope.audience === 'squadron' ? ctx.squadPub : '',
+      id: envelope.id,
+      text,
+      preset: isPreset ? envelope.preset : null
+    };
+    for (const target of targets) {
+      const cipher = RadioCore.encryptProtected(DuelCrypto.nip44, s.secretKey, target.pub, inner);
+      if (s.isHost) sendChannel(target.ref.combat, ['chatx', 0, cipher]);
+      else sendChannel(s.hostCombat, ['chatx', target.id, cipher]);
+    }
+    deliverChat(s, null, envelope.scope, envelope.audience, text, isPreset ? envelope.preset : null,
+      envelope.id, ctx.squadPub, ctx.squadName, true);
+    return { ok: true, recipients: targets.length };
+  }
+
   function handleCombat(s, fromId, raw) {
-    if (typeof raw !== 'string' || raw.length > 1024) return;
+    if (typeof raw !== 'string' || raw.length > 2048) return;
     let pkt;
     try { pkt = JSON.parse(raw); } catch { return; }
     if (!Array.isArray(pkt) || !pkt.length) return;
@@ -352,6 +516,7 @@ const arenaFlight = (() => {
           const label = pilotID.verified(pkt[2], s.host, s.expires, sender.pub);
           if (!label) return removePeer(s, fromId);
           sender.proof = pkt[2];
+          sender.accountPub = pkt[2].pubkey;
           sender.callsign = label;
         } else if (typeof pkt[4] === 'string') {
           const nick = pilotID.clean(pkt[4]);
@@ -405,6 +570,34 @@ const arenaFlight = (() => {
           const fb = syncFlakBattery(idx, hp, alert, sender.plane);
           if (fb) broadcastCombat(s, ['flak', idx, Math.max(0, Math.round(fb.hp)), Math.max(0, Math.round(fb.alertTimer || 0))], fromId);
         }
+      } else if (type === 'chat' && typeof RadioCore !== 'undefined') {
+        const [, scope, rawText, preset] = pkt;
+        if (scope !== 'arena' && !(scope === 'team' && s.mode === 'team')) return;
+        if (!chatRateOk(s, `pub:${fromId}`, 950)) return;
+        const isPreset = RadioCore.validPreset(preset);
+        const text = isPreset ? '' : RadioCore.sanitizeText(rawText);
+        if (!isPreset && !text) return;
+        const out = ['chat', fromId, scope, text, isPreset ? preset : null];
+        for (const p of s.peers.values()) {
+          if (p.id === fromId || !p.plane || p.combat?.readyState !== 'open') continue;
+          if (scope === 'team' && p.team !== sender.team) continue;
+          sendChannel(p.combat, out);
+        }
+        if (scope === 'arena' || s.team === sender.team) {
+          deliverChat(s, sender, scope, 'everyone', text, isPreset ? preset : null);
+        }
+      } else if (type === 'chatx') {
+        const [, targetId, cipher] = pkt;
+        if (!sender.proof || !Number.isInteger(targetId) || typeof cipher !== 'string' || cipher.length < 132 || cipher.length > 1536) return;
+        if (!chatRateOk(s, `e2e:${fromId}:${targetId}`, 900)) return;
+        if (targetId === 0) {
+          receiveProtected(s, fromId, cipher);
+        } else {
+          const target = s.peers.get(targetId);
+          if (target?.plane && target.proof && target.combat?.readyState === 'open') {
+            sendChannel(target.combat, ['chatx', fromId, cipher]);
+          }
+        }
       }
       return;
     }
@@ -425,6 +618,7 @@ const arenaFlight = (() => {
       s.ready = true;
       status = 'live';
       notify('selfJoined');
+      syncRadioContext();
       display();
     } else if (type === 'join') {
       const [, peerId, specId, callsign, team, kills, life, live, marks, down, proof, pub, rawMarkings] = pkt;
@@ -437,6 +631,10 @@ const arenaFlight = (() => {
       }
       const peer = addRemotePlane(s, peerId, specId, label, team, kills, life, proof, rawMarkings);
       if (peer) {
+        if (proof) {
+          peer.pub = peerId === 0 ? s.host : pub;
+          peer.accountPub = proof.pubkey;
+        }
         peer.plane.applyWingMarks(marks);
         if (down) {
           peer.plane.alive = false;
@@ -470,6 +668,19 @@ const arenaFlight = (() => {
       if (Number.isInteger(idx) && Number.isFinite(hp) && Number.isFinite(alert) && typeof syncFlakBattery === 'function') {
         syncFlakBattery(idx, hp, alert, null);
       }
+    } else if (type === 'chat' && typeof RadioCore !== 'undefined') {
+      const [, senderId, scope, rawText, preset] = pkt;
+      const sender = s.peers.get(senderId);
+      if (!sender?.plane) return;
+      if (scope !== 'arena' && !(scope === 'team' && s.mode === 'team' && sender.team === s.team)) return;
+      if (!chatRateOk(s, `rx:${senderId}`, 850)) return;
+      const isPreset = RadioCore.validPreset(preset);
+      const text = isPreset ? '' : RadioCore.sanitizeText(rawText);
+      if (!isPreset && !text) return;
+      deliverChat(s, sender, scope, 'everyone', text, isPreset ? preset : null);
+    } else if (type === 'chatx') {
+      const [, senderId, cipher] = pkt;
+      if (typeof cipher === 'string') receiveProtected(s, senderId, cipher);
     }
   }
 
@@ -553,6 +764,7 @@ const arenaFlight = (() => {
     spawnAtSlot(playerPlane, 0, s.mode, s.team);
     s.ready = true;
     status = 'live';
+    syncRadioContext();
     display();
 
     const fail = (reason = 'error') => { if (session === s) stop(reason); };
@@ -689,6 +901,9 @@ const arenaFlight = (() => {
     const s = session = {
       isHost: room.slot === 0,
       host: room.host, expires: room.expires, proof: room.proof,
+      secretKey: room.key ? new Uint8Array(room.key) : null,
+      myPub: room.pub || '',
+      accountPub: room.proof?.pubkey || '',
       identity: room.proof && pilotID.verified(room.proof, room.host, room.expires, room.pub),
       data: room.dataUrl && (room.dataUrl.startsWith('wss:') ? 'NOSTR · WSS' : 'NOSTR · WS'),
       mode: room.mode,
@@ -705,7 +920,9 @@ const arenaFlight = (() => {
       ready: false,
       shots: room.dataUrl ? new ArenaShots() : null,
       peers: new Map(),
-      byPub: new Map()
+      byPub: new Map(),
+      chatRate: new Map(),
+      chatSeen: new Set()
     };
     if (s.identity) playerPlane.callsign = s.identity;
     display();
@@ -722,6 +939,8 @@ const arenaFlight = (() => {
     if (!session) return;
     const old = session;
     session = null;
+    old.secretKey?.fill(0);
+    if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.syncContext(null);
     clearTimeout(old.routeTimer);
     route.hidden = true;
     route.textContent = '';
@@ -950,6 +1169,7 @@ const arenaFlight = (() => {
   window.addEventListener('pagehide', () => stop('left'));
   return {
     start, stop, tick, display, shot, hit, down, respawn, flak, isHostile,
+    sendChat, syncRadioContext,
     damage() {},
     get active() { return !!session; },
     get ready() { return !!session?.ready; },
