@@ -132,6 +132,10 @@ The logbook starts in memory. Enable **Save logbook on this device** to import o
 
 Choose a historical squadron in the guest pilot profile. A documented tag such as `Cobras_` or `_BT` appears in the callsign preview and travels with your guest nickname in online matches. Other selections stay local. The choice is a tribute, not proof of membership. Signed identities stay unchanged.
 
+**RedClu** is a new squadron, separate from the historical list. Signed pilots receive the `RedClu_` prefix from the commander's public NIP-51 follow set (`kind: 30000`, `d: dogfight44-squad-redclu`). Sign-in and opening the arena refresh the signed roster. Offline clients may display an older cached membership until the next successful check.
+
+The commander opens **Pilot ID → Manage members**, enters one consenting pilot's `npub` per line and chooses **Sign and publish**. The commander is included automatically. Removing a line and publishing again replaces the list; an empty list leaves only the commander. Both relays need to respond to the initial lookup. The UI reports how many relays acknowledged the write. Local trial lists are drafts only. Publishing exposes membership publicly, potentially permanently, but does not publish private logbook data.
+
 Open **Logbook** in the hangar to see totals, your most flown aircraft by sortie count and the last eight sorties. Each launch or respawn counts once, including practice. Only airborne simulation time earns promotions (5, 15, 30, 60, 120, 240, 480 and 960 minutes). These are game ranks, not historical records. By default the book is shared within this browser profile on this site.
 
 **Optional private Nostr logbook:** Sign in, open **Logbook** and enable a separate local book for your Nostr ID. Copy shared history only once, on its original device. Choose Cancel on other devices to avoid counting the same flights twice. Use **Sync now** after flying and on each other device to fetch updates. Flights work offline; there is no background upload. Sign in before flying to use the personal book. Signing out switches back to the shared book without erasing either.

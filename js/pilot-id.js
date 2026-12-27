@@ -110,11 +110,76 @@ const pilotID = (() => {
     const encoded = npubEncode(pub);
     return `${encoded.slice(0, 14)}…${encoded.slice(-4)}`;
   }
+  const rosterField = el('redclu-members');
+  let rosterId, rosterOnline = false, rosterChecked = 0;
+  function loadRoster() {
+    rosterId = undefined;
+    rosterField.value = '';
+    el('redclu-admin').open = false;
+    el('redclu-status').textContent = '';
+    if (active?.pub !== redClu.commander) return;
+    try {
+      const { members, id } = redClu.read();
+      rosterId = id;
+      const draft = id ? [] : redClu.draft().members;
+      rosterField.value = (id ? members : draft).map(pub => npubEncode(pub)).join('\n');
+      if (draft.length) el('redclu-status').textContent = L().hangar.redDraft;
+    } catch { el('redclu-status').textContent = L().hangar.redError; }
+  }
+  async function refreshSquad(force = false) {
+    if (!force && Date.now() - rosterChecked < 30000) return;
+    const a = active;
+    rosterOnline = !!(await redClu.refresh());
+    rosterChecked = Date.now();
+    if (a !== active || !a?.pub) return;
+    if (a.pub === redClu.commander && !el('redclu-admin').open && !a.busy) loadRoster();
+    render();
+  }
+  el('redclu-reload').onclick = async () => {
+    const a = active;
+    if (a?.pub !== redClu.commander || a.busy || !window.confirm(L().hangar.redReloadConfirm)) return;
+    await refreshSquad(true);
+    if (a !== active || a.busy) return;
+    loadRoster();
+    el('redclu-admin').open = true;
+    render();
+  };
+  el('redclu-save').onclick = async () => {
+    const a = active;
+    if (a?.pub !== redClu.commander || a.busy || rosterId === undefined) return;
+    const text = rosterField.value.trim();
+    if (!window.confirm(L().hangar.redConfirm + '\n\n' + (text || L().hangar.redEmpty))) return;
+    const status = el('redclu-status');
+    a.busy = true;
+    rosterField.disabled = true;
+    render('pilotSigning');
+    try {
+      const count = await redClu.save(a.signer, text, rosterId, () => active === a);
+      if (active !== a) return;
+      rosterOnline = true;
+      loadRoster();
+      el('redclu-admin').open = true;
+      status.textContent = L().hangar.redSaved.replace('{n}', count);
+    } catch (error) {
+      const tr = L().hangar;
+      if (active === a) status.textContent = error?.message === 'npub' ? tr.redInvalid :
+        error?.message === 'stale' ? tr.redStale : error?.message === 'offline' ? tr.redOffline : tr.redError;
+    } finally {
+      if (active === a) { a.busy = false; render(''); }
+    }
+  };
   function render(next = state) {
     state = next;
     const connected = !!active?.pub;
     const tr = L().hangar;
-    const name = connected ? active.name || shortNpub(active.pub) : callsign() || tr.pilotGuest;
+    const name = connected ? redClu.label(active.pub, active.name || shortNpub(active.pub)) : callsign() || tr.pilotGuest;
+    const commander = active?.pub === redClu.commander;
+    el('redclu').hidden = !redClu.member(active?.pub);
+    el('redclu-admin').hidden = !commander;
+    el('redclu-role').textContent = commander ? tr.redCommander : tr.redMember;
+    el('redclu-cache').hidden = rosterOnline;
+    el('redclu-reload').disabled = !commander || !!active?.busy;
+    el('redclu-save').disabled = rosterField.disabled = !commander || !!active?.busy || rosterId === undefined;
     squadField.options[0].textContent = tr.squadNone;
     el('callsign').textContent = `${tr.squadCall}: ${name}`;
     const busy = active?.busy;
@@ -161,7 +226,7 @@ const pilotID = (() => {
       const full = npubEncode(active.pub);
       const nameEl = document.createElement('span');
       nameEl.className = 'pilot-name';
-      nameEl.textContent = active.name || shortNpub(active.pub);
+      nameEl.textContent = name;
       const nodes = [nameEl];
       if (active.name) {
         const keyEl = document.createElement('code');
@@ -209,6 +274,7 @@ const pilotID = (() => {
   function disconnect(status = 'pilotGuest') {
     const old = active;
     active = null;
+    loadRoster();
     if (old?.pub) window.dispatchEvent(new Event('pilot-change'));
     clearPhoto();
     hideQR();
@@ -226,7 +292,7 @@ const pilotID = (() => {
   function clean(value) {
     if (typeof value !== 'string') return '';
     return Array.from(value.normalize('NFKC').replace(/[^\p{L}\p{N} ._@-]/gu, '')
-      .replace(/\s+/g, ' ').trim()).slice(0, 20).join('');
+      .replace(/\s+/g, ' ').trim().replace(/^(?:redclu_\s*)+/i, '')).slice(0, 20).join('');
   }
   function clearPhoto() {
     avatar.checked = false;
@@ -468,9 +534,13 @@ const pilotID = (() => {
       if (a !== active) return;
       if (!hex.test(pub) || (a.saved && pub !== a.expected)) throw Error('identity');
       render('pilotProfile');
-      a.name = await profile(a.pool, pub, a);
+      const [profileName, reached] = await Promise.all([profile(a.pool, pub, a), redClu.refresh()]);
       if (a !== active) return;
+      a.name = profileName;
+      rosterOnline = !!reached;
+      rosterChecked = Date.now();
       a.pub = pub;
+      loadRoster();
       window.dispatchEvent(new Event('pilot-change'));
       clearTimeout(a.timer);
       a.restoring = false;
@@ -507,7 +577,7 @@ const pilotID = (() => {
           proof.content !== expected.content || !Number.isInteger(proof.created_at) ||
           proof.created_at > now + 60 || proof.created_at < expires - 7260 || expires < now ||
           JSON.stringify(proof.tags) !== JSON.stringify(expected.tags) || !verifyEvent(proof)) return null;
-      return name ? `✓ ${name}` : `✓ ${npubEncode(proof.pubkey).slice(0, 14)}…`;
+      return `✓ ${redClu.label(proof.pubkey, name)}`;
     } catch { return null; }
   }
   async function sign(room) {
@@ -608,7 +678,7 @@ const pilotID = (() => {
   });
   render();
   return {
-    sign, verified, clean, render, resume,
+    sign, verified, clean, render, resume, refreshSquad,
     get bookOwner() { return active?.pub || ''; },
     async syncBook(book, selected) {
       const a = active;
@@ -617,8 +687,11 @@ const pilotID = (() => {
     },
     get checking() { return checking; },
     get selected() { return !!active; },
-    get nickname() { return active?.pub ? nickname : callsign(); },
-    get squad() { return heritageSquads.find(s => s.id === squadField.value)?.name || ''; },
-    get label() { return active?.pub ? `✓ ${active.name || npubEncode(active.pub).slice(0, 14) + '…'}` : ''; }
+    get nickname() { return active?.pub ? redClu.label(active.pub, active.name || '') : callsign(); },
+    get squad() {
+      if (active?.pub) return redClu.member(active.pub) ? 'RedClu' : '';
+      return heritageSquads.find(s => s.id === squadField.value)?.name || '';
+    },
+    get label() { return active?.pub ? `✓ ${redClu.label(active.pub, active.name || '')}` : ''; }
   };
 })();

@@ -109,6 +109,8 @@ const { pathToFileURL } = require('node:url');
     await send('Page.navigate', { url: flightTest ? 'http://127.0.0.1:8045/' : pathToFileURL(path.resolve(__dirname, '../index.html')).href });
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
+    // Roster transport is covered with isolated relays in tests/redclu.cjs.
+    await evaluate('redClu.refresh = async () => 0; void 0');
     const shots = process.argv.find(arg => arg.startsWith('--shots='));
     if (shots) {
       const size = Number(shots.split('=')[1]);

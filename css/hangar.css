@@ -297,6 +297,9 @@
 #pilot-id .pilot-primary { background: #263122; border-color: var(--hangar-accent); color: var(--hangar-accent); font-weight: 600; }
 #pilot-id .pilot-subtle { border-color: var(--hangar-line); color: var(--hangar-muted); font-size: 11px; padding: 7px 10px; }
 #pilot-id .pilot-subtle:hover:not(:disabled) { border-color: #7c8d84; color: var(--hangar-ink); }
+#pilot-redclu { margin: 12px 0; font-size: 13px; }
+#pilot-redclu summary { cursor: pointer; margin-top: 6px; color: var(--hangar-accent); }
+#pilot-redclu-members { width: 100%; box-sizing: border-box; margin: 6px 0; background: #101917; color: var(--hangar-ink); font: 12px monospace; }
 #pilot-id #pilot-storage { flex-direction: row; align-items: center; gap: 8px; font-size: 12px; margin-top: 8px; padding: 4px 0; color: var(--hangar-ink); }
 #pilot-remember { min-height: 0; width: 16px; height: 16px; }
 .pilot-nick-wrap {

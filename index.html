@@ -355,6 +355,19 @@
                 </div>
               </details>
             </div>
+            <section id="pilot-redclu" hidden>
+              <strong id="pilot-redclu-role"></strong>
+              <p id="pilot-redclu-cache" data-hangar-text="redCache" hidden></p>
+              <details id="pilot-redclu-admin" hidden>
+                <summary data-hangar-text="redManage"></summary>
+                <p data-hangar-text="redPublic"></p>
+                <label for="pilot-redclu-members" data-hangar-text="redMembers"></label>
+                <textarea id="pilot-redclu-members" rows="4" maxlength="4160" spellcheck="false" autocomplete="off" placeholder="npub1…"></textarea>
+                <button type="button" id="pilot-redclu-save" data-hangar-text="redSave"></button>
+                <button type="button" id="pilot-redclu-reload" data-hangar-text="redReload"></button>
+                <p id="pilot-redclu-status" role="status"></p>
+              </details>
+            </section>
             <label id="pilot-avatar-choice" class="opt-label" hidden>
               <input type="checkbox" id="pilot-avatar-opt" autocomplete="off">
               <span id="pilot-avatar-hint"></span>
@@ -664,6 +677,7 @@
 <script src="./js/book-sync.js"></script>
 <script src="./js/nostr-vendor.js"></script>
 <script src="./js/heritage.js"></script>
+<script src="./js/redclu.js"></script>
 <script src="./js/pilot-id.js"></script>
 <script src="./js/nostr.js"></script>
 <script src="./js/nostr-data.js"></script>
