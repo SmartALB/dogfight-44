@@ -53,6 +53,8 @@ Check the callsign preview. The game shortens the pilot name if needed to fit th
 
 ### Reopen a historical squadron
 
+New to Nostr? See [how to get your public key and send a direct message](NOSTR.md#english) · [Anleitung auf Deutsch](NOSTR.md#deutsch).
+
 1. **Former commander:** Open **Pilot profile → Reopen a historical squadron**. Copy Ometi's public key and send him a private message in your Nostr client with the squadron name, your former callsign and your `npub`. Never share a private key. The game does not send a message for you.
 2. **Ometi:** After verifying the request personally, use **Authorize historical commanders**, select the squadron and sign the public authorization for the commander's `npub`.
 3. **Commander:** Sign in with the approved key and choose **Reload roster**. Leave any other squadron and clear any pending choice first. Select **Reopen squadron** and sign. The original name and documented prefix or suffix are fixed. Squadrons without a documented tag use the historical name without adding a tag.

@@ -97,6 +97,8 @@ const pilotID = (() => {
     state = next;
     const connected = !!active?.pub;
     const tr = L().hangar;
+    el('guide').hidden = !!active || !!checking;
+    if (active) el('guide').open = false;
     const name = connected ? squadrons.label(active.pub, active.name || shortNpub(active.pub)) : callsign() || tr.pilotGuest;
     units.render();
     el('callsign').textContent = `${tr.squadCall}: ${name}`;

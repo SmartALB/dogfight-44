@@ -16,6 +16,8 @@ Choose one of **35 aircraft** and select **Practice** to start in the air. Steer
 
 ## Pilot guides
 
+**New to Nostr?** [Quick start in English](docs/NOSTR.md#english) · [Kurzanleitung auf Deutsch](docs/NOSTR.md#deutsch). You can also open the guide under **Sign in** in the hangar.
+
 | Guide | What you can do |
 | --- | --- |
 | [Flying and controls](docs/FLYING.md) | Learn the [controls](docs/FLYING.md#controls), repair at an airfield, fly a 40-pilot team battle or duel a [local LLM](docs/FLYING.md#local-llm-opponent). |

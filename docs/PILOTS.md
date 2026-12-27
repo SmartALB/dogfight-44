@@ -6,6 +6,8 @@ You can fly as a guest, keep a local logbook and join an arena without an accoun
 
 ## Sign in
 
+No Nostr identity yet? Start with the [quick guide](NOSTR.md#english) · [Kurzanleitung auf Deutsch](NOSTR.md#deutsch).
+
 Use **HTTPS** or **localhost**. An ordinary HTTP address on your LAN may load the hangar but block browser features needed for sign-in. Select **Sign in** in the hangar header or the multiplayer panel.
 
 | Signer | What to do |

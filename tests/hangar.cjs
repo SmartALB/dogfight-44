@@ -890,9 +890,16 @@ const { pathToFileURL } = require('node:url');
         const dialog = document.getElementById('pilot-id');
         document.getElementById('pilot-open').click();
         await pilotID.checking;
+        const guide = document.getElementById('pilot-guide');
+        if (guide.hidden || guide.open || guide.querySelector('summary').textContent !== L().hangar.guideTitle)
+          throw Error('Guest Nostr guide unavailable');
+        guide.open = true;
+        if (!guide.innerText.includes('npub') || !guide.innerText.includes('nsec') ||
+            guide.querySelectorAll('li').length !== 3) throw Error('Incomplete Nostr guide');
         const rect = dialog.getBoundingClientRect();
         const fits = dialog.open && rect.left >= 0 && rect.right <= innerWidth &&
           rect.top >= 0 && rect.bottom <= innerHeight && dialog.scrollWidth <= dialog.clientWidth + 1;
+        guide.open = false;
         document.getElementById('pilot-close').click();
         return fits;
       })()`), `login dialog clipped at ${width}`);

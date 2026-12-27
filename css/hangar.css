@@ -314,8 +314,13 @@
 }
 .pilot-nick-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .pilot-nick-wrap label { font-size: 12px; font-weight: 600; color: var(--hangar-ink); }
-#pilot-unit-contact { margin: 10px 0; font-size: 13px; }
-#pilot-unit-contact summary { cursor: pointer; color: var(--hangar-accent); }
+#pilot-unit-contact, #pilot-guide { margin: 10px 0; font-size: 13px; }
+#pilot-unit-contact summary, #pilot-guide summary { cursor: pointer; color: var(--hangar-accent); }
+#pilot-guide[open] { border-bottom: 1px solid var(--hangar-line); padding-bottom: 8px; }
+#pilot-guide ol { padding-left: 1.5em; list-style: decimal; line-height: 1.5; }
+#pilot-guide li, #pilot-guide p { margin: 7px 0; }
+#pilot-guide a, #pilot-guide li::marker { color: var(--hangar-accent); }
+#pilot-guide [data-hangar-text="guideKeys"] { font-weight: 600; }
 #pilot-unit-key { overflow-wrap: anywhere; display: block; user-select: all; margin: 6px 0; }
 #pilot-unit-copied { font-size: 12px; }
 #pilot-unit-revoke { color: #ffb18e; }
