@@ -109,8 +109,8 @@ const { pathToFileURL } = require('node:url');
     await send('Page.navigate', { url: flightTest ? 'http://127.0.0.1:8045/' : pathToFileURL(path.resolve(__dirname, '../index.html')).href });
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
-    // Roster transport is covered with isolated relays in tests/redclu.cjs.
-    await evaluate('redClu.refresh = async () => 0; void 0');
+    // Roster transport is covered with isolated relays in tests/squadrons.cjs.
+    await evaluate('squadrons.refresh = async () => 0; void 0');
     const shots = process.argv.find(arg => arg.startsWith('--shots='));
     if (shots) {
       const size = Number(shots.split('=')[1]);
@@ -937,7 +937,7 @@ const { pathToFileURL } = require('node:url');
       const { SimplePool, generateSecretKey, getPublicKey, nip44, finalizeEvent } = DuelCrypto;
       const secret = generateSecretKey(), pub = getPublicKey(secret);
       const key = nip44.utils.getConversationKey(secret, pub);
-      const original = window.confirm, proto = SimplePool.prototype;
+      const original = window.confirm, socket = window.WebSocket, proto = SimplePool.prototype;
       const { get, querySync, publish } = proto;
       const id = name => document.getElementById(name);
       const login = async () => {
@@ -977,7 +977,43 @@ const { pathToFileURL } = require('node:url');
         await id('book-sync').onclick();
         if (logbook.summary().totals.sorties !== 1 || history.length !== 1) throw Error('Relay restore failed');
         id('book-private').click();
+        id('book').close();
+        window.WebSocket = class {
+          constructor() { queueMicrotask(() => this.onopen()); }
+          send(message) {
+            const [type, sub] = JSON.parse(message);
+            if (type !== 'REQ' || sub !== 'squads') throw Error('Unexpected request');
+            this.onmessage({data:JSON.stringify(['EOSE',sub])});
+          }
+          close() {}
+        };
+        id('pilot-open').click();
+        const unit = key => id('pilot-unit-' + key);
+        unit('directory').open = true;
+        unit('search').value = 'RedClu';
+        unit('search').oninput();
+        const apply = unit('list').querySelector('button');
+        if (!apply || apply.textContent !== L().hangar.unitRequest) throw Error('No application action');
+        window.confirm = () => false;
+        await apply.onclick();
+        if (history.length !== 1) throw Error('Application sent without consent');
+        window.confirm = () => true;
+        await apply.onclick();
+        if (!unit('role').textContent.includes(L().hangar.unitPending) || pilotID.squad ||
+            history.at(-1).tags[0][1] !== 'dogfight44-squad-choice') throw Error('Application status');
+        await unit('leave').onclick();
+        if (unit('create').hidden || unit('role').textContent !== L().hangar.unitFree) throw Error('Withdrawal failed');
+        unit('create').open = true;
+        unit('name').value = 'Flying Tigers';
+        unit('tag').value = 'FT';
+        unit('position').value = 'suffix';
+        await unit('found').onclick();
+        if (pilotID.squad !== 'Flying Tigers' || !pilotID.label.endsWith('_FT')) throw Error('Founding failed');
+        await unit('close').onclick();
+        if (pilotID.squad || unit('create').hidden) throw Error('Disband failed');
+        id('pilot-close').click();
       } finally {
+        window.WebSocket = socket;
         id('book').close();
         id('pilot-logout').click();
         Object.assign(proto, { get, querySync, publish });
@@ -986,6 +1022,7 @@ const { pathToFileURL } = require('node:url');
       }
     })()`);
     console.log('PASS: personal logbook opt-in, manual sync, sign-out, local and relay restore');
+    console.log('PASS: squad search, application consent, withdrawal, founding and disbanding');
     await evaluate(`document.getElementById('opt-mode').value='team'; syncModeOptionVisibility(); document.getElementById('menu-overlay').scrollTop=0`);
     await viewport(1440, 1080);
     if (process.env.SCREENSHOT) {

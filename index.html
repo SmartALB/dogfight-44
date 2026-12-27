@@ -355,18 +355,38 @@
                 </div>
               </details>
             </div>
-            <section id="pilot-redclu" hidden>
-              <strong id="pilot-redclu-role"></strong>
-              <p id="pilot-redclu-cache" data-hangar-text="redCache" hidden></p>
-              <details id="pilot-redclu-admin" hidden>
+            <section id="pilot-squads" hidden>
+              <strong id="pilot-unit-role"></strong>
+              <p id="pilot-unit-cache" data-hangar-text="redCache" hidden></p>
+              <p id="pilot-unit-status" role="status"></p>
+              <button type="button" id="pilot-unit-leave" hidden></button>
+              <details id="pilot-unit-directory">
+                <summary data-hangar-text="unitBrowse"></summary>
+                <input type="search" id="pilot-unit-search" aria-label="Staffel / Squadron" placeholder="🔎">
+                <div id="pilot-unit-list"></div>
+              </details>
+              <details id="pilot-unit-create" hidden>
+                <summary data-hangar-text="unitCreate"></summary>
+                <label><span data-hangar-text="unitName"></span><input id="pilot-unit-name" maxlength="40" autocomplete="off"></label>
+                <label><span data-hangar-text="unitTag"></span><input id="pilot-unit-tag" maxlength="10" autocomplete="off"></label>
+                <select id="pilot-unit-position" aria-label="Position">
+                  <option value="prefix" data-hangar-text="unitPrefix"></option>
+                  <option value="suffix" data-hangar-text="unitSuffix"></option>
+                </select>
+                <label><span data-hangar-text="unitDescription"></span><input id="pilot-unit-description" maxlength="160" autocomplete="off"></label>
+                <p id="pilot-unit-preview"></p>
+                <button type="button" id="pilot-unit-found" data-hangar-text="unitFound"></button>
+              </details>
+              <div id="pilot-unit-requests"></div>
+              <details id="pilot-unit-admin" hidden>
                 <summary data-hangar-text="redManage"></summary>
                 <p data-hangar-text="redPublic"></p>
-                <label for="pilot-redclu-members" data-hangar-text="redMembers"></label>
-                <textarea id="pilot-redclu-members" rows="4" maxlength="4160" spellcheck="false" autocomplete="off" placeholder="npub1…"></textarea>
-                <button type="button" id="pilot-redclu-save" data-hangar-text="redSave"></button>
-                <button type="button" id="pilot-redclu-reload" data-hangar-text="redReload"></button>
-                <p id="pilot-redclu-status" role="status"></p>
+                <label for="pilot-unit-members" data-hangar-text="redMembers"></label>
+                <textarea id="pilot-unit-members" rows="4" maxlength="4160" spellcheck="false" autocomplete="off" placeholder="npub1…"></textarea>
+                <button type="button" id="pilot-unit-save" data-hangar-text="redSave"></button>
+                <button type="button" id="pilot-unit-close" data-hangar-text="unitClose"></button>
               </details>
+              <button type="button" id="pilot-unit-reload" data-hangar-text="redReload"></button>
             </section>
             <label id="pilot-avatar-choice" class="opt-label" hidden>
               <input type="checkbox" id="pilot-avatar-opt" autocomplete="off">
@@ -677,7 +697,8 @@
 <script src="./js/book-sync.js"></script>
 <script src="./js/nostr-vendor.js"></script>
 <script src="./js/heritage.js"></script>
-<script src="./js/redclu.js"></script>
+<script src="./js/squadrons.js"></script>
+<script src="./js/squad-panel.js"></script>
 <script src="./js/pilot-id.js"></script>
 <script src="./js/nostr.js"></script>
 <script src="./js/nostr-data.js"></script>
