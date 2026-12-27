@@ -540,7 +540,8 @@ function updateAI(ai, dt) {
     const perpZ =  _aiTmp1.x * ai.aiBreakDir;
 
     // Force an overshoot when a faster attacker closes within 340m!
-    const forceOvershoot = prof.useFlaps && threatDist < 340 && closingSpd > 18 &&
+    const useFlaps = prof.useFlaps && ai.spec.flaps.combat;
+    const forceOvershoot = useFlaps && threatDist < 340 && closingSpd > 18 &&
       ai.speed > ai.stallReference * 1.65 && agl > 340;
     const altBias = agl < 480 ? 180 : (forceOvershoot ? 40 : (ai.speed < ai.spec.cruiseSpeed * 0.82 ? -110 : 70));
     aimPoint.set(
@@ -555,7 +556,7 @@ function updateAI(ai, dt) {
     } else {
       ai.throttle = 1.0;
       ai.wep = ai.engineTemp < 106;
-      if (prof.useFlaps && ai.speed < ai.spec.cruiseSpeed * 1.02 && ai.speed > ai.spec.stallSpeed * 1.35 && agl > 260) {
+      if (useFlaps && ai.speed < ai.spec.cruiseSpeed * 1.02 && ai.speed > ai.spec.stallSpeed * 1.35 && agl > 260) {
         ai.flaps = true;
       }
     }
@@ -623,7 +624,7 @@ function updateAI(ai, dt) {
 
     // Turn fighters deploy combat flaps in close low-speed dogfights
     if (
-      prof.useFlaps &&
+      prof.useFlaps && ai.spec.flaps.combat &&
       isTurnFighter &&
       bestDist < 540 &&
       ai.speed < ai.spec.cruiseSpeed * 0.96 &&

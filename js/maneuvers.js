@@ -492,7 +492,8 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
     ai.throttle = ({ CUT: 0.55, CRUISE: 0.8, FULL: 1, WEP: 1 })[llmPilot.throttleCmd] ?? ai.throttle;
     ai.wep = llmPilot.throttleCmd === 'WEP' && ai.engineTemp < 106;
   }
-  ai.flaps = plan.name !== 'BOOM_ZOOM' && plan.name !== 'DIVING_ESCAPE' && prof.useFlaps && (plan.model && !plan.defensive ? llmPilot.flapsCmd : distance < 540 && !plan.rotating)
+  ai.flaps = prof.useFlaps && ai.spec.flaps.combat && plan.name !== 'BOOM_ZOOM' && plan.name !== 'DIVING_ESCAPE'
+    && (plan.model && !plan.defensive ? llmPilot.flapsCmd : distance < 540 && !plan.rotating)
     && ai.speed < ai.spec.cruiseSpeed * 0.96 && ai.speed > ai.stallReference * 1.35 && agl > 300;
   if (d.active && plan.defensive && !plan.rotating && !d.counter &&
       ai.aiManeuverTimer - plan.started > 3.5 && d.score < plan.entry + 0.06) {
