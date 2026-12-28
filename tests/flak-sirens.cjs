@@ -83,7 +83,7 @@ vm.runInContext(`
   };
   sound.started = true;
   sound.master = node();
-  sound.engineGain = node(); sound.windGain = node(); sound.stallGain = node();
+  sound.engineGain = node(); sound.windGain = node(); sound.stallGain = node(); sound.buffetGain = node();
   const af = { id: 'test', side: 'allied', x: 0, y: 26, z: 0 };
   const player = { alive: true, side: 'allied', pos: new THREE.Vector3(100, 100, 0), quat: new THREE.Quaternion() };
   const enemy = { alive: true, side: 'axis', pos: new THREE.Vector3(0, 300, 0), onGround: false };

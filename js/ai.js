@@ -249,6 +249,34 @@ function planFlakAttack(ai, dt, agl, blocked, aircraft = null, aircraftCost = In
   return { battery: attack.battery, target: fb, aim, firing, strike };
 }
 
+function pulloutHeight(ai, strafing) {
+  const sink = -ai.vel.y;
+  if (sink <= 8) return 115;
+  const floor = sink > 14 ? 185 : 110;
+  const minimum = floor + sink * (strafing ? 1.5 : 3.2);
+  const s = ai.spec;
+  const speed = Math.max(ai.speed, sink);
+  const sinDive = sink / speed;
+  const rollTime = Math.max(0, Math.abs(ai.rollAngle) - 0.5) /
+    (s.rollRate * Math.max(s.handling.rollFloor, 0.65));
+  // Height lost while rolling upright, responding and flying the recovery arc.
+  const arc = recoveryRadius(ai, speed) * (1 - Math.sqrt(1 - sinDive * sinDive));
+  return Math.max(minimum, floor + sink * (rollTime + s.inertia + 0.55) + arc);
+}
+
+function climbReserveLow(ai) {
+  if (ai.pitchAngle < 0.3 || ai.vel.y < 5) return false;
+  const s = ai.spec;
+  const skill = aiDifficulty === 'rookie' ? 0 : aiDifficulty === 'veteran' ? 1 : 2;
+  const time = s.inertia + 0.45 + 0.25 * skill +
+    ai.pitchAngle / (0.55 * s.pitchRate) + Math.abs(ai.rollAngle) / s.rollRate;
+  // Integrate quadratic drag rather than extrapolating its initial peak
+  // through an entire zoom climb. Allow for gravity without counting on WEP.
+  const coast = ai.speed / (1 + s.dragCoeff * ai.speed * time);
+  const predicted = coast - 9.81 * Math.sin(ai.pitchAngle) * time;
+  return predicted < ai.stallReference * (1.32 + skill * 0.08);
+}
+
 function updateAI(ai, dt) {
   if (!ai.alive) {
     // Only respawn target drones continuously in Practice Mode; combat modes play to a real victory!
@@ -328,11 +356,12 @@ function updateAI(ai, dt) {
   // A planned shallow strafing pass has its own early pull-out at 210m AGL.
   // Keep predictive protection, but do not abort it before gun range is reached.
   const strafing = ai.flakAttack?.phase === 'strafe';
-  const futureAgl = agl + ai.vel.y * (strafing ? 1.5 : 3.2);
-  const steepDive = ai.vel.y < -14;
-  const terrainDanger = agl < 115 || (ai.vel.y < -8 && futureAgl < 110) || (steepDive && futureAgl < 185);
-
-  if (terrainDanger) {
+  const terrainDanger = agl < pulloutHeight(ai, strafing) ||
+    (ai.aiRecovery === 'pullout' && ai.vel.y < -2);
+  const unload = !terrainDanger && (climbReserveLow(ai) ||
+    (ai.aiRecovery === 'unload' && ai.pitchAngle > 0.12 && ai.vel.y > 0));
+  ai.aiRecovery = terrainDanger ? 'pullout' : unload ? 'unload' : null;
+  if (ai.aiRecovery) {
     ai.flakAttack = null;
     ai.flakAttackCooldown = 10;
     ai.pilotPlan = null;
@@ -341,13 +370,15 @@ function updateAI(ai, dt) {
     const emergRoll = Math.abs(ai.rollAngle) > 1.7
       ? (Math.sign(ai.rollAngle) || 1)
       : Math.max(-1, Math.min(1, ai.rollAngle * 2.4));
-    const emergPitch = wingsUpright ? 1.0 : 0.0;
+    // Project nose-down input into the banked aircraft's local axes.
+    const emergPitch = unload ? -0.85 * Math.cos(ai.rollAngle) : wingsUpright ? 1.0 : 0.0;
     const fastResp = Math.min(1, dt * 8.0);
     ai.inRoll  += (emergRoll  - ai.inRoll)  * fastResp;
     ai.inPitch += (emergPitch - ai.inPitch) * fastResp;
-    ai.inYaw   *= 0.8;
-    ai.throttle = 1.0;
-    ai.wep = true;
+    ai.inYaw += ((unload ? Math.sin(ai.rollAngle) : 0) - ai.inYaw) * fastResp;
+    const fastDive = terrainDanger && ai.vel.y < -8 && ai.speed > ai.spec.cornerMax;
+    ai.throttle = fastDive ? 0.08 : 1;
+    ai.wep = !fastDive && ai.engineTemp < 106;
     ai.flaps = false;
     ai.aiExtendTimer = 0;
     ai.aiEvadeTimer = 0;
@@ -735,6 +766,11 @@ function updateAI(ai, dt) {
     cmdYaw = Math.max(-0.55, Math.min(0.55, -toAim.x * 0.95));
   }
 
+  // Unload a slow turn to regain speed; never weaken emergency avoidance.
+  if (plan?.cornering && !headOnAvoid && cmdPitch > 0 && ai.speed < ai.spec.cornerMin) {
+    cmdPitch *= Math.max(0.35, 1 - (ai.spec.cornerMin - ai.speed) / (0.32 * ai.spec.cornerSpeed));
+  }
+
   // Experience-scaled energy-aware climb limiter:
   // Rookies can still over-climb and bleed too much speed; Veterans/Aces/Legends flatten climbs early to keep fighting energy.
   const isAcroPlan = !!(plan?.manual && typeof ACROBATIC !== 'undefined' && ACROBATIC.has(plan.name));
@@ -756,7 +792,8 @@ function updateAI(ai, dt) {
     const aoaFrac = (ai.aoa || 0) / critAoa;
     const spdMargin = ai.speed / Math.max(25, ai.stallReference);
     if (aoaFrac > 0.72) {
-      cmdPitch *= Math.max(0.05, 1 - (aoaFrac - 0.72) / 0.26);
+      // Ease off a little earlier when the wing is already buffeting.
+      cmdPitch *= Math.max(0.05, 1 - (aoaFrac - 0.72) / 0.26 - ai.buffet * 0.12);
     }
     if (spdMargin < 1.65) {
       const spdCap = Math.max(0.10, (spdMargin - 1.25) / 0.40);

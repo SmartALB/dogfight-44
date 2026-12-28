@@ -178,6 +178,7 @@ class SoundEngine {
     this.whineGain = null;
     this.windGain = null;
     this.windFilter = null;
+    this.buffetGain = null;
     this.stallOsc = null;
     this.stallGain = null;
     this.noiseBuf = null;
@@ -334,6 +335,16 @@ class SoundEngine {
     windSrc.connect(this.windFilter);
     this.windFilter.connect(this.windGain);
     this.windGain.connect(this.master);
+    // Reuse the wind source; give turbulent airflow a separate low rumble.
+    const rumble = this.ctx.createBiquadFilter();
+    rumble.type = 'bandpass';
+    rumble.frequency.value = 145;
+    rumble.Q.value = 0.75;
+    this.buffetGain = this.ctx.createGain();
+    this.buffetGain.gain.value = 0;
+    windSrc.connect(rumble);
+    rumble.connect(this.buffetGain);
+    this.buffetGain.connect(this.master);
     windSrc.start();
 
     // Stall horn
@@ -689,9 +700,10 @@ class SoundEngine {
     }
   }
 
-  updateFlight(rpmNorm, speedNorm, stallLevel, active, engineFactor = 1) {
+  updateFlight(rpmNorm, speedNorm, stallLevel, active, engineFactor = 1, buffet = 0) {
     if (!this.started || !this.ctx) return;
     const now = this.ctx.currentTime;
+    this.buffetGain.gain.setTargetAtTime(active ? buffet * 0.38 : 0, now, 0.035);
     if (!active) {
       this.stopGear();
       this.engineGain.gain.setTargetAtTime(0, now, 0.1);

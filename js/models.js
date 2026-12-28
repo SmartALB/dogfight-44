@@ -4370,7 +4370,8 @@ function updateCockpitInstruments(cockpit, plane) {
   const overspeed = speedAngle(plane.spec.maxSpeed * 1.12);
   drawAnalogGauge(ctx, lay.ias[0], lay.ias[1], lay.ias[2], lbl.ias, kmh + '', speedAngle(plane.speed), plane.stallAmount > 0.4 || plane.speed > plane.spec.maxSpeed * 1.12, [
     { start: speedAngle(0), end: stall, color: '#f28556' },
-    { start: stall, end: cruiseEnd, color: '#56c992' },
+    { start: stall, end: cruiseEnd, color: '#46786a' },
+    { start: Math.max(stall, speedAngle(plane.spec.cornerMin)), end: Math.max(stall, speedAngle(plane.spec.cornerMax)), color: '#83ee93' },
     { start: cruiseEnd, end: overspeed, color: '#ffc758' },
     { start: overspeed, end: Math.PI * 0.25, color: '#ff5544' }
   ], bz.ias, dialText, needle, dialFace);
