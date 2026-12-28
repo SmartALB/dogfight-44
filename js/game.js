@@ -1461,6 +1461,7 @@ function applyLanguage(lang) {
   buildMenuCards();
   updateScoreUI();
   if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.applyLanguage();
+  if (typeof readyRoom !== 'undefined' && readyRoom) readyRoom.applyLanguage();
 }
 
 document.getElementById('lang-de').addEventListener('click', () => applyLanguage('de'));
