@@ -4,7 +4,10 @@
    3. THREE.JS SCENE — EUROPEAN FRONT-LINE ARENA
    ============================================================================ */
 const canvas = document.getElementById('game-canvas');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// Keep shallow shores distinct from the water even kilometres from the cockpit.
+const renderer = new THREE.WebGLRenderer({
+  canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true
+});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -241,16 +244,54 @@ function resetFlakBatteries() {
   for (const fb of flakBatteries) resetFlakBattery(fb);
 }
 
-function createWorld() {
-  // River / Water plane at y = 0
-  const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(56000, 56000),
-    new THREE.MeshStandardMaterial({ color: 0x2d5e80, roughness: 0.35, metalness: 0.22 })
-  );
-  water.rotation.x = -Math.PI / 2;
-  water.position.y = 0;
-  scene.add(water);
+// Split only triangles crossed by the shoreline. Both surfaces use the exact
+// same edge vertices; there is no lake bed competing for depth with the water.
+function splitShoreline(geo) {
+  const { position, uv, color } = geo.attributes;
+  const points = Array.from(position.array), uvs = Array.from(uv.array), colors = Array.from(color.array);
+  const land = [], water = [], edges = new Map();
+  for (let i = 0; i < position.count; i++) points[3 * i + 1] = Math.max(0, position.getY(i));
 
+  function shore(a, b) {
+    if (position.getY(a) === 0) return a;
+    if (position.getY(b) === 0) return b;
+    const key = Math.min(a, b) * position.count + Math.max(a, b);
+    if (edges.has(key)) return edges.get(key);
+    const index = points.length / 3;
+    const t = position.getY(a) / (position.getY(a) - position.getY(b));
+    const mix = (x, y) => x + (y - x) * t;
+    points.push(mix(position.getX(a), position.getX(b)), 0, mix(position.getZ(a), position.getZ(b)));
+    uvs.push(mix(uv.getX(a), uv.getX(b)), mix(uv.getY(a), uv.getY(b)));
+    colors.push(mix(color.getX(a), color.getX(b)), mix(color.getY(a), color.getY(b)), mix(color.getZ(a), color.getZ(b)));
+    edges.set(key, index);
+    return index;
+  }
+
+  const idx = geo.index.array;
+  for (let i = 0; i < idx.length; i += 3) {
+    let a = idx[i], b = idx[i + 1], c = idx[i + 2];
+    const wetA = position.getY(a) < 0, wetB = position.getY(b) < 0, wetC = position.getY(c) < 0;
+    if (wetA === wetB && wetB === wetC) {
+      (wetA ? water : land).push(a, b, c);
+      continue;
+    }
+    // Rotate so a is the lone vertex on its side, preserving winding.
+    if (wetA === wetB) [a, b, c] = [c, a, b];
+    else if (wetA === wetC) [a, b, c] = [b, c, a];
+    const ab = shore(a, b), ac = shore(a, c);
+    const wet = position.getY(a) < 0;
+    (wet ? water : land).push(a, ab, ac);
+    (wet ? land : water).push(ab, b, c, ab, c, ac);
+  }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(land.concat(water));
+  geo.addGroup(0, land.length, 0);
+  geo.addGroup(land.length, water.length, 1);
+}
+
+function createWorld() {
   // Continuous Patchwork Terrain Mesh (26.0 km × 26.0 km)
   const size = 26000;
   const segs = 280;
@@ -258,7 +299,6 @@ function createWorld() {
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const colors = [];
-  const cBank = new THREE.Color(0xb6aa84);
   const cValley = new THREE.Color(0xc8d4b8);
   const cHill = new THREE.Color(0xaab89c);
   const cRidge = new THREE.Color(0x9ea398);
@@ -269,24 +309,35 @@ function createWorld() {
     const z = pos.getZ(i);
     const h = getTerrainHeight(x, z);
     pos.setY(i, h);
-    if (h < 2.5) tmp.copy(cBank);
-    else if (h < 70) tmp.copy(cValley);
+    if (h < 70) tmp.copy(cValley);
     else if (h < 150) tmp.copy(cValley).lerp(cHill, (h - 70) / 80);
     else tmp.copy(cHill).lerp(cRidge, Math.min(1, (h - 150) / 110));
     colors.push(tmp.r, tmp.g, tmp.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  splitShoreline(geo);
+  // PlaneGeometry's original normal buffer is too short for the new shore vertices.
+  geo.deleteAttribute('normal');
   geo.computeVertexNormals();
 
-  const terrain = new THREE.Mesh(
-    geo,
-    new THREE.MeshStandardMaterial({
-      map: createPatchworkTexture(),
-      vertexColors: true,
-      roughness: 0.94,
-      metalness: 0.02
-    })
-  );
+  const landMat = new THREE.MeshStandardMaterial({
+    map: createPatchworkTexture(),
+    vertexColors: true,
+    roughness: 0.94,
+    metalness: 0.02
+  });
+  // Fade out dark field borders at the waterline, independent of grid spacing.
+  landMat.onBeforeCompile = shader => {
+    shader.uniforms.bankColor = { value: new THREE.Color(0xa6a374) };
+    shader.vertexShader = 'varying float bankHeight;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nbankHeight = position.y;'
+    );
+    shader.fragmentShader = 'varying float bankHeight;\nuniform vec3 bankColor;\n' + shader.fragmentShader.replace(
+      '#include <color_fragment>', `#include <color_fragment>
+      diffuseColor.rgb = mix(bankColor, diffuseColor.rgb, smoothstep(0.0, 2.5, bankHeight));`
+    );
+  };
+  const terrain = new THREE.Mesh(geo, [landMat, new THREE.MeshBasicMaterial({ color: 0x32688a })]);
   scene.add(terrain);
 
   // Build Classic WWII Airfields (Runways, Quonset Hangars, Control Towers, Fuel Tanks)
@@ -451,16 +502,26 @@ function createWorld() {
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x56544e, roughness: 0.95 });
   for (const bz of [-7800, -5600, -3600, -1800, 0, 1800, 3600, 5600, 7800]) {
     const bx = getRiverCenterX(bz);
+    // Span both banks, omitting crossings where the river opens into a lake.
+    function bank(dir) {
+      for (let d = 60; d <= 340; d += 5) {
+        const x = bx + dir * d;
+        if (groundAt(x, bz - 9) >= 7 && groundAt(x, bz + 9) >= 7) return x;
+      }
+    }
+    const left = bank(-1), right = bank(1);
+    if (left === undefined || right === undefined) continue;
+    const span = right - left;
     const bg = new THREE.Group();
-    bg.position.set(bx, 7, bz);
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(220, 2.5, 18), roadMat);
+    bg.position.set((left + right) / 2, 7, bz);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(span, 2.5, 18), roadMat);
     bg.add(deck);
     for (const s of [-8.5, 8.5]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(220, 8, 1.5), bridgeMat);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(span, 8, 1.5), bridgeMat);
       rail.position.set(0, 5, s);
       bg.add(rail);
     }
-    for (const px of [-60, 0, 60]) {
+    for (const px of [-span / 4, 0, span / 4]) {
       const pier = new THREE.Mesh(new THREE.BoxGeometry(8, 22, 16), bridgeMat);
       pier.position.set(px, -10, 0);
       bg.add(pier);
@@ -471,29 +532,40 @@ function createWorld() {
   // Scattered European Villages (Pitched-roof houses + church steeple)
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xd8d0be, roughness: 0.9 });
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x8e4232, roughness: 0.85 });
+  // Sample the rendered PlaneGeometry triangles, not the hills between grid points.
+  function groundAt(x, z) {
+    const u = (x / size + 0.5) * segs, v = (z / size + 0.5) * segs;
+    const col = Math.floor(u), row = Math.floor(v);
+    const dx = u - col, dz = v - row;
+    const i = row * (segs + 1) + col;
+    const right = pos.getY(i + 1), below = pos.getY(i + segs + 1);
+    if (dx + dz <= 1) return pos.getY(i) * (1 - dx - dz) + right * dx + below * dz;
+    return pos.getY(i + segs + 2) * (dx + dz - 1) + right * (1 - dz) + below * (1 - dx);
+  }
+  // Leave dry ground for the outer houses (60 m radius) and their foundations.
   const villages = [
-    { x: -420, z: -850 }, { x: 460, z: 820 }, { x: -680, z: 640 },
-    { x: 640, z: -620 }, { x: -240, z: 1250 }, { x: 280, z: -1300 },
-    { x: -2200, z: 2800 }, { x: 2300, z: -2700 }, { x: -5600, z: -2400 },
-    { x: 5600, z: 2400 }, { x: -1600, z: -6200 }, { x: 1600, z: 6200 }
+    { x: -1040, z: -1120 }, { x: 900, z: 760 }, { x: -680, z: 1530 },
+    { x: 640, z: -620 }, { x: -240, z: 1250 }, { x: 970, z: -1050 },
+    { x: -2200, z: 2800 }, { x: 2500, z: -2650 }, { x: -5600, z: -2400 },
+    { x: 5210, z: 2510 }, { x: -2550, z: -6480 }, { x: 1600, z: 6200 }
   ];
   for (const v of villages) {
-    const vy = Math.max(4, getTerrainHeight(v.x, v.z));
+    const vy = groundAt(v.x, v.z);
     // Church spire
     const spire = new THREE.Mesh(new THREE.ConeGeometry(4.5, 22, 4), roofMat);
     spire.position.set(v.x, vy + 24, v.z);
     scene.add(spire);
-    const church = new THREE.Mesh(new THREE.BoxGeometry(10, 16, 16), wallMat);
-    church.position.set(v.x, vy + 8, v.z);
+    const church = new THREE.Mesh(new THREE.BoxGeometry(10, 18, 16), wallMat);
+    church.position.set(v.x, vy + 7, v.z);
     scene.add(church);
     for (let h = 0; h < 9; h++) {
       const ang = (h / 9) * Math.PI * 2;
       const dist = 24 + (h % 3) * 18;
       const hx = v.x + Math.cos(ang) * dist;
       const hz = v.z + Math.sin(ang) * dist;
-      const hy = Math.max(3, getTerrainHeight(hx, hz));
-      const box = new THREE.Mesh(new THREE.BoxGeometry(11, 8, 14), wallMat);
-      box.position.set(hx, hy + 4, hz);
+      const hy = groundAt(hx, hz);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(11, 10, 14), wallMat);
+      box.position.set(hx, hy + 3, hz);
       box.rotation.y = ang;
       scene.add(box);
       const roof = new THREE.Mesh(new THREE.ConeGeometry(10, 5.5, 4), roofMat);
