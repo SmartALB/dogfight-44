@@ -1093,7 +1093,10 @@ function getHangarViewer() {
         state.pitch = state.targetPitch;
       }
 
-      if (state.firing && state.propGroup) {
+      // Reuse scheduled viewer frames; a stationary preview needs no idle loop.
+      if (state.jetPlumes?.length) {
+        for (const jet of state.jetPlumes) updateJetExhaust(jet, state.firing ? 1 : 0, 1, dt);
+      } else if (state.firing && state.propGroup) {
         const spinStep = dt * 28;
         if (state.propGroup.userData && state.propGroup.userData.twinProps) {
           state.propGroup.userData.twinProps[0].rotation.z += spinStep;
@@ -1186,6 +1189,7 @@ function getHangarViewer() {
           state.spec = spec;
           state.meshRoot = built.root;
           state.propGroup = built.propGroup;
+          state.jetPlumes = built.jetPlumes;
           state.currentId = id;
           state.currentKey = mKey;
           vScene.add(built.root);
@@ -1256,7 +1260,7 @@ function updateAircraftPreview() {
       </div>` : (src ? `<img src="${src}" alt="" draggable="false">` : '')}
       <div class="plane-guns">${tr.guns[id] || s.gunsDesc}${s.rearGun
         ? `<br>${tr.rearLabel}: ${s.rearGun.label.replace(',', currentLang === 'en' ? '.' : ',')} · AUTO` : ''}</div>
-      <p class="handling-tip">${tr.handlingTips[id]}</p>
+      <p class="handling-tip">${tr.handlingTips[id]}<br>${tr.flapTips[s.flaps.type]}</p>
     </div>
     <div class="aircraft-stats">
       <div class="flight-specs">

@@ -43,6 +43,8 @@ class Aircraft {
     this.propGroup = built.propGroup;
     this.canopyMesh = built.canopy;
     this.gearGroup = built.gearGroup;
+    this.controlSurfaces = built.controlSurfaces;
+    this.jetPlumes = built.jetPlumes;
     this.rearMounts = built.rearMounts;
     this._setVictoryCount = built.setVictoryCount || null;
     this.resetRearGunner();
@@ -87,6 +89,10 @@ class Aircraft {
 
     // Control inputs (-1..1)
     this.inPitch = 0;
+    this.ctrlPitch = 0;
+    this.ctrlRoll = 0;
+    this.ctrlYaw = 0;
+    this.ctrlFlap = 0;
     this.inRoll = 0;
     this.inYaw = 0;
     this.fireMG = false;
@@ -165,6 +171,8 @@ class Aircraft {
     }
     this.wep = false;
     this.flaps = false;
+    this.inPitch = this.inRoll = this.inYaw = 0;
+    this.syncControlSurfaces(0);
     this.repairing = false;
     this.serviceProgress = 0;
     this.airfieldPlan = null;
@@ -203,6 +211,7 @@ class Aircraft {
     this.prevContrailPts = null;
     this.prevVortexPts = null;
     this.mesh.visible = true;
+    this.syncJetExhaust(0);
     this.syncMesh();
   }
 
@@ -378,6 +387,7 @@ class Aircraft {
     const before = this.parts[key];
     this.parts[key] = Math.max(0, before - amount);
     this.syncEngineParts();
+    this.syncJetExhaust(0);
     // Destroyed engines often catch fire; air-cooled radials less often than inline engines and jets.
     if (before > 0 && this.parts[key] === 0 && !this.engineFire) {
       const chance = this.spec.jet ? 0.5 : (this.spec.radial ? 0.3 : 0.45);
@@ -408,15 +418,23 @@ class Aircraft {
     return 4 + 3.5 * Math.min(this.parts.wingL, this.parts.wingR) / 100;
   }
 
-  // Use the weaker wing as the reference for rotation and approach speeds.
   get combatFlaps() {
     return !!this.spec.autoCombatFlaps && !this.onGround && !this.gearDown &&
       this.inPitch > 0.45 && this.speed < this.spec.cruiseSpeed;
   }
 
-  get stallReference() {
+  stallSpeedAt(extension) {
+    return this.spec.stallSpeed * (1 - this.spec.flaps.stallReduction * extension);
+  }
+
+  // Use the weaker wing as the reference for rotation and approach speeds.
+  stallReferenceAt(extension) {
     const lift = Math.max(0.01, wingLift(Math.min(this.parts.wingL, this.parts.wingR)));
-    return this.spec.stallSpeed * (this.flaps ? 0.84 : 1) / Math.sqrt(lift);
+    return this.stallSpeedAt(extension) / Math.sqrt(lift);
+  }
+
+  get stallReference() {
+    return this.stallReferenceAt(this.flapExtension);
   }
 
   get runwayThrust() {
@@ -490,6 +508,14 @@ class Aircraft {
     if (!this.repairing) this.repairDoneTimer = 5;
   }
 
+  syncJetExhaust(dt) {
+    if (!this.jetPlumes.length) return;
+    const running = this.engineRunning && this.alive;
+    for (const jet of this.jetPlumes) {
+      updateJetExhaust(jet, this.effThrottle, running ? this.parts[jet.key] / 100 : 0, dt);
+    }
+  }
+
   syncPropVisual() {
     const discs = this.propGroup?.userData?.blurDiscs;
     if (!discs) return;
@@ -498,6 +524,30 @@ class Aircraft {
       disc.visible = blur > 0.01;
       disc.material.opacity = blur * (disc.userData.baseOpacity ?? 1);
     }
+  }
+
+  get flapExtension() {
+    return this.flaps ? 1 : this.combatFlaps ? 0.6 : 0;
+  }
+
+  syncControlSurfaces(dt = 0) {
+    const cs = this.controlSurfaces;
+    if (!cs) return;
+    const k = dt > 0 ? Math.min(1, dt * 16) : 1;
+    const kf = dt > 0 ? Math.min(1, dt * 3.5) : 1;
+    this.ctrlPitch += (this.inPitch - this.ctrlPitch) * k;
+    this.ctrlRoll  += (this.inRoll  - this.ctrlRoll)  * k;
+    this.ctrlYaw   += (this.inYaw   - this.ctrlYaw)   * k;
+    this.ctrlFlap  += (this.flapExtension - this.ctrlFlap) * kf;
+
+    const elevAngle = -this.ctrlPitch * 0.44;
+    for (const e of cs.elevators) e.rotation.x = elevAngle;
+    const rudAngle = -this.ctrlYaw * 0.46;
+    for (const r of cs.rudders) r.rotation.y = rudAngle;
+    const rollAngle = this.ctrlRoll * 0.42;
+    for (const a of cs.ailerons) a.pivot.rotation.x = -a.side * rollAngle;
+    const flapAngle = this.ctrlFlap * 0.62;
+    for (const f of cs.flaps) f.rotation.x = flapAngle;
   }
 
   syncGearVisual() {
@@ -585,6 +635,7 @@ class Aircraft {
     const startReady = this.engineStartTimer > 0 ? Math.max(0, 1 - this.engineStartTimer / 0.85) : 1;
     const targetThr = (!power || !this.engineRunning) ? 0 : (this.wep ? s.wepMult : this.throttle) * startReady;
     this.effThrottle += (targetThr - this.effThrottle) * (1 - Math.exp(-dt * handling.spool));
+    this.syncJetExhaust(dt);
 
     // -----------------------------------------------------------------------
     // GROUND ROLL, TAXI TURNING, BRAKING, TAKEOFF & HOME AIRFIELD REPAIR
@@ -603,7 +654,7 @@ class Aircraft {
       // Longer rolls for fast, heavy aircraft. Keep room for braking on the 540 m strip.
       const effThr = this.effThrottle * power;
       const thrustAcc = this.runwayThrust * effThr;
-      const aeroDrag = (s.dragCoeff + (this.flaps ? 0.00055 : 0)) * this.speed * this.speed * 0.65;
+      const aeroDrag = (s.dragCoeff + s.flaps.drag * this.flapExtension) * this.speed * this.speed * 0.65;
       const rollingDrag = this.gearLocked ? 0.85 : 7.5;
       const braking = !power || (!this.wep && this.throttle <= 0.04);
       const brakeDecel = braking ? 8.6 - 4 * s.inertia : 0;
@@ -683,6 +734,7 @@ class Aircraft {
       } else {
         this.propGroup.rotation.z += spinStep;
       }
+      this.syncControlSurfaces(dt);
       this.syncMesh();
       return;
     }
@@ -714,8 +766,8 @@ class Aircraft {
     const rollCompress = Math.max(handling.rollFloor, stiffness
       ? 1 - Math.max(0, this.speed - stiffness[0]) / stiffness[1] : compress);
     // Partial automatic extension, independent of the manual landing flaps.
-    const flap = this.flaps ? 1 : this.combatFlaps ? 0.6 : 0;
-    const flapBonus = 1 + 0.2 * flap;
+    const flap = this.flapExtension;
+    const flapBonus = 1 + s.flaps.pitch * flap;
 
     // Stall evaluation (low speed OR excessive AoA)
     // Reduced lift capacity raises each wing's stall speed independently.
@@ -724,7 +776,7 @@ class Aircraft {
     const leftLift = wingLift(this.parts.wingL);
     const rightLift = wingLift(this.parts.wingR);
     const climbWingLoad = _fwd.y > 0 ? Math.max(0.55, Math.sqrt(Math.max(0, 1 - _fwd.y * _fwd.y))) : 1;
-    const effectiveStallSpd = Math.max(3, s.stallSpeed * (1 - 0.16 * flap) * climbWingLoad);
+    const effectiveStallSpd = Math.max(3, this.stallSpeedAt(flap) * climbWingLoad);
     const stallRamp = Math.max(6, Math.min(14, effectiveStallSpd * 0.55));
     const leftStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(leftLift) - vFwd) / stallRamp));
     const rightStall = Math.min(1, Math.max(0, (effectiveStallSpd / Math.sqrt(rightLift) - vFwd) / stallRamp));
@@ -878,18 +930,18 @@ class Aircraft {
 
     // Lift & Induced Drag (thinner air reduces lift smoothly while keeping high-altitude control flyable)
     const liftDensity = 0.36 + 0.64 * altDensity;
-    const liftEff = (1 - this.stallAmount * 0.72) * s.liftFactor * (1 + 0.22 * flap)
+    const liftEff = (1 - this.stallAmount * 0.72) * s.liftFactor * (1 + s.flaps.lift * flap)
                   * liftDensity * (leftLift + rightLift) / 2;
-    const cl = Math.max(-1.2, Math.min(1.6, this.aoa * 4.8 + (0.12 + 0.16 * flap)));
+    const cl = Math.max(-1.2, Math.min(1.6, this.aoa * 4.8 + (0.12 + s.flaps.cl * flap)));
     const liftAccel = 0.0068 * this.speed * this.speed * cl * liftEff;
 
     // Parasitic + Induced Drag (tight turns bleed energy!)
-    const flapDrag = 0.00055 * flap;
+    const flapDrag = s.flaps.drag * flap;
     const gearDrag = !s.fixedGear ? 0.00065 * this.gearProgress : 0;
     const gTurnLoad = Math.abs(pRate) * (this.speed / s.cruiseSpeed);
     const damageDrag = (1 - avgWing) * 0.00055;
     const fast = Math.max(0, Math.min(1, (this.speed - s.cruiseSpeed) / (s.maxSpeed - s.cruiseSpeed)));
-    const cleanFactor = handling.cleanDrag && !this.gearDown && !this.flaps ? 1 + fast * (handling.cleanDrag - 1) : 1;
+    const cleanFactor = handling.cleanDrag && !this.gearDown && !flap ? 1 + fast * (handling.cleanDrag - 1) : 1;
     const cushion = Math.max(0, 1 - clearance / 12);
     const dragAccel = (s.dragCoeff * cleanFactor + flapDrag + gearDrag + damageDrag) * this.speed * this.speed * altDensity
                     + s.inducedDrag * (cl * cl + gTurnLoad * gTurnLoad * 0.65) * 9.5 * (1 - 0.3 * cushion);
@@ -1212,6 +1264,7 @@ class Aircraft {
       }
     }
 
+    this.syncControlSurfaces(dt);
     this.syncMesh();
   }
 
@@ -1402,6 +1455,7 @@ class Aircraft {
     if (!this.alive) return;
     if (['return','hold','final','goAround'].includes(this.airfieldPlan?.phase)) airfieldEvent(this, 'lost');
     this.alive = false;
+    this.syncJetExhaust(0);
     if (this.isPlayer) sound.stopGear();
     if (this.cockpit) this.cockpit.group.visible = false;
     this.canopyMesh.visible = true;
