@@ -19,7 +19,7 @@ vm.runInNewContext(
   fs.readFileSync('js/i18n.js', 'utf8') + '\n' +
   fs.readFileSync('js/models.js', 'utf8') + '\n' +
   `this.__TEST = {
-    I18N, NOSE_ART_IDS, EMBLEM_IDS, VICTORY_MARK_IDS, OPERATION_PRESET_IDS,
+    I18N, NOSE_ART_IDS, EMBLEM_IDS, VICTORY_MARK_IDS, OPERATION_PRESET_IDS, romanVictories,
     sanitizeTacticalCode, sanitizeAircraftName, normalizeAircraftMarkings, isDefaultMarkings,
     markingsKey, serializeAircraftMarkings, parseAircraftMarkings,
     loadAircraftMarkings, saveAircraftMarkings, sampleFuseRadius,
@@ -57,6 +57,10 @@ const def = normalizeAircraftMarkings(null);
 eq(def, { noseArt: 'none', emblem: 'none', kills: 'none', code: '', name: '' });
 assert.strictEqual(isDefaultMarkings(def), true);
 eq(VICTORY_MARK_IDS, ['auto', 'none']);
+for (const [count, text] of [[0,''], [1,'I'], [4,'IV'], [9,'IX'], [12,'XII'], [44,'XLIV'],
+  [99,'XCIX'], [499,'CDXCIX'], [500,'D'], [501,'DI'], [1994,'MCMXCIV'], [4001,'I\u0305V\u0305I']]) {
+  assert.equal(ctx.__TEST.romanVictories(count), text);
+}
 for (const legacy of ['ace5', 'ace10', 'ace20']) {
   assert.equal(normalizeAircraftMarkings({kills: legacy}).kills, 'auto');
   assert.equal(parseAircraftMarkings(['none','none',legacy,'']).kills, 'auto');
@@ -160,9 +164,13 @@ for (const spec of Object.values(specs)) {
     const mark = root.getObjectByName(side > 0 ? 'victory-right' : 'victory-left');
     assert.ok(mark.visible && mark.material.map);
     const eye = mark.position.clone().add(new THREE.Vector3(side * 2.2, 0.924, 0));
-    const ray = new THREE.Raycaster(eye, mark.position.clone().sub(eye).normalize());
-    const first = ray.intersectObject(root, true).find(h => h.object.visible && h.object.material.opacity !== 0);
-    assert.ok(first?.object === mark, `${spec.id}: ${mark.name} obscured`);
+    // Sample across the lettering, avoiding rays exactly on shared triangle vertices.
+    for (const z of [-0.49, -0.31, 0.001, 0.31, 0.49]) {
+      const target = mark.position.clone().add(new THREE.Vector3(0, 0.002, z));
+      const ray = new THREE.Raycaster(eye, target.sub(eye).normalize());
+      const first = ray.intersectObject(root, true).find(h => h.object.visible && h.object.material.opacity !== 0);
+      assert.ok(first?.object === mark, `${spec.id}: ${mark.name} obscured at ${z}`);
+    }
   }
 }
 console.log(`PASS: earned victory marks visible on both sides of ${Object.keys(specs).length} aircraft`);

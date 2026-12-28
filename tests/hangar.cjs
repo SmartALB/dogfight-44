@@ -1104,9 +1104,9 @@ const { pathToFileURL } = require('node:url');
         id('aircraft-orbit-reset').click();
         if (inspect.getAttribute('aria-pressed') !== 'false') throw Error('Cannot reset marks view');
         const counter = {};
-        const material = getVictoryMarksMaterial('lw', 21, counter);
+        const material = getVictoryMarksMaterial(21, counter);
         const version = material.map.version;
-        if (material !== getVictoryMarksMaterial('lw', 501, counter) ||
+        if (material !== getVictoryMarksMaterial(501, counter) ||
             counter.count !== 501 || material.map.version <= version) throw Error('Large tally texture not refreshed');
         model.isPlayer = false;
         Aircraft.prototype.syncVictoryMarks.call(model);
