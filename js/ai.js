@@ -792,7 +792,8 @@ function updateAI(ai, dt) {
     const aoaFrac = (ai.aoa || 0) / critAoa;
     const spdMargin = ai.speed / Math.max(25, ai.stallReference);
     if (aoaFrac > 0.72) {
-      cmdPitch *= Math.max(0.05, 1 - (aoaFrac - 0.72) / 0.26);
+      // Ease off a little earlier when the wing is already buffeting.
+      cmdPitch *= Math.max(0.05, 1 - (aoaFrac - 0.72) / 0.26 - ai.buffet * 0.12);
     }
     if (spdMargin < 1.65) {
       const spdCap = Math.max(0.10, (spdMargin - 1.25) / 0.40);
