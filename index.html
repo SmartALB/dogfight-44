@@ -513,8 +513,10 @@
             <div id="arena-dm-box" class="arena-dm-box" hidden>
               <label for="arena-dm-target" class="arena-dm-label" data-hangar-text="arenaDmTitle"></label>
               <div class="arena-dm-row">
-                <input id="arena-dm-target" type="text" list="arena-dm-follows" autocomplete="off" spellcheck="false" placeholder="npub1…">
-                <datalist id="arena-dm-follows"></datalist>
+                <div class="arena-dm-picker">
+                  <input id="arena-dm-target" type="text" autocomplete="off" spellcheck="false" placeholder="Alias / npub1…" role="combobox" aria-expanded="false" aria-controls="arena-dm-suggestions" aria-autocomplete="list">
+                  <div id="arena-dm-suggestions" class="arena-dm-suggestions" role="listbox" hidden></div>
+                </div>
                 <button type="button" id="arena-dm-send" class="btn-sec" data-hangar-text="arenaDmSend" disabled></button>
               </div>
               <p id="arena-dm-status" class="arena-dm-status" role="status" aria-live="polite"></p>

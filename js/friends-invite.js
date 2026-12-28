@@ -134,6 +134,21 @@ const FriendsInvite = (() => {
     return out;
   }
 
+  function filterFollowOptions(options, query, limit = 12) {
+    if (!Array.isArray(options) || !options.length) return [];
+    const q = typeof query === 'string' ? query.trim().toLowerCase() : '';
+    if (!q) return options.slice(0, limit);
+    const starts = [];
+    const contains = [];
+    for (const item of options) {
+      const name = item.name.toLowerCase();
+      const npub = item.npub.toLowerCase();
+      if (name.startsWith(q)) starts.push(item);
+      else if (name.includes(q) || npub.includes(q)) contains.push(item);
+    }
+    return [...starts, ...contains].slice(0, limit);
+  }
+
   function parseDmRelays(event, expectedPub, verifyEventFn) {
     if (!event || typeof event !== 'object' || event.kind !== 10050 ||
         event.pubkey !== expectedPub || !Array.isArray(event.tags)) return [];
@@ -278,6 +293,7 @@ const FriendsInvite = (() => {
     parseFollowList,
     parseFollowProfiles,
     buildFollowOptions,
+    filterFollowOptions,
     parseDmRelays,
     verifyHostProof,
     sortLobbyWithFollows,

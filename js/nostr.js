@@ -22,7 +22,7 @@ const nostrArena = (() => {
   const showHostWrap = document.getElementById('arena-show-host-option');
   const dmBox = document.getElementById('arena-dm-box');
   const dmTarget = document.getElementById('arena-dm-target');
-  const dmFollows = document.getElementById('arena-dm-follows');
+  const dmSuggestions = document.getElementById('arena-dm-suggestions');
   const dmSend = document.getElementById('arena-dm-send');
   const dmStatus = document.getElementById('arena-dm-status');
   const connection = document.getElementById('arena-connection');
@@ -113,22 +113,58 @@ const nostrArena = (() => {
   const relayTest = document.getElementById('arena-relay-test');
   let hosting = false, dmSending = false;
   let pending = null, message = '', browser = null, selectedLobby = null, latestRooms = [];
+  let dmAllOptions = [], dmVisibleOptions = [], dmActiveIdx = -1, dmSelectedNpub = '';
+
+  function closeDmSuggestions() {
+    if (!dmSuggestions) return;
+    dmSuggestions.hidden = true;
+    dmActiveIdx = -1;
+    dmTarget?.setAttribute('aria-expanded', 'false');
+  }
+
+  function selectDmOption(item) {
+    if (!item || !dmTarget) return;
+    dmSelectedNpub = item.npub;
+    dmTarget.value = `${item.name} (${item.npub.slice(0, 12)}…)`;
+    closeDmSuggestions();
+  }
+
+  function renderDmSuggestions(show = false) {
+    if (!dmSuggestions || typeof FriendsInvite === 'undefined') return;
+    dmVisibleOptions = FriendsInvite.filterFollowOptions(dmAllOptions, dmSelectedNpub ? '' : (dmTarget?.value || ''), 12);
+    dmSuggestions.replaceChildren();
+    if (!show || !dmVisibleOptions.length) {
+      closeDmSuggestions();
+      return;
+    }
+    if (dmActiveIdx >= dmVisibleOptions.length) dmActiveIdx = dmVisibleOptions.length - 1;
+    dmVisibleOptions.forEach((item, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'arena-dm-option' + (idx === dmActiveIdx ? ' active' : '');
+      btn.setAttribute('role', 'option');
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'arena-dm-option-name';
+      nameSpan.textContent = item.name;
+      const npubSpan = document.createElement('span');
+      npubSpan.className = 'arena-dm-option-npub';
+      npubSpan.textContent = `${item.npub.slice(0, 10)}…${item.npub.slice(-4)}`;
+      btn.append(nameSpan, npubSpan);
+      btn.onmousedown = e => { e.preventDefault(); selectDmOption(item); };
+      dmSuggestions.appendChild(btn);
+    });
+    dmSuggestions.hidden = false;
+    dmTarget?.setAttribute('aria-expanded', 'true');
+  }
 
   function syncFollowDatalist() {
-    if (!dmFollows || typeof pilotID === 'undefined' || typeof FriendsInvite === 'undefined') return;
-    dmFollows.replaceChildren();
-    const options = FriendsInvite.buildFollowOptions(
+    if (typeof pilotID === 'undefined' || typeof FriendsInvite === 'undefined') return;
+    dmAllOptions = FriendsInvite.buildFollowOptions(
       pilotID.followList || [],
       pilotID.followProfiles,
       DuelCrypto.npubEncode
     );
-    for (const item of options.slice(0, 200)) {
-      const opt = document.createElement('option');
-      opt.value = item.npub;
-      opt.label = item.label;
-      opt.textContent = item.label;
-      dmFollows.appendChild(opt);
-    }
+    if (dmTarget && document.activeElement === dmTarget) renderDmSuggestions(true);
   }
 
   function syncSocialControls() {
@@ -142,8 +178,10 @@ const nostrArena = (() => {
       const showDm = hosting && !publicBox.checked && !!pending && !pending.isPublic && !!link?.value && signedIn;
       dmBox.hidden = !showDm;
       if (!showDm) {
+        dmSelectedNpub = '';
         if (dmTarget) dmTarget.value = '';
         if (dmStatus) dmStatus.textContent = '';
+        closeDmSuggestions();
       } else {
         syncFollowDatalist();
         pilotID.loadFollowProfiles?.();
@@ -1148,6 +1186,32 @@ const nostrArena = (() => {
       updatePanel();
     };
     if (showHostBox) showHostBox.onchange = () => syncSocialControls();
+    if (dmTarget) {
+      dmTarget.addEventListener('focus', () => renderDmSuggestions(true));
+      dmTarget.addEventListener('input', () => {
+        dmSelectedNpub = '';
+        dmActiveIdx = -1;
+        renderDmSuggestions(true);
+      });
+      dmTarget.addEventListener('blur', () => setTimeout(closeDmSuggestions, 120));
+      dmTarget.addEventListener('keydown', e => {
+        if (!dmSuggestions || dmSuggestions.hidden) return;
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          dmActiveIdx = (dmActiveIdx + 1) % dmVisibleOptions.length;
+          renderDmSuggestions(true);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          dmActiveIdx = (dmActiveIdx <= 0 ? dmVisibleOptions.length - 1 : dmActiveIdx - 1);
+          renderDmSuggestions(true);
+        } else if (e.key === 'Enter' && dmActiveIdx >= 0 && dmVisibleOptions[dmActiveIdx]) {
+          e.preventDefault();
+          selectDmOption(dmVisibleOptions[dmActiveIdx]);
+        } else if (e.key === 'Escape') {
+          closeDmSuggestions();
+        }
+      });
+    }
     if (dmSend && dmTarget && dmStatus) {
       dmSend.onclick = async () => {
         if (dmSending || !pending || pending.isPublic || !link?.value) return;
@@ -1157,13 +1221,15 @@ const nostrArena = (() => {
         dmStatus.textContent = tr.dmSending || 'Sending encrypted invite…';
         try {
           const res = await pilotID.sendDirectInvite({
-            recipientRaw: dmTarget.value,
+            recipientRaw: dmSelectedNpub || dmTarget.value,
             inviteUrl: link.value,
             mode: pending.mode,
             max: pending.max
           });
           if (res.ok) {
+            dmSelectedNpub = '';
             dmTarget.value = '';
+            closeDmSuggestions();
             dmStatus.textContent = tr.dmSent || 'Encrypted Nostr invite sent.';
           } else {
             const map = {

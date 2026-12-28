@@ -86,6 +86,8 @@ const followOpts = FriendsInvite.buildFollowOptions(
 assert.equal(followOpts.length, 1, 'Unnamed follows do not flood the datalist with raw npubs');
 assert.equal(followOpts[0].name, 'Red Baron');
 assert.equal(followOpts[0].npub, friendNpub);
+assert.equal(FriendsInvite.filterFollowOptions(followOpts, 'red').length, 1);
+assert.equal(FriendsInvite.filterFollowOptions(followOpts, 'nomatch').length, 0);
 
 // 3. kind: 10050 DM relay list parsing
 const dmRelaysEv = DuelCrypto.finalizeEvent({
