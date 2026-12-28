@@ -1060,10 +1060,10 @@ class Aircraft {
     this.pos.addScaledVector(this.vel, dt);
     if (checkFlakContact(this, dt)) return;
 
-    // Expanded arena soft boundary (turn back gently if > 6800m from center)
+    // Expanded arena soft boundary (turn back gently if > 11500m from center)
     const distCenter = Math.hypot(this.pos.x, this.pos.z);
-    if (distCenter > 6800) {
-      const pull = (distCenter - 6800) * 0.02;
+    if (distCenter > 11500) {
+      const pull = (distCenter - 11500) * 0.02;
       this.pos.x -= (this.pos.x / distCenter) * pull;
       this.pos.z -= (this.pos.z / distCenter) * pull;
     }
