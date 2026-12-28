@@ -1,6 +1,12 @@
 name: CI
 
 on:
+  workflow_dispatch:
+    inputs:
+      long_soak:
+        description: Run the 15-minute FFA memory and performance test
+        type: boolean
+        default: false
   push:
     branches: [main, develop]
   pull_request:
@@ -74,9 +80,9 @@ jobs:
           CHROMIUM="$CHROME" node tests/combat-scenarios.cjs
 
   ffa-soak:
-    name: Live FFA Soak Test (3:30 min)
+    name: Live FFA Soak Test (${{ inputs.long_soak && '15 min' || '3:30 min' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: ${{ inputs.long_soak && 20 || 8 }}
 
     steps:
       - name: Checkout repository
@@ -87,8 +93,10 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Run 3:30 min live solo FFA playtest in Chromium
+      - name: Run live solo FFA playtest in Chromium
+        env:
+          SOAK_SECONDS: ${{ inputs.long_soak && 900 || 210 }}
         run: |
           CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           echo "Using browser: $CHROME"
-          CHROMIUM="$CHROME" node tests/ffa-soak.cjs --seconds=210
+          CHROMIUM="$CHROME" node tests/ffa-soak.cjs --seconds="$SOAK_SECONDS"

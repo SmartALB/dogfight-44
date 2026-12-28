@@ -338,6 +338,7 @@ function createWorld() {
     );
   };
   const terrain = new THREE.Mesh(geo, [landMat, new THREE.MeshBasicMaterial({ color: 0x32688a })]);
+  terrain.name = 'terrain';
   scene.add(terrain);
 
   // Build Classic WWII Airfields (Runways, Quonset Hangars, Control Towers, Fuel Tanks)
@@ -515,6 +516,7 @@ function createWorld() {
     const bg = new THREE.Group();
     bg.position.set((left + right) / 2, 7, bz);
     const deck = new THREE.Mesh(new THREE.BoxGeometry(span, 2.5, 18), roadMat);
+    deck.name = 'bridge-deck';
     bg.add(deck);
     for (const s of [-8.5, 8.5]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(span, 8, 1.5), bridgeMat);
@@ -556,6 +558,7 @@ function createWorld() {
     spire.position.set(v.x, vy + 24, v.z);
     scene.add(spire);
     const church = new THREE.Mesh(new THREE.BoxGeometry(10, 18, 16), wallMat);
+    church.name = 'village-building';
     church.position.set(v.x, vy + 7, v.z);
     scene.add(church);
     for (let h = 0; h < 9; h++) {
@@ -565,6 +568,7 @@ function createWorld() {
       const hz = v.z + Math.sin(ang) * dist;
       const hy = groundAt(hx, hz);
       const box = new THREE.Mesh(new THREE.BoxGeometry(11, 10, 14), wallMat);
+      box.name = 'village-building';
       box.position.set(hx, hy + 3, hz);
       box.rotation.y = ang;
       scene.add(box);

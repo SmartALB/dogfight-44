@@ -377,7 +377,21 @@ const { pathToFileURL } = require('node:url');
         check(Array.isArray(easterEggFlags) && easterEggFlags.length === 3, 'three Easter-egg flags should exist');
         const ids = easterEggFlags.map(f => f.id).sort();
         check(ids.join(',') === 'bitcoin,madeira,nostr', 'flags should be bitcoin, madeira, nostr');
+        updateEasterEggFlags(0);
+        const waves = easterEggFlags.map(f => f.geo.attributes.position.array.slice());
         updateEasterEggFlags(2.5);
+        easterEggFlags.forEach((f, index) => {
+          const mesh = scene.children.flatMap(group => group.children).find(child => child.geometry === f.geo);
+          check(mesh?.visible && mesh.parent.visible && mesh.material.visible, f.id + ' flag hidden');
+          const pos = f.geo.attributes.position;
+          let motion = 0;
+          for (let i = 0; i < pos.count; i++) {
+            const delta = Math.abs(pos.getZ(i) - waves[index][3 * i + 2]);
+            if (pos.getX(i) <= 0.5) check(delta === 0, f.id + ' flag detached from mast');
+            motion = Math.max(motion, delta);
+          }
+          check(motion > 0.1, f.id + ' flag frozen');
+        });
         results.push('easter-egg-flags');
       }
 
@@ -477,6 +491,8 @@ const { pathToFileURL } = require('node:url');
       return results;
     })()`);
 
+    const arena = await evaluate(`(${require('./arena-regression.cjs')})()`);
+    console.log('PASS: arena flight, practice, radar and impacts', arena);
     assert.deepEqual(exceptions, [], 'uncaught browser runtime exceptions during combat scenarios');
     console.log('PASS: specialized browser combat scenarios:', report.join(', '));
   } finally {
