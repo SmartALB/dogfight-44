@@ -52,10 +52,26 @@ node tests/combat-scenarios.cjs   # Includes the aircraft/airfield matrix, radar
 node tests/ffa-soak.cjs --seconds=900
 ```
 
-Regular CI runs 210 seconds of FFA. For the extended run, select **Actions → CI →
-Run workflow → long_soak**. The 15-minute run compares early and late median
-frame rates and JS heap samples. Three.js geometry and texture counts are
-diagnostic, not measurements of GPU memory.
+Regular CI runs 300 seconds of live FFA with 12 aircraft: normal combat, pursuit,
+low flight, camera changes and weapons stress (60 seconds each). After a death,
+the pilot cycles aircraft using the FFA new-battle button. For three cycles,
+select **Actions → CI → Run workflow → long_soak**. The 15-minute run also
+compares early and late median frame rates and JS heap samples.
+
+```bash
+node tests/ffa-soak.cjs --software              # SwiftShader as in CI
+node tests/ffa-soak.cjs --gpu                   # local hardware benchmark
+node tests/ffa-soak.cjs --software --seed=12345 # replay a random stream
+```
+
+CI keeps the `ffa-report` artifact for seven days. Locally the test prints the
+report directory (`FFA_ARTIFACT_DIR` overrides it). `report.json` includes the
+seed, revision, renderer, performance samples, phase counts and combat stats.
+On failure the harness also tries to save a screenshot and the last ten seconds
+of flight and inputs. A seed fixes the random stream, not frame timing or
+asynchronous events; live runs are not exact replays. The 1% low is the inverse
+of the mean of the slowest 1% of frame intervals. Geometry and texture counts
+are diagnostic, not measurements of GPU memory.
 
 - Keep `index.html` compatible with both **GitHub Pages** and offline `file://` (no ES module imports required).
 - Keep all UI strings localized in both **German (`de`)** and **English (`en`)** in `js/i18n.js`.
