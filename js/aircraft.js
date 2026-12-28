@@ -70,6 +70,7 @@ class Aircraft {
     this.idleCutTimer = 0;
     this.propSpinRate = 30;
     this.onGround = false;
+    this.takeoffBlend = 1;
     this.repairing = false;
     this.serviceProgress = 0;
     this.repairDoneTimer = 0;
@@ -141,6 +142,7 @@ class Aircraft {
     this.quat.setFromEuler(new THREE.Euler(0, headingRad, 0, 'YXZ'));
     _fwd.set(0, 0, -1).applyQuaternion(this.quat);
     this.onGround = !!onRunway;
+    this.takeoffBlend = 1;
     this.gearDown = !!(onRunway || this.spec.fixedGear);
     this.gearProgress = this.gearDown ? 1 : 0;
     this.syncGearVisual();
@@ -417,6 +419,10 @@ class Aircraft {
     return this.spec.stallSpeed * (this.flaps ? 0.84 : 1) / Math.sqrt(lift);
   }
 
+  get runwayThrust() {
+    return this.spec.thrust * (this.spec.jet ? 0.165 : 0.18);
+  }
+
   get rotationSpeed() {
     return this.stallReference * (this.flaps ? 1.12 : 1.05);
   }
@@ -596,7 +602,7 @@ class Aircraft {
 
       // Longer rolls for fast, heavy aircraft. Keep room for braking on the 540 m strip.
       const effThr = this.effThrottle * power;
-      const thrustAcc = s.thrust * (s.jet ? 0.165 : 0.18) * effThr;
+      const thrustAcc = this.runwayThrust * effThr;
       const aeroDrag = (s.dragCoeff + (this.flaps ? 0.00055 : 0)) * this.speed * this.speed * 0.65;
       const rollingDrag = this.gearLocked ? 0.85 : 7.5;
       const braking = !power || (!this.wep && this.throttle <= 0.04);
@@ -648,6 +654,7 @@ class Aircraft {
       // Active pilot rotation liftoff (pull back on stick past Vr; only auto-lifts at extreme overspeed)
       if (!braking && this.gearLocked && this.speed >= takeoffSpd && (this.inPitch > 0.12 || this.speed >= takeoffSpd * 1.65)) {
         this.onGround = false;
+        this.takeoffBlend = 0;
         airfieldEvent(this, 'launches');
         if (this.airfieldPlan) this.airfieldPlan.phase = 'climb';
         this.repairing = false;
@@ -917,8 +924,26 @@ class Aircraft {
       }
       climbGravity = Math.min(thrustAccel, steepCut + climbTrim) - jetZoomKeep;
     }
+    // Fade arcade acceleration above cruise. At rated speed, full power
+    // balances clean drag; thin air must not give unlimited excess thrust.
+    // Keep WEP and altitude bonuses modest at the top end, and leave
+    // gravity free to accelerate the aircraft past maxSpeed in a dive.
+    const ratedDrag = s.dragCoeff * s.maxSpeed * s.maxSpeed * altDensity;
+    const topPower = this.effThrottle * altPowerFactor;
+    const ratedThrust = ratedDrag * power * (topPower - 0.6 * Math.max(0, topPower - 1));
+    const availableThrust = thrustAccel - climbGravity;
+    let forwardThrust = availableThrust - fast * Math.max(0, availableThrust - ratedThrust);
+    // Carry runway thrust through rotation, then ease in the airborne
+    // acceleration (including climb assist) without masking drag or gravity.
+    if (this.takeoffBlend < 1) {
+      // Allow for the extra drag of extended gear and the initial climb.
+      const launchThrust = 1.35 * this.runwayThrust * this.effThrottle * power;
+      const t = this.takeoffBlend;
+      forwardThrust -= Math.max(0, forwardThrust - launchThrust) * (1 - t * t * (3 - 2 * t));
+      this.takeoffBlend = Math.min(1, t + dt / 12);
+    }
     const acc = _v1.set(0, -9.81 * diveBoost, 0); // Gravity (real energy trade: climb loses speed, dive gains speed!)
-    acc.addScaledVector(_fwd, thrustAccel - dragAccel - climbGravity);
+    acc.addScaledVector(_fwd, forwardThrust - dragAccel);
     acc.addScaledVector(_up, liftAccel);
     acc.addScaledVector(_right, sideAccel);
 
