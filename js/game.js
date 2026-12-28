@@ -1007,8 +1007,18 @@ for (const [id, step] of [['plane-prev', -1], ['plane-next', 1]]) {
 
 function updateHangarBrief() {
   const tr = L().hangar;
+  const full = L();
   const mode = document.getElementById('opt-mode');
-  document.getElementById('mission-brief').textContent = tr.briefs[mode.value] || '';
+  const aiDiffSel = document.getElementById('opt-ai-diff');
+  const isDuel = mode.value === 'duel';
+  if (aiDiffSel?.options[3]) {
+    aiDiffSel.options[3].textContent = isDuel ? full.aiLegendRanked : full.aiLegend;
+  }
+  const baseBrief = tr.briefs[mode.value] || '';
+  const duelNote = isDuel
+    ? ` ${(aiDiffSel ? aiDiffSel.value : aiDifficulty) === 'legend' ? full.duelRankedActive : full.duelRankedHint}`
+    : '';
+  document.getElementById('mission-brief').textContent = baseBrief + duelNote;
   document.getElementById('launch-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
   document.getElementById('arena-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
   const runway = mode.value === 'arena' || (mode.value !== 'flight' && document.getElementById('opt-runway-start').checked);
@@ -1411,7 +1421,7 @@ function applyLanguage(lang) {
     aiDiffSel.options[0].textContent = tr.aiRookie;
     aiDiffSel.options[1].textContent = tr.aiVeteran;
     aiDiffSel.options[2].textContent = tr.aiAce;
-    aiDiffSel.options[3].textContent = tr.aiLegend;
+    aiDiffSel.options[3].textContent = modeSel.value === 'duel' ? tr.aiLegendRanked : tr.aiLegend;
     aiDiffSel.value = aiDifficulty;
   }
 
@@ -1670,6 +1680,7 @@ if (aiDiffInit) {
   aiDiffInit.addEventListener('change', () => {
     aiDifficulty = aiDiffInit.value || 'veteran';
     try { localStorage.setItem('dogfight44_ai_diff', aiDifficulty); } catch (_) {}
+    updateHangarBrief();
   });
 }
 const botsInit = document.getElementById('opt-bots');
