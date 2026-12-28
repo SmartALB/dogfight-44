@@ -1500,11 +1500,15 @@ class Aircraft {
     const sideOf = (e) => (typeof displaySide === 'function' ? displaySide(e) : e.side);
     if (attacker && attacker.isFlak) {
       addKillFeed(`${attacker.callsign} 💥 ${this.callsign} · ${L().causes.flak}`, sideOf(attacker));
-    } else if (attacker && !isHostile(attacker, this)) {
-      // Friendly Fire teamkill — no kill credit & no Bitcoin kill-mining!
-      addKillFeed(`${attacker.callsign} ⚠ ${L().friendlyFireTag} · ${this.callsign}`, 'axis');
+    } else if (attacker && (!isHostile(attacker, this) ||
+        (gameMode === 'flight' && arenaFlight.active && !arenaFlight.squadTraining() && arenaFlight.sameSquad(attacker, this)))) {
+      // One penalty even if the victim is both a teammate and a squadmate.
+      const cost = attacker === playerPlane && attacker !== this ? logbook.penalizeTeamKill() : 0;
+      addKillFeed(`${attacker.callsign} ⚠ ${L().friendlyFireTag} · ${this.callsign}${cost ? ` · −${cost} ★` : ''}`, 'axis');
     } else if (attacker && isHostile(attacker, this)) {
       attacker.kills++;
+      // Capture the roster at the kill, before another pilot can join or leave.
+      if (attacker === playerPlane && gameMode === 'flight') logbook.sample(attacker, 0);
       if (typeof attacker.syncVictoryMarks === 'function') attacker.syncVictoryMarks();
       if (gameMode === 'team') {
         if (attacker.side === 'allied') scores.allied++;

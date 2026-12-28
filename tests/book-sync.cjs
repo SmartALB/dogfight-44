@@ -38,11 +38,12 @@ function browser() {
   } };
 }
 const fleet = { spitfire: {}, corsair: {} };
-function fly(book, seconds, ranked = true, lost = false) {
+function fly(book, seconds, ranked = true, lost = false, teamKill = false) {
   const plane = { spec: { id: 'spitfire' }, alive: true, onGround: false, kills: 0 };
   book.begin(plane, { ranked });
   plane.kills++;
   book.sample(plane, seconds);
+  if (teamKill) book.penalizeTeamKill();
   book.finish(plane, lost);
 }
 (async () => {
@@ -76,8 +77,15 @@ function fly(book, seconds, ranked = true, lost = false) {
   assert.equal(a.snapshot().recent.length, 3);
   assert.equal(guest.summary().totals.seconds, 25);
   assert.equal(createBook(first, fleet, 'f'.repeat(64)).summary().totals.sorties, 0);
+  fly(a, 0, true, false, true);
+  await run(a);
+  await run(b);
+  assert.equal(b.summary().totals.rankTeamKills, 1);
+  assert.equal(b.summary().balance, -2);
+  assert.equal(b.summary().killsToNext, 3);
   const restored = createBook(second, fleet, owner);
   assert.equal(restored.snapshot().totals.seconds, 325);
+  assert.equal(restored.summary().penalty, 5);
   offline = true;
   await assert.rejects(run(restored), /Publish/);
   assert.equal(restored.snapshot().totals.seconds, 325);

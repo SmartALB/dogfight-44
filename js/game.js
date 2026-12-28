@@ -47,15 +47,16 @@ function pilotBookChanged() {
 }
 window.addEventListener('pilot-change', pilotBookChanged);
 function isRankedSortie() {
-  return (gameMode === 'flight' && typeof arenaFlight !== 'undefined' && arenaFlight.active) ||
+  return (gameMode === 'flight' && typeof arenaFlight !== 'undefined' && arenaFlight.active && !arenaFlight.squadTraining()) ||
     (gameMode === 'duel' && aiDifficulty === 'legend');
 }
 function finishSortie(lost = false) {
+  rankHud.hidden = true;
   logbook.finish(playerPlane, lost);
   if (pendingBookChange) pilotBookChanged();
 }
 function showLogbook() {
-  const { totals: t, rank, rankScore, favorite, next, recent, temporary, failed } = logbook.summary();
+  const { totals: t, rank, rankScore, balance, penalty, favorite, next, killsToNext, recent, temporary, failed } = logbook.summary();
   const tr = L().hangar;
   const el = bookEl;
   const duration = seconds => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
@@ -64,9 +65,10 @@ function showLogbook() {
   el('progress').max = next || 1;
   el('progress').value = next ? rankScore : 1;
   el('progress').setAttribute('aria-label', tr.bookStats[3]);
-  el('next').textContent = next ? tr.bookNext.replace('{kills}', Math.max(0, next - rankScore))
+  el('next').textContent = next ? tr.bookNext.replace('{kills}', killsToNext)
     .replace('{rank}', tr.bookRanks[rank + 1]) : tr.bookTop;
-  const rankStat = t.rankLosses ? `${rankScore} (${t.rankKills}−${t.rankLosses})` : `${rankScore}`;
+  const rankStat = t.rankLosses || penalty
+    ? `${balance} (${t.rankKills}−${t.rankLosses}${penalty ? `−${penalty}` : ''})` : `${balance}`;
   const values = [duration(t.seconds), t.sorties, t.kills, rankStat, t.losses,
     t.losses ? (t.kills / t.losses).toFixed(2) : '—', t.landings, AIRCRAFT_SPECS[favorite]?.name || '—'];
   const node = (tag, text) => {
@@ -496,7 +498,7 @@ function respawnPlayer() {
     selectedSpecId = playerPlane.spec.id;
     updateScoreUI();
   } else spawnPlaneInArena(playerPlane);
-  logbook.begin(playerPlane, { ranked: isRankedSortie() });
+  logbook.begin(playerPlane, { ranked: isRankedSortie });
   syncRespawnPlanePicker(false);
   blackoutLevel = 0;
   resetMouseInputs();
@@ -518,6 +520,7 @@ function openHangar() {
   const rank = logbook.summary().rank;
   if (rank > lastRank) bookButton.textContent = `★ ${L().hangar.bookRanks[rank]}`;
   else if (rank < lastRank) bookButton.textContent = `↓ ${L().hangar.bookRanks[rank]}`;
+  else bookButton.textContent = L().hangar.bookTitle;
   if (gameMode === 'flight') flight.stop();
   document.getElementById('arena-notices').replaceChildren();
   gameActive = false;

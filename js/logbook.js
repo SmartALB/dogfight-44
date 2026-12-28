@@ -8,7 +8,8 @@ function createLogbook(browser, fleet, owner = '') {
   const consent = key + '_enabled';
   const thresholds = [0, 1, 5, 15, 35, 75, 150, 300, 500];
   const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
-  const totals = { sorties: 0, kills: 0, rankKills: 0, rankLosses: 0, losses: 0, landings: 0, seconds: 0 };
+  const totals = { sorties: 0, kills: 0, rankKills: 0, rankLosses: 0, rankTeamKills: 0, losses: 0, landings: 0, seconds: 0 };
+  const teamKillCost = 5;
   const aircraft = Object.create(null);
   let recent = [], current, currentRanked = false, previousKills, airborne, unsaved = 0, temporary = true;
   let loaded = false, failed = false;
@@ -122,7 +123,8 @@ function createLogbook(browser, fleet, owner = '') {
   function begin(plane, opts = {}) {
     const id = plane.spec.id;
     current = { id, date: Date.now(), seconds: 0, kills: 0 };
-    currentRanked = !!opts?.ranked;
+    // Arena membership can change between scoring events in the same sortie.
+    currentRanked = opts?.ranked ?? false;
     recent.unshift(current);
     recent.length = Math.min(8, recent.length);
     totals.sorties++;
@@ -132,11 +134,14 @@ function createLogbook(browser, fleet, owner = '') {
     airborne = !plane.onGround;
     save();
   }
+  function ranked() {
+    return typeof currentRanked === 'function' ? currentRanked() : currentRanked;
+  }
   function sample(plane, dt) {
     if (!current) return;
     const gained = Math.max(0, plane.kills - previousKills);
     totals.kills += gained;
-    if (currentRanked) totals.rankKills += gained;
+    if (gained && ranked()) totals.rankKills += gained;
     current.kills += gained;
     previousKills = plane.kills;
     if (plane.alive && !plane.onGround) {
@@ -150,12 +155,18 @@ function createLogbook(browser, fleet, owner = '') {
     unsaved += dt;
     if (unsaved >= 15) save();
   }
+  function penalizeTeamKill() {
+    if (!current || !ranked()) return 0;
+    totals.rankTeamKills++;
+    save();
+    return teamKillCost;
+  }
   function finish(plane, lost = false) {
     if (!current) return;
     sample(plane, 0);
     if (lost) {
       totals.losses++;
-      if (currentRanked) totals.rankLosses++;
+      if (ranked()) totals.rankLosses++;
     }
     save();
     current = null;
@@ -163,14 +174,19 @@ function createLogbook(browser, fleet, owner = '') {
   }
   function summary() {
     const data = snapshot();
-    const rankScore = Math.max(0, data.totals.rankKills - data.totals.rankLosses);
+    const penalty = data.totals.rankTeamKills * teamKillCost;
+    const balance = data.totals.rankKills - data.totals.rankLosses - penalty;
+    const rankScore = Math.max(0, balance);
     const rank = thresholds.findLastIndex(minScore => rankScore >= minScore);
     const aircraft = data.aircraft;
     const favorite = Object.keys(aircraft).filter(id => aircraft[id])
       .sort((a, b) => aircraft[b] - aircraft[a])[0];
-    return { ...data, rank, rankScore, favorite, temporary, failed, next: thresholds[rank + 1] };
+    const next = thresholds[rank + 1];
+    const killsToNext = next === undefined ? 0 : next - balance;
+    return { ...data, rank, rankScore, balance, penalty, favorite, temporary, failed, next, killsToNext };
   }
-  return { begin, sample, finish, save, persist, clear, summary, snapshot, owner, local, merge, permitted, cached, validBookData,
+  return { begin, sample, finish, penalizeTeamKill, save, persist, clear, summary, snapshot, owner, local, merge, permitted, cached, validBookData,
+    get rankBalance() { return totals.rankKills - totals.rankLosses - totals.rankTeamKills * teamKillCost; },
     get device() { return device; }, get active() { return !!current; } };
 }
 
@@ -179,6 +195,7 @@ function validBookData(data) {
   return ['sorties','kills','losses','landings','seconds'].every(k => count(data?.totals?.[k])) &&
     (data.totals.rankKills === undefined || count(data.totals.rankKills)) &&
     (data.totals.rankLosses === undefined || count(data.totals.rankLosses)) &&
+    (data.totals.rankTeamKills === undefined || count(data.totals.rankTeamKills)) &&
     data.aircraft && typeof data.aircraft === 'object' && !Array.isArray(data.aircraft) &&
     Object.values(data.aircraft).every(count) && Array.isArray(data.recent) && data.recent.length <= 8 &&
     data.recent.every(r => typeof r?.id === 'string' && Number.isSafeInteger(r.date) &&
