@@ -1391,7 +1391,7 @@ function taperWingGeo(geo, spanLimit = 0) {
   }
 }
 
-function createExtrudedWingMesh(shape, thickness, topMat, bottomMat) {
+function createExtrudedWingMesh(shape, thickness, topMat, bottomMat, spanLimit = 0) {
   if (!bottomMat || bottomMat === topMat) {
     const geo = new THREE.ExtrudeGeometry(shape, {
       depth: thickness * 0.68,
@@ -1402,7 +1402,7 @@ function createExtrudedWingMesh(shape, thickness, topMat, bottomMat) {
     });
     geo.translate(0, 0, -thickness * 0.34);
     geo.rotateX(-Math.PI / 2);
-    taperWingGeo(geo);
+    taperWingGeo(geo, spanLimit);
     return new THREE.Mesh(geo, topMat);
   }
   // True WWII two-tone wing: camouflaged upper skin + lighter underside skin
@@ -1416,7 +1416,7 @@ function createExtrudedWingMesh(shape, thickness, topMat, bottomMat) {
   });
   topGeo.rotateX(-Math.PI / 2);
   topGeo.translate(0, 0.004, 0);
-  taperWingGeo(topGeo);
+  taperWingGeo(topGeo, spanLimit);
   grp.add(new THREE.Mesh(topGeo, topMat));
 
   const botGeo = new THREE.ExtrudeGeometry(shape, {
@@ -1428,7 +1428,7 @@ function createExtrudedWingMesh(shape, thickness, topMat, bottomMat) {
   });
   botGeo.rotateX(-Math.PI / 2);
   botGeo.translate(0, -thickness * 0.34, 0);
-  taperWingGeo(botGeo);
+  taperWingGeo(botGeo, spanLimit);
   grp.add(new THREE.Mesh(botGeo, bottomMat));
   return grp;
 }
@@ -1487,6 +1487,123 @@ function createVerticalFinMesh(height, rootChord, tipChord, sweep, mat) {
   geo.translate(0, 0, -0.05);
   geo.rotateY(-Math.PI / 2);
   return new THREE.Mesh(geo, mat);
+}
+
+function createVerticalFinAssembly(height, rootChord, tipChord, sweep, mat) {
+  const group = new THREE.Group();
+  const hingeX = rootChord * 0.58;
+  const gap = 0.014;
+
+  // Fixed forward vertical stabilizer
+  const finSh = new THREE.Shape();
+  finSh.moveTo(0, 0);
+  finSh.lineTo(hingeX - gap, 0);
+  finSh.lineTo(hingeX - gap, height * 0.985);
+  finSh.lineTo(sweep + tipChord * 0.35, height);
+  finSh.quadraticCurveTo(sweep, height * 0.94, 0, 0);
+  const finGeo = new THREE.ExtrudeGeometry(finSh, {
+    depth: 0.10,
+    bevelEnabled: true,
+    bevelThickness: 0.024,
+    bevelSize: 0.022,
+    bevelSegments: 2
+  });
+  finGeo.translate(0, 0, -0.05);
+  finGeo.rotateY(-Math.PI / 2);
+  group.add(new THREE.Mesh(finGeo, mat));
+
+  // Hinged rudder pivoted at Z = hingeX (rotates around Y)
+  const rudder = new THREE.Group();
+  rudder.position.set(0, 0, hingeX);
+  const rudChord = rootChord - hingeX;
+  const rudTopX = rootChord * 0.96 - hingeX;
+  const rudSh = new THREE.Shape();
+  rudSh.moveTo(gap, 0.02);
+  rudSh.lineTo(rudChord, 0.02);
+  rudSh.lineTo(rudTopX, height * 0.86);
+  rudSh.quadraticCurveTo(rootChord * 0.84 - hingeX, height, gap, height * 0.98);
+  rudSh.closePath();
+  const rudGeo = new THREE.ExtrudeGeometry(rudSh, {
+    depth: 0.088,
+    bevelEnabled: true,
+    bevelThickness: 0.020,
+    bevelSize: 0.018,
+    bevelSegments: 2
+  });
+  rudGeo.translate(0, 0, -0.044);
+  rudGeo.rotateY(-Math.PI / 2);
+  rudder.add(new THREE.Mesh(rudGeo, mat));
+  group.add(rudder);
+
+  return { group, rudder };
+}
+
+// Wing outlines run root -> tip -> root. Sample exactly as ExtrudeGeometry
+// does, so the moving edge follows even the Spitfire's curved planform.
+function trailingEdgeAt(points, s, x) {
+  for (let i = points.length - 1; i > 0; i--) {
+    const a = points[i], b = points[i - 1];
+    if (s * a.x <= x && x < s * b.x) {
+      return a.clone().lerp(b, (s * x - a.x) / (b.x - a.x));
+    }
+  }
+  throw new RangeError(`Control surface outside wing at ${x}`);
+}
+
+function mountWingSurface(parent, s, inner, outer, mesh, y) {
+  const mount = new THREE.Group();
+  mount.position.set(inner.x, y, -inner.y);
+  mount.rotation.y = Math.atan2(s * (outer.y - inner.y), Math.abs(outer.x - inner.x));
+
+  // Keep the mesh in wing coordinates at rest; rotate only about the hinge.
+  const pivot = new THREE.Group();
+  mesh.rotation.y = -mount.rotation.y;
+  mesh.position.set(-inner.x, 0, inner.y).applyQuaternion(mesh.quaternion);
+  pivot.add(mesh);
+  mount.add(pivot);
+  parent.add(mount);
+  return pivot;
+}
+
+function createWingWithAileron(shape, s, x0, x1, thickness, top, bottom, controls) {
+  const points = shape.getPoints();
+  const inner = trailingEdgeAt(points, s, x0);
+  const outer = trailingEdgeAt(points, s, x1);
+  const h0 = inner.clone(), h1 = outer.clone();
+  h0.y += 0.32;
+  h1.y += 0.24;
+  // Leave room for the bevels on both edges of the cut.
+  const gap = 0.09;
+  const cut0 = trailingEdgeAt(points, s, x0 - gap);
+  const cut1 = trailingEdgeAt(points, s, x1 + gap);
+  const tip = points.findIndex(p => s * p.x > x1 + gap);
+  const before = points.filter((p, i) => i <= tip || s * p.x > x1 + gap);
+  const after = points.filter((p, i) => i > tip && s * p.x < x0 - gap);
+  const edge = points.filter((p, i) => i > tip && s * p.x > x0 && s * p.x < x1);
+  const fixed = new THREE.Shape([...before, cut1,
+    new THREE.Vector2(cut1.x, h1.y + gap), new THREE.Vector2(cut0.x, h0.y + gap),
+    cut0, ...after]);
+  const moving = new THREE.Shape([h0, h1, outer, ...edge, inner]);
+  const span = Math.max(...points.map(p => s * p.x));
+  const wing = createExtrudedWingMesh(fixed, thickness, top, bottom, span);
+  const mesh = createExtrudedWingMesh(moving, thickness, top, bottom, span);
+  const pivot = mountWingSurface(wing, s, h0, h1, mesh, 0);
+  controls.ailerons.push({ pivot, side: s });
+  return wing;
+}
+
+function createSplitFlap(wing, shape, s, x0, x1, thickness, mat) {
+  const points = shape.getPoints();
+  const inner = trailingEdgeAt(points, s, x0);
+  const outer = trailingEdgeAt(points, s, x1);
+  const h0 = inner.clone(), h1 = outer.clone();
+  h0.y += 0.34;
+  h1.y += 0.30;
+  const flap = new THREE.Shape([h0, h1, outer, inner]);
+  const geo = new THREE.ExtrudeGeometry(flap, { depth: 0.028, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, mat);
+  return mountWingSurface(wing, s, h0, h1, mesh, -thickness * 0.48);
 }
 
 function buildPropellerAssembly(radius, bladeCount, darkMat, yellowTipMat) {
@@ -1650,11 +1767,95 @@ function getAircraftGunOffsets(s, isCannon) {
       : [-2.6, 2.6]))))));
 }
 
+// Shared by the hangar and all jets. Only the materials vary per engine.
+let jetExhaustAssets;
+function getJetExhaustAssets() {
+  if (jetExhaustAssets) return jetExhaustAssets;
+  const disc = document.createElement('canvas');
+  disc.width = disc.height = 64;
+  const ctx = disc.getContext('2d');
+  const glow = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  glow.addColorStop(0, '#552414');
+  glow.addColorStop(0.52, '#fff0bd');
+  glow.addColorStop(0.78, '#cf6332');
+  glow.addColorStop(1, '#211818');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 64, 64);
+  const nozzleMap = new THREE.CanvasTexture(disc);
+  nozzleMap.colorSpace = THREE.SRGBColorSpace;
+
+  const strip = document.createElement('canvas');
+  strip.width = 4;
+  strip.height = 64;
+  const paint = strip.getContext('2d');
+  const fade = paint.createLinearGradient(0, 64, 0, 0);
+  fade.addColorStop(0, 'rgba(255,255,255,1)');
+  fade.addColorStop(0.4, 'rgba(255,255,255,0.44)');
+  fade.addColorStop(1, 'rgba(255,255,255,0)');
+  paint.fillStyle = fade;
+  paint.fillRect(0, 0, 4, 64);
+  // UV v=0 at the nozzle, v=1 aft. No cap at the transparent end.
+  const plume = new THREE.CylinderGeometry(0.09, 1, 1, 16, 1, true);
+  plume.translate(0, 0.5, 0);
+  plume.rotateX(Math.PI / 2);
+  jetExhaustAssets = {
+    disc: new THREE.CircleGeometry(1, 24), nozzleMap,
+    plume, fadeMap: new THREE.CanvasTexture(strip)
+  };
+  return jetExhaustAssets;
+}
+
+function createJetExhaust(pod, outlet, key) {
+  const assets = getJetExhaustAssets();
+  const nozzle = new THREE.Mesh(assets.disc, new THREE.MeshBasicMaterial({ map: assets.nozzleMap }));
+  nozzle.position.z = outlet.y - 0.012;
+  nozzle.scale.setScalar(outlet.x);
+  pod.add(nozzle);
+  const layer = color => {
+    const mesh = new THREE.Mesh(assets.plume, new THREE.MeshBasicMaterial({
+      color, map: assets.fadeMap, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending
+    }));
+    mesh.position.z = outlet.y;
+    pod.add(mesh);
+    return mesh;
+  };
+  const jet = { key, nozzle, core: layer(0xffcb70), outer: layer(0xff7722), phase: pod.id };
+  updateJetExhaust(jet, 0, 1, 0);
+  return jet;
+}
+
+function updateJetExhaust(jet, throttle, health, dt) {
+  const { nozzle, core, outer } = jet;
+  if (health <= 0) {
+    nozzle.material.color.setHex(0x161616);
+    core.visible = outer.visible = false;
+    return;
+  }
+  // effThrottle already includes spool-up and WEP. Keep the exhaust short:
+  // these turbojets have no afterburner, even at emergency power.
+  const power = Math.max(0, throttle) * health;
+  const heat = Math.min(1, power / 1.25);
+  nozzle.material.color.setRGB(0.12 + 0.88 * heat, 0.008 + 0.36 * heat * heat, 0.003 + 0.06 * heat);
+  const strength = THREE.MathUtils.smoothstep(power, 0.08, 1.3);
+  core.visible = outer.visible = strength > 0;
+  if (!core.visible) return;
+  jet.phase += dt;
+  const flicker = 1 + 0.045 * Math.sin(jet.phase * 71) + 0.025 * Math.sin(jet.phase * 113);
+  const length = (0.12 + 0.83 * strength * strength) * flicker;
+  const radius = nozzle.scale.x * (0.48 + 0.46 * strength);
+  core.scale.set(radius * 0.62, radius * 0.62, length * 0.65);
+  outer.scale.set(radius, radius, length);
+  core.material.opacity = 0.57 * strength * flicker;
+  outer.material.opacity = 0.34 * strength * flicker;
+}
+
 function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
   const markings = normalizeAircraftMarkings(rawMarkings);
   const root = new THREE.Group();
   const wingSides = { wingL: new THREE.Group(), wingR: new THREE.Group() };
   const sideWing = x => x < 0 ? wingSides.wingL : wingSides.wingR;
+  const controlSurfaces = { ailerons: [], elevators: [], rudders: [], flaps: [] };
   const id = spec.id;
   const nation = getAircraftNation(id);
   const yak = id === 'yak3' || id === 'yak9t' || id === 'yak9u';
@@ -2065,6 +2266,7 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
   // 2. PROPELLER(S) / TWIN ENGINE NACELLES / JET PODS
   // -------------------------------------------------------------------------
   const propGroup = new THREE.Group();
+  const jetPlumes = [];
   const propBlades = (sabre || id === 'spitfire' || id === 'p51' || id === 'p47' || id === 'ki84' || id === 'n1k1') ? 4 : 3;
 
   if (spec.twinEngine) {
@@ -2107,9 +2309,10 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
         const turbo = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.95), darkMat);
         turbo.position.set(nx, 0.28, 1.65);
         sideWing(s).add(turbo);
-        const vFin = createVerticalFinMesh(1.90, 1.40, 0.72, 0.35, bodyMat);
-        vFin.position.set(nx, -0.15, 4.55);
-        sideWing(s).add(vFin);
+        const vFin = createVerticalFinAssembly(1.90, 1.40, 0.72, 0.35, bodyMat);
+        vFin.group.position.set(nx, -0.15, 4.55);
+        sideWing(s).add(vFin.group);
+        controlSurfaces.rudders.push(vFin.rudder);
         const vLow = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.68, 0.98), bodyMat);
         vLow.position.set(nx, -0.46, 5.15);
         sideWing(s).add(vLow);
@@ -2151,7 +2354,6 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
     root.add(propGroup);
   } else if (spec.dorsalJet) {
     // He 162 iconic dorsal BMW 003 jet engine pod!
-    const glowMat = new THREE.MeshBasicMaterial({ color: 0xff7722, transparent: true, opacity: 0.85 });
     const podPts = [
       new THREE.Vector2(0.38, -1.05), new THREE.Vector2(0.50, -0.35),
       new THREE.Vector2(0.48,  1.35), new THREE.Vector2(0.34,  2.75)
@@ -2165,13 +2367,9 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
     intake.rotation.y = Math.PI;
     intake.position.set(0, 1.06, -0.81);
     root.add(intake);
-    const exhaust = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 10), glowMat);
-    exhaust.rotation.x = Math.PI / 2;
-    exhaust.position.set(0, 1.06, 3.22);
-    root.add(exhaust);
+    jetPlumes.push(createJetExhaust(pod, podPts[podPts.length - 1], 'engine'));
   } else {
     // Twin jet nacelles: Me 262 underslung Jumo 004 vs Gloster Meteor mid-wing Derwent pods
-    const glowMat = new THREE.MeshBasicMaterial({ color: 0xff7722, transparent: true, opacity: 0.85 });
     const isMeteor = id === 'meteor';
     const jPts = isMeteor
       ? [
@@ -2187,7 +2385,6 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
     const nacX = isMeteor ? 2.15 : 2.30;
     const nacY = isMeteor ? -0.34 : -0.74;
     const inZ = isMeteor ? -2.31 : -2.61;
-    const exZ = isMeteor ? 2.54 : 2.24;
     for (const s of [-1, 1]) {
       const nac = new THREE.Mesh(jGeo, bodyMat);
       nac.position.set(s * nacX, nacY, -0.05);
@@ -2196,10 +2393,7 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
       intake.rotation.y = Math.PI;
       intake.position.set(s * nacX, nacY, inZ);
       sideWing(s).add(intake);
-      const exhaust = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 10), glowMat);
-      exhaust.rotation.x = Math.PI / 2;
-      exhaust.position.set(s * nacX, nacY, exZ);
-      sideWing(s).add(exhaust);
+      jetPlumes.push(createJetExhaust(nac, jPts[jPts.length - 1], s < 0 ? 'engineL' : 'engineR'));
     }
   }
 
@@ -2262,12 +2456,17 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
       outSh.quadraticCurveTo(s * outerLen, -0.48, s * (outerLen - 0.35), -0.52);
       outSh.lineTo(0, -1.00);
       outSh.closePath();
-      const outWing = createExtrudedWingMesh(outSh, 0.15, bodyMat, wingBottomMat);
+      const outWing = createWingWithAileron(outSh, s, outerLen * 0.28, outerLen * 0.84,
+        0.15, bodyMat, wingBottomMat, controlSurfaces);
       outWing.position.set(s * innerLen * Math.cos(anhedral), innerWingY - innerLen * Math.sin(anhedral), wingZ);
       outWing.rotation.z = s * outerDih;
       panel.add(outWing);
       panel.skin = outWing;
       panel.scarCenter = [s * outerLen * 0.39, 0, 0.135];
+
+      controlSurfaces.flaps.push(
+        createSplitFlap(inWing, inSh, s, 0.78, innerLen - 0.12, 0.18, wingBottomMat)
+      );
     } else {
       const sh = new THREE.Shape();
       if (id === 'spitfire') {
@@ -2325,12 +2524,23 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
         sh.closePath();
       }
       const thickness = id === 'typhoon' ? 0.19 : id === 'hurricane' ? 0.18 : 0.15;
-      const half = createExtrudedWingMesh(sh, thickness, mainTop, mainBottom);
+      const twinPod = spec.twinEngine || id === 'me262' || id === 'meteor';
+      const half = createWingWithAileron(sh, s, halfSpan * (twinPod ? 0.54 : 0.50),
+        halfSpan * 0.88, thickness, mainTop, mainBottom, controlSurfaces);
       half.position.set(0, wingY, wingZ);
       half.rotation.z = s * dihedral;
       panel.add(half);
       panel.skin = half;
       panel.scarCenter = [s * halfSpan * 0.43, id === 'me262' ? 0.49 : 0, thickness * 0.42 + 0.012];
+
+      // Split flaps move below the intact upper skin.
+      const f0 = twinPod ? 0.88 : 0.82;
+      const f1 = twinPod ? Math.min(1.92, halfSpan * 0.42) : halfSpan * 0.46;
+      if (f1 > f0 + 0.35) {
+        controlSurfaces.flaps.push(
+          createSplitFlap(half, sh, s, f0, f1, thickness, mainBottom)
+        );
+      }
 
       // Iconic He 162 downward-drooped wingtips!
       if (id === 'he162') {
@@ -2498,23 +2708,46 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
   // 4. AIRCRAFT-SPECIFIC TAILPLANE & VERTICAL FIN(S)
   // -------------------------------------------------------------------------
   if (id === 'p38') {
-    const hStab = new THREE.Mesh(new THREE.BoxGeometry(5.18, 0.12, 1.04), bodyMat);
-    hStab.position.set(0, 0.18, 5.18);
+    const hStab = new THREE.Mesh(new THREE.BoxGeometry(5.18, 0.12, 0.58), bodyMat);
+    hStab.position.set(0, 0.18, 4.95);
     root.add(hStab);
+    const elevPivot = new THREE.Group();
+    elevPivot.position.set(0, 0.18, 5.26);
+    const elevMesh = new THREE.Mesh(new THREE.BoxGeometry(4.94, 0.095, 0.42), bodyMat);
+    elevMesh.position.set(0, 0, 0.22);
+    elevPivot.add(elevMesh);
+    root.add(elevPivot);
+    controlSurfaces.elevators.push(elevPivot);
   } else {
     const hHalf = spec.twinEngine ? 2.30 : (id === 'ta152' ? 2.05 : 1.78);
     const tPosZ = tailZ - 0.55;
+    const hTopMat = id === 'p51' ? redMat : bodyMat;
+    const hBotMat = id === 'p51' ? redMat : wingBottomMat;
     for (const s of [-1, 1]) {
       const hSh = new THREE.Shape();
       hSh.moveTo(0, 0.56);
       hSh.lineTo(s * (hHalf - 0.25), 0.22);
-      hSh.quadraticCurveTo(s * hHalf, 0.15, s * hHalf, -0.15);
-      hSh.quadraticCurveTo(s * hHalf, -0.36, s * (hHalf - 0.25), -0.38);
-      hSh.lineTo(0, -0.50);
+      hSh.quadraticCurveTo(s * hHalf, 0.15, s * hHalf, -0.04);
+      hSh.lineTo(s * (hHalf - 0.06), -0.06);
+      hSh.lineTo(0, -0.06);
       hSh.closePath();
-      const hMesh = createExtrudedWingMesh(hSh, 0.10, id === 'p51' ? redMat : bodyMat, id === 'p51' ? redMat : wingBottomMat);
+      const hMesh = createExtrudedWingMesh(hSh, 0.10, hTopMat, hBotMat);
       hMesh.position.set(0, id === 'meteor' ? 1.06 : (id === 'me262' ? 0.34 : 0.16), tPosZ + 0.30);
       if (id === 'he162') hMesh.rotation.z = s * 0.26;
+
+      // Hinged elevator along trailing edge of horizontal stabilizer
+      const elevPivot = new THREE.Group();
+      elevPivot.position.set(0, 0, 0.08);
+      const eSh = new THREE.Shape();
+      eSh.moveTo(s * 0.16, -0.015);
+      eSh.lineTo(s * (hHalf - 0.06), -0.015);
+      eSh.quadraticCurveTo(s * hHalf, -0.03, s * hHalf, -0.10);
+      eSh.quadraticCurveTo(s * hHalf, -0.28, s * (hHalf - 0.25), -0.30);
+      eSh.lineTo(s * 0.16, -0.42);
+      eSh.closePath();
+      elevPivot.add(createExtrudedWingMesh(eSh, 0.085, hTopMat, hBotMat));
+      hMesh.add(elevPivot);
+      controlSurfaces.elevators.push(elevPivot);
       root.add(hMesh);
     }
 
@@ -2522,9 +2755,10 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
     if (id === 'he162') {
       // He 162 twin canted endplate tail fins!
       for (const s of [-1, 1]) {
-        const fin = createVerticalFinMesh(1.18, 0.88, 0.45, 0.26, bodyMat);
-        fin.position.set(s * 1.68, 0.30, tPosZ - 0.05);
-        root.add(fin);
+        const fin = createVerticalFinAssembly(1.18, 0.88, 0.45, 0.26, bodyMat);
+        fin.group.position.set(s * 1.68, 0.30, tPosZ - 0.05);
+        root.add(fin.group);
+        controlSurfaces.rudders.push(fin.rudder);
       }
     } else {
       const finH = (mosquito || id === 'ta152' || id === 'me410' || id === 'ki45' || id === 'p47' || id === 'me262' || id === 'meteor') ? 2.18
@@ -2535,9 +2769,10 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
                    : id === 'bf109' ? yellowMat
                    : id === 'ki84' ? redMat
                    : bodyMat;
-      const vFin = createVerticalFinMesh(finH, 1.38, 0.64, 0.45, finMat);
-      vFin.position.set(0, 0.10, tPosZ - 0.32);
-      root.add(vFin);
+      const vFin = createVerticalFinAssembly(finH, 1.38, 0.64, 0.45, finMat);
+      vFin.group.position.set(0, 0.10, tPosZ - 0.32);
+      root.add(vFin.group);
+      controlSurfaces.rudders.push(vFin.rudder);
 
       // Sleek dorsal fin fillet strake ahead of vertical stabilizer (P-51D, P-47D, Spitfire, Bf 109, Fw 190, Ta 152, Me 410)
       if (id === 'p51' || id === 'p47' || id === 'spitfire' || id === 'bf109' || id === 'fw190' || id === 'ta152' || id === 'me410') {
@@ -2881,10 +3116,10 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
     } else if (id === 'p38') {
       for (const bx of [-2.55, 2.55]) {
         for (const s of [-1, 1]) {
-          const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.58), flashMat);
+          const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.58), flashMat);
           fl.rotation.y = s * Math.PI / 2;
-          fl.position.set(bx + s * 0.075, 0.92, 5.15);
-          root.add(fl);
+          fl.position.set(bx + s * 0.075, 0.92, 5.13);
+          sideWing(bx).add(fl);
         }
       }
     } else {
@@ -2990,7 +3225,7 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
   };
   setVictoryCount(opts && typeof opts.initialKills === 'number' ? opts.initialKills : 0);
 
-  return { root, propGroup, wings, wingSides, canopy, gearGroup, halfSpan, wingY, wingZ, rearMounts, gunMuzzles, setVictoryCount };
+  return { root, propGroup, jetPlumes, wings, wingSides, canopy, gearGroup, controlSurfaces, halfSpan, wingY, wingZ, rearMounts, gunMuzzles, setVictoryCount };
 }
 
 /* Hangar Gunfire Visuals (muzzle flashes + tracers for both gallery cards and 3D viewer) */
