@@ -18,6 +18,13 @@ const nostrArena = (() => {
   const note = document.getElementById('arena-message');
   const listEl = document.getElementById('arena-lobby-list');
   const publicBox = document.getElementById('arena-public');
+  const showHostBox = document.getElementById('arena-show-host');
+  const showHostWrap = document.getElementById('arena-show-host-option');
+  const dmBox = document.getElementById('arena-dm-box');
+  const dmTarget = document.getElementById('arena-dm-target');
+  const dmSuggestions = document.getElementById('arena-dm-suggestions');
+  const dmSend = document.getElementById('arena-dm-send');
+  const dmStatus = document.getElementById('arena-dm-status');
   const connection = document.getElementById('arena-connection');
   const dataMode = () => connection.value === 'nostr';
   const endpoint = document.getElementById('arena-endpoint');
@@ -104,8 +111,84 @@ const nostrArena = (() => {
   const dataPanel = document.getElementById('arena-data');
   const advanced = document.getElementById('arena-advanced');
   const relayTest = document.getElementById('arena-relay-test');
-  let hosting = false;
-  let pending = null, message = '', browser = null, selectedLobby = null, latestLobby = [];
+  let hosting = false, dmSending = false;
+  let pending = null, message = '', browser = null, selectedLobby = null, latestLobby = [], latestRooms = [];
+  let dmAllOptions = [], dmVisibleOptions = [], dmActiveIdx = -1, dmSelectedNpub = '';
+
+  function closeDmSuggestions() {
+    if (!dmSuggestions) return;
+    dmSuggestions.hidden = true;
+    dmActiveIdx = -1;
+    dmTarget?.setAttribute('aria-expanded', 'false');
+  }
+
+  function selectDmOption(item) {
+    if (!item || !dmTarget) return;
+    dmSelectedNpub = item.npub;
+    dmTarget.value = `${item.name} (${item.npub.slice(0, 12)}…)`;
+    closeDmSuggestions();
+  }
+
+  function renderDmSuggestions(show = false) {
+    if (!dmSuggestions || typeof FriendsInvite === 'undefined') return;
+    dmVisibleOptions = FriendsInvite.filterFollowOptions(dmAllOptions, dmSelectedNpub ? '' : (dmTarget?.value || ''), 12);
+    dmSuggestions.replaceChildren();
+    if (!show || !dmVisibleOptions.length) {
+      closeDmSuggestions();
+      return;
+    }
+    if (dmActiveIdx >= dmVisibleOptions.length) dmActiveIdx = dmVisibleOptions.length - 1;
+    dmVisibleOptions.forEach((item, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'arena-dm-option' + (idx === dmActiveIdx ? ' active' : '');
+      btn.setAttribute('role', 'option');
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'arena-dm-option-name';
+      nameSpan.textContent = item.name;
+      const npubSpan = document.createElement('span');
+      npubSpan.className = 'arena-dm-option-npub';
+      npubSpan.textContent = `${item.npub.slice(0, 10)}…${item.npub.slice(-4)}`;
+      btn.append(nameSpan, npubSpan);
+      btn.onmousedown = e => { e.preventDefault(); selectDmOption(item); };
+      dmSuggestions.appendChild(btn);
+    });
+    dmSuggestions.hidden = false;
+    dmTarget?.setAttribute('aria-expanded', 'true');
+  }
+
+  function syncFollowDatalist() {
+    if (typeof pilotID === 'undefined' || typeof FriendsInvite === 'undefined') return;
+    dmAllOptions = FriendsInvite.buildFollowOptions(
+      pilotID.followList || [],
+      pilotID.followProfiles,
+      DuelCrypto.npubEncode
+    );
+    if (dmTarget && document.activeElement === dmTarget) renderDmSuggestions(true);
+  }
+
+  function syncSocialControls() {
+    const signedIn = !!(typeof pilotID !== 'undefined' && pilotID.pub);
+    if (showHostWrap) {
+      const show = hosting && publicBox.checked && signedIn;
+      showHostWrap.hidden = !show;
+      if (!show && showHostBox) showHostBox.checked = false;
+    }
+    if (dmBox) {
+      const showDm = hosting && !publicBox.checked && !!pending && !pending.isPublic && !!link?.value && signedIn;
+      dmBox.hidden = !showDm;
+      if (!showDm) {
+        dmSelectedNpub = '';
+        if (dmTarget) dmTarget.value = '';
+        if (dmStatus) dmStatus.textContent = '';
+        closeDmSuggestions();
+      } else {
+        syncFollowDatalist();
+        pilotID.loadFollowProfiles?.();
+      }
+    }
+    if (dmSend) dmSend.disabled = dmSending || !signedIn || !link?.value;
+  }
 
   function updatePanel() {
     if (!panel.hidden) {
@@ -142,6 +225,7 @@ const nostrArena = (() => {
     document.getElementById('arena-settings').hidden = !hosting;
     document.getElementById('arena-private').hidden = publicBox.checked;
     document.getElementById('arena-public-hint').hidden = !publicBox.checked;
+    syncSocialControls();
     document.getElementById('arena-guest').hidden = hosting || !!invited;
     launch.disabled = (!pending && !(hosting && publicBox.checked)) || !!relayMismatch() || mismatch;
     if (hosting || invited) stopBrowse();
@@ -187,6 +271,7 @@ const nostrArena = (() => {
     selectedLobby = null;
     if (link) { link.value = ''; link.hidden = true; }
     if (copy) copy.disabled = true;
+    if (dmStatus) dmStatus.textContent = '';
     show('');
   }
 
@@ -512,6 +597,7 @@ const nostrArena = (() => {
     if (typeof readyRoom !== 'undefined' && readyRoom) readyRoom.sync(false);
     room.login = false;
     room.proof = approved;
+    room.hostProof = (room.isPublic && showHostBox?.checked && approved) ? approved : null;
     room.dataUrl = url;
     room.rtcConfig = config;
     cancelProbe();
@@ -554,6 +640,7 @@ const nostrArena = (() => {
           open: open && !locked && players < room.max,
           expires: room.expires
         };
+    if (room.hostProof) payload.hostProof = room.hostProof;
     return finalizeEvent({
       kind: lobbyKind,
       created_at: now(),
@@ -566,7 +653,7 @@ const nostrArena = (() => {
     const { verifyEvent } = DuelCrypto;
     if (!e || typeof e !== 'object' || e.kind !== lobbyKind || !hex.test(e.pubkey) || !hex.test(e.id) ||
         !Number.isInteger(e.created_at) || e.created_at < currentTime - 120 || e.created_at > currentTime + 30 ||
-        typeof e.content !== 'string' || e.content.length > 512 ||
+        typeof e.content !== 'string' || e.content.length > 1536 ||
         !Array.isArray(e.tags) || e.tags.length > 16 ||
         !e.tags.every(t => Array.isArray(t) && t.length >= 2 && t.length <= 4 &&
           t.every(s => typeof s === 'string' && s.length <= 128))) return null;
@@ -611,40 +698,78 @@ const nostrArena = (() => {
       return null;
     }
     if (!verifyEvent(e)) return null;
+    let hostAccount = '', hostName = '';
+    if (data.hostProof && typeof FriendsInvite !== 'undefined' && expires !== null) {
+      const verifiedHost = FriendsInvite.verifyHostProof(data.hostProof, e.pubkey, expires, verifyEvent, currentTime);
+      if (verifiedHost) {
+        hostAccount = verifiedHost.pubkey;
+        hostName = verifiedHost.name;
+      }
+    }
     const name = data.name.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) || 'Arena \'44';
     return {
       pub: e.pubkey, name, mode, max, players, open: data.open,
-      data: transport === 'nostr', relay, expires, lobbyExpires, created_at: e.created_at
+      data: transport === 'nostr', relay, expires, lobbyExpires, created_at: e.created_at,
+      hostAccount, hostName
     };
   }
 
   function renderLobby(rooms) {
-    latestLobby = Array.isArray(rooms) ? rooms.slice() : [];
+    latestLobby = latestRooms = Array.isArray(rooms) ? rooms.slice() : [];
     if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
       window.dispatchEvent(new CustomEvent('arena-lobby-update', { detail: latestLobby }));
     }
     if (!listEl) return;
-    if (selectedLobby && !rooms.some(r => r.pub === selectedLobby.pub)) selectedLobby = null;
+    const follows = typeof pilotID !== 'undefined' && pilotID.follows ? pilotID.follows : new Set();
+    const sorted = typeof FriendsInvite !== 'undefined'
+      ? FriendsInvite.sortLobbyWithFollows(latestRooms, follows)
+      : latestRooms;
+    if (selectedLobby && !sorted.some(r => r.pub === selectedLobby.pub)) selectedLobby = null;
     listEl.innerHTML = '';
-    if (!rooms.length) {
+    if (!sorted.length) {
       const empty = document.createElement('div');
       empty.className = 'arena-lobby-empty';
       empty.textContent = L().arena?.lobbyEmpty || 'No public arenas found.';
       listEl.appendChild(empty);
       return;
     }
-    for (const r of rooms) {
+    for (const r of sorted) {
       const row = document.createElement('div');
-      row.className = 'arena-lobby-row' + (selectedLobby?.pub === r.pub ? ' selected' : '');
+      row.className = 'arena-lobby-row' +
+        (r.followed ? ' followed' : '') +
+        (selectedLobby?.pub === r.pub ? ' selected' : '');
       const info = document.createElement('div');
       info.className = 'arena-lobby-info';
       const meta = document.createElement('span');
       meta.className = 'arena-lobby-meta';
       meta.textContent = `${r.name} · ${r.mode.toUpperCase()} · ${r.players}/${r.max}`;
+      const badges = document.createElement('div');
+      badges.className = 'arena-lobby-badges';
       const badge = document.createElement('span');
       badge.className = 'arena-lobby-badge ' + (r.data ? 'arena-badge-nostr' : 'arena-badge-webrtc');
       badge.textContent = r.data ? `Nostr · ${relayHost(r.relay)}` : 'WebRTC';
-      info.append(meta, badge);
+      badges.appendChild(badge);
+      if (r.followed) {
+        const followBadge = document.createElement('span');
+        followBadge.className = 'arena-lobby-badge arena-badge-following';
+        const hostLabel = r.hostAccount
+          ? (typeof squadrons !== 'undefined' && squadrons?.label
+            ? squadrons.label(r.hostAccount, r.hostName || DuelCrypto.npubEncode(r.hostAccount).slice(0, 12) + '…')
+            : (r.hostName || DuelCrypto.npubEncode(r.hostAccount).slice(0, 12) + '…'))
+          : '';
+        const tagText = L().arena?.followingBadge || '★ Following';
+        followBadge.textContent = hostLabel ? `${tagText} · ✓ ${hostLabel}` : tagText;
+        badges.appendChild(followBadge);
+      } else if (r.hostAccount) {
+        const hostBadge = document.createElement('span');
+        hostBadge.className = 'arena-lobby-badge arena-badge-host';
+        const hostLabel = typeof squadrons !== 'undefined' && squadrons?.label
+          ? squadrons.label(r.hostAccount, r.hostName || DuelCrypto.npubEncode(r.hostAccount).slice(0, 12) + '…')
+          : (r.hostName || DuelCrypto.npubEncode(r.hostAccount).slice(0, 12) + '…');
+        hostBadge.textContent = `✓ ${hostLabel}`;
+        badges.appendChild(hostBadge);
+      }
+      info.append(meta, badges);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn-sec arena-join-btn';
@@ -655,7 +780,7 @@ const nostrArena = (() => {
       }
       btn.onclick = () => {
         selectPublicRoom(r);
-        renderLobby(rooms);
+        renderLobby(latestRooms);
         document.getElementById('btn-launch')?.click();
       };
       row.append(info, btn);
@@ -1080,7 +1205,79 @@ const nostrArena = (() => {
       updatePanel();
       document.getElementById('arena-join').focus();
     };
-    document.getElementById('arena-settings').oninput = () => { reset(); updatePanel(); };
+    document.getElementById('arena-settings').oninput = ev => {
+      if (ev?.target === showHostBox || ev?.target === dmTarget) return;
+      reset();
+      updatePanel();
+    };
+    if (showHostBox) showHostBox.onchange = () => syncSocialControls();
+    if (dmTarget) {
+      dmTarget.addEventListener('focus', () => renderDmSuggestions(true));
+      dmTarget.addEventListener('input', () => {
+        dmSelectedNpub = '';
+        dmActiveIdx = -1;
+        renderDmSuggestions(true);
+      });
+      dmTarget.addEventListener('blur', () => setTimeout(closeDmSuggestions, 120));
+      dmTarget.addEventListener('keydown', e => {
+        if (!dmSuggestions || dmSuggestions.hidden) return;
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          dmActiveIdx = (dmActiveIdx + 1) % dmVisibleOptions.length;
+          renderDmSuggestions(true);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          dmActiveIdx = (dmActiveIdx <= 0 ? dmVisibleOptions.length - 1 : dmActiveIdx - 1);
+          renderDmSuggestions(true);
+        } else if (e.key === 'Enter' && dmActiveIdx >= 0 && dmVisibleOptions[dmActiveIdx]) {
+          e.preventDefault();
+          selectDmOption(dmVisibleOptions[dmActiveIdx]);
+        } else if (e.key === 'Escape') {
+          closeDmSuggestions();
+        }
+      });
+    }
+    if (dmSend && dmTarget && dmStatus) {
+      dmSend.onclick = async () => {
+        if (dmSending || !pending || pending.isPublic || !link?.value) return;
+        const tr = L().arena;
+        dmSending = true;
+        syncSocialControls();
+        dmStatus.textContent = tr.dmSending || 'Sending encrypted invite…';
+        try {
+          const res = await pilotID.sendDirectInvite({
+            recipientRaw: dmSelectedNpub || dmTarget.value,
+            inviteUrl: link.value,
+            mode: pending.mode,
+            max: pending.max
+          });
+          if (res.ok) {
+            dmSelectedNpub = '';
+            dmTarget.value = '';
+            closeDmSuggestions();
+            dmStatus.textContent = tr.dmSent || 'Encrypted Nostr invite sent.';
+          } else {
+            const map = {
+              invalidRecipient: tr.dmInvalid,
+              noNip44: tr.dmNoNip44,
+              signDenied: tr.dmDenied,
+              publishFailed: tr.dmFailed
+            };
+            dmStatus.textContent = map[res.error] || tr.dmFailed;
+          }
+        } finally {
+          dmSending = false;
+          syncSocialControls();
+        }
+      };
+    }
+    window.addEventListener('pilot-change', () => {
+      syncSocialControls();
+      if (!panel.hidden && !hosting) renderLobby(latestRooms);
+    });
+    window.addEventListener('pilot-follows-updated', () => {
+      if (dmBox && !dmBox.hidden) syncFollowDatalist();
+    });
     document.getElementById('arena-create').onclick = () => { createHostRoom(); updatePanel(); };
     document.getElementById('arena-refresh').onclick = () => startBrowse();
     if (link) link.onclick = () => link.select();
