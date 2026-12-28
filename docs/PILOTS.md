@@ -39,7 +39,7 @@ Open **Logbook** in the hangar to see flight time, sorties, kills, losses, K/D, 
 
 *Example with a test pilot and sample flights.* Each launch or respawn counts once, including practice. Your favorite aircraft is the one with the most sorties. Online Arena and Legend duels award one point per ranked kill, minus one per loss and five per friendly kill. Squad-only training is unranked. Promotions require 1, 5, 15, 35, 75, 150, 300 and 500 points.
 
-Select **Career (ranked kills)** for your aircraft's victory marks. The hangar and your aircraft show all your ranked victories, not the current match score. Losses and penalties do not remove earned marks. Above 20, a star and the exact count replace individual marks. Your private career total is not sent to other pilots.
+**Career (ranked kills)** is selected automatically at Nostr sign-in. Only earned marks can be displayed. Choose **None** to hide them. Click the **★** count in the hangar preview to inspect the marks below the cockpit; click again to return. The number comes from your ranked victories, not the current match score. Losses and penalties do not remove earned marks. Gold marks represent five victories each. Above 20, a star and the exact count replace individual marks. Your private career total is not sent to other pilots.
 
 **Shared logbook:** By default, new flights stay in memory until reload. **Save logbook on this device** imports older local entries and saves progress for everyone using this browser profile on this site. Turning it off deletes the saved copy after confirmation. **Delete logbook** also resets the current session.
 

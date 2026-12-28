@@ -84,6 +84,7 @@ const I18N = {
       bookEmpty: 'Dein erster Einsatz beginnt beim Abheben.',
       intro: 'Fliege 35 Flugzeuge aus dem Zweiten Weltkrieg im Browser – gegen KI-Piloten oder online mit Freunden.',
       orbitReset: 'Ansicht zurücksetzen',
+      inspectMarks: 'Abschussmarken am Cockpit ansehen',
       fireToggle: 'Waffenfeuer umschalten',
       newInvite: 'Einladung erstellen', copyInvite: 'Link kopieren',
       modeTabSolo: 'Einzelspieler', modeTabMulti: 'Multiplayer',
@@ -224,10 +225,7 @@ const I18N = {
       },
       victoryMarks: {
         none: 'Keine',
-        auto: 'Karriere (gewertete Abschüsse)',
-        ace5: '5 Abschüsse (Ass)',
-        ace10: '10 Abschüsse (Doppel-Ass)',
-        ace20: '20 Abschüsse (Experte)'
+        auto: 'Karriere (gewertete Abschüsse)'
       },
       operationPresets: {
         custom: 'Individuell (freie Wahl)',
@@ -708,6 +706,7 @@ const I18N = {
       bookEmpty: 'Launch a flight to start your logbook.',
       intro: 'Fly 35 WWII aircraft in your browser. Duel AI pilots or challenge friends in online dogfights.',
       orbitReset: 'Reset view',
+      inspectMarks: 'Inspect victory marks below the cockpit',
       fireToggle: 'Toggle gunfire',
       newInvite: 'Create invitation', copyInvite: 'Copy link',
       modeTabSolo: 'Singleplayer', modeTabMulti: 'Multiplayer',
@@ -848,10 +847,7 @@ const I18N = {
       },
       victoryMarks: {
         none: 'None',
-        auto: 'Career (ranked kills)',
-        ace5: '5 Victories (Ace)',
-        ace10: '10 Victories (Double Ace)',
-        ace20: '20 Victories (Top Ace)'
+        auto: 'Career (ranked kills)'
       },
       operationPresets: {
         custom: 'Custom (free selection)',

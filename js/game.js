@@ -1284,9 +1284,16 @@ function getHangarViewer() {
       quat.setFromEuler(euler);
       offset.set(0, 0, 1).applyQuaternion(quat);
       up.set(0, 1, 0).applyQuaternion(quat);
-      vCam.position.copy(state.center).addScaledVector(offset, dist);
-      vCam.up.copy(up);
-      vCam.lookAt(state.center);
+      if (state.inspectMarks && state.mark?.visible) {
+        const distance = Math.max(2.2, 3.5 / aspect);
+        vCam.position.copy(state.mark.position).addScaledVector(offset.set(1, 0.42, 0), distance);
+        vCam.up.set(0, 1, 0);
+        vCam.lookAt(state.mark.position);
+      } else {
+        vCam.position.copy(state.center).addScaledVector(offset, dist);
+        vCam.up.copy(up);
+        vCam.lookAt(state.center);
+      }
       renderer.render(vScene, vCam);
 
       if (!settled || state.firing) state.rafId = requestAnimationFrame(renderFrame);
@@ -1297,7 +1304,21 @@ function getHangarViewer() {
       if (!state.rafId) state.rafId = requestAnimationFrame(renderFrame);
     };
 
+    const inspectMarks = enabled => {
+      state.inspectMarks = !!(enabled && state.mark?.visible);
+      state.markButton?.setAttribute('aria-pressed', String(state.inspectMarks));
+      scheduleRender();
+    };
+    const showVictories = count => {
+      state.setVictoryCount?.(count);
+      if (!state.markButton) return;
+      state.markButton.hidden = !state.mark?.visible;
+      state.markButton.textContent = `★ ${count}`;
+      state.markButton.setAttribute('aria-label', `${L().hangar.inspectMarks}: ${count}`);
+      if (state.markButton.hidden) inspectMarks(false);
+    };
     const resetView = () => {
+      inspectMarks(false);
       state.yaw = defaultYaw + normalizeAngleRad(state.yaw - defaultYaw);
       state.pitch = defaultPitch + normalizeAngleRad(state.pitch - defaultPitch);
       state.targetYaw = defaultYaw;
@@ -1307,6 +1328,7 @@ function getHangarViewer() {
 
     canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (state.inspectMarks) inspectMarks(false);
       state.dragging = true;
       state.ptrId = e.pointerId;
       state.lastX = e.clientX;
@@ -1354,6 +1376,8 @@ function getHangarViewer() {
           const spec = AIRCRAFT_SPECS[id];
           const built = buildAircraftMesh(spec, markings);
           state.setVictoryCount = built.setVictoryCount;
+          state.mark = built.root.getObjectByName('victory-right');
+          state.inspectMarks = false;
           state.spec = spec;
           state.meshRoot = built.root;
           state.propGroup = built.propGroup;
@@ -1373,7 +1397,10 @@ function getHangarViewer() {
             state.gunfire = null;
           }
         }
-        state.setVictoryCount(logbook.summary().totals.rankKills);
+        state.markButton = container.querySelector('#aircraft-marks');
+        state.markButton.onclick = () => inspectMarks(!state.inspectMarks);
+        state.markButton.setAttribute('aria-pressed', String(!!state.inspectMarks));
+        showVictories(logbook.summary().totals.rankKills);
         container.prepend(canvas);
         state.lastW = 0;
         state.lastH = 0;
@@ -1381,7 +1408,7 @@ function getHangarViewer() {
       },
       resetView,
       refreshKills(victories) {
-        state.setVictoryCount?.(victories);
+        showVictories(victories);
         scheduleRender();
       },
       toggleFire() {
@@ -1427,6 +1454,7 @@ function updateAircraftPreview() {
       <h2>${s.name}</h2>
       ${viewer ? `<div class="aircraft-stage" id="aircraft-stage">
         <div class="aircraft-orbit-bar">
+          <button type="button" class="aircraft-orbit-reset" id="aircraft-marks" title="${tr.hangar.inspectMarks}" hidden></button>
           <button type="button" class="aircraft-fire-toggle" id="aircraft-fire-toggle" aria-pressed="${viewer.isFiring()}" title="${tr.hangar.fireToggle}" aria-label="${tr.hangar.fireToggle}">✦</button>
           <button type="button" class="aircraft-orbit-reset" id="aircraft-orbit-reset" title="${tr.hangar.orbitReset}" aria-label="${tr.hangar.orbitReset}">↺</button>
         </div>

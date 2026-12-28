@@ -28,7 +28,7 @@ const EMBLEM_IDS = [
   'checkered_shield', 'lightning_bolt', 'winged_star', 'soviet_guards', 'sentai_stripes',
   'aa_tomatoes', 'aa_cobras', 'aa_mustangs', 'aa_agony'
 ];
-const VICTORY_MARK_IDS = ['none', 'auto', 'ace5', 'ace10', 'ace20'];
+const VICTORY_MARK_IDS = ['auto', 'none'];
 const OPERATION_PRESET_IDS = [
   'custom', 'bob_1940', 'eastern_1943', 'dday_1944',
   'reich_1945', 'pacific_1943', 'air_attack'
@@ -54,7 +54,8 @@ function normalizeAircraftMarkings(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const noseArt = NOSE_ART_IDS.includes(src.noseArt) ? src.noseArt : 'none';
   const emblem = EMBLEM_IDS.includes(src.emblem) ? src.emblem : 'none';
-  const kills = VICTORY_MARK_IDS.includes(src.kills) ? src.kills : 'none';
+  // Old paint schemes used fixed ace counts. Migrate the style, never the number.
+  const kills = ['auto', 'ace5', 'ace10', 'ace20'].includes(src.kills) ? 'auto' : 'none';
   const code = sanitizeTacticalCode(src.code);
   const name = sanitizeAircraftName(src.name);
   return { noseArt, emblem, kills, code, name };
@@ -234,7 +235,7 @@ function randomNationalMarkings(specOrId, rng = Math.random, ensureVisual = fals
     const visibleEmblems = pool.emblems.filter(e => e !== 'none');
     emblem = pick(visibleEmblems);
   }
-  const kills = pick(['none', 'none', 'auto', 'ace5', 'ace10']);
+  const kills = pick(['none', 'auto']);
   const code = rng() < 0.75 ? pick(pool.codes) : '';
   const name = rng() < pool.nameChance ? pick(pool.names) : '';
   return normalizeAircraftMarkings({ noseArt, emblem, kills, code, name });
@@ -1320,8 +1321,9 @@ function getVictoryMarksMaterial(nation, rawCount, counter = {}) {
   for (let i = 0; i < fives; i++) items.push('five');
   for (let i = 0; i < ones; i++) items.push('one');
 
-  const step = Math.min(24, 232 / Math.max(1, items.length));
+  const step = Math.min(47, 250 / items.length);
   const startX = 128 - ((items.length - 1) * step) / 2;
+  const size = Math.min(19, step * 0.43);
 
   for (let i = 0; i < items.length; i++) {
     const x = startX + i * step;
@@ -1330,25 +1332,26 @@ function getVictoryMarksMaterial(nation, rawCount, counter = {}) {
       // Classic Luftwaffe vertical victory bars (Abschussbalken)
       ctx.fillStyle = isFive ? '#f2ce34' : '#f4f6f8';
       ctx.strokeStyle = '#15181c';
-      ctx.lineWidth = 2;
-      const w = isFive ? 8 : 5;
-      const h = isFive ? 32 : 24;
+      ctx.lineWidth = 4;
+      const w = isFive ? 20 : 13;
+      const h = isFive ? 42 : 36;
       ctx.fillRect(x - w / 2, 24 - h / 2, w, h);
       ctx.strokeRect(x - w / 2, 24 - h / 2, w, h);
     } else if (nation === 'jp') {
       // Classic Japanese cherry-blossom / crimson dot victory tallies
       ctx.fillStyle = isFive ? '#f2ce34' : '#d22420';
       ctx.strokeStyle = '#f4f4ee';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(x, 24, isFive ? 9 : 6.5, 0, Math.PI * 2);
+      ctx.arc(x, 24, isFive ? size : size * 0.86, 0, Math.PI * 2);
       ctx.fill(); ctx.stroke();
     } else {
       // Allied / VVS small victory stars
       ctx.fillStyle = isFive ? '#f5cc38' : (nation === 'vvs' ? '#d42620' : '#f4f6f8');
       ctx.strokeStyle = '#182028';
-      ctx.lineWidth = 2;
-      const rOuter = isFive ? 11 : 8;
+      ctx.lineWidth = 3.5;
+      ctx.lineJoin = 'round';
+      const rOuter = isFive ? size * 1.1 : size;
       const rInner = rOuter * 0.44;
       ctx.beginPath();
       for (let k = 0; k < 10; k++) {
@@ -1877,7 +1880,7 @@ function updateJetExhaust(jet, throttle, health, dt) {
   outer.material.opacity = 0.34 * strength * flicker;
 }
 
-function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
+function buildAircraftMesh(spec, rawMarkings = null) {
   const markings = normalizeAircraftMarkings(rawMarkings);
   const root = new THREE.Group();
   const wingSides = { wingL: new THREE.Group(), wingR: new THREE.Group() };
@@ -3215,24 +3218,26 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
 
   const victoryMeshes = [];
   const victoryCounter = {};
-  const resolveVictoryCount = (liveKills = 0) => {
-    if (markings.kills === 'ace5') return 5;
-    if (markings.kills === 'ace10') return 10;
-    if (markings.kills === 'ace20') return 20;
-    if (markings.kills === 'auto') {
-      if (opts && typeof opts.previewKills === 'number') return opts.previewKills;
-      return liveKills;
-    }
-    return 0;
-  };
-  if (markings.kills !== 'none') {
-    const vZ = canopyZ - 0.10;
-    const vY = Math.max(0.18, canopyY - 0.16);
-    const vR = sampleFuseRadius(fusePts, vZ) * fuseScaleX;
+  if (markings.kills === 'auto') {
+    const vZ = Math.min(0, canopyZ - 0.12);
+    const vY = Math.min(canopyY - 0.23, 0.45, sampleFuseRadius(fusePts, vZ) * fuseScaleY * 0.55);
+    // Follow the elliptical fuselage instead of floating at its widest radius.
+    const surface = (y, z) => {
+      const r = sampleFuseRadius(fusePts, z);
+      return fuseScaleX * Math.sqrt(Math.max(0, r * r - (y / fuseScaleY) ** 2)) + 0.025;
+    };
+    const vR = surface(vY, vZ);
     for (const s of [-1, 1]) {
-      const vMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.18), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+      const geo = new THREE.PlaneGeometry(1.62, 0.34, 12, 4);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        pos.setZ(i, surface(vY + pos.getY(i), vZ - s * pos.getX(i)) - vR);
+      }
+      const vMesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+      vMesh.name = s > 0 ? 'victory-right' : 'victory-left';
+      vMesh.renderOrder = 2;
       vMesh.rotation.y = s * Math.PI / 2;
-      vMesh.position.set(s * (vR + 0.036), vY, vZ);
+      vMesh.position.set(s * vR, vY, vZ);
       vMesh.visible = false;
       root.add(vMesh);
       victoryMeshes.push(vMesh);
@@ -3240,8 +3245,7 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
   }
   const setVictoryCount = (liveKills) => {
     if (!victoryMeshes.length) return;
-    const count = resolveVictoryCount(liveKills);
-    const vMat = getVictoryMarksMaterial(nation, count, victoryCounter);
+    const vMat = getVictoryMarksMaterial(nation, liveKills, victoryCounter);
     for (const m of victoryMeshes) {
       if (vMat) {
         m.material = vMat;
@@ -3251,8 +3255,6 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
       }
     }
   };
-  setVictoryCount(opts && typeof opts.initialKills === 'number' ? opts.initialKills : 0);
-
   return { root, propGroup, jetPlumes, wings, wingSides, canopy, gearGroup, controlSurfaces, halfSpan, wingY, wingZ, rearMounts, gunMuzzles, setVictoryCount };
 }
 

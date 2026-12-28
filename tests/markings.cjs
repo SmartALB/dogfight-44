@@ -56,6 +56,11 @@ const eq = (a, b) => assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.
 const def = normalizeAircraftMarkings(null);
 eq(def, { noseArt: 'none', emblem: 'none', kills: 'none', code: '', name: '' });
 assert.strictEqual(isDefaultMarkings(def), true);
+eq(VICTORY_MARK_IDS, ['auto', 'none']);
+for (const legacy of ['ace5', 'ace10', 'ace20']) {
+  assert.equal(normalizeAircraftMarkings({kills: legacy}).kills, 'auto');
+  assert.equal(parseAircraftMarkings(['none','none',legacy,'']).kills, 'auto');
+}
 
 const bad = normalizeAircraftMarkings({
   noseArt: 'invalid_art',
@@ -142,4 +147,23 @@ for (const presetId of OPERATION_PRESET_IDS) {
   }
 }
 
+// From the inspection camera, the decal must be in front of the fuselage.
+const { Aircraft, specs, THREE } = require('./aircraft-fixture.cjs');
+for (const spec of Object.values(specs)) {
+  const plane = new Aircraft(1, spec, false, 'Test', { kills: 'ace20' });
+  const root = plane.mesh;
+  root.updateMatrixWorld(true);
+  assert.equal(root.getObjectByName('victory-right').visible, false, 'no unearned marks');
+  plane.kills = 1;
+  plane.syncVictoryMarks();
+  for (const side of [-1, 1]) {
+    const mark = root.getObjectByName(side > 0 ? 'victory-right' : 'victory-left');
+    assert.ok(mark.visible && mark.material.map);
+    const eye = mark.position.clone().add(new THREE.Vector3(side * 2.2, 0.924, 0));
+    const ray = new THREE.Raycaster(eye, mark.position.clone().sub(eye).normalize());
+    const first = ray.intersectObject(root, true).find(h => h.object.visible && h.object.material.opacity !== 0);
+    assert.ok(first?.object === mark, `${spec.id}: ${mark.name} obscured`);
+  }
+}
+console.log(`PASS: earned victory marks visible on both sides of ${Object.keys(specs).length} aircraft`);
 console.log(`markings.cjs OK (${NOSE_ART_IDS.length} nose arts, ${EMBLEM_IDS.length} emblems, ${OPERATION_PRESET_IDS.length} operation profiles verified)`);
