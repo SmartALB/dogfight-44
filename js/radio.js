@@ -741,6 +741,7 @@ const arenaRadio = (typeof document === 'undefined') ? null : (() => {
 
   function open() {
     if (!core.ctx?.arenaId) return false;
+    if (typeof releaseMouseCapture === 'function') releaseMouseCapture();
     clearFlightControls();
     openState = true;
     quickOpen = false;
