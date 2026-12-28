@@ -230,6 +230,15 @@ const pilotID = (() => {
     photo.hidden = false;
   };
   photo.onerror = clearPhoto;
+  async function loadFollows(pool, pub) {
+    if (typeof FriendsInvite === 'undefined') return { follows: new Set(), entries: [] };
+    try {
+      const event = await pool.get(profileRelays, { kinds: [3], authors: [pub], limit: 1 }, { maxWait: 4000 });
+      return FriendsInvite.parseFollowList(event, pub, verifyEvent);
+    } catch {
+      return { follows: new Set(), entries: [] };
+    }
+  }
   async function profile(pool, pub, pilot) {
     try {
       const event = await pool.get(profileRelays, { kinds: [0], authors: [pub], limit: 1 }, { maxWait: 4000 });
@@ -419,7 +428,7 @@ const pilotID = (() => {
         a.key = generateSecretKey();
         const uri = createNostrConnectURI({ clientPubkey: getPublicKey(a.key), relays: reachable,
           secret: crypto.randomUUID(), name: "Dogfight '44", url: location.origin + location.pathname,
-          perms: ['get_public_key', 'sign_event:24445'] });
+          perms: ['get_public_key', 'sign_event:24445', 'sign_event:13', 'nip44_encrypt'] });
         const code = qrcode(0, 'M');
         code.addData(uri);
         code.make();
@@ -454,10 +463,16 @@ const pilotID = (() => {
       if (a !== active) return;
       if (!hex.test(pub) || (a.saved && pub !== a.expected)) throw Error('identity');
       render('pilotProfile');
-      const [profileName, reached] = await Promise.all([profile(a.pool, pub, a), squadrons.refresh(pub)]);
+      const [profileName, reached, followData] = await Promise.all([
+        profile(a.pool, pub, a),
+        squadrons.refresh(pub),
+        loadFollows(a.pool, pub)
+      ]);
       if (a !== active) return;
       a.name = profileName;
       a.pub = pub;
+      a.follows = followData.follows;
+      a.followList = followData.entries;
       units.load(reached);
       window.dispatchEvent(new Event('pilot-change'));
       clearTimeout(a.timer);
@@ -515,6 +530,42 @@ const pilotID = (() => {
       return { id, sig, pubkey, kind, created_at, tags, content };
     } catch { if (a === active) state = 'pilotDenied'; return false; }
     finally { if (a === active) { a.busy = false; render(state === 'pilotSigning' ? '' : state); } }
+  }
+  async function sendDirectInvite({ recipientRaw, inviteUrl, mode, max }) {
+    const a = active;
+    if (!a?.pub || a.busy || changing || typeof FriendsInvite === 'undefined') {
+      return { ok: false, error: 'unavailable' };
+    }
+    const recipientPub = FriendsInvite.parseRecipientPubkey(recipientRaw);
+    if (!recipientPub || recipientPub === a.pub) {
+      return { ok: false, error: 'invalidRecipient' };
+    }
+    a.busy = true;
+    render('pilotSigning');
+    try {
+      const result = await FriendsInvite.sendNip17Invite({
+        senderPub: a.pub,
+        recipientPub,
+        inviteUrl,
+        mode,
+        max,
+        signer: a.signer,
+        api: DuelCrypto
+      });
+      if (a !== active) return { ok: false, error: 'unavailable' };
+      return { ok: true, relays: result.relays };
+    } catch (err) {
+      const msg = err?.message || '';
+      if (msg === 'NIP-44') return { ok: false, error: 'noNip44' };
+      if (msg === 'publish') return { ok: false, error: 'publishFailed' };
+      if (a === active) state = 'pilotDenied';
+      return { ok: false, error: 'signDenied' };
+    } finally {
+      if (a === active) {
+        a.busy = false;
+        render(state === 'pilotSigning' ? '' : state);
+      }
+    }
   }
   function openDialog() {
     const extension = !!window.nostr?.signEvent && !!window.nostr?.getPublicKey;
@@ -597,7 +648,11 @@ const pilotID = (() => {
   });
   render();
   return {
-    sign, verified, clean: value => squadrons.strip(clean(value)), render, resume, refreshSquad: units.refresh,
+    sign, sendDirectInvite, verified, clean: value => squadrons.strip(clean(value)), render, resume,
+    refreshSquad: units.refresh, shortNpub,
+    get pub() { return active?.pub || ''; },
+    get follows() { return active?.follows ? new Set(active.follows) : new Set(); },
+    get followList() { return active?.followList ? active.followList.slice() : []; },
     get bookOwner() { return active?.pub || ''; },
     async syncBook(book, selected) {
       const a = active;

@@ -81,6 +81,9 @@ const I18N = {
       modeTabSolo: 'Einzelspieler', modeTabMulti: 'Multiplayer',
       arenaJoin: 'Arena beitreten', arenaHost: 'Arena erstellen',
       arenaPublic: 'Öffentlich in der Lobby anzeigen',
+      arenaShowHost: 'Mein Nostr-Rufzeichen öffentlich in der Lobby zeigen („Friends in the Air“)',
+      arenaDmTitle: 'Direkt per verschlüsselter Nostr-DM (NIP-17) einladen:',
+      arenaDmSend: 'DM senden',
       arenaPublicHint: 'Beim Abheben öffnest du die Arena für alle.',
       arenaInviteHint: 'Private Einladung? Öffne den Link, den du erhalten hast.',
       arenaAdvanced: 'Erweiterte Verbindungseinstellungen',
@@ -360,7 +363,14 @@ const I18N = {
       lobbyEmpty: 'Aktuell keine offenen öffentlichen Arenen gefunden.',
       join: 'Beitreten',
       copied: 'Arena-Link kopiert. Jetzt abheben.',
-      manual: 'Markierten Arena-Link manuell kopieren.'
+      manual: 'Markierten Arena-Link manuell kopieren.',
+      followingBadge: '★ Folge ich',
+      dmSending: 'Verschlüsselte Einladung wird signiert & gesendet…',
+      dmSent: 'Verschlüsselte Nostr-Einladung (NIP-17) gesendet.',
+      dmInvalid: 'Bitte eine gültige npub1…-Adresse eines anderen Piloten eingeben.',
+      dmNoNip44: 'Dein Signer unterstützt kein NIP-44 für verschlüsselte DMs. Bitte den Einladungslink manuell kopieren.',
+      dmDenied: 'Signieren abgebrochen. Du kannst den Einladungslink manuell kopieren.',
+      dmFailed: 'Einladung konnte nicht an die Relays gesendet werden. Bitte den Link manuell kopieren.'
     },
     radio: {
       button: 'FUNK',
@@ -659,6 +669,9 @@ const I18N = {
       modeTabSolo: 'Singleplayer', modeTabMulti: 'Multiplayer',
       arenaJoin: 'Join arena', arenaHost: 'Create arena',
       arenaPublic: 'List publicly in the lobby',
+      arenaShowHost: 'Show my Nostr callsign publicly in the lobby ("Friends in the Air")',
+      arenaDmTitle: 'Send directly via encrypted Nostr DM (NIP-17):',
+      arenaDmSend: 'Send DM',
       arenaPublicHint: 'Launch to open the arena to everyone.',
       arenaInviteHint: 'Private invitation? Open the link you received.',
       arenaAdvanced: 'Advanced connection settings',
@@ -938,7 +951,14 @@ const I18N = {
       lobbyEmpty: 'No open public arenas found right now.',
       join: 'Join',
       copied: 'Arena link copied. Launch now.',
-      manual: 'Copy the selected arena link manually.'
+      manual: 'Copy the selected arena link manually.',
+      followingBadge: '★ Following',
+      dmSending: 'Signing & sending encrypted invite…',
+      dmSent: 'Encrypted Nostr invite (NIP-17) sent.',
+      dmInvalid: 'Enter a valid npub1… address of another pilot.',
+      dmNoNip44: 'Your signer does not support NIP-44 encrypted DMs. Copy the invite link manually instead.',
+      dmDenied: 'Signing cancelled. You can copy the invite link manually.',
+      dmFailed: 'Could not publish invite to relays. Copy the invite link manually instead.'
     },
     radio: {
       button: 'RADIO',

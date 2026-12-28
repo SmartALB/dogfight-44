@@ -502,12 +502,23 @@
             </div>
             <label class="opt-label arena-public-toggle" id="arena-public-option"><input id="arena-public" type="checkbox" autocomplete="off">
               <span data-hangar-text="arenaPublic"></span></label>
+            <label class="opt-label arena-public-toggle" id="arena-show-host-option" hidden><input id="arena-show-host" type="checkbox" autocomplete="off">
+              <span data-hangar-text="arenaShowHost"></span></label>
             <p id="arena-public-hint" hidden data-hangar-text="arenaPublicHint"></p>
             <div class="nostr-actions arena-invite-actions" id="arena-private">
               <button type="button" id="arena-create" data-hangar-text="newInvite"></button>
               <button type="button" id="arena-copy" data-hangar-text="copyInvite" disabled></button>
             </div>
             <input id="arena-link" readonly autocomplete="off" hidden>
+            <div id="arena-dm-box" class="arena-dm-box" hidden>
+              <label for="arena-dm-target" class="arena-dm-label" data-hangar-text="arenaDmTitle"></label>
+              <div class="arena-dm-row">
+                <input id="arena-dm-target" type="text" list="arena-dm-follows" autocomplete="off" spellcheck="false" placeholder="npub1…">
+                <datalist id="arena-dm-follows"></datalist>
+                <button type="button" id="arena-dm-send" class="btn-sec" data-hangar-text="arenaDmSend" disabled></button>
+              </div>
+              <p id="arena-dm-status" class="arena-dm-status" role="status" aria-live="polite"></p>
+            </div>
           </div>
           <p id="arena-message" role="status"></p>
           <div class="arena-connection-box">
@@ -755,6 +766,7 @@
 <script src="./js/heritage.js"></script>
 <script src="./js/squadrons.js"></script>
 <script src="./js/squad-panel.js"></script>
+<script src="./js/friends-invite.js"></script>
 <script src="./js/pilot-id.js"></script>
 <script src="./js/nostr.js"></script>
 <script src="./js/nostr-data.js"></script>

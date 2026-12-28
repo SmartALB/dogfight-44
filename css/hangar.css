@@ -412,11 +412,30 @@
 .arena-lobby-row:last-child { margin-bottom: 0; }
 .arena-lobby-row:hover { border-color: #556b5e; background: #162420; }
 .arena-lobby-row.selected { border-color: var(--hangar-accent); background: #212a1e; box-shadow: inset 3px 0 var(--hangar-accent); }
+.arena-lobby-row.followed { border-color: #c9a753; background: #211f16; box-shadow: inset 3px 0 #e5c36c; }
 .arena-lobby-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .arena-lobby-meta { overflow-wrap: anywhere; font-weight: 600; color: var(--hangar-ink); }
+.arena-lobby-badges { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .arena-lobby-badge { display: inline-block; width: fit-content; padding: 2px 7px; border-radius: 999px; font-size: 10px; letter-spacing: .3px; line-height: 1.3; }
 .arena-badge-nostr { background: #1e2d24; color: #b7d7a8; border: 1px solid #41624c; }
 .arena-badge-webrtc { background: #1b252e; color: #b2cbe0; border: 1px solid #3c5368; }
+.arena-badge-following { background: #2f2814; color: #f6dc8d; border: 1px solid #a88738; font-weight: 600; }
+.arena-badge-host { background: #1a2621; color: #c9d8cd; border: 1px solid #3a5147; }
+.arena-dm-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid #2b3c34;
+  background: #0d1614;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.arena-dm-label { font-size: 11px; color: var(--hangar-muted); }
+.arena-dm-row { display: flex; gap: 6px; align-items: center; }
+.arena-dm-row input { flex: 1; min-width: 0; font-size: 12px; padding: 6px 8px; }
+.arena-dm-status { margin: 0; font-size: 11px; color: #d8c88b; }
+.arena-dm-status:empty { display: none; }
 .arena-join-btn {
   padding: 6px 12px; font-size: 11px; font-weight: 600; border-radius: 6px;
   background: #233022; border-color: var(--hangar-accent); color: var(--hangar-accent);

@@ -18,6 +18,13 @@ const nostrArena = (() => {
   const note = document.getElementById('arena-message');
   const listEl = document.getElementById('arena-lobby-list');
   const publicBox = document.getElementById('arena-public');
+  const showHostBox = document.getElementById('arena-show-host');
+  const showHostWrap = document.getElementById('arena-show-host-option');
+  const dmBox = document.getElementById('arena-dm-box');
+  const dmTarget = document.getElementById('arena-dm-target');
+  const dmFollows = document.getElementById('arena-dm-follows');
+  const dmSend = document.getElementById('arena-dm-send');
+  const dmStatus = document.getElementById('arena-dm-status');
   const connection = document.getElementById('arena-connection');
   const dataMode = () => connection.value === 'nostr';
   const endpoint = document.getElementById('arena-endpoint');
@@ -104,8 +111,41 @@ const nostrArena = (() => {
   const dataPanel = document.getElementById('arena-data');
   const advanced = document.getElementById('arena-advanced');
   const relayTest = document.getElementById('arena-relay-test');
-  let hosting = false;
-  let pending = null, message = '', browser = null, selectedLobby = null;
+  let hosting = false, dmSending = false;
+  let pending = null, message = '', browser = null, selectedLobby = null, latestRooms = [];
+
+  function syncFollowDatalist() {
+    if (!dmFollows || typeof pilotID === 'undefined') return;
+    dmFollows.replaceChildren();
+    const list = pilotID.followList || [];
+    for (const entry of list.slice(0, 200)) {
+      const opt = document.createElement('option');
+      const npub = DuelCrypto.npubEncode(entry.pub);
+      opt.value = npub;
+      if (entry.petname) opt.label = `${entry.petname} (${npub.slice(0, 14)}…)`;
+      dmFollows.appendChild(opt);
+    }
+  }
+
+  function syncSocialControls() {
+    const signedIn = !!(typeof pilotID !== 'undefined' && pilotID.pub);
+    if (showHostWrap) {
+      const show = hosting && publicBox.checked && signedIn;
+      showHostWrap.hidden = !show;
+      if (!show && showHostBox) showHostBox.checked = false;
+    }
+    if (dmBox) {
+      const showDm = hosting && !publicBox.checked && !!pending && !pending.isPublic && !!link?.value && signedIn;
+      dmBox.hidden = !showDm;
+      if (!showDm) {
+        if (dmTarget) dmTarget.value = '';
+        if (dmStatus) dmStatus.textContent = '';
+      } else {
+        syncFollowDatalist();
+      }
+    }
+    if (dmSend) dmSend.disabled = dmSending || !signedIn || !link?.value;
+  }
 
   function updatePanel() {
     if (!panel.hidden) {
@@ -142,6 +182,7 @@ const nostrArena = (() => {
     document.getElementById('arena-settings').hidden = !hosting;
     document.getElementById('arena-private').hidden = publicBox.checked;
     document.getElementById('arena-public-hint').hidden = !publicBox.checked;
+    syncSocialControls();
     document.getElementById('arena-guest').hidden = hosting || !!invited;
     launch.disabled = (!pending && !(hosting && publicBox.checked)) || !!relayMismatch() || mismatch;
     if (hosting || invited) stopBrowse();
@@ -187,6 +228,7 @@ const nostrArena = (() => {
     selectedLobby = null;
     if (link) { link.value = ''; link.hidden = true; }
     if (copy) copy.disabled = true;
+    if (dmStatus) dmStatus.textContent = '';
     show('');
   }
 
@@ -511,6 +553,7 @@ const nostrArena = (() => {
     stopBrowse();
     room.login = false;
     room.proof = approved;
+    room.hostProof = (room.isPublic && showHostBox?.checked && approved) ? approved : null;
     room.dataUrl = url;
     room.rtcConfig = config;
     cancelProbe();
@@ -553,6 +596,7 @@ const nostrArena = (() => {
           open: open && !locked && players < room.max,
           expires: room.expires
         };
+    if (room.hostProof) payload.hostProof = room.hostProof;
     return finalizeEvent({
       kind: lobbyKind,
       created_at: now(),
@@ -565,7 +609,7 @@ const nostrArena = (() => {
     const { verifyEvent } = DuelCrypto;
     if (!e || typeof e !== 'object' || e.kind !== lobbyKind || !hex.test(e.pubkey) || !hex.test(e.id) ||
         !Number.isInteger(e.created_at) || e.created_at < currentTime - 120 || e.created_at > currentTime + 30 ||
-        typeof e.content !== 'string' || e.content.length > 512 ||
+        typeof e.content !== 'string' || e.content.length > 1536 ||
         !Array.isArray(e.tags) || e.tags.length > 16 ||
         !e.tags.every(t => Array.isArray(t) && t.length >= 2 && t.length <= 4 &&
           t.every(s => typeof s === 'string' && s.length <= 128))) return null;
@@ -610,36 +654,75 @@ const nostrArena = (() => {
       return null;
     }
     if (!verifyEvent(e)) return null;
+    let hostAccount = '', hostName = '';
+    if (data.hostProof && typeof FriendsInvite !== 'undefined' && expires !== null) {
+      const verifiedHost = FriendsInvite.verifyHostProof(data.hostProof, e.pubkey, expires, verifyEvent, currentTime);
+      if (verifiedHost) {
+        hostAccount = verifiedHost.pubkey;
+        hostName = verifiedHost.name;
+      }
+    }
     const name = data.name.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) || 'Arena \'44';
     return {
       pub: e.pubkey, name, mode, max, players, open: data.open,
-      data: transport === 'nostr', relay, expires, lobbyExpires, created_at: e.created_at
+      data: transport === 'nostr', relay, expires, lobbyExpires, created_at: e.created_at,
+      hostAccount, hostName
     };
   }
 
   function renderLobby(rooms) {
+    latestRooms = Array.isArray(rooms) ? rooms.slice() : [];
     if (!listEl) return;
-    if (selectedLobby && !rooms.some(r => r.pub === selectedLobby.pub)) selectedLobby = null;
+    const follows = typeof pilotID !== 'undefined' && pilotID.follows ? pilotID.follows : new Set();
+    const sorted = typeof FriendsInvite !== 'undefined'
+      ? FriendsInvite.sortLobbyWithFollows(latestRooms, follows)
+      : latestRooms;
+    if (selectedLobby && !sorted.some(r => r.pub === selectedLobby.pub)) selectedLobby = null;
     listEl.innerHTML = '';
-    if (!rooms.length) {
+    if (!sorted.length) {
       const empty = document.createElement('div');
       empty.className = 'arena-lobby-empty';
       empty.textContent = L().arena?.lobbyEmpty || 'No public arenas found.';
       listEl.appendChild(empty);
       return;
     }
-    for (const r of rooms) {
+    for (const r of sorted) {
       const row = document.createElement('div');
-      row.className = 'arena-lobby-row' + (selectedLobby?.pub === r.pub ? ' selected' : '');
+      row.className = 'arena-lobby-row' +
+        (r.followed ? ' followed' : '') +
+        (selectedLobby?.pub === r.pub ? ' selected' : '');
       const info = document.createElement('div');
       info.className = 'arena-lobby-info';
       const meta = document.createElement('span');
       meta.className = 'arena-lobby-meta';
       meta.textContent = `${r.name} · ${r.mode.toUpperCase()} · ${r.players}/${r.max}`;
+      const badges = document.createElement('div');
+      badges.className = 'arena-lobby-badges';
       const badge = document.createElement('span');
       badge.className = 'arena-lobby-badge ' + (r.data ? 'arena-badge-nostr' : 'arena-badge-webrtc');
       badge.textContent = r.data ? `Nostr · ${relayHost(r.relay)}` : 'WebRTC';
-      info.append(meta, badge);
+      badges.appendChild(badge);
+      if (r.followed) {
+        const followBadge = document.createElement('span');
+        followBadge.className = 'arena-lobby-badge arena-badge-following';
+        const hostLabel = r.hostAccount
+          ? (typeof squadrons !== 'undefined' && squadrons?.label
+            ? squadrons.label(r.hostAccount, r.hostName || DuelCrypto.npubEncode(r.hostAccount).slice(0, 12) + '…')
+            : (r.hostName || DuelCrypto.npubEncode(r.hostAccount).slice(0, 12) + '…'))
+          : '';
+        const tagText = L().arena?.followingBadge || '★ Following';
+        followBadge.textContent = hostLabel ? `${tagText} · ✓ ${hostLabel}` : tagText;
+        badges.appendChild(followBadge);
+      } else if (r.hostAccount) {
+        const hostBadge = document.createElement('span');
+        hostBadge.className = 'arena-lobby-badge arena-badge-host';
+        const hostLabel = typeof squadrons !== 'undefined' && squadrons?.label
+          ? squadrons.label(r.hostAccount, r.hostName || DuelCrypto.npubEncode(r.hostAccount).slice(0, 12) + '…')
+          : (r.hostName || DuelCrypto.npubEncode(r.hostAccount).slice(0, 12) + '…');
+        hostBadge.textContent = `✓ ${hostLabel}`;
+        badges.appendChild(hostBadge);
+      }
+      info.append(meta, badges);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn-sec arena-join-btn';
@@ -650,7 +733,7 @@ const nostrArena = (() => {
       }
       btn.onclick = () => {
         selectPublicRoom(r);
-        renderLobby(rooms);
+        renderLobby(latestRooms);
         document.getElementById('btn-launch')?.click();
       };
       row.append(info, btn);
@@ -1054,7 +1137,48 @@ const nostrArena = (() => {
       updatePanel();
       document.getElementById('arena-join').focus();
     };
-    document.getElementById('arena-settings').oninput = () => { reset(); updatePanel(); };
+    document.getElementById('arena-settings').oninput = ev => {
+      if (ev?.target === showHostBox || ev?.target === dmTarget) return;
+      reset();
+      updatePanel();
+    };
+    if (showHostBox) showHostBox.onchange = () => syncSocialControls();
+    if (dmSend && dmTarget && dmStatus) {
+      dmSend.onclick = async () => {
+        if (dmSending || !pending || pending.isPublic || !link?.value) return;
+        const tr = L().arena;
+        dmSending = true;
+        syncSocialControls();
+        dmStatus.textContent = tr.dmSending || 'Sending encrypted invite…';
+        try {
+          const res = await pilotID.sendDirectInvite({
+            recipientRaw: dmTarget.value,
+            inviteUrl: link.value,
+            mode: pending.mode,
+            max: pending.max
+          });
+          if (res.ok) {
+            dmTarget.value = '';
+            dmStatus.textContent = tr.dmSent || 'Encrypted Nostr invite sent.';
+          } else {
+            const map = {
+              invalidRecipient: tr.dmInvalid,
+              noNip44: tr.dmNoNip44,
+              signDenied: tr.dmDenied,
+              publishFailed: tr.dmFailed
+            };
+            dmStatus.textContent = map[res.error] || tr.dmFailed;
+          }
+        } finally {
+          dmSending = false;
+          syncSocialControls();
+        }
+      };
+    }
+    window.addEventListener('pilot-change', () => {
+      syncSocialControls();
+      if (!panel.hidden && !hosting) renderLobby(latestRooms);
+    });
     document.getElementById('arena-create').onclick = () => { createHostRoom(); updatePanel(); };
     document.getElementById('arena-refresh').onclick = () => startBrowse();
     if (link) link.onclick = () => link.select();
