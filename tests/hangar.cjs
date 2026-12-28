@@ -1005,11 +1005,19 @@ const { pathToFileURL } = require('node:url');
       const original = window.confirm, socket = window.WebSocket, proto = SimplePool.prototype;
       const { get, querySync, publish } = proto;
       const id = name => document.getElementById(name);
-      const login = async () => {
+      const login = async (choice = '') => {
         id('pilot-open').click();
         await pilotID.checking;
         await id('pilot-extension').onclick();
-        id('book-open').click();
+        const prompt = id('career-offer');
+        if (prompt.open !== !!choice) throw Error('Unexpected career offer state: ' + choice);
+        if (choice) {
+          if (!prompt.offsetWidth || id('career-import').checked || logbook.owner || syncingBook)
+            throw Error('Career offer not visible or consent assumed');
+          id('career-' + choice).click();
+          if (prompt.open) throw Error('Career offer stayed open');
+        }
+        if (!id('book').open) id('book-open').click();
       };
       const history = [];
       try {
@@ -1027,6 +1035,10 @@ const { pathToFileURL } = require('node:url');
           marks.dispatchEvent(new Event('change'));
         };
         chooseMarks('ace5');
+        await login('local');
+        if (logbook.owner || history.length || syncingBook) throw Error('Local-only choice triggered sync');
+        id('book').close();
+        id('pilot-logout').click();
         await login();
         if (marks.value !== 'auto' || playerMarkings(selectedSpecId).kills !== 'auto')
           throw Error('Nostr login did not select career marks');
@@ -1053,16 +1065,19 @@ const { pathToFileURL } = require('node:url');
         window.confirm = () => true;
         id('book-private').click();
         if (logbook.owner) throw Error('Opt-out failed');
-        id('book-private').click();
-        await id('book-sync').onclick();
-        if (logbook.summary().totals.sorties !== 1 || history.length !== 1) throw Error('Relay restore failed');
+        id('book').close();
+        id('pilot-logout').click();
+        // Simulate fresh site storage with an existing encrypted relay backup.
+        localStorage.removeItem(localChoiceKey(pub));
+        await login('enable');
         const settle = async () => {
           for (let n = 0; n < 30 && syncingBook; n++) await Promise.resolve();
           if (syncingBook || bookResult !== 'bookDone') throw Error('Automatic sync did not finish: ' + bookResult);
         };
-        if (id('book-auto').checked) throw Error('Unexpected auto-sync consent');
-        id('book-auto').click();
         await settle();
+        if (!id('book-private').checked || !id('book-auto').checked || logbook.owner !== pub)
+          throw Error('One-click career activation failed');
+        if (logbook.summary().totals.rankKills !== 1 || history.length !== 1) throw Error('Relay restore failed');
         logbook.begin(plane, { ranked: true });
         plane.kills++;
         window.dispatchEvent(new Event('online'));

@@ -47,6 +47,10 @@ Select **Career (ranked kills)** for your aircraft's victory marks. The hangar a
 
 Use a signer that supports NIP-44. Sign in **before flying** on each device.
 
+On first sign-in, choose **Enable career & sync** to enable the personal book and automatic sync in one step. Leave guest import unchecked unless the flights are yours and haven't been synced. **Play locally only** remembers your choice for this Nostr ID on this site without uploading your flights. You can change it later in **Logbook**. A fresh private session will ask again.
+
+To set this up manually instead:
+
 1. **On your original device**, open **Logbook** and enable **Save a separate logbook locally for this Nostr ID**. Copy shared history only if those flights are yours and haven't already been synced.
 2. Select **Sync now** or enable **Automatically sync on this site** and approve the signer prompts. Automatic sync runs when enabled, at sign-in, on hangar return and on reconnect in the hangar. Wait for confirmation before switching devices.
 3. **On the second device**, sign in with the same key and enable the separate book. If asked to copy shared history, choose **Cancel** to start without a copy. Then select **Sync now** to retrieve the first device's flights.

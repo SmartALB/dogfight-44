@@ -63,12 +63,63 @@ function selectBook(book) {
   // pilot-change fires just before the signer finishes its login sequence.
   if (book.autoSync) queueMicrotask(() => { if (book === logbook) autoSyncBook(); });
 }
+const careerOffer = document.getElementById('career-offer');
+const careerImport = document.getElementById('career-import');
+const localChoiceKey = pub => `dogfight44_career_local_v1:${pub}`;
+let offerOwner = '';
+function showCareerOffer() {
+  if (!offerOwner || offerOwner !== pilotID.bookOwner || logbook.owner ||
+      logbook.active || !inHangar() || careerOffer.open) return;
+  careerImport.checked = false;
+  document.getElementById('career-import-wrap').hidden = !guestBook.local().totals.sorties;
+  careerOffer.showModal();
+}
+function closeCareerOffer() {
+  offerOwner = '';
+  careerOffer.close();
+}
+careerOffer.oncancel = () => { offerOwner = ''; };
+document.getElementById('career-local').onclick = () => {
+  if (offerOwner && pilotID.bookOwner === offerOwner) {
+    try { localStorage.setItem(localChoiceKey(offerOwner), 'yes'); } catch {}
+  }
+  closeCareerOffer();
+};
+document.getElementById('career-enable').onclick = () => {
+  const pub = offerOwner;
+  closeCareerOffer();
+  if (!pub || pub !== pilotID.bookOwner || logbook.active || !inHangar()) return;
+  const account = createLogbook(window, AIRCRAFT_SPECS, pub);
+  const { temporary, failed } = account.summary();
+  if (failed || (temporary && !account.persist(true, careerImport.checked ? guestBook.local() : undefined))) {
+    bookResult = 'bookError';
+    return showLogbook();
+  }
+  // selectBook schedules exactly one sync, after the signer's login has settled.
+  try { account.setAutoSync(true); }
+  catch {
+    selectBook(account);
+    bookResult = 'bookError';
+    return showLogbook();
+  }
+  selectBook(account);
+  showLogbook();
+};
 function pilotBookChanged() {
+  closeCareerOffer();
   pendingBookChange = logbook.active;
   if (pendingBookChange) return;
   const pub = pilotID.bookOwner;
   const account = pub && createLogbook(window, AIRCRAFT_SPECS, pub);
   selectBook(account && !account.summary().temporary ? account : guestBook);
+  if (pub && !logbook.owner) {
+    let localOnly = false;
+    try { localOnly = localStorage.getItem(localChoiceKey(pub)) === 'yes'; } catch {}
+    if (!localOnly) {
+      offerOwner = pub;
+      queueMicrotask(showCareerOffer);
+    }
+  }
   pilotMarkChoices.clear();
   if (inHangar()) updateAircraftPreview();
   else pendingMarkPreview = true;
@@ -179,7 +230,8 @@ async function syncCareer(automatic) {
     await pilotID.syncBook(book, selected, automatic);
     if (selected()) bookResult = 'bookDone';
   } catch (error) {
-    if (selected()) bookResult = error?.message === 'NIP-44' ? 'bookUnsupported' : 'bookFailed';
+    if (selected()) bookResult = error?.message === 'NIP-44' ? 'bookUnsupported' :
+      error?.message === 'No backup found' ? 'bookNoBackup' : 'bookFailed';
   } finally {
     if (syncingBook === book) syncingBook = null;
     if (book === logbook) {
@@ -590,6 +642,7 @@ function openHangar() {
   clearKillBanner();
   hideLeaderboards();
   document.getElementById('menu-overlay').style.display = 'flex';
+  showCareerOffer();
   if (pendingMarkPreview) {
     pendingMarkPreview = false;
     updateAircraftPreview();

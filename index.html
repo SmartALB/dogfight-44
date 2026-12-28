@@ -217,6 +217,16 @@
         </button>
       </div>
     </div>
+    <dialog id="career-offer" class="pilot-card" aria-labelledby="career-title" aria-describedby="career-description career-info">
+      <h2 id="career-title" data-hangar-text="careerTitle"></h2>
+      <p id="career-description" data-hangar-text="careerDescription"></p>
+      <p id="career-info" data-hangar-text="bookInfo"></p>
+      <label id="career-import-wrap" hidden>
+        <input type="checkbox" id="career-import"> <span data-hangar-text="careerImport"></span>
+      </label>
+      <button type="button" class="lang-btn" id="career-enable" data-hangar-text="careerEnable"></button>
+      <button type="button" class="lang-btn" id="career-local" data-hangar-text="careerLocal"></button>
+    </dialog>
     <dialog id="book" class="pilot-card" aria-labelledby="book-title">
       <form method="dialog" class="pilot-head">
         <strong id="book-title" data-hangar-text="bookTitle"></strong>

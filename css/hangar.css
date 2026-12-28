@@ -189,6 +189,12 @@
   box-shadow: 0 24px 80px #0009; overscroll-behavior: contain;
 }
 .pilot-card::backdrop { background: #030908c9; }
+#career-offer { font: 14px/1.5 system-ui, sans-serif; }
+#career-title { font-size: 19px; color: var(--hangar-accent); }
+#career-offer p, #career-import-wrap { margin: 10px 0; }
+#career-info { color: var(--hangar-muted); font-size: 12px; }
+#career-offer button { display: block; width: 100%; padding: 10px; margin-top: 10px; white-space: normal; }
+#career-enable { background: #263122; border-color: var(--hangar-accent); color: var(--hangar-accent); }
 #book { font: 14px/1.5 system-ui, sans-serif; }
 #book .pilot-head { justify-content: space-between; }
 #book-rank { margin: 14px 0 4px; font-size: 20px; color: var(--hangar-accent); }
