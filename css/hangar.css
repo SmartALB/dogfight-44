@@ -487,6 +487,130 @@
   background: #233022; border-color: var(--hangar-accent); color: var(--hangar-accent);
 }
 .arena-join-btn:hover { background: var(--hangar-accent); color: #121c19; }
+.ready-room {
+  margin: 10px 0 6px;
+  border: 1px solid #2b3c34;
+  border-radius: 8px;
+  background: #0d1614;
+  padding: 6px 10px;
+}
+.rr-summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--hangar-ink);
+  padding: 4px 0;
+  list-style: none;
+}
+.rr-summary::-webkit-details-marker { display: none; }
+.rr-summary::before {
+  content: '▸';
+  color: var(--hangar-accent);
+  font-size: 11px;
+  transition: transform .15s ease;
+}
+.ready-room[open] > .rr-summary::before { transform: rotate(90deg); }
+.rr-dest-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  background: #1b2a23;
+  border: 1px solid #3c5749;
+  color: #b7d7a8;
+}
+.rr-status { margin-left: auto; font-size: 10px; font-weight: 600; color: var(--hangar-muted); }
+.rr-status.rr-live { color: #8fd19e; }
+.rr-status.rr-wait { color: #e2c572; }
+.rr-status.rr-off { color: #d9827b; }
+.rr-body { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #223029; }
+.rr-hint { margin: 0; font-size: 11px; color: var(--hangar-muted); line-height: 1.4; }
+.rr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 6px;
+  background: #09110f;
+  border: 1px solid #1d2a24;
+}
+.rr-empty { font-size: 11px; color: var(--hangar-muted); text-align: center; padding: 10px 4px; }
+.rr-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #121f1c;
+  border: 1px solid #22342c;
+}
+.rr-msg.rr-self { border-color: #465b42; background: #17241c; }
+.rr-msg-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11px; }
+.rr-author { font-weight: 600; color: #d7e5cf; overflow-wrap: anywhere; }
+.rr-meta { display: flex; align-items: center; gap: 6px; flex: none; }
+.rr-time { font-size: 10px; color: var(--hangar-muted); }
+.rr-act-btn, .rr-unmute-btn {
+  padding: 2px 6px;
+  font-size: 10px;
+  border-radius: 4px;
+  border: 1px solid #35473e;
+  background: #16221e;
+  color: var(--hangar-muted);
+  cursor: pointer;
+}
+.rr-act-btn:hover, .rr-unmute-btn:hover { color: var(--hangar-ink); border-color: #5d7768; }
+.rr-text { font-size: 12px; color: var(--hangar-ink); line-height: 1.4; overflow-wrap: anywhere; }
+.rr-join-arena {
+  align-self: flex-start;
+  margin-top: 3px;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 5px;
+  border: 1px solid var(--hangar-accent);
+  background: #223022;
+  color: var(--hangar-accent);
+  cursor: pointer;
+}
+.rr-join-arena:hover { background: var(--hangar-accent); color: #121c19; }
+.rr-muted { display: flex; flex-wrap: wrap; gap: 6px; }
+.rr-guest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: #121d1a;
+  border: 1px dashed #2e4239;
+  font-size: 11px;
+  color: var(--hangar-muted);
+}
+.rr-login-btn, .rr-send-btn {
+  padding: 6px 11px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1px solid var(--hangar-accent);
+  background: #233022;
+  color: var(--hangar-accent);
+  cursor: pointer;
+}
+.rr-login-btn:hover, .rr-send-btn:hover:not(:disabled) { background: var(--hangar-accent); color: #121c19; }
+.rr-send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.rr-composer { display: flex; flex-direction: column; gap: 6px; }
+.rr-arena-select { font-size: 11px; padding: 5px 8px; }
+.rr-input-row { display: flex; gap: 6px; align-items: center; }
+.rr-input-row input { flex: 1; min-width: 0; font-size: 12px; padding: 6px 8px; }
+.rr-note { font-size: 11px; color: #e2c572; min-height: 0; }
+.rr-note:empty { display: none; }
 #arena-invite-hint { font-size: 11px; padding-left: 2px; }
 .arena-score-row { text-align: left; }
 .arena-score-row.me { color: #ffda92; font-weight: 700; }

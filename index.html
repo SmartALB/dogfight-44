@@ -523,6 +523,30 @@
             </div>
           </div>
           <p id="arena-message" role="status"></p>
+          <details id="ready-room" class="ready-room">
+            <summary class="rr-summary">
+              <span id="ready-room-title">Ready Room · Hangar Radio</span>
+              <span id="ready-room-dest" class="rr-dest-pill"></span>
+              <span id="ready-room-status" class="rr-status" aria-live="polite"></span>
+            </summary>
+            <div class="rr-body">
+              <p id="ready-room-public-hint" class="rr-hint"></p>
+              <div id="ready-room-list" class="rr-list" role="log" aria-live="polite"></div>
+              <div id="ready-room-muted" class="rr-muted" hidden></div>
+              <div id="ready-room-guest" class="rr-guest">
+                <span id="ready-room-guest-msg"></span>
+                <button type="button" id="ready-room-login" class="rr-login-btn"></button>
+              </div>
+              <div id="ready-room-composer" class="rr-composer" hidden>
+                <select id="ready-room-arena" class="rr-arena-select" aria-label="Public arena" hidden></select>
+                <div class="rr-input-row">
+                  <input type="text" id="ready-room-input" maxlength="160" autocomplete="off" spellcheck="false">
+                  <button type="button" id="ready-room-send" class="rr-send-btn"></button>
+                </div>
+              </div>
+              <div id="ready-room-note" class="rr-note" role="status" aria-live="polite"></div>
+            </div>
+          </details>
           <div class="arena-connection-box">
             <div class="arena-grid" id="arena-transport">
               <label><span data-hangar-text="arenaConnection"></span>
@@ -774,6 +798,7 @@
 <script src="./js/nostr-data.js"></script>
 <script src="./js/arena-motion.js"></script>
 <script src="./js/radio.js"></script>
+<script src="./js/ready-room.js"></script>
 <script src="./js/arena.js"></script>
 <script src="./js/flight.js"></script>
 <script src="./js/game.js"></script>

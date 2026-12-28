@@ -112,7 +112,7 @@ const nostrArena = (() => {
   const advanced = document.getElementById('arena-advanced');
   const relayTest = document.getElementById('arena-relay-test');
   let hosting = false, dmSending = false;
-  let pending = null, message = '', browser = null, selectedLobby = null, latestRooms = [];
+  let pending = null, message = '', browser = null, selectedLobby = null, latestLobby = [], latestRooms = [];
   let dmAllOptions = [], dmVisibleOptions = [], dmActiveIdx = -1, dmSelectedNpub = '';
 
   function closeDmSuggestions() {
@@ -594,6 +594,7 @@ const nostrArena = (() => {
     pending = null;
     reset();
     stopBrowse();
+    if (typeof readyRoom !== 'undefined' && readyRoom) readyRoom.sync(false);
     room.login = false;
     room.proof = approved;
     room.hostProof = (room.isPublic && showHostBox?.checked && approved) ? approved : null;
@@ -714,7 +715,10 @@ const nostrArena = (() => {
   }
 
   function renderLobby(rooms) {
-    latestRooms = Array.isArray(rooms) ? rooms.slice() : [];
+    latestLobby = latestRooms = Array.isArray(rooms) ? rooms.slice() : [];
+    if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('arena-lobby-update', { detail: latestLobby }));
+    }
     if (!listEl) return;
     const follows = typeof pilotID !== 'undefined' && pilotID.follows ? pilotID.follows : new Set();
     const sorted = typeof FriendsInvite !== 'undefined'
@@ -918,6 +922,27 @@ const nostrArena = (() => {
   function stopBrowse() {
     browser?.close();
     browser = null;
+    if (latestLobby.length) {
+      latestLobby = [];
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('arena-lobby-update', { detail: latestLobby }));
+      }
+    }
+  }
+
+  function joinPublicRoom(pub) {
+    const entry = latestLobby.find(r => r.pub === pub);
+    if (!entry) return false;
+    if (!entry.data && !window.RTCPeerConnection) return false;
+    if (hosting) {
+      reset();
+      hosting = false;
+    }
+    selectPublicRoom(entry);
+    if (!pending) return false;
+    renderLobby(latestLobby);
+    document.getElementById('btn-launch')?.click();
+    return true;
   }
 
   function host(room, callbacks) {
@@ -1266,9 +1291,12 @@ const nostrArena = (() => {
 
   return {
     take, host, join, browse, announce, parseLobbyEvent, createHostRoom, selectPublicRoom,
+    joinPublicRoom,
+    getLobbyRooms() { return latestLobby.slice(); },
     sync(enabled) {
       if (!panel) return;
       panel.hidden = !enabled;
+      if (typeof readyRoom !== 'undefined' && readyRoom) readyRoom.sync(enabled);
       if (enabled) {
         show(message);
         updatePanel();

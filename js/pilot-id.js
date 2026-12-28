@@ -428,7 +428,7 @@ const pilotID = (() => {
         a.key = generateSecretKey();
         const uri = createNostrConnectURI({ clientPubkey: getPublicKey(a.key), relays: reachable,
           secret: crypto.randomUUID(), name: "Dogfight '44", url: location.origin + location.pathname,
-          perms: ['get_public_key', 'sign_event:24445', 'sign_event:13', 'nip44_encrypt'] });
+          perms: ['get_public_key', 'sign_event:24445', 'sign_event:42', 'sign_event:13', 'nip44_encrypt'] });
         const code = qrcode(0, 'M');
         code.addData(uri);
         code.make();
@@ -587,6 +587,30 @@ const pilotID = (() => {
       }
     }
   }
+  async function signLounge(template) {
+    const a = active;
+    if (!a?.pub || a.busy || changing || !template || template.kind !== 42) return null;
+    a.busy = true;
+    render('pilotSigning');
+    try {
+      const created_at = Math.floor(Date.now() / 1000);
+      const event = {
+        kind: 42,
+        content: String(template.content || ''),
+        tags: Array.isArray(template.tags) ? template.tags.map(t => [...t]) : [],
+        created_at
+      };
+      const signed = await a.signer.signEvent(event);
+      if (a !== active) return null;
+      const proof = JSON.parse(JSON.stringify(signed));
+      if (proof.pubkey !== a.pub || proof.kind !== 42 || proof.created_at !== created_at ||
+          proof.content !== event.content || JSON.stringify(proof.tags) !== JSON.stringify(event.tags) ||
+          !verifyEvent(proof)) throw Error('lounge');
+      const { id, sig, pubkey, kind, created_at: ts, tags, content } = proof;
+      return { id, sig, pubkey, kind, created_at: ts, tags, content };
+    } catch { if (a === active) state = 'pilotDenied'; return null; }
+    finally { if (a === active) { a.busy = false; render(state === 'pilotSigning' ? '' : state); } }
+  }
   function openDialog() {
     const extension = !!window.nostr?.signEvent && !!window.nostr?.getPublicKey;
     const primary = el(extension ? 'extension' : 'amber');
@@ -668,9 +692,10 @@ const pilotID = (() => {
   });
   render();
   return {
-    sign, sendDirectInvite, loadFollowProfiles, verified, clean: value => squadrons.strip(clean(value)), render, resume,
-    refreshSquad: units.refresh, shortNpub,
+    sign, signLounge, sendDirectInvite, loadFollowProfiles, verified, clean: value => squadrons.strip(clean(value)), render, resume,
+    openDialog, refreshSquad: units.refresh, shortNpub,
     get pub() { return active?.pub || ''; },
+    get rawName() { return active?.pub ? (active.name || '') : ''; },
     get follows() { return active?.follows ? new Set(active.follows) : new Set(); },
     get followList() { return active?.followList ? active.followList.slice() : []; },
     get followProfiles() { return active?.followProfiles || new Map(); },
