@@ -1566,7 +1566,7 @@ document.getElementById('opt-control').value = inputOpts.controlMode;
   const control = document.getElementById('opt-control');
   const captureOptions = ['opt-pointer-lock', 'pause-pointer-lock'].map(id => document.getElementById(id));
   const captureKey = 'dogfight44_pointer_lock';
-  try { inputOpts.pointerLock = localStorage.getItem(captureKey) === '1'; } catch (_) {}
+  try { inputOpts.pointerLock = localStorage.getItem(captureKey) !== '0'; } catch (_) {}
   const syncCapture = () => {
     for (const option of captureOptions) {
       option.checked = inputOpts.pointerLock;

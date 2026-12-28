@@ -120,7 +120,7 @@ const { pathToFileURL } = require('node:url');
       const control = document.getElementById('opt-control');
       control.value = 'mouseaim';
       control.dispatchEvent(new Event('change'));
-      document.getElementById('opt-pointer-lock').click();
+      if (!document.getElementById('opt-pointer-lock').checked) throw Error('Capture should default to on');
       document.getElementById('opt-mode').value = 'duel';
       await startArena();
     `, true);
@@ -129,7 +129,11 @@ const { pathToFileURL } = require('node:url');
     await captureStep('showDeathScreen("test");', false);
     await captureStep('await startArena();', true);
     await captureStep('openHangar();', false);
-    await evaluate("document.getElementById('opt-pointer-lock').click()");
+    assert.equal(await evaluate(`(() => {
+      document.getElementById('opt-pointer-lock').click();
+      return !inputOpts.pointerLock && !document.getElementById('pause-pointer-lock').checked &&
+        localStorage.getItem('dogfight44_pointer_lock') === '0';
+    })()`), true, 'opt-out is saved and mirrored in pause settings');
     console.log('PASS: pointer lock on launch, pause, resume, death and hangar');
 
     // Run all specialized combat & edge-case scenarios inside the live browser context

@@ -10,7 +10,7 @@ const isTouchDevice = ('ontouchstart' in window)
 const keys = {};
 const inputOpts = {
   controlMode: isTouchDevice ? 'touch' : 'mouseaim',
-  pointerLock: false,
+  pointerLock: true,
   floating: true,
   combined: true,
   clearView: true,

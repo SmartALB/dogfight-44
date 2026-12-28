@@ -197,7 +197,7 @@ assert.equal(ms.mouseNdcX, 0);
 assert.equal(ms.mouseNdcY, 0);
 assert.equal(ms.mouseDownL, false);
 
-// #24: opt-in, relative motion, hard limits without overshoot, and safe exits.
+// #24: opt-out, relative motion, hard limits without overshoot, and safe exits.
 let requests = 0, pauses = 0;
 canvas.requestPointerLock = () => { requests++; };
 doc.exitPointerLock = () => {
@@ -209,8 +209,10 @@ const grant = () => {
   doc.pointerLockElement = canvas;
   doc.dispatch('pointerlockchange');
 };
+assert.equal(inputOpts.pointerLock, true, 'capture defaults to enabled');
+inputOpts.pointerLock = false;
 ctx.requestMouseCapture();
-assert.equal(requests, 0, 'capture must be opt-in');
+assert.equal(requests, 0, 'honor disabled capture');
 inputOpts.pointerLock = true;
 inputOpts.controlMode = 'keyboard';
 ctx.requestMouseCapture();
