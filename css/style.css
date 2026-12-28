@@ -339,6 +339,12 @@
     background: rgba(255, 200, 80, 0.25);
     display: none;
   }
+  #mj-dot.captured {
+    width: 16px; height: 16px; margin: -8px;
+    box-sizing: border-box; border-color: #ffe294;
+    background: radial-gradient(circle, #ffe294 1.5px, transparent 2px);
+    box-shadow: 0 0 2px 1px #1119, inset 0 0 2px 1px #1117;
+  }
   #hit-marker {
     position: absolute; left: 50%; top: 50%; width: 26px; height: 26px;
     margin-left: -13px; margin-top: -13px; pointer-events: none; opacity: 0;

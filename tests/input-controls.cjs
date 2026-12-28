@@ -197,16 +197,75 @@ assert.equal(ms.mouseNdcX, 0);
 assert.equal(ms.mouseNdcY, 0);
 assert.equal(ms.mouseDownL, false);
 
-// mouseleave does NOT reset while Pointer Lock is active on canvas
-doc.pointerLockElement = canvas;
-canvas.dispatch('mousemove', { clientX: 950, clientY: 100 });
+// #24: opt-out, relative motion, hard limits without overshoot, and safe exits.
+let requests = 0, pauses = 0;
+canvas.requestPointerLock = () => { requests++; };
+doc.exitPointerLock = () => {
+  doc.pointerLockElement = null;
+  doc.dispatch('pointerlockchange');
+};
+ctx.togglePause = () => { pauses++; };
+const grant = () => {
+  doc.pointerLockElement = canvas;
+  doc.dispatch('pointerlockchange');
+};
+assert.equal(inputOpts.pointerLock, true, 'capture defaults to enabled');
+inputOpts.pointerLock = false;
+ctx.requestMouseCapture();
+assert.equal(requests, 0, 'honor disabled capture');
+inputOpts.pointerLock = true;
+inputOpts.controlMode = 'keyboard';
+ctx.requestMouseCapture();
+assert.equal(requests, 0);
+inputOpts.controlMode = 'mousejoy';
+ctx.requestMouseCapture();
+ctx.requestMouseCapture();
+assert.equal(requests, 1, 'one outstanding request');
+grant();
+canvas.dispatch('mousemove', { movementX: 1200, movementY: -900, clientX: 0, clientY: 0 });
 canvas.dispatch('mousedown', { button: 0 });
 canvas.dispatch('mouseleave');
 ms = getMouseState();
-assert.ok(ms.mjX > 0.5, 'Pointer Lock mouseleave should preserve stick state');
+assert.equal(ms.mjX, 1);
+assert.equal(ms.mjY, -1);
 assert.equal(ms.mouseDownL, true, 'Pointer Lock mouseleave should preserve fire state');
-doc.pointerLockElement = null;
+canvas.dispatch('mousemove', { movementX: -15, movementY: 15 });
+assert.equal(getMouseState().mjX, 0.9);
+assert.equal(getMouseState().mjY, -0.9);
 win.dispatch('blur');
+assert.equal(doc.pointerLockElement, null);
+assert.equal(getMouseState().mouseDownL, false);
+assert.equal(pauses, 0);
+
+inputOpts.controlMode = 'mouseaim';
+ctx.requestMouseCapture();
+grant();
+canvas.dispatch('mousemove', { movementX: -3000, movementY: 2000 });
+assert.equal(getMouseState().mouseNdcX, -1);
+assert.equal(getMouseState().mouseNdcY, -1);
+canvas.dispatch('mousemove', { movementX: 5, movementY: -3 });
+assert.equal(getMouseState().mousePxX, 5);
+assert.equal(getMouseState().mousePxY, 597);
+win.innerWidth = 1200;
+win.dispatch('resize');
+assert.ok(Math.abs(getMouseState().mousePxX - 6) < 1e-8);
+assert.equal(getMouseState().mouseNdcX, -0.99);
+win.innerWidth = 1000;
+doc.exitPointerLock(); // browser Escape without a keydown
+assert.equal(pauses, 1);
+assert.equal(getMouseState().mouseNdcX, 0);
+ctx.requestMouseCapture();
+setGameActive(false);
+grant();
+assert.equal(doc.pointerLockElement, null, 'reject a late grant outside the flight');
+setGameActive(true);
+canvas.requestPointerLock = () => { throw new Error('denied'); };
+ctx.requestMouseCapture();
+canvas.dispatch('mousemove', { clientX: 725, clientY: 260 });
+assert.equal(getMouseState().mousePxX, 725, 'ordinary mouse remains usable after denial');
+inputOpts.pointerLock = false;
+win.dispatch('blur');
+console.log('PASS: optional pointer lock, both virtual controls, Escape, blur and fallback (#24)');
 
 // ---------------------------------------------------------------------------
 // 3. Issue #26: Primary fire (LMB / Space) fallback to cannons on cannon-only aircraft
