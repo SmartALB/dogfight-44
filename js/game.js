@@ -429,7 +429,7 @@ async function startArena() {
   document.getElementById('markers-layer').style.display = inputOpts.showMarkers ? 'block' : 'none';
   const leadSvg = document.getElementById('lead-svg');
   if (leadSvg) leadSvg.style.display = inputOpts.showMarkers ? 'block' : 'none';
-  mjX = 0; mjY = 0;
+  resetMouseInputs();
   smoothPitch = 0; smoothRoll = 0; smoothYaw = 0;
   resetTouchInputs();
   if (inputOpts.controlMode === 'gyro') requestGyroPermission();
@@ -439,6 +439,7 @@ async function startArena() {
   if (cnBtn) cnBtn.classList.toggle('unavailable', !(pSpec.cannonAmmo > 0));
   paused = false;
   gameActive = true;
+  requestMouseCapture();
   if (gameMode !== 'flight') logbook.begin(playerPlane);
   updateCameraVisibility();
   updateMouseJoyVisibility();
@@ -446,17 +447,20 @@ async function startArena() {
 
 function togglePause() {
   if (!gameActive) return;
-  if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.close();
   paused = !paused;
+  if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.close();
   mouseDownL = false; mouseDownR = false;
   resetTouchInputs();
   const hostGuard = gameMode === 'flight' && flight.isHostWithGuests;
   document.getElementById('btn-pause-hangar').textContent = hostGuard ? L().btnCloseArena : L().btnToHangar;
   document.getElementById('pause-overlay').style.display = paused ? 'flex' : 'none';
   if (paused) {
+    releaseMouseCapture();
     logbook.save();
     renderLeaderboard('pause-leaderboard', { limit: 10, onlyScorers: false });
     sound.updateFlight(0, 0, 0, false);
+  } else {
+    requestMouseCapture();
   }
 }
 
@@ -490,18 +494,20 @@ function respawnPlayer() {
   logbook.begin(playerPlane);
   syncRespawnPlanePicker(false);
   blackoutLevel = 0;
-  mjX = 0; mjY = 0;
+  resetMouseInputs();
   smoothPitch = 0; smoothRoll = 0; smoothYaw = 0;
   resetTouchInputs();
   paused = false;
   document.getElementById('death-overlay').style.display = 'none';
   document.getElementById('pause-overlay').style.display = 'none';
   gameActive = true;
+  requestMouseCapture();
   updateCameraVisibility();
   updateMouseJoyVisibility();
 }
 
 function openHangar() {
+  releaseMouseCapture();
   finishSortie();
   if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.close();
   const rank = logbook.summary().rank;
@@ -524,6 +530,7 @@ function openHangar() {
 }
 
 function showDeathScreen(reason) {
+  releaseMouseCapture();
   finishSortie(true);
   if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.close();
   renderAirTraffic(true);
@@ -545,6 +552,7 @@ function showDeathScreen(reason) {
 }
 
 function showVictoryScreen() {
+  releaseMouseCapture();
   finishSortie();
   if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.close();
   renderAirTraffic(true);
@@ -1338,6 +1346,8 @@ function applyLanguage(lang) {
   if (kmHelpEl) kmHelpEl.innerHTML = tr.kmHelp || '';
   if (typeof updateKillMinerUI === 'function') updateKillMinerUI();
   document.getElementById('lbl-opt-control').textContent = tr.optControl;
+  document.getElementById('lbl-opt-pointer-lock').textContent = tr.optPointerLock;
+  document.getElementById('lbl-pause-pointer-lock').textContent = tr.optPointerLock;
   document.getElementById('lbl-opt-mode').textContent = tr.optMode;
   document.getElementById('flight-log-label').textContent = tr.flightLog;
   document.getElementById('lbl-opt-rival').textContent = tr.optRival;
@@ -1554,6 +1564,25 @@ document.getElementById('pilot-bench').addEventListener('click', async event => 
 document.getElementById('opt-control').value = inputOpts.controlMode;
 {
   const control = document.getElementById('opt-control');
+  const captureOptions = ['opt-pointer-lock', 'pause-pointer-lock'].map(id => document.getElementById(id));
+  const captureKey = 'dogfight44_pointer_lock';
+  try { inputOpts.pointerLock = localStorage.getItem(captureKey) === '1'; } catch (_) {}
+  const syncCapture = () => {
+    for (const option of captureOptions) {
+      option.checked = inputOpts.pointerLock;
+      option.parentElement.style.display = canvas.requestPointerLock && mouseMode(control.value) ? 'flex' : 'none';
+    }
+  };
+  for (const option of captureOptions) {
+    option.addEventListener('change', () => {
+      inputOpts.pointerLock = option.checked;
+      try { localStorage.setItem(captureKey, option.checked ? '1' : '0'); } catch (_) {}
+      syncCapture();
+      option.blur();
+    });
+  }
+  control.addEventListener('change', syncCapture);
+  syncCapture();
   for (const name of ['floating', 'combined']) {
     const option = document.getElementById(`opt-${name}`);
     const key = `dogfight44_${name}`;

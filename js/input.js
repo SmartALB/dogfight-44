@@ -10,6 +10,7 @@ const isTouchDevice = ('ontouchstart' in window)
 const keys = {};
 const inputOpts = {
   controlMode: isTouchDevice ? 'touch' : 'mouseaim',
+  pointerLock: false,
   floating: true,
   combined: true,
   clearView: true,
@@ -24,6 +25,7 @@ const inputOpts = {
 };
 const CTRL_LABELS = { keyboard: 'Tastatur', mousejoy: 'Maus-Stick', mouseaim: 'Mouse-Aim', touch: 'Touch', gyro: 'Gyro', gamepad: 'Gamepad' };
 let mjX = 0, mjY = 0;           // -1..1 virtual stick deflection
+const MOUSE_STICK_RADIUS = 150;
 let mouseNdcX = 0, mouseNdcY = 0; // -1..1 screen NDC for Mouse-Aim
 let mousePxX = window.innerWidth * 0.5, mousePxY = window.innerHeight * 0.5;
 let mouseDownL = false, mouseDownR = false;
@@ -264,6 +266,7 @@ window.addEventListener('orientationchange', () => {
   gyroZeroRoll = null;
 });
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) releaseMouseCapture();
   if (document.hidden && gameActive && !paused && isTouchControlMode()) togglePause();
 });
 function resetMouseInputs() {
@@ -277,11 +280,63 @@ function resetMouseInputs() {
   mouseDownR = false;
 }
 
+function mouseMode(mode) {
+  return mode === 'mouseaim' || mode === 'mousejoy';
+}
+
+function canCaptureMouse() {
+  return inputOpts.pointerLock && mouseMode(inputOpts.controlMode) && gameActive && !paused &&
+    !document.hidden && !(typeof arenaRadio !== 'undefined' && arenaRadio?.isOpen);
+}
+
+// Only request on a user gesture. A pending grant may arrive after leaving flight.
+let captureRequested = false;
+let captured = false;
+let retryOnClick = false;
+function releaseMouseCapture() {
+  retryOnClick = inputOpts.pointerLock && mouseMode(inputOpts.controlMode);
+  captureRequested = captured = false;
+  resetMouseInputs();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+}
+
+function requestMouseCapture(retry = false) {
+  if (!canCaptureMouse() || !canvas.requestPointerLock || captureRequested || document.pointerLockElement) return;
+  // An asynchronous arena start may have lost browser activation. Retry once
+  // on a click, but never repeatedly prompt a pilot who has denied access.
+  retryOnClick = !retry;
+  captureRequested = true;
+  try {
+    // Older implementations return void and signal errors only via the document.
+    canvas.requestPointerLock()?.catch(() => { captureRequested = false; });
+  } catch (_) {
+    captureRequested = false;
+  }
+}
+
+document.addEventListener('pointerlockerror', () => { captureRequested = false; });
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === canvas;
+  document.getElementById('mj-dot')?.classList.toggle('captured', locked);
+  if (locked) {
+    if (captured) return;
+    if (!captureRequested || !canCaptureMouse()) return releaseMouseCapture();
+    captured = true;
+    retryOnClick = false;
+    captureRequested = false;
+  } else if (captured) {
+    // Browsers can consume Escape before the game receives a keydown.
+    captured = false;
+    resetMouseInputs();
+    if (gameActive && !paused) togglePause();
+  }
+});
+
 window.addEventListener('blur', () => {
   for (const code of Object.keys(keys)) keys[code] = false;
   resetCockpitLook();
   resetChaseLook();
-  resetMouseInputs();
+  releaseMouseCapture();
   resetTouchInputs();
 });
 
@@ -294,6 +349,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (gameActive && (e.code === 'KeyP' || e.code === 'Pause' || e.code === 'Escape')) {
     e.preventDefault();
+    if (e.repeat) return;
     togglePause();
     return;
   }
@@ -324,7 +380,11 @@ window.addEventListener('keydown', (e) => {
     inputOpts.controlMode = order[(idx + 1) % order.length];
     document.getElementById('opt-control').value = inputOpts.controlMode;
     document.getElementById('opt-control').dispatchEvent(new Event('change'));
-    mjX = 0; mjY = 0;
+    if (!mouseMode(inputOpts.controlMode)) releaseMouseCapture();
+    else {
+      resetMouseInputs();
+      requestMouseCapture();
+    }
     resetTouchInputs();
     if (inputOpts.controlMode === 'gyro') requestGyroPermission();
     updateMouseJoyVisibility();
@@ -351,16 +411,38 @@ window.addEventListener('keyup', (e) => {
 });
 
 canvas.addEventListener('mousemove', (e) => {
-  mousePxX = e.clientX;
-  mousePxY = e.clientY;
-  mouseNdcX = (e.clientX / window.innerWidth) * 2 - 1;
-  mouseNdcY = -(e.clientY / window.innerHeight) * 2 + 1;
-  if (!gameActive || inputOpts.controlMode !== 'mousejoy') return;
+  if (!gameActive || paused || !mouseMode(inputOpts.controlMode) ||
+      (typeof arenaRadio !== 'undefined' && arenaRadio?.isOpen)) return;
   const cx = window.innerWidth * 0.5;
   const cy = window.innerHeight * 0.5;
-  const radius = 150;
-  mjX = Math.max(-1, Math.min(1, (e.clientX - cx) / radius));
-  mjY = Math.max(-1, Math.min(1, (e.clientY - cy) / radius));
+  const radius = MOUSE_STICK_RADIUS;
+  if (document.pointerLockElement === canvas) {
+    const stick = inputOpts.controlMode === 'mousejoy';
+    const rx = stick ? radius : cx;
+    const ry = stick ? radius : cy;
+    // Clamp the accumulator itself so reversing by one pixel works at the limit.
+    mousePxX = Math.max(cx - rx, Math.min(cx + rx, mousePxX + e.movementX));
+    mousePxY = Math.max(cy - ry, Math.min(cy + ry, mousePxY + e.movementY));
+  } else {
+    mousePxX = e.clientX;
+    mousePxY = e.clientY;
+  }
+  mouseNdcX = mousePxX / cx - 1;
+  mouseNdcY = 1 - mousePxY / cy;
+  if (inputOpts.controlMode !== 'mousejoy') return;
+  mjX = Math.max(-1, Math.min(1, (mousePxX - cx) / radius));
+  mjY = Math.max(-1, Math.min(1, (mousePxY - cy) / radius));
+});
+
+window.addEventListener('resize', () => {
+  if (document.pointerLockElement !== canvas) return;
+  if (inputOpts.controlMode === 'mousejoy') {
+    mousePxX = window.innerWidth / 2 + mjX * MOUSE_STICK_RADIUS;
+    mousePxY = window.innerHeight / 2 + mjY * MOUSE_STICK_RADIUS;
+  } else {
+    mousePxX = window.innerWidth / 2 * (1 + mouseNdcX);
+    mousePxY = window.innerHeight / 2 * (1 - mouseNdcY);
+  }
 });
 
 canvas.addEventListener('mouseleave', () => {
@@ -370,6 +452,8 @@ canvas.addEventListener('mouseleave', () => {
 
 canvas.addEventListener('mousedown', (e) => {
   if (!gameActive || paused) return;
+  if (typeof arenaRadio !== 'undefined' && arenaRadio?.isOpen) return;
+  if (e.button === 0 && retryOnClick) requestMouseCapture(true);
   if (e.button === 1) { e.preventDefault(); lockClosestTargetToCrosshair(); return; }
   if (inputOpts.controlMode === 'keyboard' || isTouchControlMode()) return;
   sound.init();

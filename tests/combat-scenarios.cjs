@@ -101,6 +101,37 @@ const { pathToFileURL } = require('node:url');
     await loaded;
     await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
 
+    // Real browser capture: each transition runs with a fresh user gesture.
+    const captureStep = async (action, expected) => {
+      const state = await evaluate(`(async () => {
+        const change = new Promise((resolve, reject) => {
+          document.addEventListener('pointerlockchange', resolve, { once: true });
+          document.addEventListener('pointerlockerror', () => reject(Error('Pointer lock denied')), { once: true });
+          setTimeout(() => reject(Error('No pointerlockchange')), 4000);
+        });
+        ${action}
+        await change;
+        return [document.pointerLockElement === canvas,
+          document.getElementById('mj-dot').classList.contains('captured')];
+      })()`);
+      assert.deepEqual(state, [expected, expected], action);
+    };
+    await captureStep(`
+      const control = document.getElementById('opt-control');
+      control.value = 'mouseaim';
+      control.dispatchEvent(new Event('change'));
+      document.getElementById('opt-pointer-lock').click();
+      document.getElementById('opt-mode').value = 'duel';
+      await startArena();
+    `, true);
+    await captureStep('togglePause();', false);
+    await captureStep('togglePause();', true);
+    await captureStep('showDeathScreen("test");', false);
+    await captureStep('await startArena();', true);
+    await captureStep('openHangar();', false);
+    await evaluate("document.getElementById('opt-pointer-lock').click()");
+    console.log('PASS: pointer lock on launch, pause, resume, death and hangar');
+
     // Run all specialized combat & edge-case scenarios inside the live browser context
     const report = await evaluate(`(() => {
       const check = (ok, msg) => { if (!ok) throw new Error(msg); };
