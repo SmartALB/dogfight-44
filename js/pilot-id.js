@@ -531,6 +531,26 @@ const pilotID = (() => {
     } catch { if (a === active) state = 'pilotDenied'; return false; }
     finally { if (a === active) { a.busy = false; render(state === 'pilotSigning' ? '' : state); } }
   }
+  async function loadFollowProfiles() {
+    const a = active;
+    if (!a?.pub || !a.followList?.length || a.followProfilesLoaded || a.followProfilesPromise ||
+        typeof FriendsInvite === 'undefined') return a?.followProfiles || new Map();
+    const pubs = a.followList.slice(0, 200).map(e => e.pub);
+    const pool = new SimplePool();
+    a.followProfilesPromise = pool.querySync(profileRelays, {
+      kinds: [0], authors: pubs, limit: pubs.length
+    }, { maxWait: 4500 }).then(events => {
+      if (a !== active) return new Map();
+      a.followProfiles = FriendsInvite.parseFollowProfiles(events, a.follows, verifyEvent);
+      a.followProfilesLoaded = true;
+      window.dispatchEvent(new Event('pilot-follows-updated'));
+      return a.followProfiles;
+    }).catch(() => new Map()).finally(() => {
+      pool.destroy();
+      if (a === active) a.followProfilesPromise = null;
+    });
+    return a.followProfilesPromise;
+  }
   async function sendDirectInvite({ recipientRaw, inviteUrl, mode, max }) {
     const a = active;
     if (!a?.pub || a.busy || changing || typeof FriendsInvite === 'undefined') {
@@ -648,11 +668,12 @@ const pilotID = (() => {
   });
   render();
   return {
-    sign, sendDirectInvite, verified, clean: value => squadrons.strip(clean(value)), render, resume,
+    sign, sendDirectInvite, loadFollowProfiles, verified, clean: value => squadrons.strip(clean(value)), render, resume,
     refreshSquad: units.refresh, shortNpub,
     get pub() { return active?.pub || ''; },
     get follows() { return active?.follows ? new Set(active.follows) : new Set(); },
     get followList() { return active?.followList ? active.followList.slice() : []; },
+    get followProfiles() { return active?.followProfiles || new Map(); },
     get bookOwner() { return active?.pub || ''; },
     async syncBook(book, selected) {
       const a = active;

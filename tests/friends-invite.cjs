@@ -58,6 +58,35 @@ assert.deepEqual(parsedFollows.entries, [{ pub: friendPk, petname: 'Wingman' }])
 const badFollow = { ...JSON.parse(JSON.stringify(followEv)), tags: [['p', strangerPk]] };
 assert.equal(FriendsInvite.parseFollowList(badFollow, senderPk, DuelCrypto.verifyEvent).follows.size, 0);
 
+// 2b. kind: 0 follow profile resolution & named-only datalist options (no raw unnamed npub flood)
+const profFriend = JSON.parse(JSON.stringify(DuelCrypto.finalizeEvent({
+  kind: 0,
+  created_at: nowSec,
+  content: JSON.stringify({ display_name: 'Red Baron', name: 'baron' }),
+  tags: []
+}, friendSk)));
+const profStranger = JSON.parse(JSON.stringify(DuelCrypto.finalizeEvent({
+  kind: 0,
+  created_at: nowSec,
+  content: JSON.stringify({ name: 'NotFollowed' }),
+  tags: []
+}, strangerSk)));
+const profileMap = FriendsInvite.parseFollowProfiles(
+  [profFriend, profStranger], parsedFollows.follows, DuelCrypto.verifyEvent
+);
+assert.equal(profileMap.get(friendPk), 'Red Baron');
+assert.equal(profileMap.has(strangerPk), false, 'Unfollowed profiles ignored');
+
+const unnamedPk = DuelCrypto.getPublicKey(DuelCrypto.generateSecretKey());
+const followOpts = FriendsInvite.buildFollowOptions(
+  [{ pub: unnamedPk, petname: '' }, { pub: friendPk, petname: 'Wingman' }],
+  profileMap,
+  DuelCrypto.npubEncode
+);
+assert.equal(followOpts.length, 1, 'Unnamed follows do not flood the datalist with raw npubs');
+assert.equal(followOpts[0].name, 'Red Baron');
+assert.equal(followOpts[0].npub, friendNpub);
+
 // 3. kind: 10050 DM relay list parsing
 const dmRelaysEv = DuelCrypto.finalizeEvent({
   kind: 10050,

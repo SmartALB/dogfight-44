@@ -91,6 +91,49 @@ const FriendsInvite = (() => {
     return { follows, entries };
   }
 
+  function parseFollowProfiles(events, allowedFollows, verifyEventFn) {
+    const names = new Map();
+    const latestTs = new Map();
+    if (!Array.isArray(events)) return names;
+    for (const ev of events) {
+      if (!ev || typeof ev !== 'object' || ev.kind !== 0 || !HEX64.test(ev.pubkey) ||
+          (allowedFollows && !allowedFollows.has(ev.pubkey)) ||
+          typeof ev.content !== 'string' || ev.content.length > 32768 ||
+          !Number.isInteger(ev.created_at)) continue;
+      const prevTs = latestTs.get(ev.pubkey) ?? -1;
+      if (ev.created_at <= prevTs) continue;
+      if (typeof verifyEventFn === 'function' && !verifyEventFn(ev)) continue;
+      try {
+        const info = JSON.parse(ev.content);
+        const name = cleanName(info.display_name) || cleanName(info.name);
+        if (name) {
+          names.set(ev.pubkey, name);
+          latestTs.set(ev.pubkey, ev.created_at);
+        }
+      } catch { /* ignore malformed profile JSON */ }
+    }
+    return names;
+  }
+
+  function buildFollowOptions(entries, profileNames, npubEncodeFn) {
+    if (!Array.isArray(entries)) return [];
+    const out = [];
+    for (const entry of entries) {
+      if (!entry || !HEX64.test(entry.pub)) continue;
+      const name = (profileNames && profileNames.get(entry.pub)) || entry.petname || '';
+      if (!name) continue; // Do not clutter the picker with raw unnamed npubs.
+      const npub = npubEncodeFn(entry.pub);
+      out.push({
+        pub: entry.pub,
+        npub,
+        name,
+        label: `${name} (${npub.slice(0, 12)}…)`
+      });
+    }
+    out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    return out;
+  }
+
   function parseDmRelays(event, expectedPub, verifyEventFn) {
     if (!event || typeof event !== 'object' || event.kind !== 10050 ||
         event.pubkey !== expectedPub || !Array.isArray(event.tags)) return [];
@@ -233,6 +276,8 @@ const FriendsInvite = (() => {
     DEFAULT_DM_RELAYS,
     parseRecipientPubkey,
     parseFollowList,
+    parseFollowProfiles,
+    buildFollowOptions,
     parseDmRelays,
     verifyHostProof,
     sortLobbyWithFollows,

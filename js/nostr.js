@@ -115,14 +115,18 @@ const nostrArena = (() => {
   let pending = null, message = '', browser = null, selectedLobby = null, latestRooms = [];
 
   function syncFollowDatalist() {
-    if (!dmFollows || typeof pilotID === 'undefined') return;
+    if (!dmFollows || typeof pilotID === 'undefined' || typeof FriendsInvite === 'undefined') return;
     dmFollows.replaceChildren();
-    const list = pilotID.followList || [];
-    for (const entry of list.slice(0, 200)) {
+    const options = FriendsInvite.buildFollowOptions(
+      pilotID.followList || [],
+      pilotID.followProfiles,
+      DuelCrypto.npubEncode
+    );
+    for (const item of options.slice(0, 200)) {
       const opt = document.createElement('option');
-      const npub = DuelCrypto.npubEncode(entry.pub);
-      opt.value = npub;
-      if (entry.petname) opt.label = `${entry.petname} (${npub.slice(0, 14)}…)`;
+      opt.value = item.npub;
+      opt.label = item.label;
+      opt.textContent = item.label;
       dmFollows.appendChild(opt);
     }
   }
@@ -142,6 +146,7 @@ const nostrArena = (() => {
         if (dmStatus) dmStatus.textContent = '';
       } else {
         syncFollowDatalist();
+        pilotID.loadFollowProfiles?.();
       }
     }
     if (dmSend) dmSend.disabled = dmSending || !signedIn || !link?.value;
@@ -1178,6 +1183,9 @@ const nostrArena = (() => {
     window.addEventListener('pilot-change', () => {
       syncSocialControls();
       if (!panel.hidden && !hosting) renderLobby(latestRooms);
+    });
+    window.addEventListener('pilot-follows-updated', () => {
+      if (dmBox && !dmBox.hidden) syncFollowDatalist();
     });
     document.getElementById('arena-create').onclick = () => { createHostRoom(); updatePanel(); };
     document.getElementById('arena-refresh').onclick = () => startBrowse();
