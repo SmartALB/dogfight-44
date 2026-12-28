@@ -282,6 +282,8 @@ function buildLlmTacticalState(ai, player) {
     aglM: agl,
     altDiffM: myAlt - enemyAlt,
     mySpdKmh,
+    myTurnBandKmh: [Math.round(ai.spec.cornerMin * 3.6), Math.round(ai.spec.cornerMax * 3.6)],
+    enemyTurnBandKmh: [Math.round(player.spec.cornerMin * 3.6), Math.round(player.spec.cornerMax * 3.6)],
     enemySpdKmh,
     hpPct,
     enemyHpPct,
@@ -315,7 +317,7 @@ function pilotRequest(model, state, choices, schema, labels = choices) {
   return {
     model,
     messages: [
-      { role: 'system', content: 'Choose an intent and flight plan in a 1v1 arcade game. Continue improving moves, change failed ones. When HEAD_ON_PASS is offered, consider a frontal burst followed by an automatic break instead of always chasing the tail. Reply only JSON {"m":0,"t":2,"f":false}. m=option index, t=0 slow/1 cruise/2 full/3 boost, f=combat flaps. No explanation.' },
+      { role: 'system', content: 'Choose an intent and flight plan in a 1v1 arcade game. Continue improving moves, change failed ones. Turn near myTurnBandKmh; regain speed below it or trade excess speed for altitude against slower turn fighters. When HEAD_ON_PASS is offered, consider a frontal burst followed by an automatic break instead of always chasing the tail. Reply only JSON {"m":0,"t":2,"f":false}. m=option index, t=0 slow/1 cruise/2 full/3 boost, f=combat flaps. No explanation.' },
       { role: 'user', content: JSON.stringify({ ...state, options: labels.map((name,i) => `${i}:${name}`) }) }
     ],
     temperature: 0.1,

@@ -735,6 +735,11 @@ function updateAI(ai, dt) {
     cmdYaw = Math.max(-0.55, Math.min(0.55, -toAim.x * 0.95));
   }
 
+  // Unload a slow turn to regain speed; never weaken emergency avoidance.
+  if (plan?.cornering && !headOnAvoid && cmdPitch > 0 && ai.speed < ai.spec.cornerMin) {
+    cmdPitch *= Math.max(0.35, 1 - (ai.spec.cornerMin - ai.speed) / (0.32 * ai.spec.cornerSpeed));
+  }
+
   // Experience-scaled energy-aware climb limiter:
   // Rookies can still over-climb and bleed too much speed; Veterans/Aces/Legends flatten climbs early to keep fighting energy.
   const isAcroPlan = !!(plan?.manual && typeof ACROBATIC !== 'undefined' && ACROBATIC.has(plan.name));

@@ -192,6 +192,11 @@ function pilotChoices(ai, target, distance, agl, threat) {
   } else {
     if (ahead > 0.9 && distance < 850) picks.push('LEAD_PURSUIT');
     if (advanced && ahead > 0 && distance < 420 && closing > 35) picks.push('HIGH_YOYO','LAG_PURSUIT');
+    // Bank excess speed as altitude rather than following a tighter opponent flat.
+    if (advanced && style === 'energy' && ahead < 0.8 && distance < 850 &&
+        ai.speed > ai.spec.cornerMax * 1.15 && ai.spec.cornerSpeed > target.spec.cornerSpeed) {
+      picks.push('HIGH_YOYO');
+    }
     if (advanced && style === 'pass' && fast && ahead > 0) picks.push('HIGH_SPEED_PASS','ZOOM_CLIMB');
     if (advanced && ai.speed > ai.spec.cruiseSpeed * 0.96 && distance < 1250 && (style === 'vertical' || style === 'energy')) picks.push('ENERGY_TRAP','ZOOM_CLIMB');
     if (vertical && ahead < -0.25) picks.push('IMMELMANN','VERTICAL_REVERSAL','LOOP','HALF_CUBAN_EIGHT','HAMMERHEAD');
@@ -484,10 +489,19 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
     }
     if (step === 'brakeTurn') { ai.throttle = 0.4; ai.wep = false; }
   }
-  if (d.active && (step === 'sustain' || step === 'tightCircle' || d.counter && d.ahead < 0.88)) {
-    const turnSpeed = Math.max(ai.stallReference * 1.75, ai.spec.cruiseSpeed * 0.82);
-    ai.throttle = clamp(0.45 + (turnSpeed - ai.speed) / 18, 0.05, 1);
-    ai.wep = ai.speed < turnSpeed - 12 && ai.engineTemp < 100;
+  // Only manage speed in committed turns. Passes, vertical figures,
+  // deliberate overshoots and extensions keep their own power schedules.
+  const turningPursuit = distance < 850 && d.ahead < 0.82 &&
+    (step === 'tail' || step === 'lag' || step === 'cutIn' || step === 'direct' ||
+      step === 'lead' || step === 'track') &&
+    plan.name !== 'HEAD_ON_PASS' && plan.name !== 'HIGH_SPEED_PASS';
+  plan.cornering = agl > 280 && (step === 'sustain' || step === 'tightCircle' || turningPursuit);
+  if (plan.cornering) {
+    const s = ai.spec;
+    const turnSpeed = Math.max(ai.stallReference * 1.75, s.cornerSpeed);
+    const hold = s.dragCoeff * turnSpeed ** 2 / s.thrust;
+    ai.throttle = clamp(hold + (turnSpeed - ai.speed) / 30, 0.05, 1);
+    ai.wep = ai.speed < s.cornerMin && ai.throttle === 1 && ai.engineTemp < 100;
   } else if (plan.model && plan.name !== 'BOOM_ZOOM' && !plan.defensive && !plan.manual && ai.speed > ai.stallReference * 1.55) {
     ai.throttle = ({ CUT: 0.55, CRUISE: 0.8, FULL: 1, WEP: 1 })[llmPilot.throttleCmd] ?? ai.throttle;
     ai.wep = llmPilot.throttleCmd === 'WEP' && ai.engineTemp < 106;

@@ -1052,6 +1052,23 @@ Object.assign(AIRCRAFT_SPECS, {
   }
 });
 
+// Clean turn targets in km/h, tuned for the game's wing loading and handling.
+// These are gameplay values, not certified flight-test limits.
+const CORNER_KMH = {
+  zero: 265, ki51: 255, hurricane: 285, spitfire: 300, yak3: 305,
+  il2: 285, hs129: 295, hellcat: 325, yak9t: 330, yak9u: 340,
+  ki84: 335, n1k1: 330, ki61: 340, la5fn: 335, la7: 350,
+  p39: 345, bf109: 350, a36: 340, ki45: 335, beaufighter: 345,
+  mig3: 370, ki44: 375, p38: 380, corsair: 390, mosquito: 385,
+  ta152: 400, p51: 400, typhoon: 390, fw190: 405, tempest: 405,
+  me410: 410, p47: 435, meteor: 455, he162: 475, me262: 510
+};
+for (const spec of Object.values(AIRCRAFT_SPECS)) {
+  spec.cornerSpeed = CORNER_KMH[spec.id] / 3.6;
+  spec.cornerMin = spec.cornerSpeed * 0.92;
+  spec.cornerMax = spec.cornerSpeed * 1.08;
+}
+
 // Gameplay effects at full extension. Assign after airframe inheritance so
 // variants like the Tempest can differ from their base aircraft.
 const FLAP_PROFILES = {
