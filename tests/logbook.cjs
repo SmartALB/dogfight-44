@@ -26,17 +26,31 @@ plane.alive = false;
 book.finish(plane, true);
 book.finish(plane, true);
 assert.equal(book.active, false);
-assert.deepEqual(book.summary().totals, { sorties: 1, kills: 2, rankKills: 0, losses: 1, landings: 1, seconds: 300 });
-// Ranked sortie (Online Arena or 1v1 vs AI Legend): kills advance rank.
+assert.deepEqual(book.summary().totals, { sorties: 1, kills: 2, rankKills: 0, rankLosses: 0, losses: 1, landings: 1, seconds: 300 });
+// Ranked sortie (Online Arena or 1v1 vs AI Legend): kills advance rank, losses can demote.
 plane.alive = true;
 plane.onGround = false;
 book.begin(plane, { ranked: true });
 plane.kills = 3;
 book.sample(plane, 10);
 assert.equal(book.summary().totals.rankKills, 1);
+assert.equal(book.summary().rankScore, 1);
 assert.equal(book.summary().rank, 1);
 assert.equal(book.summary().next, 5);
-book.finish(plane);
+// Being shot down in a ranked sortie deducts 1 and demotes back to rank 0 (clamped at 0).
+plane.alive = false;
+book.finish(plane, true);
+assert.equal(book.summary().totals.rankLosses, 1);
+assert.equal(book.summary().rankScore, 0);
+assert.equal(book.summary().rank, 0);
+// Re-earn 1 ranked kill without losing -> back to rank 1.
+plane.alive = true;
+book.begin(plane, { ranked: true });
+plane.kills = 4;
+book.sample(plane, 10);
+book.finish(plane, false);
+assert.equal(book.summary().rankScore, 1);
+assert.equal(book.summary().rank, 1);
 assert.equal(data.size, 0);
 assert.equal(book.summary().temporary, true);
 const full = createLogbook({ localStorage: { ...browser.localStorage, setItem(k,v) {
@@ -58,8 +72,10 @@ for (let i = 0; i < 10; i++) {
   restored.sample(plane, 600);
   restored.finish(plane);
 }
-assert.equal(restored.summary().totals.kills, 503);
-assert.equal(restored.summary().totals.rankKills, 501);
+assert.equal(restored.summary().totals.kills, 504);
+assert.equal(restored.summary().totals.rankKills, 502);
+assert.equal(restored.summary().totals.rankLosses, 1);
+assert.equal(restored.summary().rankScore, 501);
 assert.equal(restored.summary().recent.length, 8);
 assert.equal(restored.summary().favorite, 'corsair');
 assert.equal(restored.summary().rank, 8);
@@ -75,10 +91,10 @@ upgrade.begin(plane);
 upgrade.finish(plane);
 assert.equal(data.get(key), legacy);
 upgrade.persist(true);
-assert.equal(upgrade.summary().totals.sorties, 13);
+assert.equal(upgrade.summary().totals.sorties, 14);
 upgrade.persist(false);
 upgrade.persist(true);
-assert.equal(upgrade.summary().totals.sorties, 13);
+assert.equal(upgrade.summary().totals.sorties, 14);
 const other = createLogbook(browser, fleet);
 other.begin(plane);
 upgrade.clear();

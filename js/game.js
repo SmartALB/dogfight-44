@@ -55,18 +55,19 @@ function finishSortie(lost = false) {
   if (pendingBookChange) pilotBookChanged();
 }
 function showLogbook() {
-  const { totals: t, rank, favorite, next, recent, temporary, failed } = logbook.summary();
+  const { totals: t, rank, rankScore, favorite, next, recent, temporary, failed } = logbook.summary();
   const tr = L().hangar;
   const el = bookEl;
   const duration = seconds => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(n => String(n).padStart(2, '0')).join(':');
   el('rank').textContent = pilotID.squad ? `${tr.bookRanks[rank]} · ${pilotID.squad}` : tr.bookRanks[rank];
   el('progress').max = next || 1;
-  el('progress').value = next ? t.rankKills : 1;
+  el('progress').value = next ? rankScore : 1;
   el('progress').setAttribute('aria-label', tr.bookStats[3]);
-  el('next').textContent = next ? tr.bookNext.replace('{kills}', Math.max(0, next - t.rankKills))
+  el('next').textContent = next ? tr.bookNext.replace('{kills}', Math.max(0, next - rankScore))
     .replace('{rank}', tr.bookRanks[rank + 1]) : tr.bookTop;
-  const values = [duration(t.seconds), t.sorties, t.kills, t.rankKills, t.losses,
+  const rankStat = t.rankLosses ? `${rankScore} (${t.rankKills}−${t.rankLosses})` : `${rankScore}`;
+  const values = [duration(t.seconds), t.sorties, t.kills, rankStat, t.losses,
     t.losses ? (t.kills / t.losses).toFixed(2) : '—', t.landings, AIRCRAFT_SPECS[favorite]?.name || '—'];
   const node = (tag, text) => {
     const element = document.createElement(tag);
@@ -516,6 +517,7 @@ function openHangar() {
   if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.close();
   const rank = logbook.summary().rank;
   if (rank > lastRank) bookButton.textContent = `★ ${L().hangar.bookRanks[rank]}`;
+  else if (rank < lastRank) bookButton.textContent = `↓ ${L().hangar.bookRanks[rank]}`;
   if (gameMode === 'flight') flight.stop();
   document.getElementById('arena-notices').replaceChildren();
   gameActive = false;

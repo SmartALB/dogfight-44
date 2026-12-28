@@ -38,12 +38,12 @@ function browser() {
   } };
 }
 const fleet = { spitfire: {}, corsair: {} };
-function fly(book, seconds, ranked = true) {
+function fly(book, seconds, ranked = true, lost = false) {
   const plane = { spec: { id: 'spitfire' }, alive: true, onGround: false, kills: 0 };
   book.begin(plane, { ranked });
   plane.kills++;
   book.sample(plane, seconds);
-  book.finish(plane);
+  book.finish(plane, lost);
 }
 (async () => {
   const first = browser(), second = browser();
@@ -59,8 +59,8 @@ function fly(book, seconds, ranked = true) {
   await run(b, bunker);
   assert.equal(b.summary().totals.seconds, 25);
   assert.equal(history.length, 1, 'restore must not upload imported totals');
-  fly(a, 100);
-  fly(b, 200);
+  fly(a, 100, true, false);
+  fly(b, 200, true, true);
   await run(b);
   await run(a);
   history.push(history[0], { ...history[1], created_at: history[1].created_at + 1, sig: '0'.repeat(128) });
@@ -69,6 +69,8 @@ function fly(book, seconds, ranked = true) {
   assert.deepEqual(a.summary().totals, b.summary().totals);
   assert.equal(a.summary().totals.seconds, 325);
   assert.equal(a.summary().totals.rankKills, 3);
+  assert.equal(a.summary().totals.rankLosses, 1);
+  assert.equal(a.summary().rankScore, 2);
   assert.equal(a.summary().rank, 1);
   assert.equal(a.snapshot().aircraft.spitfire, 3);
   assert.equal(a.snapshot().recent.length, 3);
