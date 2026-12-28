@@ -8,7 +8,7 @@ function createLogbook(browser, fleet, owner = '') {
   const consent = key + '_enabled';
   const thresholds = [0, 1, 5, 15, 35, 75, 150, 300, 500];
   const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
-  const totals = { sorties: 0, kills: 0, rankKills: 0, losses: 0, landings: 0, seconds: 0 };
+  const totals = { sorties: 0, kills: 0, rankKills: 0, rankLosses: 0, losses: 0, landings: 0, seconds: 0 };
   const aircraft = Object.create(null);
   let recent = [], current, currentRanked = false, previousKills, airborne, unsaved = 0, temporary = true;
   let loaded = false, failed = false;
@@ -153,18 +153,22 @@ function createLogbook(browser, fleet, owner = '') {
   function finish(plane, lost = false) {
     if (!current) return;
     sample(plane, 0);
-    if (lost) totals.losses++;
+    if (lost) {
+      totals.losses++;
+      if (currentRanked) totals.rankLosses++;
+    }
     save();
     current = null;
     currentRanked = false;
   }
   function summary() {
     const data = snapshot();
-    const rank = thresholds.findLastIndex(minKills => data.totals.rankKills >= minKills);
+    const rankScore = Math.max(0, data.totals.rankKills - data.totals.rankLosses);
+    const rank = thresholds.findLastIndex(minScore => rankScore >= minScore);
     const aircraft = data.aircraft;
     const favorite = Object.keys(aircraft).filter(id => aircraft[id])
       .sort((a, b) => aircraft[b] - aircraft[a])[0];
-    return { ...data, rank, favorite, temporary, failed, next: thresholds[rank + 1] };
+    return { ...data, rank, rankScore, favorite, temporary, failed, next: thresholds[rank + 1] };
   }
   return { begin, sample, finish, save, persist, clear, summary, snapshot, owner, local, merge, permitted, cached, validBookData,
     get device() { return device; }, get active() { return !!current; } };
@@ -174,6 +178,7 @@ function validBookData(data) {
   const count = v => Number.isSafeInteger(v) && v >= 0 && v <= 1e12;
   return ['sorties','kills','losses','landings','seconds'].every(k => count(data?.totals?.[k])) &&
     (data.totals.rankKills === undefined || count(data.totals.rankKills)) &&
+    (data.totals.rankLosses === undefined || count(data.totals.rankLosses)) &&
     data.aircraft && typeof data.aircraft === 'object' && !Array.isArray(data.aircraft) &&
     Object.values(data.aircraft).every(count) && Array.isArray(data.recent) && data.recent.length <= 8 &&
     data.recent.every(r => typeof r?.id === 'string' && Number.isSafeInteger(r.date) &&
