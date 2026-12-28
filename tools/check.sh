@@ -29,7 +29,9 @@ node tests/markings.cjs
 node tests/logbook.cjs
 node tests/book-sync.cjs
 node tests/squadrons.cjs
+node tests/friends-invite.cjs
 node tests/arena-radio.cjs
+node tests/ready-room.cjs
 
 echo "==> Checking i18n DE/EN key parity (js/i18n.js)"
 node -e '

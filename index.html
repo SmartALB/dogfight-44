@@ -502,14 +502,51 @@
             </div>
             <label class="opt-label arena-public-toggle" id="arena-public-option"><input id="arena-public" type="checkbox" autocomplete="off">
               <span data-hangar-text="arenaPublic"></span></label>
+            <label class="opt-label arena-public-toggle" id="arena-show-host-option" hidden><input id="arena-show-host" type="checkbox" autocomplete="off">
+              <span data-hangar-text="arenaShowHost"></span></label>
             <p id="arena-public-hint" hidden data-hangar-text="arenaPublicHint"></p>
             <div class="nostr-actions arena-invite-actions" id="arena-private">
               <button type="button" id="arena-create" data-hangar-text="newInvite"></button>
               <button type="button" id="arena-copy" data-hangar-text="copyInvite" disabled></button>
             </div>
             <input id="arena-link" readonly autocomplete="off" hidden>
+            <div id="arena-dm-box" class="arena-dm-box" hidden>
+              <label for="arena-dm-target" class="arena-dm-label" data-hangar-text="arenaDmTitle"></label>
+              <div class="arena-dm-row">
+                <div class="arena-dm-picker">
+                  <input id="arena-dm-target" type="text" autocomplete="off" spellcheck="false" placeholder="Alias / npub1…" role="combobox" aria-expanded="false" aria-controls="arena-dm-suggestions" aria-autocomplete="list">
+                  <div id="arena-dm-suggestions" class="arena-dm-suggestions" role="listbox" hidden></div>
+                </div>
+                <button type="button" id="arena-dm-send" class="btn-sec" data-hangar-text="arenaDmSend" disabled></button>
+              </div>
+              <p id="arena-dm-status" class="arena-dm-status" role="status" aria-live="polite"></p>
+            </div>
           </div>
           <p id="arena-message" role="status"></p>
+          <details id="ready-room" class="ready-room">
+            <summary class="rr-summary">
+              <span id="ready-room-title">Ready Room · Hangar Radio</span>
+              <span id="ready-room-dest" class="rr-dest-pill"></span>
+              <span id="ready-room-status" class="rr-status" aria-live="polite"></span>
+            </summary>
+            <div class="rr-body">
+              <p id="ready-room-public-hint" class="rr-hint"></p>
+              <div id="ready-room-list" class="rr-list" role="log" aria-live="polite"></div>
+              <div id="ready-room-muted" class="rr-muted" hidden></div>
+              <div id="ready-room-guest" class="rr-guest">
+                <span id="ready-room-guest-msg"></span>
+                <button type="button" id="ready-room-login" class="rr-login-btn"></button>
+              </div>
+              <div id="ready-room-composer" class="rr-composer" hidden>
+                <select id="ready-room-arena" class="rr-arena-select" aria-label="Public arena" hidden></select>
+                <div class="rr-input-row">
+                  <input type="text" id="ready-room-input" maxlength="160" autocomplete="off" spellcheck="false">
+                  <button type="button" id="ready-room-send" class="rr-send-btn"></button>
+                </div>
+              </div>
+              <div id="ready-room-note" class="rr-note" role="status" aria-live="polite"></div>
+            </div>
+          </details>
           <div class="arena-connection-box">
             <div class="arena-grid" id="arena-transport">
               <label><span data-hangar-text="arenaConnection"></span>
@@ -755,11 +792,13 @@
 <script src="./js/heritage.js"></script>
 <script src="./js/squadrons.js"></script>
 <script src="./js/squad-panel.js"></script>
+<script src="./js/friends-invite.js"></script>
 <script src="./js/pilot-id.js"></script>
 <script src="./js/nostr.js"></script>
 <script src="./js/nostr-data.js"></script>
 <script src="./js/arena-motion.js"></script>
 <script src="./js/radio.js"></script>
+<script src="./js/ready-room.js"></script>
 <script src="./js/arena.js"></script>
 <script src="./js/flight.js"></script>
 <script src="./js/game.js"></script>

@@ -46,23 +46,28 @@ function pilotBookChanged() {
   selectBook(account && !account.summary().temporary ? account : guestBook);
 }
 window.addEventListener('pilot-change', pilotBookChanged);
+function isRankedSortie() {
+  return (gameMode === 'flight' && typeof arenaFlight !== 'undefined' && arenaFlight.active) ||
+    (gameMode === 'duel' && aiDifficulty === 'legend');
+}
 function finishSortie(lost = false) {
   logbook.finish(playerPlane, lost);
   if (pendingBookChange) pilotBookChanged();
 }
 function showLogbook() {
-  const { totals: t, rank, favorite, next, recent, temporary, failed } = logbook.summary();
+  const { totals: t, rank, rankScore, favorite, next, recent, temporary, failed } = logbook.summary();
   const tr = L().hangar;
   const el = bookEl;
   const duration = seconds => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(n => String(n).padStart(2, '0')).join(':');
   el('rank').textContent = pilotID.squad ? `${tr.bookRanks[rank]} · ${pilotID.squad}` : tr.bookRanks[rank];
-  el('progress').max = next ? next * 60 : 1;
-  el('progress').value = next ? t.seconds : 1;
-  el('progress').setAttribute('aria-label', tr.bookStats[0]);
-  el('next').textContent = next ? tr.bookNext.replace('{min}', Math.ceil(next - t.seconds / 60))
+  el('progress').max = next || 1;
+  el('progress').value = next ? rankScore : 1;
+  el('progress').setAttribute('aria-label', tr.bookStats[3]);
+  el('next').textContent = next ? tr.bookNext.replace('{kills}', Math.max(0, next - rankScore))
     .replace('{rank}', tr.bookRanks[rank + 1]) : tr.bookTop;
-  const values = [duration(t.seconds), t.sorties, t.kills, t.losses,
+  const rankStat = t.rankLosses ? `${rankScore} (${t.rankKills}−${t.rankLosses})` : `${rankScore}`;
+  const values = [duration(t.seconds), t.sorties, t.kills, rankStat, t.losses,
     t.losses ? (t.kills / t.losses).toFixed(2) : '—', t.landings, AIRCRAFT_SPECS[favorite]?.name || '—'];
   const node = (tag, text) => {
     const element = document.createElement(tag);
@@ -440,7 +445,7 @@ async function startArena() {
   paused = false;
   gameActive = true;
   requestMouseCapture();
-  if (gameMode !== 'flight') logbook.begin(playerPlane);
+  if (gameMode !== 'flight') logbook.begin(playerPlane, { ranked: isRankedSortie() });
   updateCameraVisibility();
   updateMouseJoyVisibility();
 }
@@ -491,7 +496,7 @@ function respawnPlayer() {
     selectedSpecId = playerPlane.spec.id;
     updateScoreUI();
   } else spawnPlaneInArena(playerPlane);
-  logbook.begin(playerPlane);
+  logbook.begin(playerPlane, { ranked: isRankedSortie() });
   syncRespawnPlanePicker(false);
   blackoutLevel = 0;
   resetMouseInputs();
@@ -512,6 +517,7 @@ function openHangar() {
   if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.close();
   const rank = logbook.summary().rank;
   if (rank > lastRank) bookButton.textContent = `★ ${L().hangar.bookRanks[rank]}`;
+  else if (rank < lastRank) bookButton.textContent = `↓ ${L().hangar.bookRanks[rank]}`;
   if (gameMode === 'flight') flight.stop();
   document.getElementById('arena-notices').replaceChildren();
   gameActive = false;
@@ -1003,8 +1009,18 @@ for (const [id, step] of [['plane-prev', -1], ['plane-next', 1]]) {
 
 function updateHangarBrief() {
   const tr = L().hangar;
+  const full = L();
   const mode = document.getElementById('opt-mode');
-  document.getElementById('mission-brief').textContent = tr.briefs[mode.value] || '';
+  const aiDiffSel = document.getElementById('opt-ai-diff');
+  const isDuel = mode.value === 'duel';
+  if (aiDiffSel?.options[3]) {
+    aiDiffSel.options[3].textContent = isDuel ? full.aiLegendRanked : full.aiLegend;
+  }
+  const baseBrief = tr.briefs[mode.value] || '';
+  const duelNote = isDuel
+    ? ` ${(aiDiffSel ? aiDiffSel.value : aiDifficulty) === 'legend' ? full.duelRankedActive : full.duelRankedHint}`
+    : '';
+  document.getElementById('mission-brief').textContent = baseBrief + duelNote;
   document.getElementById('launch-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
   document.getElementById('arena-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
   const runway = mode.value === 'arena' || (mode.value !== 'flight' && document.getElementById('opt-runway-start').checked);
@@ -1407,7 +1423,7 @@ function applyLanguage(lang) {
     aiDiffSel.options[0].textContent = tr.aiRookie;
     aiDiffSel.options[1].textContent = tr.aiVeteran;
     aiDiffSel.options[2].textContent = tr.aiAce;
-    aiDiffSel.options[3].textContent = tr.aiLegend;
+    aiDiffSel.options[3].textContent = modeSel.value === 'duel' ? tr.aiLegendRanked : tr.aiLegend;
     aiDiffSel.value = aiDifficulty;
   }
 
@@ -1461,6 +1477,7 @@ function applyLanguage(lang) {
   buildMenuCards();
   updateScoreUI();
   if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.applyLanguage();
+  if (typeof readyRoom !== 'undefined' && readyRoom) readyRoom.applyLanguage();
 }
 
 document.getElementById('lang-de').addEventListener('click', () => applyLanguage('de'));
@@ -1665,6 +1682,7 @@ if (aiDiffInit) {
   aiDiffInit.addEventListener('change', () => {
     aiDifficulty = aiDiffInit.value || 'veteran';
     try { localStorage.setItem('dogfight44_ai_diff', aiDifficulty); } catch (_) {}
+    updateHangarBrief();
   });
 }
 const botsInit = document.getElementById('opt-bots');
