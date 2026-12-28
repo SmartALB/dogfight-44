@@ -205,6 +205,7 @@ class Aircraft {
     this.aiHitTimer = 0;
     this.aiZoomTimer = 0;
     this.pilotPlan = null;
+    this.aiRecovery = null;
     this.duelState = null;
     this.pilotChoices = [];
     this.nextPilotScan = 0;

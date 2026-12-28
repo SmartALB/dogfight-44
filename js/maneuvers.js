@@ -157,6 +157,17 @@ function matchupDefense(ai, target, distance, agl) {
   return null;
 }
 
+// Estimate the radius of a loaded pull-out, not the instantaneous nose rate.
+// Allow for high-speed compression, AI authority, tail damage and wing load.
+function recoveryRadius(ai, speed) {
+  const s = ai.spec;
+  const authority = aiDifficulty === 'rookie' ? 0.72 : aiDifficulty === 'veteran' ? 0.88 : 0.98;
+  const compression = Math.max(0.55, Math.min(1, 1 - (speed - s.compressSpeed) / 140));
+  const rate = s.pitchRate * 0.84 * authority * 0.8 * Math.min(1, s.cornerSpeed / speed)
+    * compression * (0.48 + 0.52 * ai.parts.tail / 100);
+  return speed / Math.max(0.08, rate * 0.7 * ai.wingGLimit / 7.5);
+}
+
 function pilotChoices(ai, target, distance, agl, threat) {
   const personality = ai.personality ?? pilotPersonality;
   const style = personality === 'energy' || personality === 'turn' ? personality : PILOT_STYLES[ai.spec.id];
@@ -165,7 +176,8 @@ function pilotChoices(ai, target, distance, agl, threat) {
   const fast = ai.speed > ai.spec.cruiseSpeed * 0.88;
   const advanced = aiDifficulty !== 'rookie' && ai.speed > ai.stallReference * 1.55 && agl > 380;
   const acro = advanced && ai.wingGLimit > 5.8 && ai.parts.tail > 50 && agl > 570;
-  const vertical = acro && fast && !ai.spec.jet && ai.parts.engine > 45 &&
+  const vertical = acro && fast && ai.speed > Math.max(ai.spec.cornerSpeed * 1.12, ai.stallReference * 2.4)
+    && agl > 300 + 2 * recoveryRadius(ai, ai.speed) && !ai.spec.jet && ai.parts.engine > 45 &&
     Math.abs(ai.rollAngle) < 0.6 && Math.abs(ai.pitchAngle) < 0.55;
   const picks = [];
   if (threat) {
@@ -181,7 +193,11 @@ function pilotChoices(ai, target, distance, agl, threat) {
     if (style === 'roll' && acro) picks.push('ROLLING_SCISSORS', 'BARREL_ROLL');
     if (style === 'turn' && advanced) picks.push('SCISSORS');
     if (acro && agl > Math.max(850, ai.speed * 6)) {
-      if (Math.abs(ai.rollAngle) < 0.55 && Math.abs(ai.pitchAngle) < 0.45) picks.push('SPLIT_S');
+      // The descending half-loop consumes a diameter and gains speed.
+      if (Math.abs(ai.rollAngle) < 0.55 && Math.abs(ai.pitchAngle) < 0.45 &&
+          agl > 250 + 2 * recoveryRadius(ai, Math.min(ai.spec.maxSpeed * 1.2, ai.speed * 1.25))) {
+        picks.push('SPLIT_S');
+      }
       picks.push('DEFENSIVE_SPIRAL');
     }
     picks.push(dodge, 'JINK');
