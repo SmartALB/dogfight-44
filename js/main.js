@@ -42,6 +42,18 @@ function renderView() {
   finally { mesh.visible = visible; }
 }
 
+// Apply a small angular tremor to the cockpit view only, never the airframe.
+function cockpitViewRotation(plane, yaw, pitch, now, out) {
+  const tremor = THREE.MathUtils.smoothstep(plane.buffet, 0.25, 1) * 0.0025;
+  yaw += tremor * 0.55 * Math.sin(now * 0.081);
+  pitch += tremor * Math.sin(now * 0.107);
+  out.copy(plane.quat);
+  if (yaw || pitch) {
+    _lookEuler.set(pitch, yaw, 0, 'YXZ');
+    out.multiply(_lookQuat.setFromEuler(_lookEuler));
+  }
+}
+
 function animate(now) {
   requestAnimationFrame(animate);
   const elapsed = Math.max(0, (now - lastTime) / 1000);
@@ -156,17 +168,10 @@ function animate(now) {
       if (Math.abs(headSinkY) < 0.0005 && tgtSink === 0) headSinkY = 0;
 
       const leanY = (cockpitLookPitch / COCKPIT_LOOK_MAX_PITCH) * 0.06 + headSinkY;
-      const totalYaw = cockpitLookYaw + turnLookYaw;
-      const totalPitch = cockpitLookPitch + turnLookPitch;
       _v1.set(sx + leanX, 0.96 + sy + leanY, 0.08).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
       camera.position.copy(_v1);
-      if (totalYaw !== 0 || totalPitch !== 0) {
-        _lookEuler.set(totalPitch, totalYaw, 0, 'YXZ');
-        _lookQuat.setFromEuler(_lookEuler);
-        camera.quaternion.copy(playerPlane.quat).multiply(_lookQuat);
-      } else {
-        camera.quaternion.copy(playerPlane.quat);
-      }
+      cockpitViewRotation(playerPlane, cockpitLookYaw + turnLookYaw, cockpitLookPitch + turnLookPitch,
+        now, camera.quaternion);
       camera.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
     } else {
       resetCockpitLook(true);
@@ -214,7 +219,8 @@ function animate(now) {
     skyDome.position.copy(camera.position);
     const engFactor = (!playerPlane.engineRunning || playerPlane.enginePower === 0) ? 0
       : playerPlane.engineStartTimer > 0 ? Math.max(0, 1 - playerPlane.engineStartTimer / 0.85) : 1;
-    sound.updateFlight(playerPlane.effThrottle, playerPlane.speed / playerPlane.spec.maxSpeed, playerPlane.stallAmount, true, engFactor);
+    sound.updateFlight(playerPlane.effThrottle, playerPlane.speed / playerPlane.spec.maxSpeed,
+      playerPlane.stallAmount, true, engFactor, playerPlane.buffet);
     sound.updateNearbyPlanes(playerPlane, planes);
     sound.updateAirfieldSirens(playerPlane, planes, AIRFIELDS, dt);
     updateHUD(dt);

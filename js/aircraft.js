@@ -79,6 +79,7 @@ class Aircraft {
     this.engineTemp = 72;
     this.aoa = 0;
     this.stallAmount = 0;
+    this.buffet = 0;
     this.stallTipOver = 0;
     this.gForce = 1.0;
     this.pitchAngle = 0;
@@ -119,8 +120,9 @@ class Aircraft {
     this.smokeTimer = 0;
     this.contrailTimer = 0;
     this.vortexTimer = 0;
+    this.vortexTips = [new THREE.Vector3(), new THREE.Vector3()];
     this.prevContrailPts = null;
-    this.prevVortexPts = null;
+    this.vortexActive = false;
     this.respawnTimer = 0;
 
     // AI state
@@ -183,6 +185,7 @@ class Aircraft {
     this.engineTemp = 72;
     this.aoa = 0;
     this.stallAmount = 0;
+    this.buffet = 0;
     this.stallTipOver = 0;
     this.gForce = 1.0;
     this.angVelP = 0;
@@ -210,7 +213,8 @@ class Aircraft {
     this.pilotChoices = [];
     this.nextPilotScan = 0;
     this.prevContrailPts = null;
-    this.prevVortexPts = null;
+    this.vortexActive = false;
+    this.vortexTimer = 0;
     this.mesh.visible = true;
     this.syncJetExhaust(0);
     this.syncMesh();
@@ -693,6 +697,7 @@ class Aircraft {
       this.rollAngle = 0;
       this.aoa = 0;
       this.stallAmount = 0;
+      this.buffet = 0;
       this.stallTipOver = 0;
       this.gForce = 1.0;
       this.angVelP = 0; this.angVelR = 0; this.angVelY = 0;
@@ -913,6 +918,17 @@ class Aircraft {
     // Realistic troposphere air density (scale height ~8500m) + per-aircraft supercharger/ceiling curve
     const alt = Math.max(0, this.pos.y);
     const altDensity = Math.exp(-alt / 8500);
+    // Sensory cue only. Fade into the existing stall shake and warning horn.
+    const onset = THREE.MathUtils.smoothstep(Math.abs(this.aoa) / s.critAoA, 0.75, 1);
+    const pressure = altDensity * (this.speed / s.cornerSpeed) ** 2;
+    // At corner speed the G limiter can intervene well before critical AoA.
+    // Give hard pulls a weaker cue without treating G load as a stall.
+    const loadCue = 0.5 * THREE.MathUtils.smoothstep(Math.abs(this.gForce), 5, 8)
+      * THREE.MathUtils.smoothstep(Math.abs(this.inPitch), 0.45, 0.9);
+    const strength = Math.max(onset, loadCue) * THREE.MathUtils.smoothstep(pressure, 0.08, 0.72)
+      * Math.min(1, 0.7 + 0.2 * s.stallSnap);
+    const targetBuffet = strength * (1 - THREE.MathUtils.smoothstep(this.stallAmount, 0.1, 0.45));
+    this.buffet += (targetBuffet - this.buffet) * (1 - Math.exp(-dt * (targetBuffet > this.buffet ? 24 : 12)));
     const optAlt = s.optAlt || 5500;
     const ceiling = s.serviceCeiling || 11500;
     // Below optAlt: supercharger maintains rated power; above optAlt: low-alt fighters drop off faster than high-alt turbo fighters
@@ -1200,25 +1216,24 @@ class Aircraft {
       this.prevContrailPts = null;
     }
 
-    // High-G Wingtip Vortices (white condensation ribbons in hard turns > 4.2 G)
+    // Share a single pair of ribbons between high-G and high-AoA turns.
+    if (this.onGround) this.buffet = 0;
     this.vortexTimer -= dt;
-    if (Math.abs(this.gForce) > 4.2 && this.speed > s.stallSpeed * 1.35 && this.stallAmount < 0.7) {
+    const vortex = Math.max((Math.abs(this.gForce) - 4.2) / 3, (this.buffet - 0.25) / 0.75);
+    if (!this.onGround && vortex > 0 && this.speed > s.stallSpeed * 1.35 && this.stallAmount < 0.7 &&
+        (this.isPlayer || typeof camera === 'undefined' || this.pos.distanceToSquared(camera.position) < 1800 ** 2)) {
       if (this.vortexTimer <= 0) {
         this.vortexTimer = 0.035;
-        const intensity = Math.min(1, (Math.abs(this.gForce) - 4.2) / 3.0);
-        const tipSpan = s.twinEngine ? 7.4 : (s.id === 'ta152' ? 6.2 : 5.0);
-        const curTips = [
-          new THREE.Vector3(-tipSpan, 0, 0.35).applyQuaternion(this.quat).add(this.pos),
-          new THREE.Vector3( tipSpan, 0, 0.35).applyQuaternion(this.quat).add(this.pos)
-        ];
-        if (this.prevVortexPts) {
-          spawnTrailSegment(this.prevVortexPts[0], curTips[0], 'vortex', intensity);
-          spawnTrailSegment(this.prevVortexPts[1], curTips[1], 'vortex', intensity);
+        for (let i = 0; i < 2; i++) {
+          const tip = _v1.set((i ? 1 : -1) * this.halfSpan, this.wingY + 0.35,
+            this.wingZ + (s.id === 'me262' ? 1.15 : 0.15)).applyQuaternion(this.quat).add(this.pos);
+          if (this.vortexActive) spawnTrailSegment(this.vortexTips[i], tip, 'vortex', Math.min(1, vortex));
+          this.vortexTips[i].copy(tip);
         }
-        this.prevVortexPts = curTips;
+        this.vortexActive = true;
       }
     } else {
-      this.prevVortexPts = null;
+      this.vortexActive = false;
     }
 
     // Weapons cooldown & firing

@@ -282,6 +282,7 @@ function buildLlmTacticalState(ai, player) {
     aglM: agl,
     altDiffM: myAlt - enemyAlt,
     mySpdKmh,
+    buffetPct: Math.round(ai.buffet * 100),
     myTurnBandKmh: [Math.round(ai.spec.cornerMin * 3.6), Math.round(ai.spec.cornerMax * 3.6)],
     enemyTurnBandKmh: [Math.round(player.spec.cornerMin * 3.6), Math.round(player.spec.cornerMax * 3.6)],
     enemySpdKmh,
