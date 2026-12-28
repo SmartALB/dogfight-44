@@ -135,6 +135,57 @@ function fly(book, seconds, ranked = true, lost = false, teamKill = false) {
   await assert.rejects(auto(target), /Inactive/);
   assert.equal(createBook(itch, fleet, owner).autoSync, false);
   assert.equal(history.length, 2);
+  history = [];
+  const home = browser(), away = browser();
+  const paintA = createBook(home, fleet, owner), paintB = createBook(away, fleet, owner);
+  for (const book of [paintA, paintB]) {
+    assert.ok(book.persist(true));
+    book.setAutoSync(true);
+  }
+  const livery = { noseArt: 'sharkmouth', emblem: 'shamrock', code: 'A7', name: 'Lola', kills: 'ace20' };
+  paintA.setPaint('spitfire', livery);
+  assert.ok(createBook(home, fleet, owner).pending);
+  assert.equal(createBook(home, fleet, 'f'.repeat(64)).paintFor('spitfire'), undefined);
+  assert.equal(paintA.paintFor('spitfire').kills, undefined);
+  await auto(paintA);
+  assert.equal(history.length, 1, 'paint sync before first flight');
+  assert.ok(!JSON.stringify(history).includes('Lola'));
+  await auto(paintB);
+  assert.equal(paintB.paintFor('spitfire').name, 'Lola');
+  paintB.setPaint('corsair', { ...livery, code: '44' });
+  paintB.setPaint('spitfire', { ...livery, name: 'Betsy' });
+  await auto(paintB);
+  await auto(paintA);
+  assert.equal(paintA.paintFor('spitfire').name, 'Betsy');
+  assert.equal(paintA.paintFor('corsair').code, '44');
+  assert.equal(paintA.summary().totals.sorties, 0);
+  paintA.setPaint('spitfire', { noseArt: 'none', emblem: 'none', code: '', name: '' });
+  await run(paintA, { ...signer, signEvent(event) {
+    paintA.setPaint('corsair', { ...livery, code: 'B9' });
+    return signer.signEvent(event);
+  } });
+  assert.ok(paintA.pending, 'edit while signing must stay pending');
+  await auto(paintA);
+  await auto(paintB);
+  const restoredPaint = createBook(away, fleet, owner);
+  assert.equal(restoredPaint.paintFor('spitfire').emblem, 'none');
+  assert.equal(restoredPaint.paintFor('corsair').code, 'B9');
+  history = [];
+  const { specs } = require('./aircraft-fixture.cjs');
+  const fleetBook = createBook(browser(), specs, owner);
+  assert.ok(fleetBook.persist(true));
+  for (const id of Object.keys(specs)) {
+    fleetBook.setPaint(id, { noseArt: 'yellow_theater', emblem: 'checkered_shield',
+      code: 'A77', name: '翼'.repeat(14) }, 'eastern_1943');
+  }
+  for (let i = 0; i < 8; i++) fly(fleetBook, 100);
+  await run(fleetBook);
+  const other = createBook(browser(), specs, owner);
+  assert.ok(other.persist(true));
+  await run(other);
+  for (const id of Object.keys(specs)) assert.equal(other.paintFor(id).name, '翼'.repeat(14));
+  assert.equal(other.summary().totals.rankKills, 8);
+  console.log('PASS: encrypted per-aircraft paint, identity isolation, edits while signing and selective reset');
   console.log('PASS: opt-in auto sync, offline retry, cross-origin rank and career marks');
   console.log('PASS: encrypted logbook, two devices, restore, opt-in, invalid signatures and revocation');
 })().catch(err => { console.error(err); process.exitCode = 1; });

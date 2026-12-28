@@ -48,9 +48,10 @@ async function syncPilotBook(book, signer, stillActive, api = DuelCrypto, automa
       updates.push({ device, data: payload.data, time: event.created_at, id: event.id });
     }
     book.merge(updates);
-    const data = book.local();
+    const revision = book.paintRevision;
+    const data = book.upload();
     // Login and reconnect should not request a signature for unchanged data.
-    if (!data.totals.sorties || (automatic && !book.pending && latest.has(book.device))) {
+    if ((!data.totals.sorties && !data.paint) || (automatic && !book.pending && latest.has(book.device))) {
       if (!latest.size) throw Error('No backup found');
       book.synced();
       return;
@@ -68,7 +69,7 @@ async function syncPilotBook(book, signer, stillActive, api = DuelCrypto, automa
     const results = await Promise.allSettled(pool.publish(relays, event, { maxWait: 6000 }));
     if (!results.some(r => r.status === 'fulfilled')) throw Error('Publish failed');
     check();
-    book.synced();
+    book.synced(revision);
   } finally { pool.destroy(); }
 }
 
