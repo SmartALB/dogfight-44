@@ -864,7 +864,13 @@ const { pathToFileURL } = require('node:url');
       assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 14);
       for (const mode of ['team', 'nations', 'duel', 'ffa', 'practice']) {
         await evaluate(`document.getElementById('opt-mode').value='${mode}'; document.getElementById('opt-mode').dispatchEvent(new Event('change'))`);
-        assert.equal(await evaluate(`document.getElementById('mission-brief').textContent === L().hangar.briefs['${mode}']`), true);
+        const expectedBrief = mode === 'duel'
+          ? `L().hangar.briefs.duel + ' ' + (aiDifficulty === 'legend' ? L().duelRankedActive : L().duelRankedHint)`
+          : `L().hangar.briefs['${mode}']`;
+        assert.equal(await evaluate(`document.getElementById('mission-brief').textContent === (${expectedBrief})`), true);
+        if (mode === 'duel') {
+          assert.equal(await evaluate(`document.getElementById('opt-ai-diff').options[3].textContent === L().aiLegendRanked`), true);
+        }
         assert.equal(await evaluate(`document.getElementById('llm-panel').hidden`), mode !== 'duel');
         assert.equal(await evaluate(`document.getElementById('wrap-duel-rival').style.display !== 'none'`), mode === 'duel');
         assert.equal(await evaluate(`document.getElementById('wrap-nations').style.display !== 'none'`), mode === 'nations');
