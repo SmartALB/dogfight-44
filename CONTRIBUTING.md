@@ -41,6 +41,22 @@ node tests/hangar.cjs
 
 Set `CHROMIUM` to override `/usr/bin/chromium`, `TEST_TMPDIR` to choose a temporary
 directory, and `SCREENSHOT` to a `.png` path for desktop and mobile captures.
+
+The hangar test also checks three seeded touch intercepts and the terrain mesh.
+`tests/terrain.cjs` compares two fixed views (243 m and 1,400 m) against coarse
+water masks. If the coastline changes intentionally, inspect both views before
+updating the reference masks. Do not regenerate them automatically.
+
+```bash
+node tests/combat-scenarios.cjs   # Includes the aircraft/airfield matrix, radar and impacts
+node tests/ffa-soak.cjs --seconds=900
+```
+
+Regular CI runs 210 seconds of FFA. For the extended run, select **Actions → CI →
+Run workflow → long_soak**. The 15-minute run compares early and late median
+frame rates and JS heap samples. Three.js geometry and texture counts are
+diagnostic, not measurements of GPU memory.
+
 - Keep `index.html` compatible with both **GitHub Pages** and offline `file://` (no ES module imports required).
 - Keep all UI strings localized in both **German (`de`)** and **English (`en`)** in `js/i18n.js`.
 - Never commit personal Bitcoin addresses, `bridge/config.json`, or `bridge/kill_shares.json`.

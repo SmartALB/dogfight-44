@@ -23,7 +23,7 @@ const durationSec = Math.max(5, Number(secArg ? secArg.split('=')[1] : 210) || 2
     ...(process.env.CI
       ? ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
       : ['--enable-gpu', '--disable-software-rasterizer']),
-    'about:blank'
+    '--enable-precise-memory-info', 'about:blank'
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
 
   let socket, session;
@@ -150,6 +150,8 @@ const durationSec = Math.max(5, Number(secArg ? secArg.split('=')[1] : 210) || 2
       let wasAlive = true;
       let lastCamSwitch = 0;
       let respawnScheduled = false;
+      const samples = [];
+      let sampleStart = 0, sampleFrames = 0;
 
       function finish(err) {
         window.removeEventListener('error', onErr);
@@ -162,6 +164,7 @@ const durationSec = Math.max(5, Number(secArg ? secArg.split('=')[1] : 210) || 2
         resolve({
           elapsedSec: +elapsedSec.toFixed(1),
           frames: stats.frames,
+          samples,
           avgFps: +(stats.frames / Math.max(1, elapsedSec)).toFixed(1),
           playerKills: playerPlane?.kills || 0,
           totalKillsAll,
@@ -184,6 +187,17 @@ const durationSec = Math.max(5, Number(secArg ? secArg.split('=')[1] : 210) || 2
         try {
           stats.frames++;
           const elapsedMs = performance.now() - stats.startedAt;
+          if (elapsedMs - sampleStart >= 30000 || elapsedMs >= durationMs) {
+            const { geometries, textures } = renderer.info.memory;
+            samples.push({
+              seconds: Math.round(elapsedMs / 1000),
+              fps: +((stats.frames - sampleFrames) * 1000 / (elapsedMs - sampleStart)).toFixed(2),
+              heapMiB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
+              geometries, textures
+            });
+            sampleStart = elapsedMs;
+            sampleFrames = stats.frames;
+          }
           if (elapsedMs >= durationMs) return finish(null);
 
           // Invariant checks across all aircraft & pools
@@ -284,6 +298,17 @@ const durationSec = Math.max(5, Number(secArg ? secArg.split('=')[1] : 210) || 2
     assert.deepEqual(exceptions, [], 'uncaught browser runtime exceptions during FFA soak');
     assert.deepEqual(summary.errors, [], 'window errors / unhandled rejections during FFA soak');
     assert.ok(summary.frames >= durationSec * 2, `too few frames rendered (${summary.frames} in ${summary.elapsedSec}s)`);
+    if (durationSec >= 900) {
+      // Compare sustained usage after warm-up, not a single GC or shader compilation spike.
+      const samples = summary.samples.filter(s => s.seconds >= 90);
+      const early = samples.slice(0, 5), late = samples.slice(-6, -1);
+      assert.equal(late.length, 5, 'missing long-run telemetry');
+      const median = (rows, key) => rows.map(s => s[key]).sort((a, b) => a - b)[2];
+      assert.ok(median(late, 'fps') >= median(early, 'fps') * 0.4, 'sustained FPS collapse');
+      if (samples.every(s => s.heapMiB !== null)) {
+        assert.ok(median(late, 'heapMiB') < median(early, 'heapMiB') + 256, 'sustained JS heap growth >256 MiB');
+      }
+    }
     console.log('PASS: live FFA soak test:', summary);
   } finally {
     socket?.close();
