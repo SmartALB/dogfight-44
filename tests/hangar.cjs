@@ -1110,6 +1110,26 @@ const { pathToFileURL } = require('node:url');
     await evaluate(`document.getElementById('btn-launch').click()`);
     assert.equal(await evaluate('gameActive && playerPlane.alive'), true, 'launch still works');
     assert.ok(await evaluate('logbook.active && logbook.summary().totals.sorties > 0'), 'logbook records launch');
+    assert.ok(await evaluate(`(() => {
+      const old = aiDifficulty;
+      try {
+        aiDifficulty = 'legend';
+        addKillFeed('HUD test', 'allied');
+        updateRankHud(playerPlane);
+        const el = document.getElementById('rank-hud');
+        const rect = el.getBoundingClientRect();
+        if (!rect.width || rect.left > 20 || rect.top > 20 ||
+            rect.bottom > document.getElementById('killfeed').getBoundingClientRect().top ||
+            !el.textContent.includes(L().hangar.bookRanks[logbook.summary().rank]) ||
+            !el.textContent.includes(L().hangar.bookStats[2])) return false;
+        document.getElementById('killfeed').replaceChildren();
+        updateRankHud(playerPlane);
+        if (!el.offsetWidth) return false;
+        aiDifficulty = 'ace';
+        updateRankHud(playerPlane);
+        return el.hidden;
+      } finally { aiDifficulty = old; updateRankHud(playerPlane); }
+    })()`), 'rank HUD above killfeed for Legend only');
     assert.equal(await evaluate(`(() => {
       const nick = document.getElementById('pilot-nick');
       function choose(name) {

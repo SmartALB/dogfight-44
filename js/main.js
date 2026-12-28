@@ -63,7 +63,7 @@ function animate(now) {
   pollGamepadGlobal();
   const testFlight = gameMode === 'flight';
   if (testFlight && flight.ready && gameActive && playerPlane?.alive && !logbook.active) {
-    logbook.begin(playerPlane, { ranked: isRankedSortie() });
+    logbook.begin(playerPlane, { ranked: isRankedSortie });
   }
   if (testFlight) flight.tick(now, elapsed);
 

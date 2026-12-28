@@ -351,6 +351,30 @@ const arenaFlight = (() => {
     return squadrons.active(pub) || null;
   }
 
+  // Keep downed pilots in the roster until they leave; ignore pending connections.
+  function squadTraining() {
+    const s = session;
+    if (!s || !s.peers.size) return false;
+    const own = activeSquad(s.accountPub);
+    if (!own) return false;
+    let hasPeer = false;
+    for (const peer of s.peers.values()) {
+      if (!peer.plane) continue;
+      if (activeSquad(peer.accountPub)?.pub !== own.pub) return false;
+      hasPeer = true;
+    }
+    return hasPeer;
+  }
+
+  function sameSquad(a, b) {
+    const s = session;
+    if (!s || a === b) return false;
+    const squadOf = plane => activeSquad(plane === playerPlane
+      ? s.accountPub : s.peers.get(findPeerByPlane(s, plane))?.accountPub);
+    const squad = squadOf(a);
+    return !!squad && squad.pub === squadOf(b)?.pub;
+  }
+
   function radioContext(s) {
     if (!s || !s.ready) return null;
     const accountPub = currentAccountPub(s);
@@ -1200,7 +1224,7 @@ const arenaFlight = (() => {
 
   window.addEventListener('pagehide', () => stop('left'));
   return {
-    start, stop, tick, display, shot, hit, down, respawn, flak, isHostile,
+    start, stop, tick, display, shot, hit, down, respawn, flak, isHostile, sameSquad, squadTraining,
     sendChat, syncRadioContext,
     damage() {},
     get active() { return !!session; },

@@ -148,6 +148,23 @@
   .score-axis { color: #d05cff; font-weight: 700; }
   .score-sep { color: rgba(255,255,255,0.3); }
 
+  #rank-hud {
+    position: absolute; top: 14px; left: 16px; padding: 6px 10px;
+    background: rgba(14, 19, 26, .82); border-left: 3px solid #f2dfa8;
+    border-radius: 0 4px 4px 0; color: #f2dfa8; font-size: 12px;
+    font-weight: 700; font-variant-numeric: tabular-nums; line-height: 16px;
+  }
+  body:not(.touch-mode) #rank-hud:not([hidden]) + #killfeed { top: 48px; }
+  body.touch-mode #rank-hud {
+    top: calc(max(10px, env(safe-area-inset-top)) + 37px);
+    left: max(10px, env(safe-area-inset-left)); font-size: 10px; padding: 2px 5px;
+  }
+  body.touch-mode #rank-hud:not([hidden]) ~ #flight-panel { margin-top: 24px; }
+  @media (max-width: 760px) {
+    body:not(.touch-mode) #rank-hud { top: 44px; left: 8px; font-size: 10px; }
+    body:not(.touch-mode) #rank-hud:not([hidden]) + #killfeed { top: 76px; }
+  }
+
   /* Kill Feed */
   #killfeed {
     position: absolute; top: 14px; left: 16px; width: 290px;

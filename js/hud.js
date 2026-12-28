@@ -536,9 +536,33 @@ function updatePilotDisplay(p) {
   box.textContent = lines.join('\n');
 }
 
+const rankHud = document.getElementById('rank-hud');
+let rankHudKills, rankHudLanguage, rankHudBalance;
+function updateRankHud(p) {
+  const eligible = gameMode === 'flight' ? flight.ready && !arenaFlight.squadTraining()
+    : gameMode !== 'practice' && aiDifficulty === 'legend';
+  // Downed opponents stay on the roster until respawn or disconnect.
+  if (!eligible || !p.alive || !planes.some(other => isHostile(p, other))) {
+    if (!rankHud.hidden) rankHud.hidden = true;
+    return;
+  }
+  // Avoid rebuilding the synced logbook snapshot every animation frame.
+  const tr = L().hangar;
+  if (!rankHud.hidden && rankHudKills === p.kills && rankHudLanguage === tr &&
+      rankHudBalance === logbook.rankBalance) return;
+  const { rank, killsToNext } = logbook.summary();
+  const progress = isRankedSortie() && killsToNext ? ` · ↑ ${killsToNext}` : '';
+  rankHud.textContent = `★ ${tr.bookRanks[rank]} · ${tr.bookStats[2]}: ${p.kills}${progress}`;
+  rankHudKills = p.kills;
+  rankHudBalance = logbook.rankBalance;
+  rankHudLanguage = tr;
+  rankHud.hidden = false;
+}
+
 function updateHUD(dt) {
   if (!playerPlane) return;
   const p = playerPlane;
+  updateRankHud(p);
   updatePilotDisplay(p);
   if (showAirTraffic && performance.now() >= nextTrafficDisplay) {
     renderAirTraffic();
