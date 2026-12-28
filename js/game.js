@@ -69,6 +69,9 @@ function pilotBookChanged() {
   const pub = pilotID.bookOwner;
   const account = pub && createLogbook(window, AIRCRAFT_SPECS, pub);
   selectBook(account && !account.summary().temporary ? account : guestBook);
+  pilotMarkChoices.clear();
+  if (inHangar()) updateAircraftPreview();
+  else pendingMarkPreview = true;
 }
 window.addEventListener('pilot-change', pilotBookChanged);
 function isRankedSortie() {
@@ -341,7 +344,7 @@ function teamRoster(pool, count) {
 
 function createPlayerAircraft(spec) {
   const nick = typeof pilotID !== 'undefined' ? pilotID.nickname : '';
-  const markings = typeof loadAircraftMarkings === 'function' ? loadAircraftMarkings(spec.id) : null;
+  const markings = typeof loadAircraftMarkings === 'function' ? playerMarkings(spec.id) : null;
   const plane = new Aircraft(0, spec, true, nick || `${L().you} (${spec.name})`, markings);
   plane.syncVictoryMarks();
   document.getElementById('hud-plane-name').textContent = spec.name.toUpperCase();
@@ -587,6 +590,10 @@ function openHangar() {
   clearKillBanner();
   hideLeaderboards();
   document.getElementById('menu-overlay').style.display = 'flex';
+  if (pendingMarkPreview) {
+    pendingMarkPreview = false;
+    updateAircraftPreview();
+  }
   refreshCareer();
   autoSyncBook();
   if (_hangarViewer) _hangarViewer.scheduleRender();
@@ -978,9 +985,25 @@ function populateMarkingsOptions() {
   }
 }
 
+// A signed-in pilot starts on career marks even with an older guest paint scheme.
+// Manual overrides last for this login and never replace the guest's choice.
+const pilotMarkChoices = new Map();
+let pendingMarkPreview = false;
+function playerMarkings(specId) {
+  const m = loadAircraftMarkings(specId);
+  if (pilotID.bookOwner) m.kills = pilotMarkChoices.get(specId) ?? 'auto';
+  return m;
+}
+function savePlayerMarkings(markings) {
+  if (pilotID.bookOwner) {
+    markings = { ...markings, kills: loadAircraftMarkings(selectedSpecId).kills };
+  }
+  saveAircraftMarkings(selectedSpecId, markings);
+}
+
 function syncMarkingsControls(specId) {
   if (!markingNoseEl || typeof loadAircraftMarkings !== 'function') return normalizeAircraftMarkings(null);
-  const m = loadAircraftMarkings(specId);
+  const m = playerMarkings(specId);
   const preset = typeof loadOperationPreset === 'function' ? loadOperationPreset() : 'custom';
   if (markingPresetEl) markingPresetEl.value = preset;
   markingNoseEl.value = m.noseArt;
@@ -1004,12 +1027,17 @@ function syncMarkingsControls(specId) {
   return m;
 }
 
-function onMarkingsChange() {
+function onMarkingsChange(event) {
   if (!markingNoseEl || typeof saveAircraftMarkings !== 'function') return;
+  if (pilotID.bookOwner && event?.target === markingKillsEl) {
+    pilotMarkChoices.set(selectedSpecId, markingKillsEl.value);
+    updateAircraftPreview();
+    return;
+  }
   const cleanCode = sanitizeTacticalCode(markingCodeEl?.value || '');
   if (markingCodeEl && markingCodeEl.value !== cleanCode) markingCodeEl.value = cleanCode;
   const cleanName = sanitizeAircraftName(markingNameEl?.value || '');
-  saveAircraftMarkings(selectedSpecId, {
+  savePlayerMarkings({
     noseArt: markingNoseEl.value,
     emblem: markingEmblemEl.value,
     kills: markingKillsEl.value,
@@ -1024,7 +1052,7 @@ if (markingPresetEl) {
     const preset = saveOperationPreset(markingPresetEl.value);
     const presetMarkings = getOperationPresetMarkings(preset, selectedSpecId);
     if (presetMarkings) {
-      saveAircraftMarkings(selectedSpecId, presetMarkings);
+      savePlayerMarkings(presetMarkings);
       if (markingNameEl) markingNameEl.value = presetMarkings.name;
     }
     updateAircraftPreview();
@@ -1035,7 +1063,7 @@ if (markingRandomEl) {
     const preset = typeof loadOperationPreset === 'function' ? loadOperationPreset() : 'custom';
     const next = randomNationalMarkings(selectedSpecId, Math.random, true, preset);
     next.kills = markingKillsEl.value;
-    saveAircraftMarkings(selectedSpecId, next);
+    savePlayerMarkings(next);
     if (markingNameEl) markingNameEl.value = next.name;
     updateAircraftPreview();
   });
@@ -1048,7 +1076,8 @@ if (markingNameEl) markingNameEl.addEventListener('input', onMarkingsChange);
 if (markingResetEl) {
   markingResetEl.addEventListener('click', () => {
     saveOperationPreset('custom');
-    saveAircraftMarkings(selectedSpecId, null);
+    pilotMarkChoices.delete(selectedSpecId);
+    savePlayerMarkings(null);
     if (markingNameEl) markingNameEl.value = '';
     updateAircraftPreview();
   });
