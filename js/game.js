@@ -46,6 +46,10 @@ function pilotBookChanged() {
   selectBook(account && !account.summary().temporary ? account : guestBook);
 }
 window.addEventListener('pilot-change', pilotBookChanged);
+function isRankedSortie() {
+  return (gameMode === 'flight' && typeof arenaFlight !== 'undefined' && arenaFlight.active) ||
+    (gameMode === 'duel' && aiDifficulty === 'legend');
+}
 function finishSortie(lost = false) {
   logbook.finish(playerPlane, lost);
   if (pendingBookChange) pilotBookChanged();
@@ -57,12 +61,12 @@ function showLogbook() {
   const duration = seconds => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(n => String(n).padStart(2, '0')).join(':');
   el('rank').textContent = pilotID.squad ? `${tr.bookRanks[rank]} · ${pilotID.squad}` : tr.bookRanks[rank];
-  el('progress').max = next ? next * 60 : 1;
-  el('progress').value = next ? t.seconds : 1;
-  el('progress').setAttribute('aria-label', tr.bookStats[0]);
-  el('next').textContent = next ? tr.bookNext.replace('{min}', Math.ceil(next - t.seconds / 60))
+  el('progress').max = next || 1;
+  el('progress').value = next ? t.rankKills : 1;
+  el('progress').setAttribute('aria-label', tr.bookStats[3]);
+  el('next').textContent = next ? tr.bookNext.replace('{kills}', Math.max(0, next - t.rankKills))
     .replace('{rank}', tr.bookRanks[rank + 1]) : tr.bookTop;
-  const values = [duration(t.seconds), t.sorties, t.kills, t.losses,
+  const values = [duration(t.seconds), t.sorties, t.kills, t.rankKills, t.losses,
     t.losses ? (t.kills / t.losses).toFixed(2) : '—', t.landings, AIRCRAFT_SPECS[favorite]?.name || '—'];
   const node = (tag, text) => {
     const element = document.createElement(tag);
@@ -440,7 +444,7 @@ async function startArena() {
   paused = false;
   gameActive = true;
   requestMouseCapture();
-  if (gameMode !== 'flight') logbook.begin(playerPlane);
+  if (gameMode !== 'flight') logbook.begin(playerPlane, { ranked: isRankedSortie() });
   updateCameraVisibility();
   updateMouseJoyVisibility();
 }
@@ -491,7 +495,7 @@ function respawnPlayer() {
     selectedSpecId = playerPlane.spec.id;
     updateScoreUI();
   } else spawnPlaneInArena(playerPlane);
-  logbook.begin(playerPlane);
+  logbook.begin(playerPlane, { ranked: isRankedSortie() });
   syncRespawnPlanePicker(false);
   blackoutLevel = 0;
   resetMouseInputs();

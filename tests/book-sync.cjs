@@ -38,9 +38,9 @@ function browser() {
   } };
 }
 const fleet = { spitfire: {}, corsair: {} };
-function fly(book, seconds) {
+function fly(book, seconds, ranked = true) {
   const plane = { spec: { id: 'spitfire' }, alive: true, onGround: false, kills: 0 };
-  book.begin(plane);
+  book.begin(plane, { ranked });
   plane.kills++;
   book.sample(plane, seconds);
   book.finish(plane);
@@ -68,6 +68,7 @@ function fly(book, seconds) {
   await run(a);
   assert.deepEqual(a.summary().totals, b.summary().totals);
   assert.equal(a.summary().totals.seconds, 325);
+  assert.equal(a.summary().totals.rankKills, 3);
   assert.equal(a.summary().rank, 1);
   assert.equal(a.snapshot().aircraft.spitfire, 3);
   assert.equal(a.snapshot().recent.length, 3);
