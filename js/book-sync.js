@@ -2,14 +2,15 @@
 
 // Each installation owns one replaceable event. Never re-publish another
 // installation's totals as our own, even when a relay returns partial history.
-async function syncPilotBook(book, signer, stillActive, api = DuelCrypto) {
+async function syncPilotBook(book, signer, stillActive, api = DuelCrypto, automatic = false) {
   const pub = book.owner;
   const topic = 'dogfight44-logbook-v1';
   const kind = 30078;
   const relays = ['wss://relay.primal.net', 'wss://nos.lol'];
   const tags = device => [['d', `${topic}:${device}`], ['t', topic]];
   const check = () => {
-    if (!pub || !stillActive() || !book.permitted() || book.active) throw Error('Inactive book');
+    if (!pub || !stillActive() || !book.permitted() || book.active ||
+        (automatic && !book.autoSync)) throw Error('Inactive book');
   };
   check();
   const nip = signer.nip44;
@@ -48,8 +49,10 @@ async function syncPilotBook(book, signer, stillActive, api = DuelCrypto) {
     }
     book.merge(updates);
     const data = book.local();
-    if (!data.totals.sorties) {
+    // Login and reconnect should not request a signature for unchanged data.
+    if (!data.totals.sorties || (automatic && !book.pending && latest.has(book.device))) {
       if (!latest.size) throw Error('No backup found');
+      book.synced();
       return;
     }
     const device = book.device;
@@ -64,6 +67,8 @@ async function syncPilotBook(book, signer, stillActive, api = DuelCrypto) {
     if (pubkey !== pub || !api.verifyEvent(event)) throw Error('Invalid signature');
     const results = await Promise.allSettled(pool.publish(relays, event, { maxWait: 6000 }));
     if (!results.some(r => r.status === 'fulfilled')) throw Error('Publish failed');
+    check();
+    book.synced();
   } finally { pool.destroy(); }
 }
 

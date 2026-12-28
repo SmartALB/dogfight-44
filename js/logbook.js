@@ -5,6 +5,8 @@ function createLogbook(browser, fleet, owner = '') {
   let storage;
   const key = 'dogfight44_logbook_v1' + (owner ? ':' + owner : '');
   let device, stored, peers = {};
+  // Installation preferences never leave this browser or enter an export.
+  let autoSync = false, lastSync = 0, pending = false;
   const consent = key + '_enabled';
   const thresholds = [0, 1, 5, 15, 35, 75, 150, 300, 500];
   const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
@@ -23,6 +25,9 @@ function createLogbook(browser, fleet, owner = '') {
       device = saved.device || Array.from(browser.crypto.getRandomValues(new Uint8Array(16)),
         n => n.toString(16).padStart(2, '0')).join('');
       peers = saved.peers || {};
+      autoSync = !seed && saved.autoSync === true;
+      lastSync = seed ? 0 : count(saved.lastSync);
+      pending = !!saved.totals?.sorties && (!!seed || !lastSync || saved.pending !== false);
     }
     for (const field of Object.keys(totals)) totals[field] += count(saved?.totals?.[field]);
     for (const id of Object.keys(fleet)) aircraft[id] = (aircraft[id] || 0) + count(saved?.aircraft?.[id]);
@@ -56,7 +61,7 @@ function createLogbook(browser, fleet, owner = '') {
     return result;
   }
   function write(next = peers) {
-    const value = JSON.stringify(owner ? { ...local(), device, peers: next } : local());
+    const value = JSON.stringify(owner ? { ...local(), device, peers: next, autoSync, lastSync, pending } : local());
     storage.setItem(key, value);
     stored = value;
   }
@@ -67,6 +72,20 @@ function createLogbook(browser, fleet, owner = '') {
   function cached(id, event) {
     const row = peers[id];
     return row && (row.time > event.created_at || (row.time === event.created_at && row.id <= event.id));
+  }
+  function setAutoSync(enabled) {
+    if (!owner || current || !permitted()) throw Error('Inactive book');
+    const previous = autoSync;
+    autoSync = !!enabled;
+    try { write(); } catch (error) { autoSync = previous; throw error; }
+  }
+  function synced() {
+    if (!owner || current || !permitted()) throw Error('Inactive book');
+    const previous = lastSync;
+    const dirty = pending;
+    lastSync = Date.now();
+    pending = false;
+    try { write(); } catch (error) { lastSync = previous; pending = dirty; throw error; }
   }
   function merge(updates) {
     if (!owner || !permitted()) throw Error('Consent revoked');
@@ -94,6 +113,9 @@ function createLogbook(browser, fleet, owner = '') {
         storage.removeItem(consent);
         temporary = true;
         storage.removeItem(key);
+        autoSync = false;
+        lastSync = 0;
+        pending = false;
       }
       failed = false;
       return true;
@@ -128,6 +150,7 @@ function createLogbook(browser, fleet, owner = '') {
     recent.unshift(current);
     recent.length = Math.min(8, recent.length);
     totals.sorties++;
+    if (owner) pending = true;
     aircraft[id] = (aircraft[id] || 0) + 1;
     // Multiplayer and practice respawns retain the match's kill count.
     previousKills = plane.kills;
@@ -186,6 +209,9 @@ function createLogbook(browser, fleet, owner = '') {
     return { ...data, rank, rankScore, balance, penalty, favorite, temporary, failed, next, killsToNext };
   }
   return { begin, sample, finish, penalizeTeamKill, save, persist, clear, summary, snapshot, owner, local, merge, permitted, cached, validBookData,
+    setAutoSync, synced,
+    get autoSync() { return autoSync && !temporary; },
+    get pending() { return pending; }, get lastSync() { return lastSync; },
     get rankBalance() { return totals.rankKills - totals.rankLosses - totals.rankTeamKills * teamKillCost; },
     get device() { return device; }, get active() { return !!current; } };
 }

@@ -37,7 +37,9 @@ Open **Logbook** in the hangar to see flight time, sorties, kills, losses, K/D, 
 
 <img src="../screenshots/pilot-logbook.webp" width="370" alt="Kestrel’s personal logbook: Night Owls, flight-time rank, three sorties and the Sync now button">
 
-*Example with a test pilot and sample flights.* Each launch or respawn counts once, including practice. Your favorite aircraft is the one with the most sorties. Only airborne simulation time earns promotions: 5, 15, 30, 60, 120, 240, 480 and 960 minutes. These are game ranks.
+*Example with a test pilot and sample flights.* Each launch or respawn counts once, including practice. Your favorite aircraft is the one with the most sorties. Online Arena and Legend duels award one point per ranked kill, minus one per loss and five per friendly kill. Squad-only training is unranked. Promotions require 1, 5, 15, 35, 75, 150, 300 and 500 points.
+
+Select **Career (ranked kills)** for your aircraft's victory marks. The hangar and your aircraft show all your ranked victories, not the current match score. Losses and penalties do not remove earned marks. Above 20, a star and the exact count replace individual marks. Your private career total is not sent to other pilots.
 
 **Shared logbook:** By default, new flights stay in memory until reload. **Save logbook on this device** imports older local entries and saves progress for everyone using this browser profile on this site. Turning it off deletes the saved copy after confirmation. **Delete logbook** also resets the current session.
 
@@ -46,9 +48,9 @@ Open **Logbook** in the hangar to see flight time, sorties, kills, losses, K/D, 
 Use a signer that supports NIP-44. Sign in **before flying** on each device.
 
 1. **On your original device**, open **Logbook** and enable **Save a separate logbook locally for this Nostr ID**. Copy shared history only if those flights are yours and haven't already been synced.
-2. Select **Sync now** and approve the signer prompts. This is a manual operation, not a background upload.
+2. Select **Sync now** or enable **Automatically sync on this site** and approve the signer prompts. Automatic sync runs when enabled, at sign-in, on hangar return and on reconnect in the hangar. Wait for confirmation before switching devices.
 3. **On the second device**, sign in with the same key and enable the separate book. If asked to copy shared history, choose **Cancel** to start without a copy. Then select **Sync now** to retrieve the first device's flights.
-4. After flying offline, sync the device you flew on first. Then sync your other device to fetch the update.
+4. Repeat the opt-in on each site and browser. After flying offline, sync the device you flew on first. Then sync your other device to fetch the update. Turning off automatic sync keeps the local book.
 
 Each browser installation publishes **only its own** encrypted totals and last eight sorties in a signed `kind: 30078` event. Repeated syncs replace that installation's contribution rather than adding it again. Manually copying the same shared history into multiple installations can still double-count it.
 

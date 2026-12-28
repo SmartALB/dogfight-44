@@ -202,6 +202,7 @@
 #book-account { margin: 12px 0; border-top: 1px solid var(--hangar-line); padding-top: 10px; }
 #book-info, #book-result { font-size: 12px; color: var(--hangar-muted); }
 #book-info { margin: 6px 0; }
+#book-open[data-sync]::after { content: attr(data-sync); margin-left: .35em; }
 #book [hidden] { display: none; }
 #pilot-id [hidden], #menu-overlay .mission-fields > [hidden], #menu-overlay .opt-label[hidden], .pilot-avatar [hidden] { display: none; }
 #pilot-id p { font-size: 12px; line-height: 1.55; }

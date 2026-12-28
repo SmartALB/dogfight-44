@@ -100,6 +100,7 @@ function loadAircraftMarkings(specId) {
     }
   } catch (_) {}
   const initial = randomNationalMarkings(specId, Math.random, true);
+  initial.kills = 'auto';
   return saveAircraftMarkings(specId, initial);
 }
 
@@ -1277,9 +1278,35 @@ function getNoseNameMaterial(rawName, nation) {
   return mat;
 }
 
-function getVictoryMarksMaterial(nation, rawCount) {
-  const count = Math.max(0, Math.min(20, Math.floor(rawCount || 0)));
+function getVictoryMarksMaterial(nation, rawCount, counter = {}) {
+  const count = Math.max(0, Math.floor(rawCount || 0));
   if (count <= 0) return null;
+  // Large careers need a readable number, not an unbounded texture cache.
+  if (count > 20) {
+    if (!counter.material) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256; canvas.height = 48;
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      counter.material = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -4 });
+    }
+    if (counter.count !== count) {
+      const map = counter.material.map;
+      const ctx = map.image.getContext('2d');
+      ctx.clearRect(0, 0, 256, 48);
+      ctx.font = 'bold 42px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#15181c';
+      ctx.fillStyle = '#f2ce34';
+      ctx.strokeText(`★ ${count}`, 128, 39, 248);
+      ctx.fillText(`★ ${count}`, 128, 39, 248);
+      map.needsUpdate = true;
+      counter.count = count;
+    }
+    return counter.material;
+  }
   const key = `${nation}:${count}`;
   if (_victoryMatCache[key]) return _victoryMatCache[key];
   const c = document.createElement('canvas');
@@ -3187,6 +3214,7 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
   }
 
   const victoryMeshes = [];
+  const victoryCounter = {};
   const resolveVictoryCount = (liveKills = 0) => {
     if (markings.kills === 'ace5') return 5;
     if (markings.kills === 'ace10') return 10;
@@ -3213,7 +3241,7 @@ function buildAircraftMesh(spec, rawMarkings = null, opts = null) {
   const setVictoryCount = (liveKills) => {
     if (!victoryMeshes.length) return;
     const count = resolveVictoryCount(liveKills);
-    const vMat = getVictoryMarksMaterial(nation, count);
+    const vMat = getVictoryMarksMaterial(nation, count, victoryCounter);
     for (const m of victoryMeshes) {
       if (vMat) {
         m.material = vMat;
