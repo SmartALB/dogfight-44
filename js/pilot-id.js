@@ -700,10 +700,10 @@ const pilotID = (() => {
     get followList() { return active?.followList ? active.followList.slice() : []; },
     get followProfiles() { return active?.followProfiles || new Map(); },
     get bookOwner() { return active?.pub || ''; },
-    async syncBook(book, selected) {
+    async syncBook(book, selected, automatic = false) {
       const a = active;
       if (!a?.pub || a.pub !== book.owner || a.busy) throw Error('Pilot unavailable');
-      await syncPilotBook(book, a.signer, () => a === active && selected());
+      await syncPilotBook(book, a.signer, () => a === active && selected(), DuelCrypto, automatic);
     },
     get checking() { return checking; },
     get selected() { return !!active; },

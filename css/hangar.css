@@ -120,6 +120,9 @@
 }
 .aircraft-orbit-reset:hover,
 .aircraft-fire-toggle:hover { background: #1e2d28; border-color: var(--hangar-accent); }
+#aircraft-marks[hidden] { display: none; }
+#aircraft-marks { width: auto; padding: 0 9px; border-radius: 12px; color: #ffda7c; font-weight: 700; }
+#aircraft-marks[aria-pressed="true"] { border-color: #ffda7c; background: #413018; }
 .aircraft-fire-toggle[aria-pressed="true"] {
   color: #ffb84d;
   border-color: #d4893b;
@@ -189,6 +192,12 @@
   box-shadow: 0 24px 80px #0009; overscroll-behavior: contain;
 }
 .pilot-card::backdrop { background: #030908c9; }
+#career-offer { font: 14px/1.5 system-ui, sans-serif; }
+#career-title { font-size: 19px; color: var(--hangar-accent); }
+#career-offer p, #career-import-wrap { margin: 10px 0; }
+#career-info { color: var(--hangar-muted); font-size: 12px; }
+#career-offer button { display: block; width: 100%; padding: 10px; margin-top: 10px; white-space: normal; }
+#career-enable { background: #263122; border-color: var(--hangar-accent); color: var(--hangar-accent); }
 #book { font: 14px/1.5 system-ui, sans-serif; }
 #book .pilot-head { justify-content: space-between; }
 #book-rank { margin: 14px 0 4px; font-size: 20px; color: var(--hangar-accent); }
@@ -202,6 +211,7 @@
 #book-account { margin: 12px 0; border-top: 1px solid var(--hangar-line); padding-top: 10px; }
 #book-info, #book-result { font-size: 12px; color: var(--hangar-muted); }
 #book-info { margin: 6px 0; }
+#book-open[data-sync]::after { content: attr(data-sync); margin-left: .35em; }
 #book [hidden] { display: none; }
 #pilot-id [hidden], #menu-overlay .mission-fields > [hidden], #menu-overlay .opt-label[hidden], .pilot-avatar [hidden] { display: none; }
 #pilot-id p { font-size: 12px; line-height: 1.55; }

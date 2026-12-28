@@ -138,7 +138,10 @@ class Aircraft {
   }
 
   syncVictoryMarks() {
-    if (this._setVictoryCount) this._setVictoryCount(this.kills);
+    if (!this._setVictoryCount) return;
+    // Never use our private career to decorate another pilot's aircraft.
+    const career = this.isPlayer && this.markings?.kills === 'auto' && typeof logbook !== 'undefined';
+    this._setVictoryCount(career ? logbook.summary().totals.rankKills : this.kills);
   }
 
   spawn(pos, headingRad, onRunway = false) {
@@ -1507,8 +1510,8 @@ class Aircraft {
       addKillFeed(`${attacker.callsign} ⚠ ${L().friendlyFireTag} · ${this.callsign}${cost ? ` · −${cost} ★` : ''}`, 'axis');
     } else if (attacker && isHostile(attacker, this)) {
       attacker.kills++;
-      // Capture the roster at the kill, before another pilot can join or leave.
-      if (attacker === playerPlane && gameMode === 'flight') logbook.sample(attacker, 0);
+      // Capture the roster at the kill and update earned marks before the next frame.
+      if (attacker === playerPlane && typeof logbook !== 'undefined') logbook.sample(attacker, 0);
       if (typeof attacker.syncVictoryMarks === 'function') attacker.syncVictoryMarks();
       if (gameMode === 'team') {
         if (attacker.side === 'allied') scores.allied++;

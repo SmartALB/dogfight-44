@@ -5,6 +5,9 @@ function createLogbook(browser, fleet, owner = '') {
   let storage;
   const key = 'dogfight44_logbook_v1' + (owner ? ':' + owner : '');
   let device, stored, peers = {};
+  let paint = {}, paintRevision = 0;
+  // Installation preferences never leave this browser or enter an export.
+  let autoSync = false, lastSync = 0, pending = false;
   const consent = key + '_enabled';
   const thresholds = [0, 1, 5, 15, 35, 75, 150, 300, 500];
   const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
@@ -23,6 +26,11 @@ function createLogbook(browser, fleet, owner = '') {
       device = saved.device || Array.from(browser.crypto.getRandomValues(new Uint8Array(16)),
         n => n.toString(16).padStart(2, '0')).join('');
       peers = saved.peers || {};
+      autoSync = !seed && saved.autoSync === true;
+      lastSync = seed ? 0 : count(saved.lastSync);
+      if (!seed && validPaint(saved.paint)) paint = saved.paint;
+      pending = (!!saved.totals?.sorties || Object.keys(paint).length > 0) &&
+        (!!seed || !lastSync || saved.pending !== false);
     }
     for (const field of Object.keys(totals)) totals[field] += count(saved?.totals?.[field]);
     for (const id of Object.keys(fleet)) aircraft[id] = (aircraft[id] || 0) + count(saved?.aircraft?.[id]);
@@ -55,8 +63,35 @@ function createLogbook(browser, fleet, owner = '') {
     if (owner) result.recent = result.recent.sort((a,b) => b.date - a.date).slice(0, 8);
     return result;
   }
+  // Only publish this installation's edits. A reset is an explicit blank scheme.
+  function upload() {
+    return Object.keys(paint).length ? { ...local(), paint } : local();
+  }
+  function paintFor(id) {
+    if (!owner || !Object.hasOwn(fleet, id)) return;
+    let best = paint[id], source = device;
+    for (const peer of Object.values(peers)) {
+      const row = peer.data.paint?.[id];
+      if (row && (!best || row.time > best.time || (row.time === best.time && peer.device > source))) {
+        best = row;
+        source = peer.device;
+      }
+    }
+    return best;
+  }
+  function setPaint(id, { noseArt, emblem, code, name }, preset = 'custom') {
+    if (!owner || current || !permitted() || !Object.hasOwn(fleet, id)) throw Error('Inactive book');
+    const time = Math.max(Date.now(), (paintFor(id)?.time || 0) + 1);
+    const next = { ...paint, [id]: { time, noseArt, emblem, code, name, preset } };
+    if (!validPaint(next)) throw Error('Invalid paint');
+    const previous = paint, dirty = pending;
+    paint = next;
+    pending = true;
+    try { write(); } catch (error) { paint = previous; pending = dirty; throw error; }
+    paintRevision++;
+  }
   function write(next = peers) {
-    const value = JSON.stringify(owner ? { ...local(), device, peers: next } : local());
+    const value = JSON.stringify(owner ? { ...upload(), device, peers: next, autoSync, lastSync, pending } : local());
     storage.setItem(key, value);
     stored = value;
   }
@@ -67,6 +102,20 @@ function createLogbook(browser, fleet, owner = '') {
   function cached(id, event) {
     const row = peers[id];
     return row && (row.time > event.created_at || (row.time === event.created_at && row.id <= event.id));
+  }
+  function setAutoSync(enabled) {
+    if (!owner || current || !permitted()) throw Error('Inactive book');
+    const previous = autoSync;
+    autoSync = !!enabled;
+    try { write(); } catch (error) { autoSync = previous; throw error; }
+  }
+  function synced(revision = paintRevision) {
+    if (!owner || current || !permitted()) throw Error('Inactive book');
+    const previous = lastSync;
+    const dirty = pending;
+    lastSync = Date.now();
+    pending = revision !== paintRevision;
+    try { write(); } catch (error) { lastSync = previous; pending = dirty; throw error; }
   }
   function merge(updates) {
     if (!owner || !permitted()) throw Error('Consent revoked');
@@ -94,6 +143,9 @@ function createLogbook(browser, fleet, owner = '') {
         storage.removeItem(consent);
         temporary = true;
         storage.removeItem(key);
+        autoSync = false;
+        lastSync = 0;
+        pending = false;
       }
       failed = false;
       return true;
@@ -105,6 +157,7 @@ function createLogbook(browser, fleet, owner = '') {
     for (const id of Object.keys(aircraft)) delete aircraft[id];
     recent = [];
     peers = {};
+    paint = {};
     current = null;
     unsaved = 0;
     loaded = false;
@@ -128,6 +181,7 @@ function createLogbook(browser, fleet, owner = '') {
     recent.unshift(current);
     recent.length = Math.min(8, recent.length);
     totals.sorties++;
+    if (owner) pending = true;
     aircraft[id] = (aircraft[id] || 0) + 1;
     // Multiplayer and practice respawns retain the match's kill count.
     previousKills = plane.kills;
@@ -186,13 +240,25 @@ function createLogbook(browser, fleet, owner = '') {
     return { ...data, rank, rankScore, balance, penalty, favorite, temporary, failed, next, killsToNext };
   }
   return { begin, sample, finish, penalizeTeamKill, save, persist, clear, summary, snapshot, owner, local, merge, permitted, cached, validBookData,
+    setAutoSync, synced, paintFor, setPaint, upload,
+    get paintRevision() { return paintRevision; },
+    get autoSync() { return autoSync && !temporary; },
+    get pending() { return pending; }, get lastSync() { return lastSync; },
     get rankBalance() { return totals.rankKills - totals.rankLosses - totals.rankTeamKills * teamKillCost; },
     get device() { return device; }, get active() { return !!current; } };
 }
 
+function validPaint(paint) {
+  return !!paint && typeof paint === 'object' && !Array.isArray(paint) &&
+    Object.keys(paint).length <= 64 && Object.entries(paint).every(([id, row]) =>
+      /^[a-z0-9_-]{1,32}$/.test(id) && Number.isSafeInteger(row?.time) && row.time > 0 &&
+      row.time < 8.64e15 && ['noseArt','emblem','preset','code','name'].every(k =>
+        typeof row[k] === 'string' && row[k].length <= 40));
+}
 function validBookData(data) {
   const count = v => Number.isSafeInteger(v) && v >= 0 && v <= 1e12;
   return ['sorties','kills','losses','landings','seconds'].every(k => count(data?.totals?.[k])) &&
+    (data.paint === undefined || validPaint(data.paint)) &&
     (data.totals.rankKills === undefined || count(data.totals.rankKills)) &&
     (data.totals.rankLosses === undefined || count(data.totals.rankLosses)) &&
     (data.totals.rankTeamKills === undefined || count(data.totals.rankTeamKills)) &&

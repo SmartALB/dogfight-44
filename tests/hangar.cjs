@@ -1005,11 +1005,19 @@ const { pathToFileURL } = require('node:url');
       const original = window.confirm, socket = window.WebSocket, proto = SimplePool.prototype;
       const { get, querySync, publish } = proto;
       const id = name => document.getElementById(name);
-      const login = async () => {
+      const login = async (choice = '') => {
         id('pilot-open').click();
         await pilotID.checking;
         await id('pilot-extension').onclick();
-        id('book-open').click();
+        const prompt = id('career-offer');
+        if (prompt.open !== !!choice) throw Error('Unexpected career offer state: ' + choice);
+        if (choice) {
+          if (!prompt.offsetWidth || id('career-import').checked || logbook.owner || syncingBook)
+            throw Error('Career offer not visible or consent assumed');
+          id('career-' + choice).click();
+          if (prompt.open) throw Error('Career offer stayed open');
+        }
+        if (!id('book').open) id('book-open').click();
       };
       const history = [];
       try {
@@ -1020,27 +1028,112 @@ const { pathToFileURL } = require('node:url');
         proto.get = async () => null;
         proto.querySync = async () => history.slice();
         proto.publish = (urls, event) => { history.push(event); return [Promise.resolve('ok')]; };
+        const marks = id('marking-kills');
+        const previousMarks = marks.value;
+        const chooseMarks = value => {
+          marks.value = value;
+          marks.dispatchEvent(new Event('change'));
+        };
+        if ([...marks.options].map(o => o.value).join(',') !== 'auto,none') throw Error('Unearned marks available');
+        chooseMarks('none');
+        await login('local');
+        if (logbook.owner || history.length || syncingBook) throw Error('Local-only choice triggered sync');
+        id('book').close();
+        id('pilot-logout').click();
         await login();
+        if (marks.value !== 'auto' || playerMarkings(selectedSpecId).kills !== 'auto')
+          throw Error('Nostr login did not select career marks');
+        chooseMarks('none');
+        if (playerMarkings(selectedSpecId).kills !== 'none') throw Error('Hide marks ignored');
         if (id('book-account').hidden || id('book-private').checked || logbook.owner) throw Error('Unexpected opt-in');
         id('book-private').click();
         if (logbook.owner !== pub || id('book-sync').hidden) throw Error('Cannot enable personal book');
+        const paintId = selectedSpecId;
+        const guestPaint = JSON.stringify(loadAircraftMarkings(paintId));
+        id('marking-emblem').value = 'shamrock';
+        id('marking-emblem').dispatchEvent(new Event('change'));
+        id('marking-name').value = 'Lola';
+        id('marking-name').dispatchEvent(new Event('input'));
+        if (JSON.stringify(loadAircraftMarkings(paintId)) !== guestPaint) throw Error('Guest paint overwritten');
         const plane = { spec: { id: 'spitfire' }, kills: 0, alive: true, onGround: false };
-        logbook.begin(plane);
+        logbook.begin(plane, { ranked: true });
+        plane.kills++;
         logbook.finish(plane);
         if (history.length) throw Error('Automatic upload');
         await id('book-sync').onclick();
         if (history.length !== 1 || history[0].kind !== 30078) throw Error('Sync failed');
         id('book').close();
         id('pilot-logout').click();
+        if (marks.value !== 'none') throw Error('Guest marks overwritten');
+        chooseMarks(previousMarks);
         if (logbook.owner || logbook.summary().totals.sorties) throw Error('Logout leaked personal data');
         await login();
+        if (marks.value !== 'auto') throw Error('Career marks not restored on login');
         if (logbook.owner !== pub || logbook.summary().totals.sorties !== 1) throw Error('Personal book not restored');
         window.confirm = () => true;
         id('book-private').click();
         if (logbook.owner) throw Error('Opt-out failed');
-        id('book-private').click();
-        await id('book-sync').onclick();
-        if (logbook.summary().totals.sorties !== 1 || history.length !== 1) throw Error('Relay restore failed');
+        id('book').close();
+        id('pilot-logout').click();
+        // Simulate fresh site storage with an existing encrypted relay backup.
+        localStorage.removeItem(localChoiceKey(pub));
+        await login('enable');
+        const settle = async () => {
+          for (let n = 0; n < 30 && syncingBook; n++) await Promise.resolve();
+          if (syncingBook || bookResult !== 'bookDone') throw Error('Automatic sync did not finish: ' + bookResult);
+        };
+        await settle();
+        if (!id('book-private').checked || !id('book-auto').checked || logbook.owner !== pub)
+          throw Error('One-click career activation failed');
+        if (logbook.summary().totals.rankKills !== 1 || history.length !== 1) throw Error('Relay restore failed');
+        if (id('marking-emblem').value !== 'shamrock' || id('marking-name').value !== 'Lola')
+          throw Error('Personal paint not restored in hangar');
+        logbook.begin(plane, { ranked: true });
+        plane.kills++;
+        window.dispatchEvent(new Event('online'));
+        if (syncingBook) throw Error('Sync started in flight');
+        logbook.finish(plane, true);
+        id('book').close();
+        openHangar();
+        await settle();
+        if (history.length !== 2 || id('book').open) throw Error('Hangar sync failed or opened dialog');
+        id('pilot-logout').click();
+        await login();
+        await settle();
+        if (!id('book-auto').checked || history.length !== 2) throw Error('Login auto sync repeated upload');
+        const model = { isPlayer: true, markings: {kills:'auto'}, kills: 0, _setVictoryCount(n) { this.count = n; } };
+        Aircraft.prototype.syncVictoryMarks.call(model);
+        if (model.count !== 2 || logbook.summary().rankScore !== 1) throw Error('Career marks are not gross ranked kills');
+        if (!id('marking-kills').querySelector('[value="auto"]').textContent.endsWith(': 2'))
+          throw Error('Wrong hangar tally');
+        const inspect = id('aircraft-marks');
+        if (inspect.hidden || inspect.textContent !== '★ 2') throw Error('Missing victory close-up');
+        inspect.click();
+        if (inspect.getAttribute('aria-pressed') !== 'true') throw Error('Cannot inspect marks');
+        id('aircraft-orbit-reset').click();
+        if (inspect.getAttribute('aria-pressed') !== 'false') throw Error('Cannot reset marks view');
+        const counter = {};
+        const material = getVictoryMarksMaterial(21, counter);
+        const version = material.map.version;
+        if (material !== getVictoryMarksMaterial(501, counter) ||
+            counter.count !== 501 || material.map.version <= version) throw Error('Large tally texture not refreshed');
+        model.isPlayer = false;
+        Aircraft.prototype.syncVictoryMarks.call(model);
+        if (model.count !== 0) throw Error('Local career leaked onto other planes');
+        id('book').close();
+        id('plane-next').click();
+        if (selectedSpecId === paintId) throw Error('Aircraft switch failed');
+        id('marking-code').value = 'J9';
+        id('marking-code').dispatchEvent(new Event('input'));
+        id('plane-prev').click();
+        if (selectedSpecId !== paintId || id('marking-name').value !== 'Lola') throw Error('Aircraft paint mixed');
+        await new Promise(resolve => setTimeout(resolve, 1450));
+        await settle();
+        if (history.length !== 3 || logbook.pending) throw Error('Paint change not synced');
+        id('book-open').click();
+        id('book-auto').click();
+        window.dispatchEvent(new Event('online'));
+        if (syncingBook || logbook.autoSync) throw Error('Reconnect ignored opt-out');
         id('book-private').click();
         id('book').close();
         window.WebSocket = class {
@@ -1068,9 +1161,10 @@ const { pathToFileURL } = require('node:url');
         unit('search').oninput();
         const apply = unit('list').querySelector('button');
         if (!apply || apply.textContent !== L().hangar.unitRequest) throw Error('No application action');
+        const beforeApplication = history.length;
         window.confirm = () => false;
         await apply.onclick();
-        if (history.length !== 1) throw Error('Application sent without consent');
+        if (history.length !== beforeApplication) throw Error('Application sent without consent');
         window.confirm = () => true;
         await apply.onclick();
         if (!unit('role').textContent.includes(L().hangar.unitPending) || pilotID.squad ||
@@ -1095,7 +1189,7 @@ const { pathToFileURL } = require('node:url');
         delete window.nostr;
       }
     })()`);
-    console.log('PASS: personal logbook opt-in, manual sync, sign-out, local and relay restore');
+    console.log('PASS: personal logbook opt-in, manual and automatic sync, career marks, sign-out and restore');
     console.log('PASS: squad search, application consent, withdrawal, founding and disbanding');
     await evaluate(`document.getElementById('opt-mode').value='team'; syncModeOptionVisibility(); document.getElementById('menu-overlay').scrollTop=0`);
     await viewport(1440, 1080);

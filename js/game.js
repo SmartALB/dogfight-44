@@ -31,19 +31,99 @@ const bookButton = document.getElementById('book-open');
 let lastRank = logbook.summary().rank;
 const bookEl = key => document.getElementById('book-' + key);
 let syncingBook, bookResult = '', pendingBookChange = false;
+let bookGeneration = 0;
+function inHangar() {
+  return !gameActive && document.getElementById('menu-overlay').style.display !== 'none';
+}
+function refreshCareer() {
+  const tr = L().hangar;
+  const status = bookResult || (logbook.pending ? 'bookPending' : logbook.lastSync ? 'bookDone' : '');
+  const time = logbook.lastSync ? new Date(logbook.lastSync).toLocaleString(currentLang) : '';
+  const label = [tr[status], time && `${tr.bookLast}: ${time}`].filter(Boolean).join(' · ');
+  bookEl('result').textContent = label;
+  bookButton.title = label;
+  if (logbook.owner && status) {
+    bookButton.dataset.sync = ({ bookBusy: '↻', bookDone: '✓', bookPending: '…' })[status] || '!';
+  } else delete bookButton.dataset.sync;
+  if (inHangar()) {
+    const victories = logbook.summary().totals.rankKills;
+    const option = markingKillsEl?.querySelector('option[value="auto"]');
+    if (option) option.textContent = `${tr.victoryMarks.auto}: ${victories}`;
+    _hangarViewer?.refreshKills(victories);
+  }
+}
 function selectBook(book) {
+  clearTimeout(paintTimer);
+  bookGeneration++;
   logbook = book;
+  if (inHangar()) updateAircraftPreview();
+  else pendingMarkPreview = true;
   lastRank = book.summary().rank;
   bookResult = '';
   bookButton.textContent = L().hangar.bookTitle;
   if (document.getElementById('book').open) showLogbook();
+  else refreshCareer();
+  // pilot-change fires just before the signer finishes its login sequence.
+  if (book.autoSync) queueMicrotask(() => { if (book === logbook) autoSyncBook(); });
 }
+const careerOffer = document.getElementById('career-offer');
+const careerImport = document.getElementById('career-import');
+const localChoiceKey = pub => `dogfight44_career_local_v1:${pub}`;
+let offerOwner = '';
+function showCareerOffer() {
+  if (!offerOwner || offerOwner !== pilotID.bookOwner || logbook.owner ||
+      logbook.active || !inHangar() || careerOffer.open) return;
+  careerImport.checked = false;
+  document.getElementById('career-import-wrap').hidden = !guestBook.local().totals.sorties;
+  careerOffer.showModal();
+}
+function closeCareerOffer() {
+  offerOwner = '';
+  careerOffer.close();
+}
+careerOffer.oncancel = () => { offerOwner = ''; };
+document.getElementById('career-local').onclick = () => {
+  if (offerOwner && pilotID.bookOwner === offerOwner) {
+    try { localStorage.setItem(localChoiceKey(offerOwner), 'yes'); } catch {}
+  }
+  closeCareerOffer();
+};
+document.getElementById('career-enable').onclick = () => {
+  const pub = offerOwner;
+  closeCareerOffer();
+  if (!pub || pub !== pilotID.bookOwner || logbook.active || !inHangar()) return;
+  const account = createLogbook(window, AIRCRAFT_SPECS, pub);
+  const { temporary, failed } = account.summary();
+  if (failed || (temporary && !account.persist(true, careerImport.checked ? guestBook.local() : undefined))) {
+    bookResult = 'bookError';
+    return showLogbook();
+  }
+  // selectBook schedules exactly one sync, after the signer's login has settled.
+  try { account.setAutoSync(true); }
+  catch {
+    selectBook(account);
+    bookResult = 'bookError';
+    return showLogbook();
+  }
+  selectBook(account);
+  showLogbook();
+};
 function pilotBookChanged() {
+  closeCareerOffer();
   pendingBookChange = logbook.active;
   if (pendingBookChange) return;
   const pub = pilotID.bookOwner;
   const account = pub && createLogbook(window, AIRCRAFT_SPECS, pub);
+  pilotMarkChoices.clear();
   selectBook(account && !account.summary().temporary ? account : guestBook);
+  if (pub && !logbook.owner) {
+    let localOnly = false;
+    try { localOnly = localStorage.getItem(localChoiceKey(pub)) === 'yes'; } catch {}
+    if (!localOnly) {
+      offerOwner = pub;
+      queueMicrotask(showCareerOffer);
+    }
+  }
 }
 window.addEventListener('pilot-change', pilotBookChanged);
 function isRankedSortie() {
@@ -61,7 +141,10 @@ function showLogbook() {
   const el = bookEl;
   const duration = seconds => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(n => String(n).padStart(2, '0')).join(':');
-  el('rank').textContent = pilotID.squad ? `${tr.bookRanks[rank]} · ${pilotID.squad}` : tr.bookRanks[rank];
+  const loading = syncingBook === logbook && !t.sorties;
+  el('rank').textContent = loading ? tr.bookBusy :
+    pilotID.squad ? `${tr.bookRanks[rank]} · ${pilotID.squad}` : tr.bookRanks[rank];
+  el('next').hidden = el('progress').hidden = loading;
   el('progress').max = next || 1;
   el('progress').value = next ? rankScore : 1;
   el('progress').setAttribute('aria-label', tr.bookStats[3]);
@@ -85,11 +168,13 @@ function showLogbook() {
   el('account').hidden = !pilotID.bookOwner;
   el('private').checked = personal;
   el('private').disabled = syncingBook === logbook;
+  el('auto-wrap').hidden = !personal;
+  el('auto').checked = logbook.autoSync;
   el('persist').parentElement.hidden = personal;
   el('delete').hidden = personal;
   el('sync').hidden = !personal;
   el('sync').disabled = syncingBook === logbook;
-  el('result').textContent = tr[bookResult] || '';
+  refreshCareer();
   el('storage').textContent = failed ? tr.bookError : personal ? pilotID.label :
     temporary ? tr.bookTemporary : tr.bookLocal;
   lastRank = rank;
@@ -98,7 +183,6 @@ function showLogbook() {
   if (!dialog.open) dialog.showModal();
 }
 bookButton.onclick = () => {
-  if (!syncingBook) bookResult = '';
   showLogbook();
 };
 bookEl('private').onchange = e => {
@@ -120,22 +204,49 @@ bookEl('private').onchange = e => {
   }
   showLogbook();
 };
-bookEl('sync').onclick = async () => {
+bookEl('auto').onchange = e => {
+  try {
+    logbook.setAutoSync(e.target.checked);
+    bookResult = '';
+  } catch { bookResult = 'bookError'; }
+  showLogbook();
+  if (logbook.autoSync && !bookResult) autoSyncBook();
+};
+function autoSyncBook() {
+  if (logbook.autoSync && inHangar()) return syncCareer(true);
+}
+window.addEventListener('online', autoSyncBook);
+bookEl('sync').onclick = () => syncCareer(false);
+async function syncCareer(automatic) {
   const book = logbook;
-  if (!book.owner || syncingBook === book) return;
+  if (!book.owner || book.active || syncingBook === book || !inHangar()) return;
+  const generation = bookGeneration;
+  const previousPaint = book.paintFor(selectedSpecId);
+  const revision = book.paintRevision;
+  const selected = () => logbook === book && generation === bookGeneration && inHangar() &&
+    (!automatic || book.autoSync);
   syncingBook = book;
   bookResult = 'bookBusy';
-  showLogbook();
+  if (document.getElementById('book').open) showLogbook();
+  else refreshCareer();
   try {
-    await pilotID.syncBook(book, () => logbook === book);
-    if (book === logbook) bookResult = 'bookDone';
+    await pilotID.syncBook(book, selected, automatic);
+    if (selected()) bookResult = book.pending ? '' : 'bookDone';
   } catch (error) {
-    if (book === logbook) bookResult = error?.message === 'NIP-44' ? 'bookUnsupported' : 'bookFailed';
+    if (selected()) bookResult = error?.message === 'NIP-44' ? 'bookUnsupported' :
+      error?.message === 'No backup found' ? 'bookNoBackup' : 'bookFailed';
   } finally {
     if (syncingBook === book) syncingBook = null;
-    if (book === logbook && document.getElementById('book').open) showLogbook();
+    if (book === logbook) {
+      if (inHangar() && previousPaint !== book.paintFor(selectedSpecId)) updateAircraftPreview();
+      if (book.pending && revision !== book.paintRevision && book.autoSync) schedulePaintSync();
+      if (bookResult === 'bookBusy') bookResult = '';
+      if (document.getElementById('book').open) showLogbook();
+      else refreshCareer();
+      if (generation !== bookGeneration && inHangar()) autoSyncBook();
+    }
   }
-};
+}
 document.getElementById('book-persist').onchange = e => {
   if (e.target.checked || window.confirm(L().hangar.bookRevoke)) logbook.persist(e.target.checked);
   showLogbook();
@@ -290,8 +401,9 @@ function teamRoster(pool, count) {
 
 function createPlayerAircraft(spec) {
   const nick = typeof pilotID !== 'undefined' ? pilotID.nickname : '';
-  const markings = typeof loadAircraftMarkings === 'function' ? loadAircraftMarkings(spec.id) : null;
+  const markings = typeof loadAircraftMarkings === 'function' ? playerMarkings(spec.id) : null;
   const plane = new Aircraft(0, spec, true, nick || `${L().you} (${spec.name})`, markings);
+  plane.syncVictoryMarks();
   document.getElementById('hud-plane-name').textContent = spec.name.toUpperCase();
   sound.setAircraft(spec.id);
   return plane;
@@ -302,6 +414,8 @@ async function startArena() {
   let invite = mode === 'arena' ? nostrArena.take() : null;
   if (invite instanceof Promise) invite = await invite;
   if (mode === 'arena' && !invite) return;
+  bookGeneration++;
+  bookResult = '';
   finishSortie();
   if (gameMode === 'flight') flight.stop();
   llmPilot.benchmark?.abort();
@@ -367,6 +481,8 @@ async function startArena() {
   const axisPool = Object.values(AIRCRAFT_SPECS).filter(s => s.side === 'axis');
   const allPool = [...alliedPool, ...axisPool];
   const allNames = [...CALLSIGNS_ALLIED, ...CALLSIGNS_AXIS];
+  const activeOpPreset = playerPreset(pSpec.id);
+  const aiMarkings = sp => randomNationalMarkings(sp, Math.random, false, activeOpPreset);
 
   let nextId = 1;
   if (gameMode === 'flight') {
@@ -380,8 +496,6 @@ async function startArena() {
       ? AIRCRAFT_SPECS[rivalChoice]
       : rivalPool[Math.floor(Math.random() * rivalPool.length)];
     const rivalName = (rivalSpec.side === 'axis' ? CALLSIGNS_AXIS : CALLSIGNS_ALLIED)[0];
-    const activeOpPreset = typeof loadOperationPreset === 'function' ? loadOperationPreset() : 'custom';
-    const aiMarkings = (sp) => (typeof randomNationalMarkings === 'function' ? randomNationalMarkings(sp, Math.random, false, activeOpPreset) : null);
     const ai = new Aircraft(nextId++, rivalSpec, false, rivalName, aiMarkings(rivalSpec));
     setPilotProfile(ai, pilotPersonality);
     spawnPlaneInArena(ai);
@@ -389,8 +503,6 @@ async function startArena() {
     lockedTargetId = ai.id;
   } else if (gameMode === 'practice') {
     const labels = L().practiceLabels;
-    const activeOpPreset = typeof loadOperationPreset === 'function' ? loadOperationPreset() : 'custom';
-    const aiMarkings = (sp) => (typeof randomNationalMarkings === 'function' ? randomNationalMarkings(sp, Math.random, false, activeOpPreset) : null);
     for (let i = 0; i < 6; i++) {
       const sp = allPool[i % allPool.length];
       const ai = new Aircraft(nextId++, sp, false, labels[i], aiMarkings(sp));
@@ -400,8 +512,6 @@ async function startArena() {
   } else if (gameMode === 'ffa') {
     inputOpts.flakEnabled = false;
     const totalBots = perSide * 2 - 1;
-    const activeOpPreset = typeof loadOperationPreset === 'function' ? loadOperationPreset() : 'custom';
-    const aiMarkings = (sp) => (typeof randomNationalMarkings === 'function' ? randomNationalMarkings(sp, Math.random, false, activeOpPreset) : null);
     for (let i = 0; i < totalBots; i++) {
       const sp = allPool[i % allPool.length];
       const ai = new Aircraft(nextId++, sp, false, allNames[i % allNames.length], aiMarkings(sp));
@@ -410,8 +520,6 @@ async function startArena() {
       planes.push(ai);
     }
   } else {
-    const activeOpPreset = typeof loadOperationPreset === 'function' ? loadOperationPreset() : 'custom';
-    const aiMarkings = (sp) => (typeof randomNationalMarkings === 'function' ? randomNationalMarkings(sp, Math.random, false, activeOpPreset) : null);
     for (const side of ['allied', 'axis']) {
       const pool = teamNations ? nationalFleets[teamNations[side]]
         : (side === 'allied' ? alliedPool : axisPool);
@@ -533,6 +641,13 @@ function openHangar() {
   clearKillBanner();
   hideLeaderboards();
   document.getElementById('menu-overlay').style.display = 'flex';
+  showCareerOffer();
+  if (pendingMarkPreview) {
+    pendingMarkPreview = false;
+    updateAircraftPreview();
+  }
+  refreshCareer();
+  autoSyncBook();
   if (_hangarViewer) _hangarViewer.scheduleRender();
   if (document.getElementById('opt-mode').value === 'arena') nostrArena.sync(true);
   updateMouseJoyVisibility();
@@ -908,7 +1023,7 @@ function populateMarkingsOptions() {
   fill(markingEmblemEl, EMBLEM_IDS, h.emblems);
   fill(markingKillsEl, VICTORY_MARK_IDS, h.victoryMarks);
   if (markingPresetEl && typeof loadOperationPreset === 'function') {
-    markingPresetEl.value = loadOperationPreset();
+    markingPresetEl.value = playerPreset(selectedSpecId);
   }
   if (markingCodeEl) markingCodeEl.placeholder = h.markingsCodePlaceholder || '44';
   if (markingNameEl) markingNameEl.placeholder = h.markingsNamePlaceholder || 'Old Crow';
@@ -922,10 +1037,49 @@ function populateMarkingsOptions() {
   }
 }
 
+// A signed-in pilot starts on career marks even with an older guest paint scheme.
+// Manual overrides last for this login and never replace the guest's choice.
+const pilotMarkChoices = new Map();
+let paintTimer;
+function schedulePaintSync() {
+  clearTimeout(paintTimer);
+  const book = logbook;
+  paintTimer = setTimeout(() => {
+    if (book === logbook && book.pending) autoSyncBook();
+  }, 1200);
+}
+let pendingMarkPreview = false;
+function playerMarkings(specId) {
+  const saved = logbook.paintFor(specId);
+  const m = saved ? normalizeAircraftMarkings(saved) : loadAircraftMarkings(specId);
+  if (pilotID.bookOwner) m.kills = pilotMarkChoices.get(specId) ?? 'auto';
+  return m;
+}
+function playerPreset(specId) {
+  if (!logbook.owner) return loadOperationPreset();
+  const preset = logbook.paintFor(specId)?.preset;
+  return OPERATION_PRESET_IDS.includes(preset) ? preset : 'custom';
+}
+function savePlayerMarkings(markings, preset = 'custom') {
+  if (logbook.owner) {
+    try {
+      logbook.setPaint(selectedSpecId, normalizeAircraftMarkings(markings), preset);
+      if (!syncingBook) bookResult = '';
+      if (logbook.autoSync) schedulePaintSync();
+    } catch { bookResult = 'bookError'; }
+    refreshCareer();
+    return;
+  }
+  if (pilotID.bookOwner) {
+    markings = { ...markings, kills: loadAircraftMarkings(selectedSpecId).kills };
+  }
+  saveAircraftMarkings(selectedSpecId, markings);
+}
+
 function syncMarkingsControls(specId) {
   if (!markingNoseEl || typeof loadAircraftMarkings !== 'function') return normalizeAircraftMarkings(null);
-  const m = loadAircraftMarkings(specId);
-  const preset = typeof loadOperationPreset === 'function' ? loadOperationPreset() : 'custom';
+  const m = playerMarkings(specId);
+  const preset = playerPreset(specId);
   if (markingPresetEl) markingPresetEl.value = preset;
   markingNoseEl.value = m.noseArt;
   markingEmblemEl.value = m.emblem;
@@ -948,12 +1102,17 @@ function syncMarkingsControls(specId) {
   return m;
 }
 
-function onMarkingsChange() {
+function onMarkingsChange(event) {
   if (!markingNoseEl || typeof saveAircraftMarkings !== 'function') return;
+  if (pilotID.bookOwner && event?.target === markingKillsEl) {
+    pilotMarkChoices.set(selectedSpecId, markingKillsEl.value);
+    updateAircraftPreview();
+    return;
+  }
   const cleanCode = sanitizeTacticalCode(markingCodeEl?.value || '');
   if (markingCodeEl && markingCodeEl.value !== cleanCode) markingCodeEl.value = cleanCode;
   const cleanName = sanitizeAircraftName(markingNameEl?.value || '');
-  saveAircraftMarkings(selectedSpecId, {
+  savePlayerMarkings({
     noseArt: markingNoseEl.value,
     emblem: markingEmblemEl.value,
     kills: markingKillsEl.value,
@@ -965,20 +1124,21 @@ function onMarkingsChange() {
 
 if (markingPresetEl) {
   markingPresetEl.addEventListener('change', () => {
-    const preset = saveOperationPreset(markingPresetEl.value);
+    const preset = logbook.owner ? markingPresetEl.value : saveOperationPreset(markingPresetEl.value);
     const presetMarkings = getOperationPresetMarkings(preset, selectedSpecId);
     if (presetMarkings) {
-      saveAircraftMarkings(selectedSpecId, presetMarkings);
+      savePlayerMarkings(presetMarkings, preset);
       if (markingNameEl) markingNameEl.value = presetMarkings.name;
-    }
+    } else if (logbook.owner) savePlayerMarkings(playerMarkings(selectedSpecId));
     updateAircraftPreview();
   });
 }
 if (markingRandomEl) {
   markingRandomEl.addEventListener('click', () => {
-    const preset = typeof loadOperationPreset === 'function' ? loadOperationPreset() : 'custom';
+    const preset = playerPreset(selectedSpecId);
     const next = randomNationalMarkings(selectedSpecId, Math.random, true, preset);
-    saveAircraftMarkings(selectedSpecId, next);
+    next.kills = markingKillsEl.value;
+    savePlayerMarkings(next, preset);
     if (markingNameEl) markingNameEl.value = next.name;
     updateAircraftPreview();
   });
@@ -990,8 +1150,9 @@ if (markingCodeEl) markingCodeEl.addEventListener('input', onMarkingsChange);
 if (markingNameEl) markingNameEl.addEventListener('input', onMarkingsChange);
 if (markingResetEl) {
   markingResetEl.addEventListener('click', () => {
-    saveOperationPreset('custom');
-    saveAircraftMarkings(selectedSpecId, null);
+    if (!logbook.owner) saveOperationPreset('custom');
+    pilotMarkChoices.delete(selectedSpecId);
+    savePlayerMarkings(null);
     if (markingNameEl) markingNameEl.value = '';
     updateAircraftPreview();
   });
@@ -1145,9 +1306,16 @@ function getHangarViewer() {
       quat.setFromEuler(euler);
       offset.set(0, 0, 1).applyQuaternion(quat);
       up.set(0, 1, 0).applyQuaternion(quat);
-      vCam.position.copy(state.center).addScaledVector(offset, dist);
-      vCam.up.copy(up);
-      vCam.lookAt(state.center);
+      if (state.inspectMarks && state.mark?.visible) {
+        const distance = Math.max(2.2, 3.5 / aspect);
+        vCam.position.copy(state.mark.position).addScaledVector(offset.set(1, 0.42, 0), distance);
+        vCam.up.set(0, 1, 0);
+        vCam.lookAt(state.mark.position);
+      } else {
+        vCam.position.copy(state.center).addScaledVector(offset, dist);
+        vCam.up.copy(up);
+        vCam.lookAt(state.center);
+      }
       renderer.render(vScene, vCam);
 
       if (!settled || state.firing) state.rafId = requestAnimationFrame(renderFrame);
@@ -1158,7 +1326,21 @@ function getHangarViewer() {
       if (!state.rafId) state.rafId = requestAnimationFrame(renderFrame);
     };
 
+    const inspectMarks = enabled => {
+      state.inspectMarks = !!(enabled && state.mark?.visible);
+      state.markButton?.setAttribute('aria-pressed', String(state.inspectMarks));
+      scheduleRender();
+    };
+    const showVictories = count => {
+      state.setVictoryCount?.(count);
+      if (!state.markButton) return;
+      state.markButton.hidden = !state.mark?.visible;
+      state.markButton.textContent = `★ ${count}`;
+      state.markButton.setAttribute('aria-label', `${L().hangar.inspectMarks}: ${count}`);
+      if (state.markButton.hidden) inspectMarks(false);
+    };
     const resetView = () => {
+      inspectMarks(false);
       state.yaw = defaultYaw + normalizeAngleRad(state.yaw - defaultYaw);
       state.pitch = defaultPitch + normalizeAngleRad(state.pitch - defaultPitch);
       state.targetYaw = defaultYaw;
@@ -1168,6 +1350,7 @@ function getHangarViewer() {
 
     canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (state.inspectMarks) inspectMarks(false);
       state.dragging = true;
       state.ptrId = e.pointerId;
       state.lastX = e.clientX;
@@ -1213,7 +1396,10 @@ function getHangarViewer() {
           if (state.meshRoot) vScene.remove(state.meshRoot);
           if (state.gunfire) vScene.remove(state.gunfire.group);
           const spec = AIRCRAFT_SPECS[id];
-          const built = buildAircraftMesh(spec, markings, { previewKills: 5 });
+          const built = buildAircraftMesh(spec, markings);
+          state.setVictoryCount = built.setVictoryCount;
+          state.mark = built.root.getObjectByName('victory-right');
+          state.inspectMarks = false;
           state.spec = spec;
           state.meshRoot = built.root;
           state.propGroup = built.propGroup;
@@ -1233,12 +1419,20 @@ function getHangarViewer() {
             state.gunfire = null;
           }
         }
+        state.markButton = container.querySelector('#aircraft-marks');
+        state.markButton.onclick = () => inspectMarks(!state.inspectMarks);
+        state.markButton.setAttribute('aria-pressed', String(!!state.inspectMarks));
+        showVictories(logbook.summary().totals.rankKills);
         container.prepend(canvas);
         state.lastW = 0;
         state.lastH = 0;
         scheduleRender();
       },
       resetView,
+      refreshKills(victories) {
+        showVictories(victories);
+        scheduleRender();
+      },
       toggleFire() {
         state.firing = !state.firing;
         if (state.gunfire) {
@@ -1282,6 +1476,7 @@ function updateAircraftPreview() {
       <h2>${s.name}</h2>
       ${viewer ? `<div class="aircraft-stage" id="aircraft-stage">
         <div class="aircraft-orbit-bar">
+          <button type="button" class="aircraft-orbit-reset" id="aircraft-marks" title="${tr.hangar.inspectMarks}" hidden></button>
           <button type="button" class="aircraft-fire-toggle" id="aircraft-fire-toggle" aria-pressed="${viewer.isFiring()}" title="${tr.hangar.fireToggle}" aria-label="${tr.hangar.fireToggle}">✦</button>
           <button type="button" class="aircraft-orbit-reset" id="aircraft-orbit-reset" title="${tr.hangar.orbitReset}" aria-label="${tr.hangar.orbitReset}">↺</button>
         </div>
@@ -1479,6 +1674,7 @@ function applyLanguage(lang) {
   setTxt('rotate-hint', tr.rotateHint);
 
   buildMenuCards();
+  refreshCareer();
   updateScoreUI();
   if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.applyLanguage();
   if (typeof readyRoom !== 'undefined' && readyRoom) readyRoom.applyLanguage();

@@ -29,6 +29,8 @@ Choose one of **35 aircraft** and select **Practice** to start in the air. Steer
 
 You can keep a local logbook as a guest. Sign in with Nostr to join a squadron or sync a personal logbook. **Squadron applications are public. Personal logbook contents are encrypted before sync.**
 
+Your aircraft displays your lifetime ranked kills in Roman numerals below the cockpit, and losses never erase earned marks. Your personal logbook saves nose art, squadron emblems, fuselage codes and names separately for each aircraft type and syncs them across devices when you enable Nostr sync.
+
 | [Apply to join](docs/SQUADRONS.md#apply-to-join) | [Review requests](docs/SQUADRONS.md#manage-a-squadron) | [Track your flights](docs/PILOTS.md#your-logbook) |
 | :---: | :---: | :---: |
 | [![Kestrel finds Night Owls in the squadron directory](screenshots/squad-apply.webp)](docs/SQUADRONS.md#apply-to-join) | [![Merlin reviews Kestrel’s application](screenshots/squad-review.webp)](docs/SQUADRONS.md#manage-a-squadron) | [![Kestrel’s logbook after joining Night Owls](screenshots/pilot-logbook.webp)](docs/PILOTS.md#your-logbook) |
