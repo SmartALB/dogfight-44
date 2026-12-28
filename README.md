@@ -2,7 +2,7 @@
 
 Fly WWII aircraft in your browser. Practice against drones, challenge an AI pilot or meet friends in a public or private arena. Inspired by the classic online game **Air Attack**.
 
-**[Play Dogfight '44](https://smartalb.github.io/dogfight-44/)** · [Play on itch.io](https://ometi.itch.io/dogfight-44) · No installation or account required. Switch between English and German in the hangar.
+**[Play Dogfight '44](https://smartalb.github.io/dogfight-44/)** · [Play on itch.io](https://ometi.itch.io/dogfight-44) · [Play on nsite](https://npub15cupas5lvxmxznggp6pfp0mpkud0zm72v25w8yy7h89tha3fu9zs63qlf0.nsite.lol/) · No installation or account required. Switch between English and German in the hangar.
 
 ![Cockpit view of a Spitfire pursuit with the lead indicator enabled](screenshots/duel-telemetry.webp)
 
