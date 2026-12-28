@@ -11,6 +11,10 @@ done
 echo "==> Running pure-Node unit tests"
 node tests/flak-sirens.cjs
 node tests/head-on.cjs
+node tests/level-speed.cjs
+node tests/corner-speed.cjs
+node tests/ai-recovery.cjs
+node tests/takeoff-speed.cjs
 node tests/input-controls.cjs
 node tests/control-surfaces.cjs
 node tests/flaps.cjs

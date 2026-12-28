@@ -157,6 +157,17 @@ function matchupDefense(ai, target, distance, agl) {
   return null;
 }
 
+// Estimate the radius of a loaded pull-out, not the instantaneous nose rate.
+// Allow for high-speed compression, AI authority, tail damage and wing load.
+function recoveryRadius(ai, speed) {
+  const s = ai.spec;
+  const authority = aiDifficulty === 'rookie' ? 0.72 : aiDifficulty === 'veteran' ? 0.88 : 0.98;
+  const compression = Math.max(0.55, Math.min(1, 1 - (speed - s.compressSpeed) / 140));
+  const rate = s.pitchRate * 0.84 * authority * 0.8 * Math.min(1, s.cornerSpeed / speed)
+    * compression * (0.48 + 0.52 * ai.parts.tail / 100);
+  return speed / Math.max(0.08, rate * 0.7 * ai.wingGLimit / 7.5);
+}
+
 function pilotChoices(ai, target, distance, agl, threat) {
   const personality = ai.personality ?? pilotPersonality;
   const style = personality === 'energy' || personality === 'turn' ? personality : PILOT_STYLES[ai.spec.id];
@@ -165,7 +176,8 @@ function pilotChoices(ai, target, distance, agl, threat) {
   const fast = ai.speed > ai.spec.cruiseSpeed * 0.88;
   const advanced = aiDifficulty !== 'rookie' && ai.speed > ai.stallReference * 1.55 && agl > 380;
   const acro = advanced && ai.wingGLimit > 5.8 && ai.parts.tail > 50 && agl > 570;
-  const vertical = acro && fast && !ai.spec.jet && ai.parts.engine > 45 &&
+  const vertical = acro && fast && ai.speed > Math.max(ai.spec.cornerSpeed * 1.12, ai.stallReference * 2.4)
+    && agl > 300 + 2 * recoveryRadius(ai, ai.speed) && !ai.spec.jet && ai.parts.engine > 45 &&
     Math.abs(ai.rollAngle) < 0.6 && Math.abs(ai.pitchAngle) < 0.55;
   const picks = [];
   if (threat) {
@@ -181,7 +193,11 @@ function pilotChoices(ai, target, distance, agl, threat) {
     if (style === 'roll' && acro) picks.push('ROLLING_SCISSORS', 'BARREL_ROLL');
     if (style === 'turn' && advanced) picks.push('SCISSORS');
     if (acro && agl > Math.max(850, ai.speed * 6)) {
-      if (Math.abs(ai.rollAngle) < 0.55 && Math.abs(ai.pitchAngle) < 0.45) picks.push('SPLIT_S');
+      // The descending half-loop consumes a diameter and gains speed.
+      if (Math.abs(ai.rollAngle) < 0.55 && Math.abs(ai.pitchAngle) < 0.45 &&
+          agl > 250 + 2 * recoveryRadius(ai, Math.min(ai.spec.maxSpeed * 1.2, ai.speed * 1.25))) {
+        picks.push('SPLIT_S');
+      }
       picks.push('DEFENSIVE_SPIRAL');
     }
     picks.push(dodge, 'JINK');
@@ -192,6 +208,11 @@ function pilotChoices(ai, target, distance, agl, threat) {
   } else {
     if (ahead > 0.9 && distance < 850) picks.push('LEAD_PURSUIT');
     if (advanced && ahead > 0 && distance < 420 && closing > 35) picks.push('HIGH_YOYO','LAG_PURSUIT');
+    // Bank excess speed as altitude rather than following a tighter opponent flat.
+    if (advanced && style === 'energy' && ahead < 0.8 && distance < 850 &&
+        ai.speed > ai.spec.cornerMax * 1.15 && ai.spec.cornerSpeed > target.spec.cornerSpeed) {
+      picks.push('HIGH_YOYO');
+    }
     if (advanced && style === 'pass' && fast && ahead > 0) picks.push('HIGH_SPEED_PASS','ZOOM_CLIMB');
     if (advanced && ai.speed > ai.spec.cruiseSpeed * 0.96 && distance < 1250 && (style === 'vertical' || style === 'energy')) picks.push('ENERGY_TRAP','ZOOM_CLIMB');
     if (vertical && ahead < -0.25) picks.push('IMMELMANN','VERTICAL_REVERSAL','LOOP','HALF_CUBAN_EIGHT','HAMMERHEAD');
@@ -484,10 +505,19 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
     }
     if (step === 'brakeTurn') { ai.throttle = 0.4; ai.wep = false; }
   }
-  if (d.active && (step === 'sustain' || step === 'tightCircle' || d.counter && d.ahead < 0.88)) {
-    const turnSpeed = Math.max(ai.stallReference * 1.75, ai.spec.cruiseSpeed * 0.82);
-    ai.throttle = clamp(0.45 + (turnSpeed - ai.speed) / 18, 0.05, 1);
-    ai.wep = ai.speed < turnSpeed - 12 && ai.engineTemp < 100;
+  // Only manage speed in committed turns. Passes, vertical figures,
+  // deliberate overshoots and extensions keep their own power schedules.
+  const turningPursuit = distance < 850 && d.ahead < 0.82 &&
+    (step === 'tail' || step === 'lag' || step === 'cutIn' || step === 'direct' ||
+      step === 'lead' || step === 'track') &&
+    plan.name !== 'HEAD_ON_PASS' && plan.name !== 'HIGH_SPEED_PASS';
+  plan.cornering = agl > 280 && (step === 'sustain' || step === 'tightCircle' || turningPursuit);
+  if (plan.cornering) {
+    const s = ai.spec;
+    const turnSpeed = Math.max(ai.stallReference * 1.75, s.cornerSpeed);
+    const hold = s.dragCoeff * turnSpeed ** 2 / s.thrust;
+    ai.throttle = clamp(hold + (turnSpeed - ai.speed) / 30, 0.05, 1);
+    ai.wep = ai.speed < s.cornerMin && ai.throttle === 1 && ai.engineTemp < 100;
   } else if (plan.model && plan.name !== 'BOOM_ZOOM' && !plan.defensive && !plan.manual && ai.speed > ai.stallReference * 1.55) {
     ai.throttle = ({ CUT: 0.55, CRUISE: 0.8, FULL: 1, WEP: 1 })[llmPilot.throttleCmd] ?? ai.throttle;
     ai.wep = llmPilot.throttleCmd === 'WEP' && ai.engineTemp < 106;
