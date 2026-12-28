@@ -1114,6 +1114,7 @@ const { pathToFileURL } = require('node:url');
       const old = aiDifficulty;
       try {
         aiDifficulty = 'legend';
+        addKillFeed('HUD test', 'allied');
         updateRankHud(playerPlane);
         const el = document.getElementById('rank-hud');
         const rect = el.getBoundingClientRect();
@@ -1121,6 +1122,9 @@ const { pathToFileURL } = require('node:url');
             rect.bottom > document.getElementById('killfeed').getBoundingClientRect().top ||
             !el.textContent.includes(L().hangar.bookRanks[logbook.summary().rank]) ||
             !el.textContent.includes(L().hangar.bookStats[2])) return false;
+        document.getElementById('killfeed').replaceChildren();
+        updateRankHud(playerPlane);
+        if (!el.offsetWidth) return false;
         aiDifficulty = 'ace';
         updateRankHud(playerPlane);
         return el.hidden;

@@ -563,6 +563,7 @@ function showDeathScreen(reason) {
 function showVictoryScreen() {
   releaseMouseCapture();
   finishSortie();
+  updateRankHud(playerPlane);
   if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.close();
   renderAirTraffic(true);
   clearKillBanner();

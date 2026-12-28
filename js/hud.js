@@ -541,7 +541,8 @@ let rankHudKills, rankHudLanguage, rankHudBalance;
 function updateRankHud(p) {
   const eligible = gameMode === 'flight' ? flight.ready && !arenaFlight.squadTraining()
     : gameMode !== 'practice' && aiDifficulty === 'legend';
-  if (!eligible || !p.alive || !planes.some(other => other.alive && isHostile(p, other))) {
+  // Downed opponents stay on the roster until respawn or disconnect.
+  if (!eligible || !p.alive || !planes.some(other => isHostile(p, other))) {
     if (!rankHud.hidden) rankHud.hidden = true;
     return;
   }
