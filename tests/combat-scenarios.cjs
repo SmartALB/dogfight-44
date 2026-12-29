@@ -146,7 +146,19 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
 
       document.getElementById('opt-mode').value = 'duel';
       if (typeof llmPilot !== 'undefined') llmPilot.enabled = false;
+      const runway = document.getElementById('opt-runway-start');
+      runway.checked = true;
       startArena();
+      const home = AIRFIELDS[playerPlane.side === 'allied' ? 0 : 1];
+      check(playerPlane.onGround && playerPlane.speed === 0 && playerPlane.gearDown &&
+        Math.hypot(playerPlane.pos.x - home.x, playerPlane.pos.z - home.z) < 270,
+        'Duel runway start should place the player on the home runway');
+      check(!planes[1].onGround, 'Duel rival should remain airborne');
+      runway.checked = false;
+      startArena();
+      check(!playerPlane.onGround && !planes[1].onGround && playerPlane.pos.distanceTo(planes[1].pos) === 3000,
+        'Duel air start should retain the 3 km head-on setup');
+      results.push('Duel runway and air starts');
 
       // ---------------------------------------------------------------------
       // 1. Engine fire -> recentAttacker() -> airborne & ground burn + repair
