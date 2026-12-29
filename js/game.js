@@ -428,7 +428,7 @@ async function startArena() {
   sound.init();
   sound.updateFlight(0, 0, 0, false);
   // Clean old planes & projectiles
-  for (const p of planes) scene.remove(p.mesh);
+  for (const p of planes) disposeAircraftModel(p.mesh);
   planes = [];
   for (const pr of projectiles) scene.remove(pr.mesh);
   projectiles.length = 0;
@@ -1393,7 +1393,7 @@ function getHangarViewer() {
       mount(container, id, markings = null) {
         const mKey = `${id}::${typeof markingsKey === 'function' ? markingsKey(markings) : ''}`;
         if (state.currentKey !== mKey) {
-          if (state.meshRoot) vScene.remove(state.meshRoot);
+          if (state.meshRoot) disposeAircraftModel(state.meshRoot);
           if (state.gunfire) vScene.remove(state.gunfire.group);
           const spec = AIRCRAFT_SPECS[id];
           const built = buildAircraftMesh(spec, markings);

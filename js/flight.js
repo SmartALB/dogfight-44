@@ -36,7 +36,7 @@ const flight = (() => {
     old.events?.close();
     old.peer.close();
     if (old.remote) {
-      scene.remove(old.remote.mesh);
+      disposeAircraftModel(old.remote.mesh);
       planes.splice(1, 1);
       clearRounds();
     }
@@ -80,7 +80,7 @@ const flight = (() => {
     s.collideCooldown = 0;
     if (typeof specId === 'string' && Object.hasOwn(AIRCRAFT_SPECS, specId) && specId !== playerPlane.spec.id) {
       const { kills } = playerPlane;
-      scene.remove(playerPlane.mesh);
+      disposeAircraftModel(playerPlane.mesh);
       playerPlane = planes[0] = createPlayerAircraft(AIRCRAFT_SPECS[specId]);
       playerPlane.kills = kills;
     }
@@ -130,7 +130,7 @@ const flight = (() => {
       s.remoteLife = life;
       if (typeof value === 'string' && Object.hasOwn(AIRCRAFT_SPECS, value) && value !== r.spec.id) {
         const { kills, callsign } = r;
-        scene.remove(r.mesh);
+        disposeAircraftModel(r.mesh);
         s.remote = planes[1] = new Aircraft(1, AIRCRAFT_SPECS[value], false, callsign);
         playerPlane.replaceWingAttacker(r, s.remote);
         s.remote.kills = kills;

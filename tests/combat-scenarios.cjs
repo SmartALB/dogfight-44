@@ -493,6 +493,8 @@ const { pathToFileURL } = require('node:url');
 
     const arena = await evaluate(`(${require('./arena-regression.cjs')})()`);
     console.log('PASS: arena flight, practice, radar and impacts', arena);
+    const resources = await evaluate(`(${require('./aircraft-resources.cjs')})()`);
+    console.log('PASS: 20 FFA restarts, private and shared aircraft resources', resources);
     assert.deepEqual(exceptions, [], 'uncaught browser runtime exceptions during combat scenarios');
     console.log('PASS: specialized browser combat scenarios:', report.join(', '));
   } finally {
