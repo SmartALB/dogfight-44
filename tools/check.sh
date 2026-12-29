@@ -33,6 +33,7 @@ node tests/squadrons.cjs
 node tests/friends-invite.cjs
 node tests/arena-radio.cjs
 node tests/ready-room.cjs
+node tests/flight-telemetry.cjs
 
 echo "==> Checking i18n DE/EN key parity (js/i18n.js)"
 node -e '

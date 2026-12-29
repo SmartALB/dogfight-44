@@ -17,8 +17,9 @@ const { pathToFileURL } = require('node:url');
   const browser = spawn(process.env.CHROMIUM || '/usr/bin/chromium', [
     '--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check',
-    ...(process.env.CI
-      ? ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+    ...(process.env.CI ? ['--no-sandbox'] : []),
+    ...(process.env.CI || process.argv.includes('--software')
+      ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
       : ['--enable-gpu', '--disable-software-rasterizer']),
     'about:blank'
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -100,6 +101,7 @@ const { pathToFileURL } = require('node:url');
     await send('Page.navigate', { url: pathToFileURL(path.resolve(__dirname, '../index.html')).href });
     await loaded;
     await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+    assert.deepEqual(exceptions, [], 'initial runtime errors');
 
     // Real browser capture: each transition runs with a fresh user gesture.
     const captureStep = async (action, expected) => {
@@ -493,6 +495,8 @@ const { pathToFileURL } = require('node:url');
 
     const arena = await evaluate(`(${require('./arena-regression.cjs')})()`);
     console.log('PASS: arena flight, practice, radar and impacts', arena);
+    const traffic = await evaluate(`(${require('./runway-traffic.cjs')})()`);
+    console.log('PASS: runway reservations, go-arounds and rejected takeoffs', traffic);
     const resources = await evaluate(`(${require('./aircraft-resources.cjs')})()`);
     console.log('PASS: 20 FFA restarts, private and shared aircraft resources', resources);
     assert.deepEqual(exceptions, [], 'uncaught browser runtime exceptions during combat scenarios');

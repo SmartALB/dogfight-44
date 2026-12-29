@@ -41,6 +41,8 @@ node tests/hangar.cjs
 
 Set `CHROMIUM` to override `/usr/bin/chromium`, `TEST_TMPDIR` to choose a temporary
 directory, and `SCREENSHOT` to a `.png` path for desktop and mobile captures.
+If hardware WebGL is unavailable, append `--software` to the hangar or combat
+command to use CI's SwiftShader renderer without disabling the local sandbox.
 
 The hangar test also checks three seeded touch intercepts and the terrain mesh.
 `tests/terrain.cjs` compares two fixed views (243 m and 1,400 m) against coarse
@@ -48,7 +50,9 @@ water masks. If the coastline changes intentionally, inspect both views before
 updating the reference masks. Do not regenerate them automatically.
 
 ```bash
-node tests/combat-scenarios.cjs   # Includes the aircraft/airfield matrix, radar and impacts
+node tests/combat-scenarios.cjs   # Fleet, runway traffic, radar, impacts and FFA restarts
+node tests/flight-telemetry.cjs   # Offline client/server snapshot and report checks
+node tests/hangar.cjs --flight --telemetry  # Optional WebRTC test on 127.0.0.1:8045
 node tests/ffa-soak.cjs --seconds=900
 ```
 
