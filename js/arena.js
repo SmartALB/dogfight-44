@@ -313,7 +313,9 @@ const arenaFlight = (() => {
     if (!peer || !peer.plane || peer.plane.alive || life !== peer.life + 1) return;
     peer.life = life;
     const nextSpecId = (typeof specId === 'string' && Object.hasOwn(AIRCRAFT_SPECS, specId)) ? specId : peer.plane.spec.id;
-    const nextMarkings = rawMarkings !== undefined ? unpackMarkings(rawMarkings) : peer.markings;
+    // Missing paint from a legacy client must not carry a livery to another aircraft.
+    const nextMarkings = rawMarkings !== undefined || nextSpecId !== peer.plane.spec.id
+      ? unpackMarkings(rawMarkings) : peer.markings;
     const markingsChanged = typeof markingsKey === 'function'
       && markingsKey(nextMarkings) !== markingsKey(peer.markings);
     if (nextSpecId !== peer.plane.spec.id || markingsChanged) {
@@ -634,7 +636,7 @@ const arenaFlight = (() => {
         const safeMarkings = rawMarkings !== undefined ? packMarkings(unpackMarkings(rawMarkings)) : null;
         applySpawn(s, fromId, life, specId, rawMarkings !== undefined ? safeMarkings : undefined);
         const out = ['spawn', fromId, life, specId];
-        if (safeMarkings) out.push(safeMarkings);
+        if (rawMarkings !== undefined) out.push(safeMarkings);
         broadcastCombat(s, out, fromId);
       } else if (type === 'flak') {
         const [, idx, hp, alert] = pkt;

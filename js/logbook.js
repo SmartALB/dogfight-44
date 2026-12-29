@@ -79,10 +79,12 @@ function createLogbook(browser, fleet, owner = '') {
     }
     return best;
   }
-  function setPaint(id, { noseArt, emblem, code, name }, preset = 'custom') {
+  function setPaint(id, { noseArt, emblem, code, name, liveryId }, preset = 'custom') {
     if (!owner || current || !permitted() || !Object.hasOwn(fleet, id)) throw Error('Inactive book');
     const time = Math.max(Date.now(), (paintFor(id)?.time || 0) + 1);
-    const next = { ...paint, [id]: { time, noseArt, emblem, code, name, preset } };
+    const row = { time, noseArt, emblem, code, name, preset };
+    if (liveryId !== undefined) row.liveryId = liveryId;
+    const next = { ...paint, [id]: row };
     if (!validPaint(next)) throw Error('Invalid paint');
     const previous = paint, dirty = pending;
     paint = next;
@@ -252,6 +254,7 @@ function validPaint(paint) {
   return !!paint && typeof paint === 'object' && !Array.isArray(paint) &&
     Object.keys(paint).length <= 64 && Object.entries(paint).every(([id, row]) =>
       /^[a-z0-9_-]{1,32}$/.test(id) && Number.isSafeInteger(row?.time) && row.time > 0 &&
+      (row.liveryId === undefined || (typeof row.liveryId === 'string' && row.liveryId.length <= 40)) &&
       row.time < 8.64e15 && ['noseArt','emblem','preset','code','name'].every(k =>
         typeof row[k] === 'string' && row[k].length <= 40));
 }
