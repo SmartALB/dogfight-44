@@ -24,7 +24,15 @@ Dogfight '44 uses classic `<script>` tags and bundled `three.min.js`, so no bund
 
 ## Before Opening a Pull Request
 
-GitHub Actions automatically runs our CI workflow (`.github/workflows/ci.yml`) on every PR. Run the exact same syntax, unit test, `i18n`, asset, and `fast_miner` checks locally with one command:
+Pushes to `feat/`, `feature/`, `fix/`, `bugfix/`, `hotfix/`, `refactor/` and `ci/`
+branches run the quick checks: `tools/check.sh`, hangar and combat. If an open PR
+to `develop` or `main` covers the same commit, its full suite replaces the quick tests.
+Full CI also runs on pushes to `develop` and `main` and on manual runs. It adds
+the FFA soak and both mass battles. All six full-suite checks must pass before
+merging into either branch. Checks prefixed with `Quick -` do not count toward
+this requirement.
+
+Run the syntax, unit test, `i18n`, asset, and `fast_miner` checks locally with one command:
 
 ```bash
 bash tools/check.sh
