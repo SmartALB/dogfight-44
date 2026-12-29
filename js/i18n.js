@@ -181,6 +181,11 @@ const I18N = {
       testScope: 'Kein Verbindungstest mit einem anderen Piloten. Route und Latenz siehst du erst im Flug.',
       nostrPrivacy: 'Nostr-Relays und der Verbindungsdienst (Cloudflare STUN oder dein TURN-Server) sehen deine IP-Adresse. Bei Anmeldung können Mitspieler deinen öffentlichen Schlüssel sehen.',
       compare: 'Vergleichen mit', noCompare: 'Kein Vergleich', points: 'Differenz in Punkten',
+      liveries: {
+        title: 'Tarnanstrich', standard: 'Standard', desert: 'Wüstensand', trop: 'Sandgelb',
+        winter: 'Wintertarnung', night: 'Nachtschwarz', olive: 'Olivgrün', metal: 'Blankmetall',
+        blue: 'Blaugrau', ameiro: 'Ameiro', green: 'Grünbraun', day: 'Ohne Streifen', white: 'Weiß'
+      },
       markingsTitle: 'Markierungen & Staffelwappen',
       markingsPreset: 'Historisches Operations-Profil',
       markingsRandom: 'Zufällige nationale Markierung',
@@ -808,6 +813,11 @@ const I18N = {
       testScope: 'This does not test a peer connection. Route and latency appear in flight.',
       nostrPrivacy: 'Nostr relays and the connection service (Cloudflare STUN or your TURN server) see your IP address. If signed in, other pilots may see your public key.',
       compare: 'Compare with', noCompare: 'No comparison', points: 'Difference in points',
+      liveries: {
+        title: 'Camouflage', standard: 'Standard', desert: 'Middle Stone', trop: 'Sand Yellow',
+        winter: 'Winter Whitewash', night: 'Night Black', olive: 'Olive Drab', metal: 'Bare Metal',
+        blue: 'Blue Grey', ameiro: 'Ameiro', green: 'Green & Brown', day: 'No Stripes', white: 'White'
+      },
       markingsTitle: 'Markings & Squadron Emblems',
       markingsPreset: 'Historical Operation Profile',
       markingsRandom: 'Randomize national markings',

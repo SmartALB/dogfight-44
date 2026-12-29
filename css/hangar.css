@@ -28,6 +28,16 @@
 #compare-plane { flex: 1; min-width: 0; max-width: 260px; color: var(--hangar-ink); background: #1b2926; border: 1px solid #46554c; border-radius: 5px; padding: 8px; }
 #comparison-note { color: var(--hangar-muted); font-size: 11px; }
 #comparison-note:empty { display: none; }
+#liveries { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; background: #101917; }
+#liveries button {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px;
+  font: 13px system-ui, sans-serif; color: var(--hangar-ink); cursor: pointer;
+  background: #1b2824; border: 1px solid var(--hangar-line); border-radius: 4px;
+}
+#liveries button::before {
+  content: ''; width: 20px; height: 14px; background: var(--swatch); border: 1px solid #ffffff50;
+}
+#liveries button[aria-pressed="true"] { border-color: var(--hangar-accent); color: var(--hangar-accent); }
 .markings-panel { background: #101917; border-top: 1px solid var(--hangar-line); }
 .markings-summary {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;

@@ -33,6 +33,37 @@ const OPERATION_PRESET_IDS = [
   'reich_1945', 'pacific_1943', 'air_attack'
 ];
 const MARKINGS_STORAGE_KEY = 'dogfight44_markings_v1';
+// Alternate finishes reuse the standard skin's panel lines and rivets.
+const LIVERIES = {
+  desert: { base: '#c19c60', pattern: '#805f40', belly: 0x86a9bf },
+  trop: { base: '#c99f65', pattern: '#a77c49', belly: 0x99baca },
+  winter: { base: '#e8e9df', pattern: '#cad0cd', belly: 0xb5c6cf },
+  night: { base: '#252830', pattern: '#171a21', belly: 0x191b21 },
+  day: { base: '#68737a', pattern: '#3f5239', belly: 0x9aa9b2 },
+  white: { base: '#eeeeea', belly: 0xeeeeea },
+  olive: { base: '#4e593e', belly: 0x898e91 },
+  metal: { base: '#c2cbd4', belly: 0xc2cbd4 },
+  blue: { base: '#506b82', belly: 0xe4e5df },
+  ameiro: { base: '#bdbba2', belly: 0xbdbba2 },
+  green: { base: '#42523a', pattern: '#615441', belly: 0xaabdc6 }
+};
+
+function aircraftLiveries(id) {
+  switch (getAircraftNation(id)) {
+    case 'raf':
+      if (['spitfire', 'hurricane', 'beaufighter'].includes(id)) return ['standard', 'desert', 'night'];
+      if (id === 'meteor') return ['standard', 'white'];
+      return id === 'mosquito' ? ['standard', 'day', 'night'] : ['standard', 'day'];
+    case 'usaaf':
+      if (['corsair', 'hellcat'].includes(id)) return ['standard', 'blue'];
+      return ['standard', ['p51', 'p38'].includes(id) ? 'olive' : 'metal'];
+    case 'jp': return id === 'zero' ? ['standard', 'ameiro'] : ['standard', 'metal'];
+    case 'vvs': return ['standard', 'winter', 'green'];
+    default:
+      if (['bf109', 'fw190', 'hs129'].includes(id)) return ['standard', 'trop', 'winter'];
+      return ['standard', 'winter'];
+  }
+}
 const OPERATION_PRESET_STORAGE_KEY = 'dogfight44_op_preset_v1';
 
 function sanitizeTacticalCode(raw) {
@@ -57,23 +88,26 @@ function normalizeAircraftMarkings(raw) {
   const kills = ['auto', 'ace5', 'ace10', 'ace20'].includes(src.kills) ? 'auto' : 'none';
   const code = sanitizeTacticalCode(src.code);
   const name = sanitizeAircraftName(src.name);
-  return { noseArt, emblem, kills, code, name };
+  const m = { noseArt, emblem, kills, code, name };
+  if (typeof src.liveryId === 'string' && Object.hasOwn(LIVERIES, src.liveryId)) m.liveryId = src.liveryId;
+  return m;
 }
 
 function isDefaultMarkings(m) {
-  return !m || (m.noseArt === 'none' && m.emblem === 'none' && m.kills === 'none' && !m.code && !m.name);
+  return !m || (m.noseArt === 'none' && m.emblem === 'none' && m.kills === 'none' && !m.code && !m.name && !m.liveryId);
 }
 
 function markingsKey(m) {
   const n = normalizeAircraftMarkings(m);
-  return `${n.noseArt}|${n.emblem}|${n.kills}|${n.code}|${n.name}`;
+  return `${n.noseArt}|${n.emblem}|${n.kills}|${n.code}|${n.name}|${n.liveryId || ''}`;
 }
 
 function serializeAircraftMarkings(raw) {
   const m = normalizeAircraftMarkings(raw);
   if (isDefaultMarkings(m)) return null;
   const out = [m.noseArt, m.emblem, m.kills, m.code];
-  if (m.name) out.push(m.name);
+  if (m.name || m.liveryId) out.push(m.name);
+  if (m.liveryId) out.push(m.liveryId);
   return out;
 }
 
@@ -84,7 +118,8 @@ function parseAircraftMarkings(pkt) {
       emblem: pkt[1],
       kills: pkt[2],
       code: pkt[3],
-      name: pkt[4]
+      name: pkt[4],
+      liveryId: pkt[5]
     });
   }
   if (pkt && typeof pkt === 'object') return normalizeAircraftMarkings(pkt);
@@ -254,7 +289,8 @@ function getAircraftNation(specId) {
 
 // Per-aircraft historical WWII camouflage & bare-metal skin generator (cached per spec)
 function getAircraftSkinTexture(spec) {
-  if (_airSkinCache[spec.id]) return _airSkinCache[spec.id];
+  const key = spec.liveryId ? `${spec.id}:${spec.liveryId}` : spec.id;
+  if (_airSkinCache[key]) return _airSkinCache[key];
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;
   const ctx = c.getContext('2d');
@@ -264,7 +300,8 @@ function getAircraftSkinTexture(spec) {
   const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
   const id = spec.id;
-  const isBareMetal = (id === 'p51' || id === 'p38');
+  const paint = LIVERIES[spec.liveryId];
+  const isBareMetal = hasMetalFinish(spec);
 
   if (isBareMetal) {
     // Natural bare-metal aluminum with distinct riveted sheet panels
@@ -275,6 +312,17 @@ function getAircraftSkinTexture(spec) {
         const v = Math.round(182 + (rand() - 0.5) * 34);
         ctx.fillStyle = `rgb(${v},${v + 5},${v + 12})`;
         ctx.fillRect(px, py, 64, 32);
+      }
+    }
+  } else if (paint) {
+    ctx.fillStyle = paint.base;
+    ctx.fillRect(0, 0, 256, 256);
+    if (paint.pattern) {
+      ctx.fillStyle = paint.pattern;
+      for (let i = 0; i < 6; i++) {
+        ctx.beginPath();
+        ctx.ellipse(32 + i % 3 * 94, 57 + Math.floor(i / 3) * 124, 65, 38, rand(), 0, Math.PI * 2);
+        ctx.fill();
       }
     }
   } else if (id === 'spitfire' || spec.invasionStripes || id === 'beaufighter' || id === 'meteor') {
@@ -405,7 +453,7 @@ function getAircraftSkinTexture(spec) {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
   tex.colorSpace = THREE.SRGBColorSpace;
-  _airSkinCache[spec.id] = tex;
+  _airSkinCache[key] = tex;
   return tex;
 }
 
@@ -1831,8 +1879,16 @@ function updateJetExhaust(jet, throttle, health, dt) {
   outer.material.opacity = 0.34 * strength * flicker;
 }
 
+function hasMetalFinish(spec) {
+  return spec.liveryId ? spec.liveryId === 'metal' : ['p51', 'p38'].includes(spec.id);
+}
+
 function buildAircraftMesh(spec, rawMarkings = null) {
   const markings = normalizeAircraftMarkings(rawMarkings);
+  const { liveryId } = markings;
+  if (liveryId && aircraftLiveries(spec.id).includes(liveryId)) {
+    spec = { ...spec, liveryId, belly: LIVERIES[liveryId].belly, invasionStripes: false };
+  }
   const root = new THREE.Group();
   const wingSides = { wingL: new THREE.Group(), wingR: new THREE.Group() };
   const sideWing = x => x < 0 ? wingSides.wingL : wingSides.wingR;
@@ -1844,8 +1900,8 @@ function buildAircraftMesh(spec, rawMarkings = null) {
   const japanese = getAircraftNation(id) === 'jp';
   const sabre = id === 'tempest' || id === 'typhoon';
   const mosquito = id === 'mosquito';
-  const isBareMetal = (id === 'p51' || id === 'p38');
-  const isGlossyNavy = (id === 'corsair');
+  const isBareMetal = hasMetalFinish(spec);
+  const isGlossyNavy = id === 'corsair' && !spec.liveryId;
   const skinTex = getAircraftSkinTexture(spec);
 
   const bodyMat = new THREE.MeshStandardMaterial({

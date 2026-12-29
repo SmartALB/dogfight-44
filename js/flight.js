@@ -86,7 +86,7 @@ const flight = (() => {
     }
     spawnAtSeat(playerPlane, s.slot);
     s.sentMarks = 0;
-    send(['spawn', ++s.life, playerPlane.spec.id]);
+    send(['spawn', ++s.life, playerPlane.spec.id, playerPlane.markings.liveryId]);
     return true;
   }
 
@@ -104,6 +104,10 @@ const flight = (() => {
       if (Number.isInteger(idx) && Number.isFinite(hp) && Number.isFinite(alert) && typeof syncFlakBattery === 'function') {
         syncFlakBattery(idx, hp, alert, s.remote);
       }
+      return;
+    }
+    if (type === 'livery' && !s.remote) {
+      s.initialPaint = normalizeAircraftMarkings({ liveryId: value });
       return;
     }
     const r = s.remote;
@@ -128,10 +132,12 @@ const flight = (() => {
       }
     } else if (type === 'spawn' && !r.alive && life === s.remoteLife + 1) {
       s.remoteLife = life;
-      if (typeof value === 'string' && Object.hasOwn(AIRCRAFT_SPECS, value) && value !== r.spec.id) {
+      const paint = normalizeAircraftMarkings({ liveryId: coords[0] });
+      if (typeof value === 'string' && Object.hasOwn(AIRCRAFT_SPECS, value) &&
+          (value !== r.spec.id || paint.liveryId !== r.markings.liveryId)) {
         const { kills, callsign } = r;
         disposeAircraftModel(r.mesh);
-        s.remote = planes[1] = new Aircraft(1, AIRCRAFT_SPECS[value], false, callsign);
+        s.remote = planes[1] = new Aircraft(1, AIRCRAFT_SPECS[value], false, callsign, paint);
         playerPlane.replaceWingAttacker(r, s.remote);
         s.remote.kills = kills;
       }
@@ -180,6 +186,11 @@ const flight = (() => {
     if (!Number.isSafeInteger(seq) || seq <= s.received || typeof id !== 'string' ||
         !Object.hasOwn(AIRCRAFT_SPECS, id) || !values.every(v => Number.isFinite(v) && Math.abs(v) < 1e6) ||
         Math.abs(Math.hypot(...values.slice(6)) - 1) > 0.01) return;
+    // Motion can overtake the reliable greeting. Older clients only send motion.
+    if (!s.remote && !s.initialPaint) {
+      s.paintDeadline ??= performance.now() + 500;
+      if (performance.now() < s.paintDeadline) return;
+    }
     if (s.log) {
       s.log.stats.receivedBytes += data.length;
       s.log.movement(seq, values);
@@ -190,7 +201,7 @@ const flight = (() => {
     s.vel.fromArray(values, 3);
     s.quat.fromArray(values, 6).normalize();
     if (!s.remote) {
-      s.remote = new Aircraft(1, AIRCRAFT_SPECS[id], false, s.callsign || `Pilot ${2 - s.slot}`);
+      s.remote = new Aircraft(1, AIRCRAFT_SPECS[id], false, s.callsign || `Pilot ${2 - s.slot}`, s.initialPaint);
       if (s.online) s.events.close();
       s.remote.spawn(s.pos, 0);
       s.remote.quat.copy(s.quat);
@@ -234,6 +245,9 @@ const flight = (() => {
       if (session === s && !s.closeTimer) s.closeTimer = setTimeout(() => fail(invite ? 'left' : 'error'), 1500);
     };
     channel.onerror = combat.onerror = channel.onclose = combat.onclose = closing;
+    combat.onopen = () => {
+      if (session === s) send(['livery', 0, playerPlane.markings.liveryId]);
+    };
     combat.onmessage = e => { if (session === s) combatEvent(s, e.data); };
     channel.onmessage = e => { if (session === s) receive(s, e.data); };
     async function negotiate(description, identity) {

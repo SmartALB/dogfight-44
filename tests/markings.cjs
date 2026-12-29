@@ -153,6 +153,25 @@ for (const presetId of OPERATION_PRESET_IDS) {
 
 // From the inspection camera, the decal must be in front of the fuselage.
 const { Aircraft, specs, THREE } = require('./aircraft-fixture.cjs');
+const skin = plane => plane.mesh.children.find(o => o.geometry?.type === 'LatheGeometry').material.map;
+eq(parseAircraftMarkings(['none', 'none', 'none', '', '', '__proto__']), def);
+for (const spec of Object.values(specs)) {
+  const choices = ctx.aircraftLiveries(spec.id);
+  assert.ok(choices.length >= 2 && choices.length <= 3 && choices[0] === 'standard');
+  const standard = skin(new Aircraft(1, spec, false, 'Test'));
+  for (const liveryId of choices.slice(1)) {
+    for (const lang of ['en', 'de']) assert.ok(I18N[lang].hangar.liveries[liveryId]);
+    const packet = serializeAircraftMarkings({ liveryId });
+    eq(packet, ['none', 'none', 'none', '', '', liveryId]);
+    const decoded = parseAircraftMarkings(packet);
+    assert.notEqual(markingsKey(decoded), markingsKey(def));
+    const painted = skin(new Aircraft(2, spec, false, 'Remote', decoded));
+    assert.ok(painted && painted !== standard, `${spec.id}: ${liveryId}`);
+    assert.equal(skin(new Aircraft(3, spec, false, 'Cached', decoded)), painted);
+  }
+}
+assert.equal(skin(new Aircraft(1, specs.zero, false, 'Test', { liveryId: 'desert' })),
+  skin(new Aircraft(2, specs.zero, false, 'Default')));
 for (const spec of Object.values(specs)) {
   const plane = new Aircraft(1, spec, false, 'Test', { kills: 'ace20' });
   const root = plane.mesh;

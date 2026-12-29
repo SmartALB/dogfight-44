@@ -1058,9 +1058,47 @@ function schedulePaintSync() {
   }, 1200);
 }
 let pendingMarkPreview = false;
+// Keep local camouflage independent of operation presets and logbook sync.
+const localLiveries = new Map();
+function playerLivery(id) {
+  if (!localLiveries.has(id)) {
+    let saved;
+    try { saved = localStorage.getItem('dogfight44_livery_' + id); } catch {}
+    localLiveries.set(id, aircraftLiveries(id).includes(saved) ? saved : 'standard');
+  }
+  return localLiveries.get(id);
+}
+
+function renderLiveries(spec, labels) {
+  const bar = document.getElementById('liveries');
+  const selected = playerLivery(spec.id);
+  bar.setAttribute('aria-label', labels.title);
+  bar.replaceChildren(...aircraftLiveries(spec.id).map(id => {
+    const btn = document.createElement('button');
+    const paint = LIVERIES[id];
+    const base = paint?.base || '#' + spec.color.toString(16).padStart(6, '0');
+    const second = paint?.pattern || '#' + (paint?.belly ?? spec.belly).toString(16).padStart(6, '0');
+    btn.type = 'button';
+    btn.textContent = labels[id];
+    btn.style.setProperty('--swatch', `linear-gradient(125deg, ${base} 50%, ${second} 50%)`);
+    btn.setAttribute('aria-pressed', String(id === selected));
+    btn.onclick = () => {
+      if (selected === id) return;
+      localLiveries.set(spec.id, id);
+      try { localStorage.setItem('dogfight44_livery_' + spec.id, id); } catch {}
+      updateAircraftPreview();
+      bar.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+    };
+    return btn;
+  }));
+}
+
 function playerMarkings(specId) {
   const saved = logbook.paintFor(specId);
   const m = saved ? normalizeAircraftMarkings(saved) : loadAircraftMarkings(specId);
+  const livery = playerLivery(specId);
+  if (livery !== 'standard') m.liveryId = livery;
+  else delete m.liveryId;
   if (pilotID.bookOwner) m.kills = pilotMarkChoices.get(specId) ?? 'auto';
   return m;
 }
@@ -1509,6 +1547,7 @@ function updateAircraftPreview() {
       }).join('')}
     </div>`;
   const activeMarkings = syncMarkingsControls(id);
+  renderLiveries(s, tr.hangar.liveries);
   if (viewer) {
     const stage = document.getElementById('aircraft-stage');
     if (stage) viewer.mount(stage, id, activeMarkings);

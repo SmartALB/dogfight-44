@@ -454,6 +454,7 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         id('btn-launch').click();
         if (arenaFlight.active || id('arena-message').textContent !== L().arena.dataInvalid) throw Error('Public relay accepted');
         id('arena-endpoint').value = endpoint;
+        id('liveries').children[1].click();
         id('btn-launch').click();
         const frame = document.createElement('iframe');
         const loaded = new Promise(resolve => frame.onload = resolve);
@@ -491,6 +492,8 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
               throw Error('Denied login did not block launch');
           })()\`);
         }
+        id('plane-next', guest).click();
+        id('liveries', guest).children[1].click();
         id('btn-launch', guest).click();
         const wait = async fn => {
           const end = performance.now() + 10000;
@@ -500,6 +503,9 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
           }
         };
         await wait(() => arenaFlight.isHostWithGuests && guest.eval('arenaFlight.ready && planes.length === 2'));
+        if (!playerPlane.markings.liveryId || guest.eval('planes[1].markings.liveryId') !== playerPlane.markings.liveryId ||
+            !planes[1].markings.liveryId || guest.eval('playerPlane.markings.liveryId') !== planes[1].markings.liveryId)
+          throw Error('Arena livery mismatch');
         playerPlane.pos.x = 130;
         guest.eval('playerPlane.pos.x = -145');
         await wait(() => planes[1].pos.x < -100 && guest.eval('planes[1].pos.x') > 100);
@@ -529,6 +535,7 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         respawnPicker.value = 'me262';
         id('btn-respawn', guest).click();
         await wait(() => planes[1].alive && planes[1].spec.id === 'me262');
+        if (planes[1].markings.liveryId) throw Error('Respawn retained previous livery');
         if (window.signatures !== undefined) {
           if (signatures !== 1 || planes[1].callsign !== '✓ GuestTest' ||
               guest.eval('planes[1].callsign') !== '✓ AmberTest' ||
@@ -691,11 +698,16 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
           w.document.getElementById('opt-flight-log').checked = ${logging};
           w.document.getElementById('btn-launch').click();
         };
+        document.getElementById('liveries').children[1].click();
         launch(window);
         await wait(() => gameActive && planes.length === 1);
         wing.document.getElementById('plane-next').click();
+        wing.document.getElementById('liveries').children[1].click();
         launch(wing);
         await wait(() => flight.ready && wing.eval('flight.ready'));
+        if (!playerPlane.markings.liveryId || wing.eval('planes[1].markings.liveryId') !== playerPlane.markings.liveryId ||
+            !planes[1].markings.liveryId || wing.eval('playerPlane.markings.liveryId') !== planes[1].markings.liveryId)
+          throw Error('Remote livery mismatch');
         // Separate the head-on spawn lanes before waiting for telemetry samples.
         playerPlane.pos.x = 130;
         wing.eval('playerPlane.pos.x = -145');
@@ -724,7 +736,7 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         wing.document.getElementById('respawn-plane').value = 'me262';
         wing.document.getElementById('btn-respawn').click();
         await wait(() => planes[1].alive && planes[1].hp === planes[1].spec.hp);
-        if (planes[1].spec.id !== 'me262' ||
+        if (planes[1].spec.id !== 'me262' || planes[1].markings.liveryId ||
             wing.document.getElementById('hud-plane-name').textContent !== planes[1].spec.name.toUpperCase() ||
             wing.eval('playerPlane.callsign') !== wing.eval('L().you') + ' (' + planes[1].spec.name + ')') {
           throw Error('Respawn aircraft, HUD or callsign mismatch');
@@ -826,6 +838,20 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
       return;
     }
     assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 35);
+    assert.equal(await evaluate(`(() => {
+      const bar = document.getElementById('liveries');
+      const id = selectedSpecId;
+      const choice = aircraftLiveries(id)[1];
+      bar.children[1].click();
+      localLiveries.clear();
+      if (playerMarkings(id).liveryId !== choice || !_airSkinCache[id + ':' + choice]) return false;
+      document.getElementById('plane-next').click();
+      if (playerMarkings(selectedSpecId).liveryId) return false;
+      document.getElementById('plane-prev').click();
+      if (bar.children[1].getAttribute('aria-pressed') !== 'true') return false;
+      bar.children[0].click();
+      return !playerMarkings(id).liveryId;
+    })()`), true, 'live livery preview and per-aircraft storage');
     assert.equal(await evaluate(`document.querySelector('.handling-tip').textContent.endsWith(
       L().flapTips[AIRCRAFT_SPECS[selectedSpecId].flaps.type])`), true, 'selected aircraft flap tip');
     assert.deepEqual(await evaluate('nationalFleets.raf.map(s => s.id).sort()'),
