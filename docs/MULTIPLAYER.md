@@ -10,6 +10,8 @@ Use the same game version on HTTPS or localhost. Guest play is the default. Sign
 2. **Join:** Pick a public arena from the shared lobby, or open a private invitation and select **Join arena**. Lobby entries show the connection type and relay. The game selects preset relays automatically. For a private custom relay, enter the address supplied by the host.
 3. **Host:** Choose **Create arena**, then the connection, mode and pilot limit. Select **Create invitation → Copy link** and share the link privately before launch. To accept anyone, enable **List publicly in the lobby** instead. This works with WebRTC and preset Nostr relays.
 
+**Fill empty slots with AI pilots** is off by default. Enable it before launch to have the host fly `[AI]` aircraft in empty slots. Each arriving pilot replaces a bot, and a bot returns when someone leaves. The lobby counts only humans. Shooting down a bot counts toward the match score, not ranked kills.
+
 You start on the runway at idle. Increase throttle with `R` or `Shift` to take off. After being shot down, you can switch aircraft and press `Enter` to respawn.
 
 ## Choose a connection

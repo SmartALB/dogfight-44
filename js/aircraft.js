@@ -1511,7 +1511,7 @@ class Aircraft {
     } else if (attacker && isHostile(attacker, this)) {
       attacker.kills++;
       // Capture the roster at the kill and update earned marks before the next frame.
-      if (attacker === playerPlane && typeof logbook !== 'undefined') logbook.sample(attacker, 0);
+      if (attacker === playerPlane && typeof logbook !== 'undefined') logbook.sample(attacker, 0, !this.arenaBot);
       if (typeof attacker.syncVictoryMarks === 'function') attacker.syncVictoryMarks();
       if (gameMode === 'team') {
         if (attacker.side === 'allied') scores.allied++;
@@ -1532,6 +1532,7 @@ class Aircraft {
     }
     updateScoreUI();
 
+    if (this.localBot) arenaFlight.down(attacker, reason, this);
     if (this.isPlayer) {
       if (gameMode === 'flight') flight.down(attacker, reason);
       showDeathScreen(reason);
