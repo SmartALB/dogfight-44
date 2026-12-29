@@ -46,13 +46,19 @@ if [[ $nsyte == --check ]]; then
   exit 0
 fi
 
+# Only main may publish the root manifest. Never fall back to root on other refs.
+case "${GITHUB_REF:-}" in
+  refs/heads/main) site=() ;;
+  refs/heads/develop) site=(--name beta) ;;
+  *) echo "::error::Unsupported deployment ref"; exit 1 ;;
+esac
 key=${NSITE_SECKEY:?Missing NSITE_SECKEY}
 unset NSITE_SECKEY
 # Keep the full site and both server tags in every manifest. --sync checks
 # unchanged files too and skips blobs already present on each server.
 for attempt in 1 2 3; do
   echo "Blossom sync $attempt/3"
-  "$nsyte" deploy . --no-config --non-interactive --skip-secrets-scan \
+  "$nsyte" deploy . "${site[@]}" --no-config --non-interactive --skip-secrets-scan \
     --servers "$BLOSSOM_SERVERS" --sync --concurrency 1 \
     --relays wss://nos.lol,wss://relay.primal.net --sec "$key"
 
