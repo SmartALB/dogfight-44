@@ -43,6 +43,9 @@ function assignBattlePilot(ai) {
 }
 
 function needsAirfieldService(ai) {
+  // Duel pilots stay in combat even when damaged or out of ammunition.
+  // Runway starts use the independent onGround path in updateAI.
+  if (gameMode === 'duel') return false;
   const limits = ai.returnLimits ?? RETURN_LIMITS.adaptive;
   const capacity = ai.spec.mgAmmo + ai.spec.cannonAmmo;
   const remaining = ai.mgAmmo + ai.cannonAmmo;

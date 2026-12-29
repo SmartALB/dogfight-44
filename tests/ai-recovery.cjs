@@ -98,3 +98,24 @@ for (let round = 0; round < 6; round++) {
   }
 }
 console.log('PASS: maneuver selection, damage, pilot skill and six 12-pilot recovery scenarios');
+
+// Duel pilots never disengage for repairs or ammo, but still use runway starts.
+ctx.planes = [jet, rival];
+start(rival, 0, 0, 125, 1400);
+rival.pos.z = -600;
+let airfieldCalls = 0;
+ctx.beginReturn = a => { airfieldCalls++; a.airfieldPlan = {}; };
+ctx.updateAirfieldPilot = noop;
+for (const mode of ['duel', 'team', 'ffa']) {
+  ctx.gameMode = mode;
+  for (const reason of ['damage', 'ammo', 'runway']) {
+    start(jet, 0, 0, 200, 1400);
+    if (reason === 'damage') jet.hp = 1;
+    if (reason === 'ammo') jet.mgAmmo = jet.cannonAmmo = 0;
+    jet.onGround = reason === 'runway';
+    airfieldCalls = 0;
+    ctx.updateAI(jet, dt);
+    assert.equal(airfieldCalls, mode === 'duel' && !jet.onGround ? 0 : 1, `${mode}: ${reason}`);
+  }
+}
+console.log('PASS: duel no-return policy, normal service and runway starts');
