@@ -1058,9 +1058,13 @@ function schedulePaintSync() {
   }, 1200);
 }
 let pendingMarkPreview = false;
-// Keep local camouflage independent of operation presets and logbook sync.
+// Guest choices stay local, separate from each private logbook.
 const localLiveries = new Map();
 function playerLivery(id) {
+  if (logbook.owner) {
+    const saved = logbook.paintFor(id)?.liveryId;
+    return aircraftLiveries(id).includes(saved) ? saved : 'standard';
+  }
   if (!localLiveries.has(id)) {
     let saved;
     try { saved = localStorage.getItem('dogfight44_livery_' + id); } catch {}
@@ -1084,8 +1088,12 @@ function renderLiveries(spec, labels) {
     btn.setAttribute('aria-pressed', String(id === selected));
     btn.onclick = () => {
       if (selected === id) return;
-      localLiveries.set(spec.id, id);
-      try { localStorage.setItem('dogfight44_livery_' + spec.id, id); } catch {}
+      if (logbook.owner) {
+        savePlayerMarkings(playerMarkings(spec.id), playerPreset(spec.id), id);
+      } else {
+        localLiveries.set(spec.id, id);
+        try { localStorage.setItem('dogfight44_livery_' + spec.id, id); } catch {}
+      }
       updateAircraftPreview();
       bar.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
     };
@@ -1107,10 +1115,10 @@ function playerPreset(specId) {
   const preset = logbook.paintFor(specId)?.preset;
   return OPERATION_PRESET_IDS.includes(preset) ? preset : 'custom';
 }
-function savePlayerMarkings(markings, preset = 'custom') {
+function savePlayerMarkings(markings, preset = 'custom', liveryId = playerLivery(selectedSpecId)) {
   if (logbook.owner) {
     try {
-      logbook.setPaint(selectedSpecId, normalizeAircraftMarkings(markings), preset);
+      logbook.setPaint(selectedSpecId, normalizeAircraftMarkings({ ...markings, liveryId }), preset);
       if (!syncingBook) bookResult = '';
       if (logbook.autoSync) schedulePaintSync();
     } catch { bookResult = 'bookError'; }

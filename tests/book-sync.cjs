@@ -143,7 +143,7 @@ function fly(book, seconds, ranked = true, lost = false, teamKill = false) {
     book.setAutoSync(true);
   }
   const livery = { noseArt: 'sharkmouth', emblem: 'shamrock', code: 'A7', name: 'Lola', kills: 'ace20' };
-  paintA.setPaint('spitfire', livery);
+  paintA.setPaint('spitfire', { ...livery, liveryId: 'desert' });
   assert.ok(createBook(home, fleet, owner).pending);
   assert.equal(createBook(home, fleet, 'f'.repeat(64)).paintFor('spitfire'), undefined);
   assert.equal(paintA.paintFor('spitfire').kills, undefined);
@@ -152,11 +152,13 @@ function fly(book, seconds, ranked = true, lost = false, teamKill = false) {
   assert.ok(!JSON.stringify(history).includes('Lola'));
   await auto(paintB);
   assert.equal(paintB.paintFor('spitfire').name, 'Lola');
+  assert.equal(paintB.paintFor('spitfire').liveryId, 'desert');
   paintB.setPaint('corsair', { ...livery, code: '44' });
-  paintB.setPaint('spitfire', { ...livery, name: 'Betsy' });
+  paintB.setPaint('spitfire', { ...livery, name: 'Betsy', liveryId: 'night' });
   await auto(paintB);
   await auto(paintA);
   assert.equal(paintA.paintFor('spitfire').name, 'Betsy');
+  assert.equal(paintA.paintFor('spitfire').liveryId, 'night');
   assert.equal(paintA.paintFor('corsair').code, '44');
   assert.equal(paintA.summary().totals.sorties, 0);
   paintA.setPaint('spitfire', { noseArt: 'none', emblem: 'none', code: '', name: '' });
@@ -169,6 +171,7 @@ function fly(book, seconds, ranked = true, lost = false, teamKill = false) {
   await auto(paintB);
   const restoredPaint = createBook(away, fleet, owner);
   assert.equal(restoredPaint.paintFor('spitfire').emblem, 'none');
+  assert.equal(restoredPaint.paintFor('spitfire').liveryId, undefined);
   assert.equal(restoredPaint.paintFor('corsair').code, 'B9');
   history = [];
   const { specs } = require('./aircraft-fixture.cjs');
@@ -176,7 +179,7 @@ function fly(book, seconds, ranked = true, lost = false, teamKill = false) {
   assert.ok(fleetBook.persist(true));
   for (const id of Object.keys(specs)) {
     fleetBook.setPaint(id, { noseArt: 'yellow_theater', emblem: 'checkered_shield',
-      code: 'A77', name: '翼'.repeat(14) }, 'eastern_1943');
+      code: 'A77', name: '翼'.repeat(14), liveryId: 'winter' }, 'eastern_1943');
   }
   for (let i = 0; i < 8; i++) fly(fleetBook, 100);
   await run(fleetBook);

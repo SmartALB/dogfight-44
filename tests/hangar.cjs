@@ -1077,11 +1077,14 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         if (logbook.owner !== pub || id('book-sync').hidden) throw Error('Cannot enable personal book');
         const paintId = selectedSpecId;
         const guestPaint = JSON.stringify(loadAircraftMarkings(paintId));
+        const personalLivery = aircraftLiveries(paintId)[1];
+        id('liveries').children[1].click();
         id('marking-emblem').value = 'shamrock';
         id('marking-emblem').dispatchEvent(new Event('change'));
         id('marking-name').value = 'Lola';
         id('marking-name').dispatchEvent(new Event('input'));
         if (JSON.stringify(loadAircraftMarkings(paintId)) !== guestPaint) throw Error('Guest paint overwritten');
+        if (logbook.paintFor(paintId)?.liveryId !== personalLivery) throw Error('Marking edit lost livery');
         const plane = { spec: { id: 'spitfire' }, kills: 0, alive: true, onGround: false };
         logbook.begin(plane, { ranked: true });
         plane.kills++;
@@ -1092,6 +1095,7 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         id('book').close();
         id('pilot-logout').click();
         if (marks.value !== 'none') throw Error('Guest marks overwritten');
+        if (playerLivery(paintId) !== 'standard') throw Error('Private livery leaked to guest');
         chooseMarks(previousMarks);
         if (logbook.owner || logbook.summary().totals.sorties) throw Error('Logout leaked personal data');
         await login();
@@ -1113,6 +1117,8 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         if (!id('book-private').checked || !id('book-auto').checked || logbook.owner !== pub)
           throw Error('One-click career activation failed');
         if (logbook.summary().totals.rankKills !== 1 || history.length !== 1) throw Error('Relay restore failed');
+        if (playerMarkings(paintId).liveryId !== personalLivery ||
+            id('liveries').children[1].getAttribute('aria-pressed') !== 'true') throw Error('Livery restore failed');
         if (id('marking-emblem').value !== 'shamrock' || id('marking-name').value !== 'Lola')
           throw Error('Personal paint not restored in hangar');
         logbook.begin(plane, { ranked: true });
