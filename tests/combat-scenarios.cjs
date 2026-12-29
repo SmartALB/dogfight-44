@@ -10,6 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
+const { flags, logRenderer } = require('./chromium-renderer.cjs')();
 
 (async () => {
   const tmpRoot = process.env.TEST_TMPDIR || os.tmpdir();
@@ -17,9 +18,8 @@ const { pathToFileURL } = require('node:url');
   const browser = spawn(process.env.CHROMIUM || '/usr/bin/chromium', [
     '--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check',
-    ...(process.env.CI
-      ? ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
-      : ['--enable-gpu', '--disable-software-rasterizer']),
+    ...(process.env.CI ? ['--no-sandbox'] : []),
+    ...flags,
     'about:blank'
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
 
@@ -100,6 +100,8 @@ const { pathToFileURL } = require('node:url');
     await send('Page.navigate', { url: pathToFileURL(path.resolve(__dirname, '../index.html')).href });
     await loaded;
     await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+    assert.deepEqual(exceptions, [], 'initial runtime errors');
+    await logRenderer(evaluate);
 
     // Real browser capture: each transition runs with a fresh user gesture.
     const captureStep = async (action, expected) => {
@@ -493,6 +495,10 @@ const { pathToFileURL } = require('node:url');
 
     const arena = await evaluate(`(${require('./arena-regression.cjs')})()`);
     console.log('PASS: arena flight, practice, radar and impacts', arena);
+    const traffic = await evaluate(`(${require('./runway-traffic.cjs')})()`);
+    console.log('PASS: runway reservations, go-arounds and rejected takeoffs', traffic);
+    const resources = await evaluate(`(${require('./aircraft-resources.cjs')})()`);
+    console.log('PASS: 20 FFA restarts, private and shared aircraft resources', resources);
     assert.deepEqual(exceptions, [], 'uncaught browser runtime exceptions during combat scenarios');
     console.log('PASS: specialized browser combat scenarios:', report.join(', '));
   } finally {

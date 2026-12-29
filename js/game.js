@@ -428,7 +428,7 @@ async function startArena() {
   sound.init();
   sound.updateFlight(0, 0, 0, false);
   // Clean old planes & projectiles
-  for (const p of planes) scene.remove(p.mesh);
+  for (const p of planes) disposeAircraftModel(p.mesh);
   planes = [];
   for (const pr of projectiles) scene.remove(pr.mesh);
   projectiles.length = 0;
@@ -555,7 +555,10 @@ async function startArena() {
   paused = false;
   gameActive = true;
   requestMouseCapture();
-  if (gameMode !== 'flight') logbook.begin(playerPlane, { ranked: isRankedSortie() });
+  if (gameMode !== 'flight') {
+    resetSoloClock();
+    logbook.begin(playerPlane, { ranked: isRankedSortie() });
+  }
   updateCameraVisibility();
   updateMouseJoyVisibility();
 }
@@ -563,6 +566,7 @@ async function startArena() {
 function togglePause() {
   if (!gameActive) return;
   paused = !paused;
+  if (!paused && gameMode !== 'flight') resetSoloClock();
   if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.close();
   mouseDownL = false; mouseDownR = false;
   resetTouchInputs();
@@ -606,6 +610,7 @@ function respawnPlayer() {
     selectedSpecId = playerPlane.spec.id;
     updateScoreUI();
   } else spawnPlaneInArena(playerPlane);
+  if (gameMode !== 'flight') resetSoloClock();
   logbook.begin(playerPlane, { ranked: isRankedSortie });
   syncRespawnPlanePicker(false);
   blackoutLevel = 0;
@@ -1393,7 +1398,7 @@ function getHangarViewer() {
       mount(container, id, markings = null) {
         const mKey = `${id}::${typeof markingsKey === 'function' ? markingsKey(markings) : ''}`;
         if (state.currentKey !== mKey) {
-          if (state.meshRoot) vScene.remove(state.meshRoot);
+          if (state.meshRoot) disposeAircraftModel(state.meshRoot);
           if (state.gunfire) vScene.remove(state.gunfire.group);
           const spec = AIRCRAFT_SPECS[id];
           const built = buildAircraftMesh(spec, markings);
@@ -1521,6 +1526,7 @@ function applyLanguage(lang) {
   for (const element of document.querySelectorAll('[data-hangar-text]')) {
     element.textContent = tr.hangar[element.dataset.hangarText];
   }
+  flightGraphics.refresh();
   // The itch.io build runs on a separate host without the history pages.
   document.getElementById('privacy-link').href = './privacy.html#' + currentLang;
   const localHost = /^(localhost|127\.0\.0\.1|192\.168\.|10\.|100\.)/.test(location.hostname) || location.protocol === 'file:';

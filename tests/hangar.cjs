@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
+const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
 
 (async () => {
   const tmpRoot = process.env.TEST_TMPDIR || os.tmpdir();
@@ -14,9 +15,8 @@ const { pathToFileURL } = require('node:url');
   const browser = spawn(process.env.CHROMIUM || '/usr/bin/chromium', [
     '--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check',
-    ...(process.env.CI
-      ? ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
-      : ['--enable-gpu', '--disable-software-rasterizer']),
+    ...(process.env.CI ? ['--no-sandbox'] : []),
+    ...flags,
     'about:blank'
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
   let socket, server, relay;
@@ -109,9 +109,10 @@ const { pathToFileURL } = require('node:url');
     await send('Page.navigate', { url: flightTest ? 'http://127.0.0.1:8045/' : pathToFileURL(path.resolve(__dirname, '../index.html')).href });
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
+    const shots = process.argv.find(arg => arg.startsWith('--shots='));
+    await logRenderer(evaluate, !software || (dataTest && !shots));
     // Roster transport is covered with isolated relays in tests/squadrons.cjs.
     await evaluate('squadrons.refresh = async () => 0; void 0');
-    const shots = process.argv.find(arg => arg.startsWith('--shots='));
     if (shots) {
       const size = Number(shots.split('=')[1]);
       assert.ok(dataTest && [4, 6].includes(size), 'Use --nostr-data --shots=4 or --shots=6');
@@ -135,12 +136,6 @@ const { pathToFileURL } = require('node:url');
       return;
     }
     if (dataTest) {
-      const gpu = await evaluate(`(() => {
-        const gl = document.createElement('canvas').getContext('webgl2');
-        return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
-      })()`);
-      assert.doesNotMatch(gpu, /swiftshader|llvmpipe|software/i);
-      console.log(gpu);
       await evaluate(`(async () => {
         const id = name => document.getElementById(name);
         id('pilot-open').click();
@@ -855,9 +850,12 @@ const { pathToFileURL } = require('node:url');
     }
     const terrainStats = await evaluate(`(${require('./terrain.cjs')})()`);
     console.log('PASS: shoreline geometry, foundations, bridges, flags and airfields', terrainStats);
+    const graphics = await evaluate(`(${require('./graphics.cjs')})(${software})`);
+    console.log('PASS: graphics diagnostics, adaptive and fixed resolution:', graphics);
     assert.equal(await evaluate(`new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size === document.querySelectorAll('[id]').length`), true, 'unique IDs');
     for (const lang of ['de', 'en']) {
       await evaluate(`applyLanguage('${lang}')`);
+      assert.equal(await evaluate(`document.getElementById('opt-graphics').options[0].textContent === L().hangar.graphicsAuto`), true);
       assert.equal(await evaluate(`document.querySelector('[data-hangar-text="eyebrow"]').textContent === L().hangar.eyebrow`), true);
       await evaluate(`document.getElementById('ftab-allied').click()`);
       assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 21);
@@ -886,6 +884,7 @@ const { pathToFileURL } = require('node:url');
     assert.equal(await evaluate(`document.getElementById('mining-panel').hidden`), false);
     await evaluate(`killMiner.available=false; updateKillMinerUI()`);
     assert.equal(await evaluate(`document.getElementById('mining-panel').hidden`), true);
+    await evaluate(`document.getElementById('graphics-panel').open = true`);
     for (const [width, height] of [[1440, 1080], [1024, 768], [768, 1024], [390, 844], [320, 640], [844, 390]]) {
       await viewport(width, height);
       const layout = await evaluate(`(() => {

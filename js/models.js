@@ -3210,6 +3210,37 @@ function buildAircraftMesh(spec, rawMarkings = null) {
   return { root, propGroup, jetPlumes, wings, wingSides, canopy, gearGroup, controlSurfaces, halfSpan, wingY, wingZ, rearMounts, gunMuzzles, setVictoryCount };
 }
 
+// Final teardown only, never on a kill or respawn that reuses the same model.
+function disposeAircraftModel(root) {
+  // Aircraft's removed handler reattaches detached wings and landing gear.
+  root.removeFromParent();
+
+  // The hangar and live planes may still use the same cached assets. Cloned
+  // materials (e.g. propeller blur) also share the original material's map.
+  const shared = new Set([
+    hornisseFrameGeometry, hornisseGlassGeometry, ...Object.values(jetExhaustAssets || {}),
+    ...Object.values(_airSkinCache), ...wingScarMaterials,
+    _finFlashMatCache, _sentaiTailMatCache, _propBlurMatCache,
+    _spinnerSpiralMatCache, _sootStreakMatCache
+  ]);
+  for (const cache of [_insigniaMatCache, _tacticalCodeCache, _emblemMatCache,
+    _noseNameMatCache, _sharkmouthMatCache, _checkerMatCache]) {
+    for (const mat of Object.values(cache)) shared.add(mat);
+  }
+  for (const asset of shared) if (asset?.map?.isTexture) shared.add(asset.map);
+
+  const owned = new Set();
+  root.traverse(obj => {
+    if (obj.geometry) owned.add(obj.geometry);
+    if (!obj.material) return;
+    for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+      owned.add(mat);
+      if (mat.map) owned.add(mat.map);
+    }
+  });
+  for (const asset of owned) if (!shared.has(asset)) asset.dispose();
+}
+
 /* Hangar Gunfire Visuals (muzzle flashes + tracers for both gallery cards and 3D viewer) */
 const _hangarFireAssets = {};
 function makeMuzzleFlashTexture() {
@@ -3549,7 +3580,7 @@ function generateAircraftThumbnails() {
       tRenderer.render(tScene, tCam);
       _planeThumbCache[id] = tRenderer.domElement.toDataURL('image/png');
       tScene.remove(fireFx.group);
-      tScene.remove(built.root);
+      disposeAircraftModel(built.root);
     }
 
     tRenderer.dispose();

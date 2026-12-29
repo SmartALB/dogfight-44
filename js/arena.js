@@ -200,7 +200,7 @@ const arenaFlight = (() => {
       s.peers.set(id, peer);
     }
     if (peer.plane) {
-      scene.remove(peer.plane.mesh);
+      disposeAircraftModel(peer.plane.mesh);
       const idx = planes.indexOf(peer.plane);
       if (idx >= 0) planes.splice(idx, 1);
     }
@@ -242,7 +242,7 @@ const arenaFlight = (() => {
     if (peer.plane) {
       notify('left', peer.plane.callsign);
       playerPlane.replaceWingAttacker(peer.plane, null);
-      scene.remove(peer.plane.mesh);
+      disposeAircraftModel(peer.plane.mesh);
       const idx = planes.indexOf(peer.plane);
       if (idx >= 0) planes.splice(idx, 1);
       if (lockedTargetId === peer.plane.id) lockedTargetId = null;
@@ -1011,7 +1011,7 @@ const arenaFlight = (() => {
     for (const p of old.peers.values()) {
       try { p.pc?.close(); } catch { /* ignore */ }
       if (p.plane) {
-        scene.remove(p.plane.mesh);
+        disposeAircraftModel(p.plane.mesh);
         const idx = planes.indexOf(p.plane);
         if (idx >= 0) planes.splice(idx, 1);
       }
@@ -1189,7 +1189,7 @@ const arenaFlight = (() => {
     s.collideCooldown = 0;
     if (typeof specId === 'string' && Object.hasOwn(AIRCRAFT_SPECS, specId) && specId !== playerPlane.spec.id) {
       const { kills } = playerPlane;
-      scene.remove(playerPlane.mesh);
+      disposeAircraftModel(playerPlane.mesh);
       playerPlane = planes[0] = createPlayerAircraft(AIRCRAFT_SPECS[specId]);
       playerPlane.side = s.mode === 'team' ? s.team : playerPlane.spec.side;
       playerPlane.kills = kills;
