@@ -125,25 +125,24 @@ function makePlane(spec, quat = new Quat()) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Issue #27: Normalized bank error in inverted flight & softened auto-level
+// 1. Mouse aim follows cockpit direction in loops, with gentle upright leveling.
 // ---------------------------------------------------------------------------
 inputOpts.controlMode = 'mouseaim';
 inputOpts.cameraMode = 'cockpit';
 
-// Roll aircraft around Z by -3.0 rad -> inverted, right.y = sin(-3.0) ≈ -0.141, up.y = cos(-3.0) ≈ -0.990
-// horizonRoll = atan2(right.y, up.y) = atan2(-0.141, -0.990) ≈ -3.00 rad? Let's test +3.0 rad where raw bankErr wraps!
-// Roll around Z by +3.0 rad -> right = (cos 3, sin 3, 0), up = (-sin 3, cos 3, 0)
-// horizonRoll = atan2(+0.141, -0.990) ≈ +3.00 rad -> -horizonRoll = -3.00 rad.
-// Aim right (clientX = 850 -> NDC = +0.7 -> yawErr > 0.4 -> desiredBank ≈ +1.0).
-// Without normalizeAngleRad: desiredBank - (-horizonRoll) = +1.0 - (-3.0) = +4.0 rad (rolls RIGHT the long way!).
-// With normalizeAngleRad: normalizeAngleRad(+4.0) ≈ -2.28 rad (rolls LEFT the shortest way!).
-canvas.dispatch('mousemove', { clientX: 850, clientY: 300 });
-const invertedPlane = makePlane({ mgAmmo: 1000, cannonAmmo: 200 }, Quat.fromAxisAngle(0, 0, 1, 3.0));
-readPlayerControls(invertedPlane, 0.016);
-assert.ok(
-  invertedPlane.inRoll < -0.5,
-  `Expected shortest-path negative roll when inverted at +3.0 rad aiming right, got ${invertedPlane.inRoll}`
-);
+for (const direction of [-1, 1]) {
+  for (const offset of [90, 110, 350]) { // either side of the fine-aim threshold, then a hard turn
+    canvas.dispatch('mousemove', { clientX: 500 + direction * offset, clientY: 300 });
+    for (const quat of [
+      ...[80, 90, 100, 180, 260, 270, 280, 360].map(deg => Quat.fromAxisAngle(1, 0, 0, deg * Math.PI / 180)),
+      Quat.fromAxisAngle(0, 0, 1, 3), Quat.fromAxisAngle(0, 0, 1, -3)
+    ]) {
+      const plane = makePlane({ mgAmmo: 1000, cannonAmmo: 200 }, quat);
+      readPlayerControls(plane, 0.016);
+      assert.ok(direction * plane.inRoll > 0, `Mouse ${direction * offset}px, attitude ${JSON.stringify(quat)}, roll ${plane.inRoll}`);
+    }
+  }
+}
 
 // Inverted aircraft with centered cursor: auto-leveling must be softened (no snap across ±π)
 canvas.dispatch('mousemove', { clientX: 500, clientY: 300 });
@@ -305,4 +304,4 @@ assert.equal(bf109.fireMG, false);
 assert.equal(bf109.fireCannon, true);
 win.dispatch('mouseup', { button: 2 });
 
-console.log('PASS: mouse-aim inverted bank normalization (#27), blur/mouseleave reset (#28), cannon-only primary fire (#26)');
+console.log('PASS: mouse-aim loop steering and inverted auto-level (#27), blur/mouseleave reset (#28), cannon-only primary fire (#26)');

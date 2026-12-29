@@ -587,9 +587,11 @@ function readPlayerControls(p, dt) {
         // Keep wings steady through loops and steep climbs/dives; allow gentle lateral trim
         aimRoll = Math.max(-0.6, Math.min(0.6, yawErr * 1.4));
       } else if (Math.abs(yawErr) > 0.14) {
-        // Bank toward target so we can pull with elevator (shortest angular path across ±π)
+        // A horizon-relative bank can reverse the stick past vertical. Blend
+        // back to cockpit steering before the horizon flips in a loop.
         const desiredBank = Math.max(-1.35, Math.min(1.35, yawErr * 2.2));
-        const bankErr = normalizeAngleRad(desiredBank - (-horizonRoll));
+        const bankWeight = horizonWeight * Math.max(0, Math.min(1, _up.y / 0.2));
+        const bankErr = desiredBank + horizonRoll * bankWeight;
         const bankScale = 0.35 + 0.65 * horizonWeight;
         aimRoll = Math.max(-1, Math.min(1, bankErr * 1.45 * bankScale));
       } else {

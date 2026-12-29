@@ -4,7 +4,7 @@ on:
   schedule:
     - cron: '17 5 * * *' # Daily at 05:17 UTC
   push:
-    branches: [main]
+    branches: [main, develop]
     paths:
       - 'index.html'
       - 'privacy.html'
@@ -35,13 +35,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-nsite
+  group: deploy-nsite-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   deploy:
     name: Check and synchronize Blossom replicas
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/develop' && github.event_name != 'schedule')
     runs-on: ubuntu-latest
     env:
       BLOSSOM_SERVERS: https://blossom.primal.net,https://nsite.run
@@ -79,9 +79,25 @@ jobs:
             de \
             /tmp/nsite-stage/
 
+      - name: Mark the staged beta with its revision
+        if: github.ref == 'refs/heads/develop'
+        working-directory: /tmp/nsite-stage
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const sha = process.env.GITHUB_SHA.slice(0, 8);
+          if (!/^[0-9a-f]{8}$/.test(sha)) throw Error('Invalid revision');
+          const html = fs.readFileSync('index.html', 'utf8');
+          if (!html.includes('<body>')) throw Error('Missing beta badge anchor');
+          const badge = `<div style="position:fixed;bottom:max(4px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:2147483647;pointer-events:none;background:#101820dc;color:#ffda80;padding:2px 6px;border-radius:4px;font:600 11px monospace">BETA · ${sha}</div>`;
+          fs.writeFileSync('index.html', html.replace('<body>', `<body>\n${badge}`)
+            .replace('<title lang="en">', '<title lang="en">[BETA] ')
+            .replace('</head>', '<meta name="robots" content="noindex">\n</head>'));
+          NODE
+
       - name: Check Blossom replicas without signing
         id: health
-        if: github.event_name == 'schedule' || inputs.maintenance
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.maintenance)
         timeout-minutes: 15
         run: |
           status=0
