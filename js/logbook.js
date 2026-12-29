@@ -193,11 +193,11 @@ function createLogbook(browser, fleet, owner = '') {
   function ranked() {
     return typeof currentRanked === 'function' ? currentRanked() : currentRanked;
   }
-  function sample(plane, dt) {
+  function sample(plane, dt, rankEligible = true) {
     if (!current) return;
     const gained = Math.max(0, plane.kills - previousKills);
     totals.kills += gained;
-    if (gained && ranked()) totals.rankKills += gained;
+    if (gained && rankEligible && ranked()) totals.rankKills += gained;
     current.kills += gained;
     previousKills = plane.kills;
     if (plane.alive && !plane.onGround) {

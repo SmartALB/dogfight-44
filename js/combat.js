@@ -87,7 +87,10 @@ function ballisticFlightTime(dist, speed, drag = 0, maxTime = 2.35) {
 }
 
 function launchRound(owner, pos, vel, isCannon, gravMult, dmg, muzzleSpeed, shotType = isCannon) {
-  if (gameMode === 'flight' && owner === playerPlane && shotType !== null) flight.shot(pos, vel, shotType);
+  if (gameMode === 'flight' && shotType !== null) {
+    if (owner === playerPlane) flight.shot(pos, vel, shotType);
+    else if (owner.localBot) arenaFlight.shot(pos, vel, shotType, owner);
+  }
   const s = owner.spec;
   const refSpeed = muzzleSpeed || (isCannon ? s?.cannonSpeed : s?.mgSpeed) || vel.length();
   const bal = getWeaponBallistics(dmg, refSpeed, isCannon);
@@ -325,7 +328,7 @@ function updateProjectiles(dt) {
       for (let f = 0; f < flakBatteries.length; f++) {
         const fb = flakBatteries[f];
         if (!fb.alive || !canDamageFlak(p.owner, fb)) continue;
-        if (gameMode === 'flight' && !p.owner.isPlayer) continue;
+        if (gameMode === 'flight' && !p.owner.isPlayer && !p.owner.localBot) continue;
         if (distSqPointToSegment(fb.pos, _prevProjPos, p.pos) < 85) {
           damageFlakBattery(fb, projectileImpactDamage(p) * (p.isCannon ? 1.5 : 0.9), p.owner);
           spawnParticle(p.pos, p.isCannon ? 'fire' : 'spark');
@@ -341,7 +344,7 @@ function updateProjectiles(dt) {
         for (let f = 0; f < flakBatteries.length; f++) {
           const fb = flakBatteries[f];
           if (!fb.alive || !canDamageFlak(p.owner, fb)) continue;
-          if (gameMode === 'flight' && !p.owner.isPlayer) continue;
+          if (gameMode === 'flight' && !p.owner.isPlayer && !p.owner.localBot) continue;
           if (fb.basePos.distanceToSquared(p.pos) < 225) { // ~15m splash radius
             damageFlakBattery(fb, p.dmg * 0.75, p.owner);
           }
@@ -360,7 +363,7 @@ function updateProjectiles(dt) {
         if (!canHit) continue;
         if (distSqPointToSegment(tgt.pos, _prevProjPos, p.pos) < hitRadSq) {
           const zone = classifyHitZone(tgt, p.pos);
-          if (gameMode !== 'flight' || tgt.isPlayer) {
+          if (gameMode !== 'flight' || tgt.isPlayer || tgt.localBot) {
             if (gameMode === 'flight') flight.hit(zone, p.owner);
             const hpBefore = tgt.hp;
             tgt.takeDamage(projectileImpactDamage(p), p.owner, p.isCannon, zone, true);
@@ -779,7 +782,7 @@ function updateFlak(dt) {
       for (let j = 0; j < planes.length; j++) {
         const tgt = planes[j];
         if (!tgt.alive) continue;
-        if (gameMode === 'flight' && !tgt.isPlayer) continue;
+        if (gameMode === 'flight' && !tgt.isPlayer && !tgt.localBot) continue;
         if (!canFlakHit(sh.side, tgt)) continue;
         const d = bp.distanceTo(tgt.pos);
         if (d < 48) {
