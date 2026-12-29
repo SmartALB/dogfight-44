@@ -12,7 +12,7 @@ on:
         type: string
         required: false
   push:
-    branches: [main, develop]
+    branches: [main, develop, 'feat/**', 'feature/**', 'fix/**', 'bugfix/**', 'hotfix/**', 'refactor/**', 'ci/**']
   pull_request:
     branches: [main, develop]
 
@@ -24,8 +24,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    name: Select CI suite
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      suite: ${{ steps.select.outputs.suite }}
+    steps:
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          suite=full
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != main && "$GITHUB_REF_NAME" != develop ]]; then
+            suite=quick
+            # Only suppress push tests if a PR to a covered base tests this exact revision.
+            if matches=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" \
+              -f state=open -f "head=$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME" \
+              --jq '.[] | select(.base.ref == "main" or .base.ref == "develop") | .head.sha'); then
+              if grep -Fxq "$GITHUB_SHA" <<< "$matches"; then suite=skip; fi
+            else
+              echo "::warning::Could not check open PRs; running quick tests."
+            fi
+          fi
+          echo "suite=$suite" >> "$GITHUB_OUTPUT"
+
   check:
-    name: Syntax, Assets & Fast-Miner Check
+    needs: plan
+    if: needs.plan.outputs.suite != 'skip'
+    name: ${{ needs.plan.outputs.suite != 'full' && 'Quick - ' || '' }}Syntax, Assets & Fast-Miner Check
     runs-on: ubuntu-latest
 
     steps:
@@ -46,7 +74,9 @@ jobs:
         run: bash tools/check.sh
 
   hangar-smoke:
-    name: Hangar Browser Smoke Test
+    needs: plan
+    if: needs.plan.outputs.suite != 'skip'
+    name: ${{ needs.plan.outputs.suite != 'full' && 'Quick - ' || '' }}Hangar Browser Smoke Test
     runs-on: ubuntu-latest
 
     steps:
@@ -65,7 +95,9 @@ jobs:
           CHROMIUM="$CHROME" node tests/hangar.cjs
 
   combat-scenarios:
-    name: Combat & Edge-Case Browser Tests
+    needs: plan
+    if: needs.plan.outputs.suite != 'skip'
+    name: ${{ needs.plan.outputs.suite != 'full' && 'Quick - ' || '' }}Combat & Edge-Case Browser Tests
     runs-on: ubuntu-latest
 
     steps:
@@ -84,6 +116,8 @@ jobs:
           CHROMIUM="$CHROME" node tests/combat-scenarios.cjs
 
   ffa-soak:
+    needs: plan
+    if: needs.plan.outputs.suite == 'full'
     strategy:
       fail-fast: false
       matrix:
