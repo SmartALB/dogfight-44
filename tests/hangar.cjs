@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
+const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
 
 (async () => {
   const tmpRoot = process.env.TEST_TMPDIR || os.tmpdir();
@@ -15,9 +16,7 @@ const { pathToFileURL } = require('node:url');
     '--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check',
     ...(process.env.CI ? ['--no-sandbox'] : []),
-    ...(process.env.CI || process.argv.includes('--software')
-      ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
-      : ['--enable-gpu', '--disable-software-rasterizer']),
+    ...flags,
     'about:blank'
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
   let socket, server, relay;
@@ -110,9 +109,10 @@ const { pathToFileURL } = require('node:url');
     await send('Page.navigate', { url: flightTest ? 'http://127.0.0.1:8045/' : pathToFileURL(path.resolve(__dirname, '../index.html')).href });
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
+    const shots = process.argv.find(arg => arg.startsWith('--shots='));
+    await logRenderer(evaluate, !software || (dataTest && !shots));
     // Roster transport is covered with isolated relays in tests/squadrons.cjs.
     await evaluate('squadrons.refresh = async () => 0; void 0');
-    const shots = process.argv.find(arg => arg.startsWith('--shots='));
     if (shots) {
       const size = Number(shots.split('=')[1]);
       assert.ok(dataTest && [4, 6].includes(size), 'Use --nostr-data --shots=4 or --shots=6');
@@ -136,12 +136,6 @@ const { pathToFileURL } = require('node:url');
       return;
     }
     if (dataTest) {
-      const gpu = await evaluate(`(() => {
-        const gl = document.createElement('canvas').getContext('webgl2');
-        return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
-      })()`);
-      assert.doesNotMatch(gpu, /swiftshader|llvmpipe|software/i);
-      console.log(gpu);
       await evaluate(`(async () => {
         const id = name => document.getElementById(name);
         id('pilot-open').click();

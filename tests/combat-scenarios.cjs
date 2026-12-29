@@ -10,6 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
+const { flags, logRenderer } = require('./chromium-renderer.cjs')();
 
 (async () => {
   const tmpRoot = process.env.TEST_TMPDIR || os.tmpdir();
@@ -18,9 +19,7 @@ const { pathToFileURL } = require('node:url');
     '--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check',
     ...(process.env.CI ? ['--no-sandbox'] : []),
-    ...(process.env.CI || process.argv.includes('--software')
-      ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
-      : ['--enable-gpu', '--disable-software-rasterizer']),
+    ...flags,
     'about:blank'
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
 
@@ -102,6 +101,7 @@ const { pathToFileURL } = require('node:url');
     await loaded;
     await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
     assert.deepEqual(exceptions, [], 'initial runtime errors');
+    await logRenderer(evaluate);
 
     // Real browser capture: each transition runs with a fresh user gesture.
     const captureStep = async (action, expected) => {

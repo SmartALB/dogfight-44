@@ -18,8 +18,7 @@ const seedArg = process.argv.find(a => a.startsWith('--seed='));
 const seed = seedArg ? Number(seedArg.slice(7)) : randomBytes(4).readUInt32LE();
 assert.ok(Number.isInteger(durationSec) && durationSec >= 5 && durationSec <= 3600, 'Invalid --seconds');
 assert.ok(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff, 'Invalid --seed');
-assert.ok(!(process.argv.includes('--gpu') && process.argv.includes('--software')), 'Select only one renderer');
-const software = !process.argv.includes('--gpu');
+const { flags, software, logRenderer } = require('./chromium-renderer.cjs')({ defaultSoftware: true });
 const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'], {
   cwd: __dirname, encoding: 'utf8'
 }).stdout?.trim() || 'unknown';
@@ -37,10 +36,7 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
     '--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check',
     ...(process.env.CI ? ['--no-sandbox'] : []),
-    ...(software
-      ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
-      : ['--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan',
-         '--use-cmd-decoder=passthrough', '--disable-software-rasterizer']),
+    ...flags,
     '--enable-precise-memory-info', 'about:blank'
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
 
@@ -133,12 +129,7 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
     await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
     assert.deepEqual(exceptions, [], 'initial FFA runtime errors');
 
-    report.renderer = await evaluate(`(() => {
-      const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
-      return gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-    })()`);
-    console.log('Renderer:', report.renderer);
-    if (!software) assert.doesNotMatch(report.renderer, /swiftshader|llvmpipe|softpipe|software/i);
+    report.renderer = await logRenderer(evaluate);
     const summary = await evaluate(`new Promise((resolve, reject) => {
       const durationMs = ${durationSec * 1000};
       const roster = ['spitfire', 'bf109', 'meteor', 'p51', 'n1k1', 'p38', 'fw190'];

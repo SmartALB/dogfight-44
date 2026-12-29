@@ -41,8 +41,10 @@ node tests/hangar.cjs
 
 Set `CHROMIUM` to override `/usr/bin/chromium`, `TEST_TMPDIR` to choose a temporary
 directory, and `SCREENSHOT` to a `.png` path for desktop and mobile captures.
-If hardware WebGL is unavailable, append `--software` to the hangar or combat
-command to use CI's SwiftShader renderer without disabling the local sandbox.
+Hangar and combat use hardware locally. On Linux without `DISPLAY` they select
+Vulkan; otherwise Chromium chooses the backend. CI and the FFA soak default to
+SwiftShader. All three print the game's WebGL renderer and accept `--gpu`
+(forces Vulkan on Linux) or `--software` (SwiftShader, local sandbox unchanged).
 
 The hangar test also checks three seeded touch intercepts and the terrain mesh.
 `tests/terrain.cjs` compares two fixed views (243 m and 1,400 m) against coarse
