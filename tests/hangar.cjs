@@ -110,9 +110,18 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
     await loaded;
     assert.deepEqual(exceptions, [], 'initial runtime errors');
     const shots = process.argv.find(arg => arg.startsWith('--shots='));
-    await logRenderer(evaluate, !software || (dataTest && !shots));
+    const bots = process.argv.includes('--bots');
+    await logRenderer(evaluate, !software || (dataTest && !shots && !bots));
     // Roster transport is covered with isolated relays in tests/squadrons.cjs.
     await evaluate('squadrons.refresh = async () => 0; void 0');
+    if (bots) {
+      assert.ok(flightTest, 'Use --flight --bots or --nostr-data --bots');
+      const run = require('./arena-bots.cjs');
+      await evaluate(`(${run.toString()})(${relay?.address().port || 0})`);
+      assert.deepEqual(exceptions, []);
+      console.log('PASS: arena bots, motion, combat, respawn and slot replacement', dataTest ? 'Nostr' : 'WebRTC');
+      return;
+    }
     if (shots) {
       const size = Number(shots.split('=')[1]);
       assert.ok(dataTest && [4, 6].includes(size), 'Use --nostr-data --shots=4 or --shots=6');
