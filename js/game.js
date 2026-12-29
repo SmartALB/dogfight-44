@@ -1529,9 +1529,9 @@ function applyLanguage(lang) {
   flightGraphics.refresh();
   // The itch.io build runs on a separate host without the history pages.
   document.getElementById('privacy-link').href = './privacy.html#' + currentLang;
-  const localHost = /^(localhost|127\.0\.0\.1|192\.168\.|10\.|100\.)/.test(location.hostname) || location.protocol === 'file:';
+  const itchHost = /(^|\.)itch\.(io|zone)$/i.test(location.hostname);
   document.getElementById('heritage-link').href =
-    `${localHost ? './' : 'https://smartalb.github.io/dogfight-44/'}${currentLang === 'de' ? 'de/' : ''}air-attack/`;
+    `${itchHost ? 'https://smartalb.github.io/dogfight-44/' : './'}${currentLang === 'de' ? 'de/' : ''}air-attack/index.html`;
   pilotID.render();
   document.getElementById('opt-llm-model').setAttribute('aria-label', tr.hangar.model);
   document.getElementById('plane-prev').setAttribute('aria-label', tr.hangar.previous);
