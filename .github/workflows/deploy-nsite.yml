@@ -21,6 +21,7 @@ on:
       - 'air-attack/**'
       - 'de/**'
       - '.github/workflows/deploy-nsite.yml'
+      - 'tools/deploy-nsite.sh'
   workflow_dispatch:
 
 permissions:
@@ -76,41 +77,8 @@ jobs:
           chmod +x /tmp/nsyte
           /tmp/nsyte --version
 
-      - name: Deploy to nsite
+      - name: Synchronize and verify Blossom replicas
+        timeout-minutes: 30
         env:
           NSITE_SECKEY: ${{ secrets.NSITE_SECKEY }}
-        run: |
-          if [ -z "$NSITE_SECKEY" ]; then
-            echo "::error::Secret NSITE_SECKEY is not configured in GitHub repository settings."
-            exit 1
-          fi
-          cd /tmp/nsite-stage
-          /tmp/nsyte deploy . \
-            --no-config \
-            --non-interactive \
-            --skip-secrets-scan \
-            --servers "$BLOSSOM_SERVERS" \
-            --sync \
-            --relays wss://nos.lol,wss://relay.primal.net \
-            --sec "$NSITE_SECKEY"
-
-      - name: Verify replicated Blossom content
-        timeout-minutes: 10
-        working-directory: /tmp/nsite-stage
-        run: |
-          set -euo pipefail
-          for file in air-attack/index.html de/air-attack/index.html air-attack/{history.css,directory.js} screenshots/duel-telemetry.webp; do
-            test -s "$file" || { echo "::error::Missing $file"; exit 1; }
-          done
-          IFS=, read -ra servers <<< "$BLOSSOM_SERVERS"
-          for server in "${servers[@]}"; do
-            echo "Checking $server"
-            find . -type f -print0 | xargs -0 sha256sum | sort -u -k1,1 |
-              xargs -d '\n' -P 4 -n 1 bash -c '
-                set -eo pipefail
-                hash=${2%% *}
-                curl -fsSL --max-time 30 --retry 2 --retry-all-errors "$1/$hash" |
-                  sha256sum --check --status <(echo "$hash  -") ||
-                  { echo "::error::Failed verification on $1: ${2#*  }"; exit 1; }
-              ' verify "$server"
-          done
+        run: bash tools/deploy-nsite.sh /tmp/nsite-stage /tmp/nsyte
