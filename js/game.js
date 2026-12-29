@@ -555,7 +555,10 @@ async function startArena() {
   paused = false;
   gameActive = true;
   requestMouseCapture();
-  if (gameMode !== 'flight') logbook.begin(playerPlane, { ranked: isRankedSortie() });
+  if (gameMode !== 'flight') {
+    resetSoloClock();
+    logbook.begin(playerPlane, { ranked: isRankedSortie() });
+  }
   updateCameraVisibility();
   updateMouseJoyVisibility();
 }
@@ -563,6 +566,7 @@ async function startArena() {
 function togglePause() {
   if (!gameActive) return;
   paused = !paused;
+  if (!paused && gameMode !== 'flight') resetSoloClock();
   if (typeof arenaRadio !== 'undefined' && arenaRadio) arenaRadio.close();
   mouseDownL = false; mouseDownR = false;
   resetTouchInputs();
@@ -606,6 +610,7 @@ function respawnPlayer() {
     selectedSpecId = playerPlane.spec.id;
     updateScoreUI();
   } else spawnPlaneInArena(playerPlane);
+  if (gameMode !== 'flight') resetSoloClock();
   logbook.begin(playerPlane, { ranked: isRankedSortie });
   syncRespawnPlanePicker(false);
   blackoutLevel = 0;

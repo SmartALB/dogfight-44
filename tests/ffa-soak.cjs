@@ -13,6 +13,7 @@ const { randomBytes } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 
 const massBattle = process.argv.includes('--mass-battle');
+const unlimited = process.argv.includes('--unlimited-ammo');
 const pilots = massBattle ? 40 : 12;
 const secArg = process.argv.find(a => a.startsWith('--seconds='));
 const durationSec = secArg ? Number(secArg.slice(10)) : (massBattle ? 120 : 300);
@@ -30,7 +31,7 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
   const tmpRoot = process.env.TEST_TMPDIR || os.tmpdir();
   const artifacts = process.env.FFA_ARTIFACT_DIR || fs.mkdtempSync(path.join(tmpRoot, 'ffa-report-'));
   fs.mkdirSync(artifacts, { recursive: true });
-  const report = { commit, seed, durationSec, pilots, mode: software ? 'software' : 'gpu', exceptions: [], consoleErrors: [] };
+  const report = { commit, seed, durationSec, pilots, unlimited, mode: software ? 'software' : 'gpu', exceptions: [], consoleErrors: [] };
   const save = () => fs.writeFileSync(path.join(artifacts, 'report.json'), JSON.stringify(report, null, 2));
   console.log(`FFA: ${commit}, ${pilots} pilots, --seconds=${durationSec} --seed=${seed}, artifacts: ${artifacts}`);
   save();
@@ -136,6 +137,25 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
     const summary = await evaluate(`new Promise((resolve, reject) => {
       const durationMs = ${durationSec * 1000};
       const pilots = ${pilots};
+      const unlimited = ${unlimited};
+      const battles = [];
+      let rounds, simulated = 0;
+      const step = stepSolo;
+      stepSolo = function (dt) {
+        simulated += dt;
+        return step(dt);
+      };
+      const ammo = p => [p.mgAmmo, p.cannonAmmo, p.rearAmmo ?? 0];
+      function recordBattle() {
+        const pilots = planes.map(p => {
+          const row = rounds.get(p);
+          const remaining = ammo(p);
+          if (unlimited && remaining.some((n, i) => n !== row.start[i]))
+            throw Error('Unlimited ammunition depleted: ' + p.id);
+          return { ...row, remaining };
+        });
+        battles.push({ endSimSec: +simulated.toFixed(2), pilots });
+      }
       const shooters = new Set();
       let peakShooters = 0, peakDrawCalls = 0, peakTriangles = 0;
       function checkFormation() {
@@ -143,6 +163,10 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
             new Set(planes.map(p => p.id)).size !== pilots || !planes.every(p => p.alive))
           throw Error('Expected live FFA with ' + pilots + ' distinct pilots');
         shooters.clear();
+        if (inputOpts.infiniteAmmo !== unlimited) throw Error('Wrong ammunition mode');
+        rounds = new Map(planes.map(p => [p, {
+          id: p.id, aircraft: p.spec.id, player: p.isPlayer, start: ammo(p), fired: [0, 0, 0]
+        }]));
       }
       const roster = ['spitfire', 'bf109', 'meteor', 'p51', 'n1k1', 'p38', 'fw190'];
       let rosterIdx = 0;
@@ -180,6 +204,8 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
       // Count actual projectile events across aircraft changes, not key presses.
       const fire = fireProjectile, damage = Aircraft.prototype.takeDamage, kill = Aircraft.prototype.kill;
       fireProjectile = function (owner, cannon, ...rest) {
+        // Ammo units, not tracer meshes: some aircraft use multiple muzzle offsets.
+        if (rounds.has(owner)) rounds.get(owner).fired[cannon ? 1 : 0] += rest[0];
         const before = projectiles.length;
         const result = fire(owner, cannon, ...rest);
         const added = projectiles.length - before;
@@ -190,6 +216,11 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
           peakShooters = Math.max(peakShooters, shooters.size);
         }
         return result;
+      };
+      const launch = launchRound;
+      launchRound = function (owner, ...args) {
+        if (args[6] === 'rear') rounds.get(owner).fired[2]++;
+        return launch(owner, ...args);
       };
       Aircraft.prototype.takeDamage = function (amount, attacker, cannon, zone, weapon) {
         if (this.alive && weapon && attacker?.isPlayer && !this.isPlayer) stats.hits++;
@@ -212,6 +243,7 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
       modeSel.value = 'ffa';
       modeSel.dispatchEvent(new Event('change'));
       document.getElementById('opt-bots').value = String(pilots / 2);
+      document.getElementById('opt-inf-ammo').checked = unlimited;
       document.getElementById('opt-runway-start').checked = false;
       document.getElementById('opt-control').value = 'keyboard';
       document.getElementById('opt-control').dispatchEvent(new Event('change'));
@@ -236,7 +268,10 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
         const elapsedSec = (performance.now() - stats.startedAt) / 1000;
         const slowest = frameTimes.sort((a,b) => b-a).slice(0, Math.ceil(frameTimes.length / 100));
         const shots = stats.mg + stats.cannon;
+        recordBattle();
         resolve({
+          simulatedSec: +simulated.toFixed(2),
+          battles,
           elapsedSec: +elapsedSec.toFixed(1),
           frames: stats.frames,
           samples,
@@ -396,6 +431,7 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
               const expected = roster[rosterIdx];
               selectedSpecId = expected;
               // FFA starts a new battle; respawnPlayer alone reuses the old model.
+              recordBattle();
               document.getElementById('btn-respawn').click();
               checkFormation();
               if (!playerPlane.alive || playerPlane.spec.id !== expected)
@@ -423,6 +459,9 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
     assert.deepEqual(summary.errors, [], 'window errors / unhandled rejections during FFA soak');
     assert.ok(summary.frames >= durationSec * 2, `too few frames rendered (${summary.frames} in ${summary.elapsedSec}s)`);
     if (massBattle) {
+      assert.ok(summary.battles.every(b => b.pilots.length === pilots), 'missing pilot telemetry');
+      assert.ok(summary.battles.some(b => b.pilots.some(p => p.fired.some(n => n > 0) &&
+        (unlimited || p.remaining.some((n, i) => n < p.start[i])))), 'no ammunition activity');
       assert.ok(summary.peakShooters >= 10, 'fewer than ten AI pilots fired in any single battle');
       assert.ok(summary.totalKillsAll > 0, 'no combat kills in mass battle');
       assert.ok(summary.peakTriangles > 0 && summary.peakDrawCalls > 0, 'empty renderer statistics');

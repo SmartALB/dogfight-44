@@ -54,6 +54,7 @@ updating the reference masks. Do not regenerate them automatically.
 ```bash
 node tests/combat-scenarios.cjs   # Fleet, runway traffic, radar, impacts and FFA restarts
 node tests/flight-telemetry.cjs   # Offline client/server snapshot and report checks
+node tests/frame-rate.cjs         # Synthetic display timing, no GPU required
 node tests/hangar.cjs --flight --telemetry  # Optional WebRTC test on 127.0.0.1:8045
 node tests/ffa-soak.cjs --seconds=900
 ```
@@ -69,12 +70,21 @@ node tests/ffa-soak.cjs --software              # SwiftShader as in CI
 node tests/ffa-soak.cjs --gpu                   # local hardware benchmark
 node tests/ffa-soak.cjs --software --seed=12345 # replay a random stream
 node tests/ffa-soak.cjs --mass-battle --gpu --seed=441944
+node tests/ffa-soak.cjs --mass-battle --gpu --seed=441944 --unlimited-ammo
 ```
 
-CI runs `--mass-battle` in parallel with the regular FFA soak on SwiftShader.
-It uses seed `441944` unless a manual seed is supplied for both runs.
-`long_soak` extends only the regular 12-pilot run. The mass battle report
-is uploaded separately as `mass-battle-report-<attempt>`.
+CI runs two `--mass-battle` jobs alongside the regular FFA soak on SwiftShader,
+with limited and unlimited ammunition. Both use seed `441944` unless a manual
+seed is supplied for all runs. `long_soak` extends only the regular 12-pilot run.
+Artifacts: `mass-battle-report-<attempt>` and `mass-battle-unlimited-report-<attempt>`.
+In `report.json`, `summary.simulatedSec` counts active solo physics time;
+`summary.battles[].pilots[]` records `start`, `fired` and `remaining` ammo
+in the order [MG, cannon, rear gun]. These count ammunition units, not tracer meshes.
+
+`tests/frame-rate.cjs` drives the solo loop at synthetic 15/30/60/120 FPS for
+ten seconds per aircraft and ammo mode. It compares flight state, ammunition,
+engine-fire damage and AI tick counts against 60 FPS. Catch-up is capped at
+250 ms per frame. This tests simulation timing, not GPU performance.
 
 `--mass-battle` runs a 40-pilot FFA for 120 seconds by default
 (`--seconds=60` minimum). Each new battle must start with 40 distinct live

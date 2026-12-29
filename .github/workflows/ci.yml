@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       seed:
-        description: Optional seed for both FFA runs (unsigned 32-bit integer)
+        description: Optional seed for all FFA runs (unsigned 32-bit integer)
         type: string
         required: false
   push:
@@ -92,10 +92,17 @@ jobs:
             seconds: ${{ inputs.long_soak && 900 || 300 }}
             artifact: ffa-report
             mass: false
-          - name: Mass Battle (40 pilots, 2 min)
+            unlimited: false
+          - name: Mass Battle (40 pilots, 2 min, limited ammo)
             seconds: 120
             artifact: mass-battle-report
             mass: true
+            unlimited: false
+          - name: Mass Battle (40 pilots, 2 min, unlimited ammo)
+            seconds: 120
+            artifact: mass-battle-unlimited-report
+            mass: true
+            unlimited: true
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.long_soak && 20 || 10 }}
@@ -114,12 +121,14 @@ jobs:
           SOAK_SECONDS: ${{ matrix.seconds }}
           FFA_SEED: ${{ inputs.seed || (matrix.mass && '441944') || '' }}
           MASS_BATTLE: ${{ matrix.mass }}
+          UNLIMITED_AMMO: ${{ matrix.unlimited }}
           FFA_ARTIFACT_DIR: ${{ runner.temp }}/ffa-report
         run: |
           CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           echo "Using browser: $CHROME"
           args=(--software --seconds="$SOAK_SECONDS")
           if [[ "$MASS_BATTLE" == true ]]; then args+=(--mass-battle); fi
+          if [[ "$UNLIMITED_AMMO" == true ]]; then args+=(--unlimited-ammo); fi
           if [[ -n "$FFA_SEED" ]]; then args+=("--seed=$FFA_SEED"); fi
           CHROMIUM="$CHROME" node tests/ffa-soak.cjs "${args[@]}"
 

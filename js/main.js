@@ -54,11 +54,51 @@ function cockpitViewRotation(plane, yaw, pitch, now, out) {
   }
 }
 
+// Match the multiplayer physics cadence. Bound catch-up after a suspended tab
+// to 15 ticks; never catch up time spent in the hangar or on pause.
+const soloStep = 1 / 60;
+let soloCredit = 0;
+function resetSoloClock() {
+  soloCredit = 0;
+  lastTime = performance.now();
+}
+
+function advanceSolo(elapsed) {
+  soloCredit += Math.min(elapsed, 0.25);
+  while (soloCredit + 1e-9 >= soloStep && gameActive && !paused && playerPlane.alive) {
+    soloCredit -= soloStep;
+    stepSolo(soloStep);
+  }
+}
+
+function stepSolo(dt) {
+  readPlayerControls(playerPlane, dt);
+  playerPlane.stepPhysics(dt);
+  logbook.sample(playerPlane, dt);
+  for (let i = 1; i < planes.length; i++) {
+    const p = planes[i];
+    if (p.dyingMode) p.stepDying(dt);
+    else {
+      const flying = p.alive;
+      updateAI(p, dt); // also handles respawn timers
+      if (flying) p.stepPhysics(dt);
+    }
+  }
+  checkAircraftCollisions();
+  for (const p of planes) {
+    if (p.spec.rearGun && p.alive) updateRearGunner(p, dt);
+  }
+  updateProjectiles(dt);
+  updateParticles(dt);
+  updateFlak(dt);
+}
+
 function animate(now) {
   requestAnimationFrame(animate);
   const elapsed = Math.max(0, (now - lastTime) / 1000);
   const dt = Math.min(0.05, elapsed);
-  lastTime = now;
+  // A launch/resume handler may run after this frame's rAF timestamp.
+  lastTime = Math.max(lastTime, now);
 
   pollGamepadGlobal();
   const testFlight = gameMode === 'flight';
@@ -66,6 +106,7 @@ function animate(now) {
     logbook.begin(playerPlane, { ranked: isRankedSortie });
   }
   if (testFlight) flight.tick(now, elapsed);
+  if (testFlight || !gameActive || paused || !playerPlane?.alive) soloCredit = 0;
 
   if (gameActive && paused) {
     sound.updateFlight(0, 0, 0, false);
@@ -74,11 +115,16 @@ function animate(now) {
   }
 
   if (gameActive && playerPlane && playerPlane.alive) {
-    if (!testFlight) {
-      readPlayerControls(playerPlane, dt);
-      playerPlane.stepPhysics(dt);
+    if (testFlight) {
+      if (flight.ready) logbook.sample(playerPlane, Math.min(elapsed, 0.25));
+      for (let i = 1; i < planes.length; i++) {
+        if (planes[i].dyingMode) planes[i].stepDying(dt);
+      }
+      updateParticles(dt);
+      updateFlak(dt);
+    } else {
+      advanceSolo(elapsed);
     }
-    if (!testFlight || flight.ready) logbook.sample(playerPlane, testFlight ? Math.min(elapsed, 0.25) : dt);
 
     // Animate 3D cockpit stick, throttle quadrant, flaps lever & instruments
     if (playerPlane.cockpit && !clearTouchView()) {
@@ -93,37 +139,17 @@ function animate(now) {
       updateCockpitInstruments(playerPlane.cockpit, playerPlane);
     }
 
-    // Animate wrecks on every client, but never run AI for a network peer.
-    for (let i = 1; i < planes.length; i++) {
-      const p = planes[i];
-      if (p.dyingMode) p.stepDying(dt);
-      else if (!testFlight) {
-        const flying = p.alive;
-        updateAI(p, dt); // also handles respawn timers
-        if (flying) p.stepPhysics(dt);
-      }
-    }
-
-    if (!testFlight) {
-      checkAircraftCollisions();
-      for (const p of planes) {
-        if (p.spec.rearGun && p.alive) updateRearGunner(p, dt);
-      }
-    }
-    if (!testFlight) updateProjectiles(dt);
-    updateParticles(dt);
-
-    // Rotate airfield radar dishes, animate hilltop flags & update active airfield AA Flak batteries
+    // Visual effects run once per rendered frame.
     for (const dish of radarDishes) dish.rotation.y += dt * 1.4;
     updateEasterEggFlags(now * 0.001);
-    updateFlak(dt);
 
     // Camera placement (Cockpit vs Chase) + Buffet shake
     const shake = (playerPlane.stallAmount > 0.35 ? playerPlane.stallAmount * 0.045 : 0)
                 + (playerPlane.fireMG || playerPlane.fireCannon ? 0.012 : 0)
                 + (playerPlane.speed > playerPlane.spec.maxSpeed * 1.1 ? 0.025 : 0);
-    const sx = (Math.random() - 0.5) * shake;
-    const sy = (Math.random() - 0.5) * shake;
+    // Don't consume gameplay randomness at the display refresh rate.
+    const sx = Math.sin(now * 0.137) * 0.5 * shake;
+    const sy = Math.sin(now * 0.173) * 0.5 * shake;
 
     if (inputOpts.cameraMode === 'cockpit') {
       resetChaseLook(true);
