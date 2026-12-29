@@ -55,6 +55,17 @@ const ASSETS = [
   './js/main.js'
 ];
 
+// The itch.io archive does not include the Air Attack pages or their assets.
+if (!/(^|\.)itch\.(io|zone)$/i.test(self.location.hostname)) {
+  ASSETS.push(
+    './air-attack/index.html',
+    './de/air-attack/index.html',
+    './air-attack/history.css',
+    './air-attack/directory.js',
+    './screenshots/duel-telemetry.webp'
+  );
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
