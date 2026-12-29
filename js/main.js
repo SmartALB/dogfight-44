@@ -258,7 +258,9 @@ function animate(now) {
     turnLookYaw = 0; turnLookPitch = 0; headSinkY = 0;
     camera.up.set(0, 1, 0);
     menuOrbitAngle += dt * 0.12;
-    if (playerPlane && !playerPlane.alive) {
+    // The hangar retains the last aircraft, but must not simulate its wreck
+    // or resolve outstanding shots after the results screen closes.
+    if (playerPlane && !playerPlane.alive && document.getElementById('death-overlay').style.display === 'flex') {
       if (playerPlane.dyingMode) playerPlane.stepDying(dt);
       camera.position.set(
         playerPlane.pos.x + Math.cos(menuOrbitAngle * 3) * 45,

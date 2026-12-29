@@ -130,6 +130,18 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
     await captureStep('togglePause();', true);
     await captureStep('showDeathScreen("test");', false);
     await captureStep('await startArena();', true);
+    await captureStep(`
+      playerPlane.alive = false;
+      playerPlane.dyingMode = 'spin';
+      window.wreckTicks = 0;
+      playerPlane.stepDying = () => window.wreckTicks++;
+      showDeathScreen('test');
+    `, false);
+    const nextFrames = () => evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(window.wreckTicks))))');
+    assert.ok(await nextFrames() > 0, 'Crash scene runs on the results screen');
+    const onReturn = await evaluate('openHangar(); window.wreckTicks');
+    assert.equal(await nextFrames(), onReturn, 'No delayed crash in the hangar');
+    await captureStep('await startArena();', true);
     await captureStep('openHangar();', false);
     assert.equal(await evaluate(`(() => {
       document.getElementById('opt-pointer-lock').click();

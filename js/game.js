@@ -642,6 +642,8 @@ function openHangar() {
   paused = false;
   resetTouchInputs();
   sound.updateFlight(0, 0, 0, false);
+  sound.wilhelm?.pause();
+  sound.tireScreech?.pause();
   document.getElementById('death-overlay').style.display = 'none';
   document.getElementById('pause-overlay').style.display = 'none';
   document.getElementById('hud').style.display = 'none';
