@@ -12,11 +12,14 @@ const { spawn, spawnSync } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 
+const massBattle = process.argv.includes('--mass-battle');
+const pilots = massBattle ? 40 : 12;
 const secArg = process.argv.find(a => a.startsWith('--seconds='));
-const durationSec = secArg ? Number(secArg.slice(10)) : 300;
+const durationSec = secArg ? Number(secArg.slice(10)) : (massBattle ? 120 : 300);
 const seedArg = process.argv.find(a => a.startsWith('--seed='));
 const seed = seedArg ? Number(seedArg.slice(7)) : randomBytes(4).readUInt32LE();
 assert.ok(Number.isInteger(durationSec) && durationSec >= 5 && durationSec <= 3600, 'Invalid --seconds');
+assert.ok(!massBattle || durationSec >= 60, 'Mass battle needs at least 60 seconds');
 assert.ok(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff, 'Invalid --seed');
 const { flags, software, logRenderer } = require('./chromium-renderer.cjs')({ defaultSoftware: true });
 const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'], {
@@ -27,9 +30,9 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
   const tmpRoot = process.env.TEST_TMPDIR || os.tmpdir();
   const artifacts = process.env.FFA_ARTIFACT_DIR || fs.mkdtempSync(path.join(tmpRoot, 'ffa-report-'));
   fs.mkdirSync(artifacts, { recursive: true });
-  const report = { commit, seed, durationSec, mode: software ? 'software' : 'gpu', exceptions: [], consoleErrors: [] };
+  const report = { commit, seed, durationSec, pilots, mode: software ? 'software' : 'gpu', exceptions: [], consoleErrors: [] };
   const save = () => fs.writeFileSync(path.join(artifacts, 'report.json'), JSON.stringify(report, null, 2));
-  console.log(`FFA: ${commit}, --seconds=${durationSec} --seed=${seed}, artifacts: ${artifacts}`);
+  console.log(`FFA: ${commit}, ${pilots} pilots, --seconds=${durationSec} --seed=${seed}, artifacts: ${artifacts}`);
   save();
   const profile = fs.mkdtempSync(path.join(tmpRoot, 'dogfight-ffa-soak-'));
   const browser = spawn(process.env.CHROMIUM || '/usr/bin/chromium', [
@@ -132,6 +135,15 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
     report.renderer = await logRenderer(evaluate);
     const summary = await evaluate(`new Promise((resolve, reject) => {
       const durationMs = ${durationSec * 1000};
+      const pilots = ${pilots};
+      const shooters = new Set();
+      let peakShooters = 0, peakDrawCalls = 0, peakTriangles = 0;
+      function checkFormation() {
+        if (!gameActive || gameMode !== 'ffa' || planes.length !== pilots ||
+            new Set(planes.map(p => p.id)).size !== pilots || !planes.every(p => p.alive))
+          throw Error('Expected live FFA with ' + pilots + ' distinct pilots');
+        shooters.clear();
+      }
       const roster = ['spitfire', 'bf109', 'meteor', 'p51', 'n1k1', 'p38', 'fw190'];
       let rosterIdx = 0;
       const phases = ['normal', 'pursuit', 'low-flight', 'camera', 'weapons'];
@@ -172,7 +184,11 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
         const result = fire(owner, cannon, ...rest);
         const added = projectiles.length - before;
         if (owner.isPlayer) stats[cannon ? 'cannon' : 'mg'] += added;
-        else if (!owner.isFlak) stats.enemyShots += added;
+        else if (!owner.isFlak && added > 0) {
+          stats.enemyShots += added;
+          shooters.add(owner.id);
+          peakShooters = Math.max(peakShooters, shooters.size);
+        }
         return result;
       };
       Aircraft.prototype.takeDamage = function (amount, attacker, cannon, zone, weapon) {
@@ -190,19 +206,19 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
         return kill.apply(this, arguments);
       };
 
-      // Configure Solo -> Free-for-All (FFA) with 12 pilots
+      // The hangar lists pilot counts as team sizes, even in FFA.
       document.getElementById('mode-tab-solo').click();
       const modeSel = document.getElementById('opt-mode');
       modeSel.value = 'ffa';
       modeSel.dispatchEvent(new Event('change'));
-      document.getElementById('opt-bots').value = '6';
+      document.getElementById('opt-bots').value = String(pilots / 2);
       document.getElementById('opt-runway-start').checked = false;
       document.getElementById('opt-control').value = 'keyboard';
       document.getElementById('opt-control').dispatchEvent(new Event('change'));
       if (typeof llmPilot !== 'undefined') llmPilot.enabled = false;
       selectedSpecId = roster[0];
       document.getElementById('btn-launch').click();
-      if (!gameActive || gameMode !== 'ffa' || planes.length !== 12) throw Error('Expected live 12-plane FFA');
+      checkFormation();
       stats.startedAt = performance.now();
 
       const finiteVec = v => Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
@@ -244,6 +260,7 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
           maxTempC: +stats.maxTempC.toFixed(1),
           maxProjectiles: stats.maxProjectiles,
           maxParticles: stats.maxParticles,
+          peakShooters, peakDrawCalls, peakTriangles,
           sawFire: stats.sawFire,
           sawStall: stats.sawStall,
           errors: stats.errors
@@ -259,6 +276,8 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
           const phase = phases[Math.floor(elapsedMs / 60000) % phases.length];
           if (stats.errors.length) throw Error(stats.errors[0]);
           if (renderer.getContext().isContextLost()) throw Error('WebGL context lost');
+          peakDrawCalls = Math.max(peakDrawCalls, renderer.info.render.calls);
+          peakTriangles = Math.max(peakTriangles, renderer.info.render.triangles);
           if (elapsedMs - lastTrace >= 500 && playerPlane) {
             lastTrace = elapsedMs;
             trace.push({ ms: Math.round(elapsedMs), phase, aircraft: playerPlane.spec.id,
@@ -270,6 +289,7 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
             const { geometries, textures } = renderer.info.memory;
             samples.push({
               seconds: Math.round(elapsedMs / 1000),
+              alive: planes.filter(p => p.alive).length,
               fps: +((stats.frames - sampleFrames) * 1000 / (elapsedMs - sampleStart)).toFixed(2),
               heapMiB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
               geometries, textures, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles
@@ -377,7 +397,8 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
               selectedSpecId = expected;
               // FFA starts a new battle; respawnPlayer alone reuses the old model.
               document.getElementById('btn-respawn').click();
-              if (!gameActive || !playerPlane.alive || playerPlane.spec.id !== expected || planes.length !== 12)
+              checkFormation();
+              if (!playerPlane.alive || playerPlane.spec.id !== expected)
                 throw Error('FFA restart failed for ' + expected);
               if (victory) stats.victories++;
               else stats.respawns++;
@@ -401,6 +422,11 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
     assert.deepEqual(report.consoleErrors.filter(s => /WebGL|shader error/i.test(s)), [], 'rendering errors');
     assert.deepEqual(summary.errors, [], 'window errors / unhandled rejections during FFA soak');
     assert.ok(summary.frames >= durationSec * 2, `too few frames rendered (${summary.frames} in ${summary.elapsedSec}s)`);
+    if (massBattle) {
+      assert.ok(summary.peakShooters >= 10, 'fewer than ten AI pilots fired in any single battle');
+      assert.ok(summary.totalKillsAll > 0, 'no combat kills in mass battle');
+      assert.ok(summary.peakTriangles > 0 && summary.peakDrawCalls > 0, 'empty renderer statistics');
+    }
     if (durationSec >= 300) {
       assert.ok(Object.values(summary.phaseFrames).every(n => n > 0), 'inactive FFA phase');
       assert.ok(summary.enemyShots > 0 && summary.firstContactSec !== null, 'no AI combat');

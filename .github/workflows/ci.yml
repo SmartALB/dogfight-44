@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       seed:
-        description: Optional FFA seed (unsigned 32-bit integer)
+        description: Optional seed for both FFA runs (unsigned 32-bit integer)
         type: string
         required: false
   push:
@@ -84,7 +84,19 @@ jobs:
           CHROMIUM="$CHROME" node tests/combat-scenarios.cjs
 
   ffa-soak:
-    name: Live FFA Soak Test (${{ inputs.long_soak && '15 min' || '5 min' }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Live FFA Soak Test (${{ inputs.long_soak && '15 min' || '5 min' }})
+            seconds: ${{ inputs.long_soak && 900 || 300 }}
+            artifact: ffa-report
+            mass: false
+          - name: Mass Battle (40 pilots, 2 min)
+            seconds: 120
+            artifact: mass-battle-report
+            mass: true
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.long_soak && 20 || 10 }}
 
@@ -99,19 +111,23 @@ jobs:
 
       - name: Run live solo FFA playtest in Chromium
         env:
-          SOAK_SECONDS: ${{ inputs.long_soak && 900 || 300 }}
-          FFA_SEED: ${{ inputs.seed }}
+          SOAK_SECONDS: ${{ matrix.seconds }}
+          FFA_SEED: ${{ inputs.seed || (matrix.mass && '441944') || '' }}
+          MASS_BATTLE: ${{ matrix.mass }}
           FFA_ARTIFACT_DIR: ${{ runner.temp }}/ffa-report
         run: |
           CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           echo "Using browser: $CHROME"
-          CHROMIUM="$CHROME" node tests/ffa-soak.cjs --seconds="$SOAK_SECONDS" ${FFA_SEED:+"--seed=$FFA_SEED"}
+          args=(--software --seconds="$SOAK_SECONDS")
+          if [[ "$MASS_BATTLE" == true ]]; then args+=(--mass-battle); fi
+          if [[ -n "$FFA_SEED" ]]; then args+=("--seed=$FFA_SEED"); fi
+          CHROMIUM="$CHROME" node tests/ffa-soak.cjs "${args[@]}"
 
       - name: Save FFA telemetry and failure screenshot
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ffa-report-${{ github.run_attempt }}
+          name: ${{ matrix.artifact }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ffa-report/
           retention-days: 7
           if-no-files-found: warn

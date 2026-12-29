@@ -68,7 +68,19 @@ compares early and late median frame rates and JS heap samples.
 node tests/ffa-soak.cjs --software              # SwiftShader as in CI
 node tests/ffa-soak.cjs --gpu                   # local hardware benchmark
 node tests/ffa-soak.cjs --software --seed=12345 # replay a random stream
+node tests/ffa-soak.cjs --mass-battle --gpu --seed=441944
 ```
+
+CI runs `--mass-battle` in parallel with the regular FFA soak on SwiftShader.
+It uses seed `441944` unless a manual seed is supplied for both runs.
+`long_soak` extends only the regular 12-pilot run. The mass battle report
+is uploaded separately as `mass-battle-report-<attempt>`.
+
+`--mass-battle` runs a 40-pilot FFA for 120 seconds by default
+(`--seconds=60` minimum). Each new battle must start with 40 distinct live
+pilots. At least ten different AI pilots must fire in a single battle and
+the run must record a combat kill. The report includes peak AI shooters per
+battle, draw calls, triangles and the number of survivors at each sample.
 
 CI keeps the `ffa-report` artifact for seven days. Locally the test prints the
 report directory (`FFA_ARTIFACT_DIR` overrides it). `report.json` includes the
