@@ -319,8 +319,8 @@ function isHostile(a, b) {
 
 function spawnPlaneInArena(plane) {
   if (gameMode === 'flight') return plane.spawn(new THREE.Vector3(0, 700, 750), 0);
-  // Optional Runway Takeoff from Home Airfield for Player
-  if (plane.isPlayer && inputOpts.runwayStart && gameMode !== 'duel') {
+  // In runway duels both pilots launch from opposite main fields.
+  if (inputOpts.runwayStart && (plane.isPlayer || gameMode === 'duel')) {
     const homeAF = plane.side === 'allied' ? AIRFIELDS[0] : AIRFIELDS[1];
     // Spawn near south end of the 540m runway facing straight down the runway (-Z in local airfield frame)
     const cosA = Math.cos(homeAF.angle), sinA = Math.sin(homeAF.angle);
@@ -328,6 +328,7 @@ function spawnPlaneInArena(plane) {
     const rx = homeAF.x + lz * sinA;
     const rz = homeAF.z + lz * cosA;
     plane.spawn(new THREE.Vector3(rx, homeAF.y + 3.4, rz), homeAF.angle, true);
+    if (!plane.isPlayer) plane.airfieldPlan = { af: homeAF, angle: homeAF.angle, phase: 'takeoff' };
     return;
   }
 
@@ -447,9 +448,8 @@ async function startArena() {
   inputOpts.runwayStart = mode === 'arena' || !!rwStartEl?.checked;
   const ffEl = document.getElementById('opt-friendly-fire');
   inputOpts.friendlyFire = ffEl ? ffEl.checked : true;
-  const flakEl = document.getElementById('opt-flak');
-  inputOpts.flakEnabled = flakEl ? flakEl.checked : true;
-  try { localStorage.setItem('dogfight44_flak', inputOpts.flakEnabled ? '1' : '0'); } catch (_) {}
+  syncFlakMode(mode);
+  inputOpts.flakEnabled = flakInitEl.checked;
   gameMode = invite ? 'flight' : mode === 'nations' ? 'team' : mode;
   const aiDiffEl = document.getElementById('opt-ai-diff');
   if (aiDiffEl) {
@@ -497,6 +497,8 @@ async function startArena() {
       : rivalPool[Math.floor(Math.random() * rivalPool.length)];
     const rivalName = (rivalSpec.side === 'axis' ? CALLSIGNS_AXIS : CALLSIGNS_ALLIED)[0];
     const ai = new Aircraft(nextId++, rivalSpec, false, rivalName, aiMarkings(rivalSpec));
+    // A manually selected rival can fly the same aircraft as the player.
+    if (inputOpts.runwayStart) ai.side = opposite;
     setPilotProfile(ai, pilotPersonality);
     spawnPlaneInArena(ai);
     planes.push(ai);
@@ -640,6 +642,8 @@ function openHangar() {
   paused = false;
   resetTouchInputs();
   sound.updateFlight(0, 0, 0, false);
+  sound.wilhelm?.pause();
+  sound.tireScreech?.pause();
   document.getElementById('death-overlay').style.display = 'none';
   document.getElementById('pause-overlay').style.display = 'none';
   document.getElementById('hud').style.display = 'none';
@@ -1718,6 +1722,7 @@ const multiModes = new Set(['arena', 'flight']);
 function syncModeOptionVisibility() {
   const modeSel = document.getElementById('opt-mode');
   const m = modeSel.value;
+  syncFlakMode(m);
   const isMulti = multiModes.has(m);
   if (isMulti) lastMultiMode = m;
   else lastSoloMode = m;
@@ -1823,17 +1828,28 @@ document.getElementById('opt-control').value = inputOpts.controlMode;
 }
 const flakInitEl = document.getElementById('opt-flak');
 const flakMpEl = document.getElementById('opt-flak-mp');
+let duelFlak = false, regularFlak = inputOpts.flakEnabled, showingDuelFlak = false;
+try { duelFlak = localStorage.getItem('dogfight44_duel_flak') === '1'; } catch (_) {}
+function syncFlakMode(mode) {
+  if (showingDuelFlak === (mode === 'duel')) return;
+  showingDuelFlak = mode === 'duel';
+  flakInitEl.checked = showingDuelFlak ? duelFlak : regularFlak;
+}
 if (flakInitEl) {
   flakInitEl.checked = inputOpts.flakEnabled;
   if (flakMpEl) flakMpEl.checked = inputOpts.flakEnabled;
-  const syncFlak = (checked) => {
+  const syncFlak = (checked, duel) => {
     inputOpts.flakEnabled = checked;
-    flakInitEl.checked = checked;
-    if (flakMpEl) flakMpEl.checked = checked;
-    try { localStorage.setItem('dogfight44_flak', checked ? '1' : '0'); } catch (_) {}
+    if (duel) duelFlak = checked;
+    else {
+      regularFlak = checked;
+      if (flakMpEl) flakMpEl.checked = checked;
+    }
+    if (showingDuelFlak === duel) flakInitEl.checked = checked;
+    try { localStorage.setItem(duel ? 'dogfight44_duel_flak' : 'dogfight44_flak', checked ? '1' : '0'); } catch (_) {}
   };
-  flakInitEl.addEventListener('change', () => syncFlak(flakInitEl.checked));
-  if (flakMpEl) flakMpEl.addEventListener('change', () => syncFlak(flakMpEl.checked));
+  flakInitEl.addEventListener('change', () => syncFlak(flakInitEl.checked, showingDuelFlak));
+  if (flakMpEl) flakMpEl.addEventListener('change', () => syncFlak(flakMpEl.checked, false));
 }
 const llmChk = document.getElementById('opt-llm-pilot');
 const llmUrlEl = document.getElementById('opt-llm-url');
