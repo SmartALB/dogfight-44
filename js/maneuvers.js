@@ -58,7 +58,7 @@ const ATTACK_HEIGHT = {
   p47: 550, p38: 500, ta152: 500, p51: 450, fw190: 400, corsair: 400, hellcat: 350, p39: 350, mig3: 550,
   bf109: 350, ki84: 300, me262: 400, he162: 350, me410: 350, meteor: 400, ki45: 350
 };
-const PILOT_INTERVAL = { rookie: 1.5, veteran: 0.8, ace: 0.4, legend: 0.18 };
+const PILOT_INTERVAL = { rookie: 0.95, veteran: 0.55, ace: 0.30, legend: 0.15 };
 const ROLL_STEPS = { roll: 2, snap: 2, barrel: 2, reverseBarrel: 2, invert: 1 };
 const PITCH_STEPS = { halfLoop: 1, loop: 2, fiveEighths: 1.25 };
 const ACROBATIC = new Set(['SPLIT_S','IMMELMANN','LOOP','HAMMERHEAD','HALF_CUBAN_EIGHT',
@@ -71,8 +71,26 @@ function observeDuel(ai, target, distance, agl, threat, dt) {
   let d = ai.duelState;
   if (!d || d.target !== target) {
     d = ai.duelState = { target, active: false, until: 0, history: [], counter: false,
-      pressure: 0, tailTime: 0 };
+      pressure: 0, tailTime: 0, braking: 0, turning: 0,
+      velocity: target.vel.clone(), accel: new THREE.Vector3(),
+      lastAim: new THREE.Vector3(), aimRate: new THREE.Vector3() };
   }
+  const gap = now - d.sample;
+  const skill = AI_PROFILES[aiDifficulty].tracking;
+  if (gap > 0 && gap < 0.2) {
+    const change = _aiTmp2.subVectors(target.vel,d.velocity).multiplyScalar(1/gap);
+    // Discard teleports and collision impulses; learn only from observed motion.
+    if (change.lengthSq() < 120 ** 2) {
+      d.accel.lerp(change.multiplyScalar(skill), 1 - Math.exp(-gap * 10));
+      const braking = (d.velocity.length() - target.speed) / gap > 5;
+      const turning = d.accel.length() > 15 * skill;
+      d.braking += (+braking - d.braking) * (1 - Math.exp(-gap / 3));
+      d.turning += (+turning - d.turning) * (1 - Math.exp(-gap / 3));
+    } else d.accel.set(0,0,0);
+  } else d.accel.set(0,0,0);
+  d.velocity.copy(target.vel);
+  d.sample = now;
+  d.energy = ai.pos.y - target.pos.y + (ai.speed ** 2 - target.speed ** 2) / 19.62;
   const line = _aiTmp1.copy(target.pos).sub(ai.pos).normalize();
   d.ahead = line.dot(_aiEnemyFwd.set(0,0,-1).applyQuaternion(ai.quat));
   d.aim = -line.dot(_aiEnemyFwd.set(0,0,-1).applyQuaternion(target.quat));
@@ -102,7 +120,7 @@ function observeDuel(ai, target, distance, agl, threat, dt) {
   }
   d.clear = d.aim < 0.65 ? d.clear + dt : 0;
   const delay = PILOT_INTERVAL[aiDifficulty];
-  const anticipation = aiDifficulty === 'legend' ? 1.65 + d.pressure * 0.25 : 1.15;
+  const anticipation = 0.9 + skill * (0.85 + d.pressure * 0.25);
   const crossing = d.closing > 45 && distance / d.closing < anticipation
     && d.ahead > (threat ? -0.35 : -0.55);
   if (!d.counter && (crossing || (d.ahead > 0.1 && (d.clear >= delay || d.ahead > 0.65)))) {
@@ -184,6 +202,10 @@ function pilotChoices(ai, target, distance, agl, threat) {
     const dodge = (d.active ? d.side : ai.aiBreakDir) < 0 ? 'BREAK_LEFT' : 'BREAK_RIGHT';
     const fit = advanced && ai.wingGLimit > 5 && ai.parts.tail > 40;
     if (fit && d.active && ahead < -0.35) {
+      // Lure a persistent, slower pursuer uphill, then cut back as it runs out of speed.
+      if ((aiDifficulty === 'ace' || aiDifficulty === 'legend') && distance > 410 && d.energy > 280 &&
+          ai.speed > target.speed + 18 && fast && agl > 680 && ai.parts.engine > 75 &&
+          ai.engineTemp < 98 && d.aim < 0.92 && d.pressure > -0.65) picks.push('CLIMBING_SPIRAL');
       const tactic = matchupDefense(ai, target, distance, agl);
       if (tactic) picks.push(tactic);
     }
@@ -217,7 +239,7 @@ function pilotChoices(ai, target, distance, agl, threat) {
     if (advanced && ai.speed > ai.spec.cruiseSpeed * 0.96 && distance < 1250 && (style === 'vertical' || style === 'energy')) picks.push('ENERGY_TRAP','ZOOM_CLIMB');
     if (vertical && ahead < -0.25) picks.push('IMMELMANN','VERTICAL_REVERSAL','LOOP','HALF_CUBAN_EIGHT','HAMMERHEAD');
     if (acro && style === 'roll' && ahead > 0) picks.push('BARREL_ATTACK');
-    if (advanced && distance < 1100 && ai.speed < target.speed) picks.push('LOW_YOYO');
+    if (advanced && agl > 550 && distance < 1100 && ai.speed < target.speed) picks.push('LOW_YOYO');
     if (advanced && ahead < 0) picks.push('WINGOVER','CHANDELLE');
     if (advanced && distance > 850 && style === 'energy') picks.push('HIGH_YOYO');
     picks.push('GET_ON_SIX','PURE_PURSUIT','LAG_PURSUIT','LEAD_PURSUIT');
@@ -256,11 +278,71 @@ function pilotChoices(ai, target, distance, agl, threat) {
   if (height && advanced && !threat && !d.active && ahead > 0.6 && (canClimb || canDive)) {
     pool.unshift('BOOM_ZOOM');
   }
+  if (!threat && !d.active && ahead > 0.25 && ahead < 0.965 && distance < 1100 &&
+      pool[0] !== 'BOOM_ZOOM' && personality !== 'unpredictable') {
+    rankIntercepts(ai, target, distance, agl, pool, personality);
+  }
   return pool.slice(0, 6);
+}
+
+// Short, constant-speed rollout of pursuit alternatives at scan time, not per frame.
+function rankIntercepts(ai, target, distance, agl, pool, personality) {
+  const d = ai.duelState;
+  const skill = AI_PROFILES[aiDifficulty].tracking;
+  const horizon = 1 + 1.6 * skill;
+  const tight = target.spec.stats.turn > ai.spec.stats.turn + 5;
+  const overshoot = d.closing > 0 && distance - d.closing * horizon < 160 + d.braking * 160 * skill;
+  const vulnerable = target.speed < target.stallReference * 1.4 || target.hp < target.spec.hp * 0.45;
+  const future = _aiTmp1.subVectors(target.pos,ai.pos).addScaledVector(target.vel,horizon)
+    .addScaledVector(d.accel,0.5 * horizon ** 2);
+  const forward = _aiEnemyFwd.set(0,0,-1).applyQuaternion(ai.quat);
+  let best = 0, high = -Infinity;
+  for (let i=0; i<pool.length; i++) {
+    const name = pool[i];
+    let score = -i * 0.12;
+    const lag = name === 'GET_ON_SIX' || name === 'LAG_PURSUIT';
+    const lead = name === 'LEAD_PURSUIT' || name === 'PURE_PURSUIT';
+    if (lag || lead) {
+      const offset = lag ? -Math.min(distance * 0.4,180) / Math.max(50,target.speed) :
+        name === 'LEAD_PURSUIT' ? distance / 750 : 0;
+      const dir = _aiTmp2.subVectors(target.pos,ai.pos).addScaledVector(target.vel,offset).normalize();
+      const turn = Math.min(1, horizon * ai.spec.pitchRate * 0.45);
+      dir.lerp(forward,1-turn).normalize();
+      const travel = ai.speed * horizon;
+      const along = dir.dot(future) - travel;
+      const range = Math.sqrt(Math.max(1,future.lengthSq() - 2*travel*dir.dot(future) + travel*travel));
+      score += skill * (along/range - Math.abs(range-320)/700);
+      if (overshoot) score += lag ? 0.6 : -1;
+      if (lead && (vulnerable || personality === 'aggressive')) score += 0.65;
+      if (lag && personality === 'technical') score += 0.35;
+    } else if (name === 'HIGH_YOYO' && d.energy > 60 && (overshoot || (tight && d.turning > 0.35))) {
+      score += 1.65;
+    } else if (name === 'LOW_YOYO') {
+      score += agl > 650 && d.energy < -100 && d.closing < 0 ? 1.2 : -1;
+    } else if (name === 'ENERGY_TRAP') {
+      score += d.energy > 220 && tight && d.turning > 0.3 ? 1.4 : -1;
+    }
+    if (score > high) { high = score; best = i; }
+  }
+  if (best) pool.unshift(...pool.splice(best,1));
 }
 
 function getPilotChoices(ai) {
   return ai.pilotPlan ? ai.pilotChoices.slice() : [];
+}
+
+// The closest attacker has the direct line. A second pilot takes the opposite
+// side of the target's track and stays high until entering weapons range.
+function coverSide(ai, target, distance) {
+  if (typeof gameMode === 'undefined' || gameMode !== 'team' || distance < 850) return 0;
+  for (const ally of planes) {
+    if (ally === ai || !ally.alive || ally.side !== ai.side || ally.pilotPlan?.target !== target.id ||
+        ally.pilotPlan.defensive || ally.pos.distanceToSquared(target.pos) >= distance ** 2) continue;
+    const right = _aiTmp1.set(-target.vel.z,0,target.vel.x).normalize();
+    const side = (ally.pos.x-target.pos.x)*right.x + (ally.pos.z-target.pos.z)*right.z;
+    return side > 0 ? -1 : 1;
+  }
+  return 0;
 }
 
 function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
@@ -273,6 +355,11 @@ function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
     return null;
   }
   const d = observeDuel(ai, target, distance, agl, threat, dt);
+  if (plan?.name === 'CLIMBING_SPIRAL' && plan.target === target.id && d.active &&
+      plan.elapsed > 0.9 && target.speed < target.stallReference * 1.4 && d.aim < 0.6 && !d.counter) {
+    d.counter = true;
+    d.counterStart = now;
+  }
   if (d.active) threat = !d.counter;
   // Leave time to bank away even when two fast jets meet.
   const breakRange = Math.max(210, d.closing * 1.15);
@@ -291,6 +378,7 @@ function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
   if (interrupt || plan.finished || ai.pilotThreat !== threat || now >= ai.nextPilotScan ||
       frontal !== ai.pilotChoices.includes('HEAD_ON_PASS')) {
     ai.pilotThreat = threat;
+    d.cover = threat || d.active ? 0 : coverSide(ai,target,distance);
     ai.pilotChoices = pilotChoices(ai, target, distance, agl, threat);
     // Keep the normal fallback first when no model reply is available.
     if (frontal) {
@@ -312,7 +400,7 @@ function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
     (ai.spec.stats.fire >= target.spec.stats.fire && ai.spec.stats.armor > target.spec.stats.armor)
   );
   const takePass = (localPass || request === 'HEAD_ON_PASS') && (ready || plan?.step === 'gain');
-  const shot = !threat && distance < 700 && d.ahead > 0.965;
+  const shot = !threat && distance < AI_PROFILES[aiDifficulty].fireRangeMG && d.ahead > 0.955;
   const switchToLead = ready && !takePass && shot && !plan.firing && plan.name !== 'LEAD_PURSUIT';
   const changeDefense = ready && d.active && threat && request && request !== plan.name &&
     now - plan.started > 1.8 && d.score < plan.entry + 0.06 && plan.step !== 'sustain';
@@ -325,7 +413,7 @@ function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
       name, target: target.id, previous: plan?.name || '—', phase: 1, total: FLIGHT_PLANS[name].length,
       defensive: threat, personality: ai.personality ?? pilotPersonality, entry: d.score, started: now,
       dir: name === 'BREAK_LEFT' ? -1 : name === 'BREAK_RIGHT' ? 1 : (d.active ? d.side : ai.aiBreakDir) || 1,
-      unlock: now + Math.max(0.5, PILOT_INTERVAL[aiDifficulty]), elapsed: 0, angle: 0
+      unlock: now + Math.max(0.28, PILOT_INTERVAL[aiDifficulty]), elapsed: 0, angle: 0
     };
     if (name === 'BOOM_ZOOM' && (distance <= 1800 ||
         (distance < 2400 && ai.pos.y - target.pos.y >= 180))) plan.phase = 2;
@@ -449,18 +537,27 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
     bank(0, 0.7);
     complete = true;
   } else if (plan.firing) {
-    const cannon = !ai.spec.mgAmmo || (distance < prof.fireRangeCannon && ai.cannonAmmo > 0);
-    const speed = cannon ? ai.spec.cannonSpeed : ai.spec.mgSpeed;
-    const gravity = cannon ? ai.spec.cannonGravity : ai.spec.mgGravity;
-    const error = Math.sin(ai.aiManeuverTimer * 1.9 + ai.id) * prof.leadError;
-    computeIterativeLead(ai, target, speed, gravity ?? 1, 1 + error, aim);
+    aimAtAircraft(ai,target,distance,prof,aim);
+    // Track angular motion in world coordinates, independent of our own roll.
+    const sight = _aiTmp1.subVectors(aim,ai.pos).normalize();
+    const gap = d.sample - d.aimTime;
+    if (gap > 0 && gap < 0.12) {
+      const rate = _aiTmp2.subVectors(sight,d.lastAim).multiplyScalar(1/gap);
+      d.aimRate.lerp(rate.clampLength(0,0.65),1-Math.exp(-gap*9));
+    } else d.aimRate.set(0,0,0);
+    d.lastAim.copy(sight);
+    d.aimTime = d.sample;
     if (plan.name === 'BOOM_ZOOM') {
       duration = 12;
       if (ai.speed > ai.spec.compressSpeed * 0.95) { ai.throttle = 0.25; ai.wep = false; }
     } else {
       duration = plan.name === 'HEAD_ON_PASS' ? 8 : step === 'dive' ? 2 : 1.25;
       complete = step === 'dive' && distance < 550;
-      if (distance < 280 && ai.speed > target.speed) { ai.throttle = 0.65; ai.wep = false; }
+      if (d.aim < -0.5 && d.closing > 0 && distance < 320 + d.closing * 2 &&
+          ai.speed > ai.stallReference * 1.65) {
+        ai.throttle = clamp(0.85 - d.closing / 100 - d.braking * prof.tracking,0.25,0.8);
+        ai.wep = false;
+      }
     }
   } else if (step === 'tail' || step === 'lag' || step === 'cutIn' || step === 'direct') {
     const offset = step === 'tail' ? -0.42 : step === 'lag' ? -0.22 : step === 'cutIn' ? 0.16 : 0;
@@ -504,6 +601,14 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
       duration = 3.8;
     }
     if (step === 'brakeTurn') { ai.throttle = 0.4; ai.wep = false; }
+  }
+  if (d.cover && distance > Math.max(850,prof.fireRangeMG) && !plan.manual && !plan.defensive && !plan.model &&
+      plan.name !== 'HEAD_ON_PASS' && plan.name !== 'BOOM_ZOOM' && d.aim < 0.65) {
+    const spread = Math.min(1,(distance-Math.max(850,prof.fireRangeMG))/500) * prof.tracking;
+    const right = _aiTmp1.set(-target.vel.z,0,target.vel.x).normalize();
+    aim.addScaledVector(right, d.cover * 300 * spread);
+    if (ai.speed > ai.spec.cruiseSpeed * 0.9) aim.y += 150 * spread;
+    plan.firing = false;
   }
   // Only manage speed in committed turns. Passes, vertical figures,
   // deliberate overshoots and extensions keep their own power schedules.
