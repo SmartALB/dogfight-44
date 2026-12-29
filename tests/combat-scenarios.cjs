@@ -147,15 +147,41 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
       document.getElementById('opt-mode').value = 'duel';
       if (typeof llmPilot !== 'undefined') llmPilot.enabled = false;
       const runway = document.getElementById('opt-runway-start');
+      const flak = document.getElementById('opt-flak');
+      const mode = document.getElementById('opt-mode');
+      syncModeOptionVisibility();
+      check(!flak.checked, 'Duel flak should default to off');
+      const rival = document.getElementById('opt-rival');
+      const previousRival = rival.value;
+      rival.value = selectedSpecId;
       runway.checked = true;
       startArena();
       const home = AIRFIELDS[playerPlane.side === 'allied' ? 0 : 1];
       check(playerPlane.onGround && playerPlane.speed === 0 && playerPlane.gearDown &&
         Math.hypot(playerPlane.pos.x - home.x, playerPlane.pos.z - home.z) < 270,
         'Duel runway start should place the player on the home runway');
-      check(!planes[1].onGround, 'Duel rival should remain airborne');
+      const bot = planes[1];
+      check(!inputOpts.flakEnabled && bot.spec.id === playerPlane.spec.id, 'Mirror duel without flak');
+      check(bot.onGround && bot.speed === 0 && bot.gearDown &&
+        getAirfieldAt(bot.pos.x, bot.pos.z) === AIRFIELDS[home === AIRFIELDS[0] ? 1 : 0],
+        'Duel rival should start on the opposite runway');
+      for (let tick = 0; tick < 60 * 30 && bot.onGround; tick++) {
+        updateAI(bot, 1 / 60);
+        bot.stepPhysics(1 / 60);
+      }
+      check(bot.alive && !bot.onGround && bot.airfieldPlan?.phase === 'climb', 'Rival should take off autonomously');
+      rival.value = previousRival;
+      flak.click();
       runway.checked = false;
       startArena();
+      check(inputOpts.flakEnabled, 'Duel flak can be enabled');
+      flak.click();
+      mode.value = 'team';
+      syncModeOptionVisibility();
+      check(flak.checked, 'Team flak should still be enabled');
+      mode.value = 'duel';
+      syncModeOptionVisibility();
+      check(!flak.checked, 'Duel flak independent of team setting');
       check(!playerPlane.onGround && !planes[1].onGround && playerPlane.pos.distanceTo(planes[1].pos) === 3000,
         'Duel air start should retain the 3 km head-on setup');
       results.push('Duel runway and air starts');
