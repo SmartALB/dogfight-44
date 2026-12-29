@@ -2,9 +2,7 @@
 set -euo pipefail
 
 cd "${1:?Expected staged site directory}"
-nsyte=${2:?Expected absolute path to nsyte}
-key=${NSITE_SECKEY:?Missing NSITE_SECKEY}
-unset NSITE_SECKEY
+nsyte=${2:?Expected absolute path to nsyte or --check}
 IFS=, read -ra servers <<< "${BLOSSOM_SERVERS:?Missing BLOSSOM_SERVERS}"
 [[ ${#servers[@]} -ge 2 && ${servers[0]} != "${servers[1]}" ]] ||
   { echo "::error::Expected two distinct Blossom servers"; exit 1; }
@@ -28,6 +26,28 @@ verify() {
   ' verify "$server" <<< "$checksums"
 }
 
+verify_all() {
+  local server
+  failed=()
+  for server in "${servers[@]}"; do
+    verify "$server" || failed+=("$server")
+  done
+  if (( ${#failed[@]} )); then
+    echo "::warning::Incomplete or unavailable replicas: ${failed[*]}"
+    return 1
+  fi
+  echo "All replicas verified"
+}
+
+# Read-only health check. Reserve exit 2 for a failed replica verification;
+# staging/configuration errors must not trigger a deployment.
+if [[ $nsyte == --check ]]; then
+  verify_all || exit 2
+  exit 0
+fi
+
+key=${NSITE_SECKEY:?Missing NSITE_SECKEY}
+unset NSITE_SECKEY
 # Keep the full site and both server tags in every manifest. --sync checks
 # unchanged files too and skips blobs already present on each server.
 for attempt in 1 2 3; do
@@ -36,16 +56,8 @@ for attempt in 1 2 3; do
     --servers "$BLOSSOM_SERVERS" --sync --concurrency 1 \
     --relays wss://nos.lol,wss://relay.primal.net --sec "$key"
 
-  failed=()
-  for server in "${servers[@]}"; do
-    verify "$server" || failed+=("$server")
-  done
-  if (( ${#failed[@]} == 0 )); then
-    echo "All replicas verified"
-    exit 0
-  fi
+  verify_all && exit 0
   if (( attempt < 3 )); then
-    echo "::warning::Incomplete replicas: ${failed[*]}. Retrying sync."
     sleep "$((60 * attempt))"
   fi
 done
