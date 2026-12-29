@@ -106,6 +106,7 @@ function animate(now) {
     logbook.begin(playerPlane, { ranked: isRankedSortie });
   }
   if (testFlight) flight.tick(now, elapsed);
+  flightGraphics.frame(now, gameActive && !paused && playerPlane?.alive);
   if (testFlight || !gameActive || paused || !playerPlane?.alive) soloCredit = 0;
 
   if (gameActive && paused) {
@@ -285,6 +286,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  flightGraphics.resize();
 });
 
 requestAnimationFrame(animate);

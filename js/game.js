@@ -1526,6 +1526,7 @@ function applyLanguage(lang) {
   for (const element of document.querySelectorAll('[data-hangar-text]')) {
     element.textContent = tr.hangar[element.dataset.hangarText];
   }
+  flightGraphics.refresh();
   // The itch.io build runs on a separate host without the history pages.
   document.getElementById('privacy-link').href = './privacy.html#' + currentLang;
   const localHost = /^(localhost|127\.0\.0\.1|192\.168\.|10\.|100\.)/.test(location.hostname) || location.protocol === 'file:';

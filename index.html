@@ -697,6 +697,26 @@
           <label class="opt-label" id="wrap-debug"><input type="checkbox" id="opt-pilot-debug"> <span id="debug-label">KI-Telemetrie</span></label>
         </div>
       </details>
+      <details class="hangar-expander" id="graphics-panel">
+        <summary><span data-hangar-text="graphics">Grafik</span><small id="graphics-status"></small></summary>
+        <div class="integration-fields">
+          <label for="opt-graphics" class="integration-label" data-hangar-text="graphicsScale">3D-Auflösung</label>
+          <select id="opt-graphics" autocomplete="off" aria-describedby="graphics-hint">
+            <option value="auto" data-hangar-text="graphicsAuto">Automatisch</option>
+            <option value="100">100 %</option>
+            <option value="85">85 %</option>
+            <option value="70">70 %</option>
+            <option value="55">55 %</option>
+          </select>
+          <p class="integration-hint" id="graphics-hint" data-hangar-text="graphicsHint"></p>
+          <dl>
+            <dt data-hangar-text="graphicsRenderer">Renderer</dt><dd id="graphics-renderer"></dd>
+            <dt data-hangar-text="graphicsResolution">Bildgröße</dt><dd id="graphics-size"></dd>
+            <dt data-hangar-text="graphicsFps">FPS im Flug</dt><dd id="graphics-fps">—</dd>
+          </dl>
+          <p id="graphics-warning" class="integration-hint" data-hangar-text="graphicsWarning" hidden></p>
+        </div>
+      </details>
       <details class="hangar-expander" id="llm-panel" hidden>
         <summary><span data-hangar-text="llmTitle">Lokaler KI-Copilot</span><small data-hangar-text="optional">Optional</small></summary>
         <div class="integration-fields" id="wrap-llm-pilot" style="display:none;">
@@ -791,6 +811,7 @@
 <script src="./js/specs.js"></script>
 <script src="./js/audio.js"></script>
 <script src="./js/world.js"></script>
+<script src="./js/graphics.js"></script>
 <script src="./js/models.js"></script>
 <script src="./js/aircraft.js"></script>
 <script src="./js/combat.js"></script>

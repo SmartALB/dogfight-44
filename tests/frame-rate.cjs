@@ -12,6 +12,7 @@ const wingman = { alive: true, spec: {}, stepPhysics: noop };
 Object.assign(ctx, {
   performance: { now: () => now }, requestAnimationFrame: noop, addEventListener: noop,
   gameActive: true, paused: false, pollGamepadGlobal: noop, spawnParticle: noop,
+  flightGraphics: { frame: noop },
   logbook: { sample: noop }, checkAircraftCollisions: noop, updateRearGunner: noop,
   updateProjectiles: noop, updateParticles: noop, updateFlak: noop,
   radarDishes: [], updateEasterEggFlags: noop, AIRFIELDS: [], updateHUD: noop,

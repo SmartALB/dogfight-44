@@ -239,6 +239,10 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
 
       // The hangar lists pilot counts as team sizes, even in FFA.
       document.getElementById('mode-tab-solo').click();
+      // Keep benchmarks comparable instead of lowering resolution under load.
+      const graphics = document.getElementById('opt-graphics');
+      graphics.value = '100';
+      graphics.dispatchEvent(new Event('change'));
       const modeSel = document.getElementById('opt-mode');
       modeSel.value = 'ffa';
       modeSel.dispatchEvent(new Event('change'));

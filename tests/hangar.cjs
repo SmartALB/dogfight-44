@@ -850,9 +850,12 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
     }
     const terrainStats = await evaluate(`(${require('./terrain.cjs')})()`);
     console.log('PASS: shoreline geometry, foundations, bridges, flags and airfields', terrainStats);
+    const graphics = await evaluate(`(${require('./graphics.cjs')})(${software})`);
+    console.log('PASS: graphics diagnostics, adaptive and fixed resolution:', graphics);
     assert.equal(await evaluate(`new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size === document.querySelectorAll('[id]').length`), true, 'unique IDs');
     for (const lang of ['de', 'en']) {
       await evaluate(`applyLanguage('${lang}')`);
+      assert.equal(await evaluate(`document.getElementById('opt-graphics').options[0].textContent === L().hangar.graphicsAuto`), true);
       assert.equal(await evaluate(`document.querySelector('[data-hangar-text="eyebrow"]').textContent === L().hangar.eyebrow`), true);
       await evaluate(`document.getElementById('ftab-allied').click()`);
       assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 21);
@@ -881,6 +884,7 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
     assert.equal(await evaluate(`document.getElementById('mining-panel').hidden`), false);
     await evaluate(`killMiner.available=false; updateKillMinerUI()`);
     assert.equal(await evaluate(`document.getElementById('mining-panel').hidden`), true);
+    await evaluate(`document.getElementById('graphics-panel').open = true`);
     for (const [width, height] of [[1440, 1080], [1024, 768], [768, 1024], [390, 844], [320, 640], [844, 390]]) {
       await viewport(width, height);
       const layout = await evaluate(`(() => {

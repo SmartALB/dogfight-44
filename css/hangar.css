@@ -643,6 +643,15 @@
 .integration-fields { flex-direction: column; align-items: stretch; gap: 10px; margin-top: 12px; }
 .integration-fields > .opt-label { padding: 4px 0; line-height: 1.5; }
 .integration-label { font-size: 11px; color: var(--hangar-muted); }
+#graphics-panel .integration-fields { display: flex; }
+#graphics-panel dl {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px;
+  margin: 0; font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums;
+}
+#graphics-panel dt { color: var(--hangar-muted); }
+#graphics-panel dd { margin: 0; overflow-wrap: anywhere; }
+#graphics-panel .integration-hint { margin: 0; }
+#graphics-panel #graphics-warning, #graphics-panel.software summary small { color: #f5d894; }
 .integration-hint { font-size: 11px; color: var(--hangar-muted); line-height: 1.6; }
 .integration-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 #llm-status, #killminer-status, #pilot-result { max-width: 100%; overflow-wrap: anywhere; font-size: 11px; line-height: 1.6; }
