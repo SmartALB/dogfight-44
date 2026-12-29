@@ -1,0 +1,45 @@
+name: Nightly FFA soak (develop)
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+      timezone: Europe/Berlin
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-ffa-develop
+  cancel-in-progress: false
+
+jobs:
+  soak:
+    name: Develop FFA memory and performance (15 min)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/heads/develop
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run 900 seconds of live FFA
+        env:
+          FFA_ARTIFACT_DIR: ${{ runner.temp }}/nightly-ffa
+        run: |
+          CHROMIUM="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          # Scheduled events carry main's SHA. Report the actual checkout instead.
+          commit="$(git rev-parse HEAD)"
+          echo "Tested develop: $commit" >> "$GITHUB_STEP_SUMMARY"
+          GITHUB_SHA="$commit" CHROMIUM="$CHROMIUM" node tests/ffa-soak.cjs --software --seconds=900
+      - name: Save telemetry and any failure screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-ffa-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nightly-ffa/
+          retention-days: 7
+          if-no-files-found: warn
