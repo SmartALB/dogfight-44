@@ -456,7 +456,7 @@ function updateAI(ai, dt) {
       _aiEnemyFwd.set(0, 0, -1).applyQuaternion(other.quat);
       for (const ally of planes) {
         if (!ally.alive || ally === ai || ally.side !== ai.side) continue;
-        if (ally.pilotPlan?.target === other.id && !ally.pilotPlan.defensive) committed++;
+        if (other.id != null && ally.pilotPlan?.target === other.id && !ally.pilotPlan.defensive) committed++;
         if (!rescue && other.pos.distanceToSquared(ally.pos) < 680 ** 2) {
           _aiTmp2.copy(ally.pos).sub(other.pos).normalize();
           if (_aiEnemyFwd.dot(_aiTmp2) > 0.72) {
@@ -465,7 +465,8 @@ function updateAI(ai, dt) {
           }
         }
       }
-      if (committed >= 2 && d > 500 && _aiTmp1.z > -0.95) score *= 1 + committed * 0.45;
+      // Spread out even on a straight approach. Preserve close shots inside 500 m.
+      if (committed >= 2 && d > 500) score *= 1 + committed * 0.45;
     }
     if (score < bestScore) {
       bestScore = score;

@@ -334,7 +334,7 @@ function getPilotChoices(ai) {
 // The closest attacker has the direct line. A second pilot takes the opposite
 // side of the target's track and stays high until entering weapons range.
 function coverSide(ai, target, distance) {
-  if (typeof gameMode === 'undefined' || gameMode !== 'team' || distance < 850) return 0;
+  if (typeof gameMode === 'undefined' || gameMode !== 'team' || target.id == null || distance < 850) return 0;
   for (const ally of planes) {
     if (ally === ai || !ally.alive || ally.side !== ai.side || ally.pilotPlan?.target !== target.id ||
         ally.pilotPlan.defensive || ally.pos.distanceToSquared(target.pos) >= distance ** 2) continue;
