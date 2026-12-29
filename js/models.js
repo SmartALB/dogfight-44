@@ -75,7 +75,23 @@ const LIVERIES = {
 };
 
 function aircraftLiveries(id) {
-  return [...standardLiveries(id), ...Object.keys(LIVERIES).filter(key => LIVERIES[key].type === id)];
+  return [...standardLiveries(id), ...historicalLiveries(id)];
+}
+
+// Restrict dated scenarios to documented matches. A missing match means
+// standard paint, not a generic alternative from the player's hangar.
+const OPERATION_LIVERIES = {
+  bob_1940: [],
+  eastern_1943: [],
+  dday_1944: ['overlord', 'checker78', 'blueNose'],
+  reich_1945: ['green9', 'jg300', 'white3', 'redArrow', 'blueNose', 'redTails', 'checker78', 'white'],
+  pacific_1943: [],
+  air_attack: [] // Keep the tribute squadron artwork.
+};
+
+function historicalLiveries(id, preset = 'custom') {
+  const allowed = preset === 'custom' ? Object.keys(LIVERIES) : OPERATION_LIVERIES[preset] || [];
+  return allowed.filter(key => LIVERIES[key].type === id);
 }
 
 function standardLiveries(id) {
@@ -263,6 +279,65 @@ const OPERATION_PRESETS = {
     jp:    { noseArt: 'pacific_stripes', emblem: 'aa_cobras', kills: 'auto', code: '44', name: 'Cobras' }
   }
 };
+
+// One allocator per battle. No AI preference is saved or read from a pilot's book.
+function createBattleMarkings(mode, preset, player, rng = Math.random) {
+  const groups = new Map();
+  return spec => {
+    let group = groups.get(spec.id);
+    if (!group) {
+      const options = historicalLiveries(spec.id, preset);
+      group = { options, used: new Set(), codes: new Set() };
+      if (player?.spec.id === spec.id) {
+        const m = player.markings;
+        if (mode === 'ffa' && options.includes(m?.liveryId)) group.used.add(m.liveryId);
+        const code = m?.code || LIVERIES[m?.liveryId]?.code || TACTICAL_CODES[spec.id]?.text;
+        if (code) group.codes.add(code);
+      }
+      groups.set(spec.id, group);
+    }
+
+    const wingman = mode === 'team' && !!group.paint;
+    if (!wingman) {
+      let candidates = group.options;
+      if (mode === 'ffa') {
+        if (group.used.size === candidates.length) group.used.clear();
+        candidates = candidates.filter(key => !group.used.has(key));
+      }
+      // Opposite halves of the same roll keep the 60% marginal chance
+      // for each FFA pilot while favouring different finishes in a pair.
+      let roll = 1;
+      if (candidates.length && mode === 'ffa') {
+        roll = group.nextRoll ?? rng();
+        group.nextRoll = group.nextRoll === undefined ? (roll + 0.5) % 1 : undefined;
+      } else if (candidates.length) roll = rng();
+      const selected = roll < 0.6
+        ? candidates[Math.floor(rng() * candidates.length)] : null;
+      if (selected) {
+        group.used.add(selected);
+        // The unit scheme already supplies its identifying artwork.
+        group.paint = normalizeAircraftMarkings({ liveryId: selected, code: LIVERIES[selected].code, kills: 'auto' });
+      } else {
+        group.paint = randomNationalMarkings(spec, rng, false, preset);
+      }
+    }
+
+    const result = { ...group.paint };
+    if (wingman) result.name = '';
+    const pool = NATIONAL_AI_MARKING_POOLS[getAircraftNation(spec.id)].codes;
+    if (!result.code || group.codes.has(result.code)) {
+      const available = pool.filter(code => !group.codes.has(code));
+      if (available.length) result.code = available[Math.floor(rng() * available.length)];
+      else {
+        let n = 1;
+        while (group.codes.has(String(n))) n++;
+        result.code = String(n);
+      }
+    }
+    group.codes.add(result.code);
+    return result;
+  };
+}
 
 function loadOperationPreset() {
   try {

@@ -482,7 +482,7 @@ async function startArena() {
   const allPool = [...alliedPool, ...axisPool];
   const allNames = [...CALLSIGNS_ALLIED, ...CALLSIGNS_AXIS];
   const activeOpPreset = playerPreset(pSpec.id);
-  const aiMarkings = sp => randomNationalMarkings(sp, Math.random, false, activeOpPreset);
+  const aiMarkings = createBattleMarkings(gameMode, activeOpPreset, playerPlane);
 
   let nextId = 1;
   if (gameMode === 'flight') {

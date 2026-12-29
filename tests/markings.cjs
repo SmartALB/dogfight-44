@@ -153,6 +153,44 @@ for (const presetId of OPERATION_PRESET_IDS) {
 
 // From the inspection camera, the decal must be in front of the fuselage.
 const { Aircraft, specs, THREE } = require('./aircraft-fixture.cjs');
+// Battle paint is assigned independently of the player's saved hangar choices.
+const battle = (mode, roll, preset = 'custom', player) =>
+  ctx.createBattleMarkings(mode, preset, player, () => roll);
+const samples = Array.from({length: 100}, (_, i) => battle('duel', i / 100)(specs.p51));
+assert.equal(samples.filter(m => m.liveryId).length, 60);
+for (const m of samples.filter(m => m.liveryId)) {
+  assert.ok(['blueNose', 'redTails'].includes(m.liveryId));
+  assert.equal(m.noseArt, 'none');
+  assert.equal(m.emblem, 'none');
+  assert.equal(m.name, '');
+}
+assert.equal(battle('practice', 0)(specs.ta152).liveryId, 'green9');
+assert.equal(battle('duel', 0)(specs.bf109).liveryId, undefined);
+for (const preset of ['bob_1940', 'eastern_1943', 'pacific_1943', 'air_attack']) {
+  for (const spec of Object.values(specs)) assert.equal(battle('duel', 0, preset)(spec).liveryId, undefined);
+}
+assert.equal(battle('duel', 0, 'dday_1944')(specs.spitfire).liveryId, 'overlord');
+assert.equal(battle('duel', 0, 'dday_1944')(specs.ta152).liveryId, undefined);
+assert.equal(battle('duel', 0, 'reich_1945')(specs.ta152).liveryId, 'green9');
+assert.equal(battle('duel', 0, 'reich_1945')(specs.zero).liveryId, undefined);
+const player = { spec: specs.p51, markings: { liveryId: 'blueNose', code: '07' } };
+assert.equal(battle('ffa', 0, 'custom', player)(specs.p51).liveryId, 'redTails');
+const free = battle('ffa', 0);
+assert.equal(free(specs.p51).liveryId, 'blueNose');
+assert.equal(free(specs.p51).liveryId, 'redTails');
+const pairs = battle('ffa', 0.3);
+assert.equal(pairs(specs.ta152).liveryId, 'green9');
+assert.equal(pairs(specs.ta152).liveryId, undefined);
+for (const roll of [0, 0.75]) {
+  const team = battle('team', roll, 'custom', player);
+  const flight = Array.from({length: 20}, () => team(specs.p51));
+  assert.equal(new Set(flight.map(m => m.liveryId)).size, 1);
+  assert.equal(new Set(flight.map(m => m.noseArt)).size, 1);
+  assert.equal(new Set(flight.map(m => m.code)).size, 20);
+  assert.ok(flight.every(m => m.code !== '07' && m.code === sanitizeTacticalCode(m.code)));
+}
+eq(player.markings, { liveryId: 'blueNose', code: '07' });
+console.log('PASS: AI paint weights, operation filters, FFA variety and team codes');
 const skin = plane => plane.mesh.children.find(o => o.geometry?.type === 'LatheGeometry').material.map;
 eq(parseAircraftMarkings(['none', 'none', 'none', '', '', '__proto__']), def);
 for (const spec of Object.values(specs)) {
