@@ -40,19 +40,49 @@ const LIVERIES = {
   winter: { base: '#e8e9df', pattern: '#cad0cd', belly: 0xb5c6cf },
   night: { base: '#252830', pattern: '#171a21', belly: 0x191b21 },
   day: { base: '#68737a', pattern: '#3f5239', belly: 0x9aa9b2 },
-  white: { base: '#eeeeea', belly: 0xeeeeea },
   olive: { base: '#4e593e', belly: 0x898e91 },
   metal: { base: '#c2cbd4', belly: 0xc2cbd4 },
   blue: { base: '#506b82', belly: 0xe4e5df },
   ameiro: { base: '#bdbba2', belly: 0xbdbba2 },
-  green: { base: '#42523a', pattern: '#615441', belly: 0xaabdc6 }
+  green: { base: '#42523a', pattern: '#615441', belly: 0xaabdc6 },
+
+  // Named schemes: IDs travel in the existing optional paint field. Only local
+  // definitions (never packet contents) control texture generation.
+  green9: { type: 'ta152', base: '#534536', pattern: '#48633e', belly: 0xaab8bc, style: 'splinter',
+    bands: ['#f5bf21', '#ce2924'], code: '9', ink: '#29964a' },
+  jg300: { type: 'fw190', base: '#83888a', pattern: '#495453', belly: 0xb5c6cf, style: 'splinter',
+    bands: ['#396398', '#fafafa', '#396398'], code: '6', ink: '#ffffff' },
+  white3: { type: 'me262', base: '#71844e', pattern: '#514d38', belly: 0xb4c4ca, style: 'splinter',
+    code: '3', ink: '#ffffff' },
+  redArrow: { type: 'he162', base: '#566742', pattern: '#524839', belly: 0xb1c3ce, style: 'splinter',
+    nose: '#d62524', code: '1', ink: '#ffffff' },
+  blueNose: { type: 'p51', base: '#c2cbd4', metal: true, belly: 0xc2cbd4, nose: '#1349ab', spinner: '#1349ab' },
+  redTails: { type: 'p51', base: '#c2cbd4', metal: true, belly: 0xc2cbd4, fin: '#c91e24', spinner: '#c91e24' },
+  checker78: { type: 'p47', base: '#c2cbd4', metal: true, belly: 0xc2cbd4, nose: '#17181a' },
+  apache: { type: 'a36', base: '#50563e', belly: 0x929595, wing: 'yellow' },
+  bunker: { type: 'corsair', base: '#193453', belly: 0x193453, fin: 'arrow', code: '157' },
+  essex: { type: 'hellcat', base: '#172e4a', belly: 0x172e4a, fin: 'hourglass' },
+  overlord: { type: 'spitfire', base: '#68737a', pattern: '#3f5239', belly: 0x9aa9b2, stripes: true },
+  intruder87: { type: 'hurricane', base: '#737d83', pattern: '#3d503c', belly: 0x16171b, code: 'LK·A', spinner: '#b82824' },
+  recognition: { type: 'typhoon', base: '#707b80', pattern: '#394d36', belly: 0xaebabb, wing: 'recognition' },
+  white: { type: 'meteor', base: '#f5f4ed', belly: 0xf5f4ed, code: 'YQ·Q', ink: '#44484b' },
+  leopard: { type: 'ki61', base: '#c6cdd0', pattern: '#3c5435', belly: 0xbec5c8, style: 'spots',
+    fin: '#bb2125', bands: ['#fff', '#174785', '#fff'], code: '295' },
+  yokosuka: { type: 'zero', base: '#203c2e', belly: 0xbfc4b6, spinner: 'tip' },
+  normandie: { type: 'yak3', base: '#758591', pattern: '#404b55', belly: 0x9fbccc, spinner: 'tricolour', code: '6' },
+  white27: { type: 'la7', base: '#808990', pattern: '#525c65', belly: 0x9cb8c9, nose: '#cc2722', code: '27', ink: '#fff' },
+  moscow: { type: 'mig3', base: '#e8e8d9', pattern: '#657057', belly: 0xa7c7d7, style: 'wash' }
 };
 
 function aircraftLiveries(id) {
+  return [...standardLiveries(id), ...Object.keys(LIVERIES).filter(key => LIVERIES[key].type === id)];
+}
+
+function standardLiveries(id) {
   switch (getAircraftNation(id)) {
     case 'raf':
       if (['spitfire', 'hurricane', 'beaufighter'].includes(id)) return ['standard', 'desert', 'night'];
-      if (id === 'meteor') return ['standard', 'white'];
+      if (id === 'meteor') return ['standard'];
       return id === 'mosquito' ? ['standard', 'day', 'night'] : ['standard', 'day'];
     case 'usaaf':
       if (['corsair', 'hellcat'].includes(id)) return ['standard', 'blue'];
@@ -317,7 +347,33 @@ function getAircraftSkinTexture(spec) {
   } else if (paint) {
     ctx.fillStyle = paint.base;
     ctx.fillRect(0, 0, 256, 256);
-    if (paint.pattern) {
+    if (paint.style === 'splinter') {
+      for (let i = 0; i < 3; i++) {
+        const x = i * 98 - 30;
+        paintPolygon(ctx, paint.pattern, [[x, 0], [x + 62, 0], [x + 29, 100],
+          [x + 96, 188], [x + 50, 256], [x - 8, 256], [x + 23, 177], [x - 25, 115]]);
+      }
+    } else if (paint.style === 'spots') {
+      ctx.fillStyle = paint.pattern;
+      for (let i = 0; i < 145; i++) {
+        const x = rand() * 256, y = rand() * 256;
+        for (let k = 0; k < 4; k++) {
+          ctx.beginPath();
+          ctx.ellipse(x + rand() * 10, y + rand() * 8, 4 + rand() * 6, 3 + rand() * 4, rand() * 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (paint.style === 'wash') {
+      ctx.fillStyle = paint.pattern;
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = paint.base;
+      for (let i = 0; i < 800; i++) {
+        ctx.globalAlpha = 0.18 + rand() * 0.58;
+        const x = rand() * 320 - 50, y = rand() * 300 - 32;
+        ctx.fillRect(x, y, 35 + rand() * 48, 3 + rand() * 13);
+      }
+      ctx.globalAlpha = 1;
+    } else if (paint.pattern) {
       ctx.fillStyle = paint.pattern;
       for (let i = 0; i < 6; i++) {
         ctx.beginPath();
@@ -475,11 +531,16 @@ function getInsigniaMaterial(nation) {
       ctx.fillStyle = rg.col;
       ctx.beginPath(); ctx.arc(64, 64, rg.r, 0, Math.PI * 2); ctx.fill();
     }
-  } else if (nation === 'usaaf') {
-    ctx.fillStyle = '#182b52';
-    ctx.fillRect(6, 44, 116, 40);
-    ctx.fillStyle = '#f2f4f7';
-    ctx.fillRect(10, 50, 108, 28);
+  } else if (nation === 'usaaf' || nation === 'usaafMed') {
+    if (nation === 'usaafMed') {
+      ctx.fillStyle = '#f4c025';
+      ctx.beginPath(); ctx.arc(64, 64, 41, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = '#182b52';
+      ctx.fillRect(6, 44, 116, 40);
+      ctx.fillStyle = '#f2f4f7';
+      ctx.fillRect(10, 50, 108, 28);
+    }
     ctx.fillStyle = '#182b52';
     ctx.beginPath(); ctx.arc(64, 64, 34, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#f4f6f8';
@@ -658,9 +719,9 @@ const TACTICAL_CODES = {
   ki45:      { text: '45',   fill: '#f4f4ee', stroke: '#1c1e16' }
 };
 
-function getTacticalCodeMaterial(specId, customCode = '') {
-  const code = sanitizeTacticalCode(customCode);
-  const cacheKey = code ? `${specId}:${code}` : specId;
+function getTacticalCodeMaterial(specId, customCode = '', scheme = null) {
+  const code = sanitizeTacticalCode(customCode) || scheme?.code;
+  const cacheKey = (code ? `${specId}:${code}` : specId) + (scheme?.ink || '');
   if (_tacticalCodeCache[cacheKey]) return _tacticalCodeCache[cacheKey];
   const cfg = TACTICAL_CODES[specId] || { text: '01', fill: '#eee', stroke: '#111' };
   const text = code || cfg.text;
@@ -671,15 +732,15 @@ function getTacticalCodeMaterial(specId, customCode = '') {
   ctx.clearRect(0, 0, 128, 64);
   const fontFamily = (nation === 'lw' || nation === 'vvs') ? 'Impact, "Arial Black", sans-serif'
     : (nation === 'raf' ? '"Trebuchet MS", sans-serif' : 'monospace');
-  const fontSize = text.length > 4 ? 30 : (text.length === 3 ? 38 : 44);
+  const fontSize = text.length >= 4 ? 30 : (text.length === 3 ? 38 : 44);
   ctx.font = `bold ${fontSize}px ${fontFamily}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 5;
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = cfg.stroke;
+  ctx.strokeStyle = scheme?.ink === '#44484b' ? '#eee' : scheme?.ink ? '#17191b' : cfg.stroke;
   ctx.strokeText(text, 64, 34);
-  ctx.fillStyle = cfg.fill;
+  ctx.fillStyle = scheme?.ink || cfg.fill;
   ctx.fillText(text, 64, 34);
 
   const tex = new THREE.CanvasTexture(c);
@@ -1879,16 +1940,164 @@ function updateJetExhaust(jet, throttle, health, dt) {
   outer.material.opacity = 0.34 * strength * flicker;
 }
 
+function paintPolygon(ctx, colour, points) {
+  ctx.fillStyle = colour;
+  ctx.beginPath();
+  for (const [x, y] of points) ctx.lineTo(x, y);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// Bake the unit markings once, not once per plane or animation frame.
+// The cache is shared with the base skins and protected by disposeAircraftModel.
+function paintedPart(spec, part, material, draw) {
+  const key = `${spec.id}:${spec.liveryId}:${part}`;
+  if (!_airSkinCache[key]) {
+    const canvas = document.createElement('canvas');
+    canvas.width = part === 'body' ? 512 : 128;
+    canvas.height = part === 'body' ? 256 : 128;
+    const ctx = canvas.getContext('2d');
+    draw(ctx, canvas.width, canvas.height);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    _airSkinCache[key] = tex;
+  }
+  const result = material.clone();
+  result.map = _airSkinCache[key];
+  result.color.setHex(0xffffff);
+  return result;
+}
+
+function paintFuselage(spec, geo, body, nose, tail) {
+  const p = LIVERIES[spec.liveryId];
+  // Lathe UVs use section indices, not metres. Unroll nose to tail, with
+  // the seam underneath and the two sides at 1/4 and 3/4 of the canvas.
+  const { position, uv } = geo.attributes;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, (position.getZ(i) - nose) / (tail - nose), uv.getX(i));
+  }
+  return paintedPart(spec, 'body', body, (ctx, w, h) => {
+    ctx.drawImage(body.map.image, 0, 0, w, h);
+    if (!p.metal) {
+      ctx.fillStyle = '#' + p.belly.toString(16).padStart(6, '0');
+      ctx.fillRect(0, 0, w, 44);
+      ctx.fillRect(0, h - 44, w, 44);
+    }
+    if (p.style === 'splinter') {
+      ctx.fillStyle = p.type === 'me262' ? '#a9bdcb66' : '#373a323b';
+      for (let i = 0; i < 180; i++) {
+        ctx.beginPath();
+        ctx.ellipse((i * 73) % w, (i % 2 ? 48 : 181) + (i * 13) % 29, 4 + i % 8, 3 + i % 5, i, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (p.bands) {
+      const width = p.type === 'ki61' ? 9 : Math.round(w * (p.type === 'ta152' ? 0.45 : 0.3) / (tail - nose));
+      p.bands.forEach((colour, i) => {
+        ctx.fillStyle = colour;
+        ctx.fillRect(Math.round(w * 0.81) + (i - p.bands.length / 2) * width, 0, width + 1, h);
+      });
+    }
+    if (p.stripes) {
+      for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = i % 2 ? '#17191b' : '#efefeb';
+        ctx.fillRect(342 + i * 23, 0, 23, h);
+      }
+    }
+    if (spec.liveryId === 'blueNose') {
+      paintPolygon(ctx, p.nose, [[0, 0], [60, 0], [85, 65], [148, 106], [148, 150], [85, 191], [60, 256], [0, 256]]);
+    } else if (spec.liveryId === 'redTails') {
+      ctx.fillStyle = p.fin;
+      ctx.fillRect(423, 0, 89, h);
+    } else if (spec.liveryId === 'checker78') {
+      ctx.save();
+      ctx.translate(64, 0);
+      ctx.rotate(Math.PI / 2);
+      ctx.drawImage(getCheckeredBandMaterial('checkered_bw').map.image, 0, 0);
+      ctx.restore();
+    }
+    for (const y of [64, 192]) {
+      if (spec.liveryId === 'redArrow') {
+        paintPolygon(ctx, p.nose, [[15, y], [72, y - 11], [58, y - 3], [154, y - 3],
+          [154, y + 3], [58, y + 3], [72, y + 11]]);
+      } else if (spec.liveryId === 'white27') {
+        for (const [colour, length] of [['#fff', 135], [p.nose, 123]]) {
+          paintPolygon(ctx, colour, [[0, y - 30], [length, y], [0, y + 30]]);
+        }
+      } else if (spec.liveryId === 'normandie') {
+        paintPolygon(ctx, '#fff', [[127, y], [254, y - 10], [236, y], [426, y - 2],
+          [214, y + 10], [230, y + 1]]);
+      }
+    }
+  });
+}
+
+function paintFin(spec, fin, height, body) {
+  const p = LIVERIES[spec.liveryId];
+  const mat = paintedPart(spec, 'fin', body, ctx => {
+    ctx.fillStyle = p.base;
+    ctx.fillRect(0, 0, 128, 128);
+    if (p.fin === 'hourglass') {
+      paintPolygon(ctx, '#fff', [[32, 19], [108, 19], [70, 58], [108, 98], [32, 98], [70, 58]]);
+    } else {
+      paintPolygon(ctx, '#fff', [[68, 12], [108, 56], [81, 56], [81, 106], [55, 106], [55, 56], [28, 56]]);
+    }
+  });
+  fin.group.traverse(obj => {
+    if (!obj.isMesh) return;
+    const { position, uv } = obj.geometry.attributes;
+    const offset = obj.parent === fin.rudder ? fin.rudder.position.z : 0;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (position.getZ(i) + offset) / 1.38, position.getY(i) / height);
+    obj.material = mat;
+  });
+}
+
+// The fixed panels, ailerons and split flaps retain their original wing
+// coordinates, so the bands stay aligned even when those surfaces move.
+function paintWingBands(spec, half, span, top, bottom) {
+  const recognition = LIVERIES[spec.liveryId].wing === 'recognition';
+  const materials = new Map();
+  half.traverse(obj => {
+    if (!obj.isMesh || (obj.material !== top && obj.material !== bottom)) return;
+    const upper = obj.material === top;
+    if (upper && recognition) return;
+    if (!materials.has(obj.material)) {
+      const mat = paintedPart(spec, upper ? 'top' : 'bottom', obj.material, ctx => {
+        ctx.fillStyle = '#' + spec.belly.toString(16).padStart(6, '0');
+        ctx.fillRect(0, 0, 128, 128);
+        if (upper) ctx.drawImage(top.map.image, 0, 0, 128, 128);
+        if (recognition) {
+          // Four 12-inch black bars with 24-inch white intervals, not D-Day stripes.
+          const unit = 128 * 0.3048 / span;
+          ctx.fillStyle = '#eee';
+          ctx.fillRect(24, 0, 10 * unit, 128);
+          ctx.fillStyle = '#191b1d';
+          for (let i = 0; i < 4; i++) ctx.fillRect(24 + i * unit * 3, 0, unit, 128);
+        } else {
+          ctx.fillStyle = '#f4c025';
+          ctx.fillRect(51, 0, 10, 128);
+        }
+      });
+      materials.set(obj.material, mat);
+    }
+    const { position, uv } = obj.geometry.attributes;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, Math.abs(position.getX(i)) / span, 0.5 - position.getZ(i) / 3);
+    obj.material = materials.get(obj.material);
+  });
+}
+
 function hasMetalFinish(spec) {
-  return spec.liveryId ? spec.liveryId === 'metal' : ['p51', 'p38'].includes(spec.id);
+  return spec.liveryId ? spec.liveryId === 'metal' || !!LIVERIES[spec.liveryId]?.metal : ['p51', 'p38'].includes(spec.id);
 }
 
 function buildAircraftMesh(spec, rawMarkings = null) {
   const markings = normalizeAircraftMarkings(rawMarkings);
   const { liveryId } = markings;
   if (liveryId && aircraftLiveries(spec.id).includes(liveryId)) {
-    spec = { ...spec, liveryId, belly: LIVERIES[liveryId].belly, invasionStripes: false };
+    spec = { ...spec, liveryId, belly: LIVERIES[liveryId].belly, invasionStripes: !!LIVERIES[liveryId].stripes };
   }
+  const paint = LIVERIES[spec.liveryId];
+  const scheme = paint?.type ? paint : null;
   const root = new THREE.Group();
   const wingSides = { wingL: new THREE.Group(), wingR: new THREE.Group() };
   const sideWing = x => x < 0 ? wingSides.wingL : wingSides.wingR;
@@ -1916,6 +2125,8 @@ function buildAircraftMesh(spec, rawMarkings = null) {
   const exhaustMat = new THREE.MeshStandardMaterial({ color: 0x3b2c23, roughness: 0.82, metalness: 0.48 });
   const yellowMat = new THREE.MeshStandardMaterial({ color: 0xf2ce34, roughness: 0.45, metalness: 0.15 });
   const redMat = new THREE.MeshStandardMaterial({ color: 0xc82620, roughness: 0.42, metalness: 0.20 });
+  const unitTail = scheme?.fin?.startsWith('#') ? new THREE.MeshStandardMaterial({ color: scheme.fin }) : null;
+  const tailPaint = unitTail || (id === 'p51' && !scheme ? redMat : null);
   const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf0f2f4, roughness: 0.55, metalness: 0.10 });
   const skyBandMat = new THREE.MeshStandardMaterial({ color: 0xb6cab0, roughness: 0.62, metalness: 0.10 });
   const glassMat = new THREE.MeshStandardMaterial({
@@ -1925,7 +2136,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
     transparent: true,
     opacity: 0.52
   });
-  const insigniaMat = getInsigniaMaterial(getAircraftNation(id));
+  const insigniaMat = getInsigniaMaterial(spec.liveryId === 'apache' ? 'usaafMed' : nation);
 
   // -------------------------------------------------------------------------
   // 1. AIRCRAFT-SPECIFIC SCULPTED FUSELAGE (LatheGeometry along -Z .. +Z)
@@ -2125,7 +2336,9 @@ function buildAircraftMesh(spec, rawMarkings = null) {
 
   const fuseGeo = new THREE.LatheGeometry(fusePts, 14);
   fuseGeo.rotateX(Math.PI / 2);
-  const fuselage = new THREE.Mesh(fuseGeo, spec.invasionStripes
+  const fuselage = new THREE.Mesh(fuseGeo, scheme
+    ? paintFuselage(spec, fuseGeo, bodyMat, fusePts[0].y, fusePts[fusePts.length - 1].y)
+    : spec.invasionStripes
     ? invasionPaint(bodyMat, 'body', 2.55, mosquito ? 0.54 : 0.36) : bodyMat);
   fuselage.scale.set(fuseScaleX, fuseScaleY, 1.0);
   root.add(fuselage);
@@ -2140,7 +2353,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
   }
 
   // Light belly underside fairing following the exact fuselage contour
-  if (id !== 'p38' && id !== 'corsair' && !spec.invasionStripes) {
+  if (!scheme && id !== 'p38' && id !== 'corsair' && !spec.invasionStripes) {
     const bellyArc = id === 'me262' ? Math.PI * 0.84 : Math.PI * 0.68;
     const bellyGeo = new THREE.LatheGeometry(fusePts, 10, -bellyArc * 0.5, bellyArc);
     bellyGeo.rotateX(Math.PI / 2);
@@ -2237,7 +2450,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
     cowl.scale.set(fuseScaleX * 1.02, fuseScaleY * 1.02, 1);
     cowl.position.set(0, 0, -3.15);
     root.add(cowl);
-  } else if (id === 'p47') {
+  } else if (id === 'p47' && !scheme) {
     // USAAF red & white nose ring on the Jug
     const rRing = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.96, 0.62, 14), redMat);
     rRing.rotation.x = Math.PI / 2;
@@ -2249,7 +2462,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
     wRing.scale.set(fuseScaleX * 1.02, fuseScaleY * 1.02, 1);
     wRing.position.set(0, 0, -2.96);
     root.add(wRing);
-  } else if (id === 'p51') {
+  } else if (id === 'p51' && !scheme) {
     // Iconic "Red Tails" P-51D bright red nose cone!
     const rNose = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.56, 1.05, 14), redMat);
     rNose.rotation.x = Math.PI / 2;
@@ -2374,11 +2587,21 @@ function buildAircraftMesh(spec, rawMarkings = null) {
     propGroup.userData.blurDiscs = twinProps.map(p => p.userData.blurDisc).filter(Boolean);
     root.add(propGroup);
   } else if (!spec.jet) {
-    const spinMat = (id === 'p51' || yak || lavochkin) ? redMat
+    let spinMat = (id === 'p51' || yak || lavochkin) ? redMat
                   : (sabre || id === 'spitfire' || id === 'hurricane') ? skyBandMat
                   : (japanese || id === 'corsair') ? darkMat
                   : (id === 'bf109' || id === 'fw190' || id === 'ta152') ? getSpinnerSpiralMaterial()
                   : accentMat;
+    if (scheme?.spinner) {
+      if (scheme.spinner.startsWith('#')) spinMat = new THREE.MeshStandardMaterial({ color: scheme.spinner });
+      else spinMat = paintedPart(spec, 'spinner', spinMat, ctx => {
+        const colours = scheme.spinner === 'tip' ? ['#efbf26', '#403832', '#403832'] : ['#164992', '#fff', '#ce2328'];
+        colours.forEach((colour, i) => {
+          ctx.fillStyle = colour;
+          ctx.fillRect(0, i * 43, 128, 43);
+        });
+      });
+    }
     const propBuilt = buildPropellerAssembly(id === 'corsair' || id === 'p47' ? 1.56 : 1.42, propBlades, darkMat, yellowMat);
     propGroup.position.set(0, 0, noseZ - 0.10);
     // Attach spinner inside propGroup so Luftwaffe spiral visibly spins in flight!
@@ -2578,6 +2801,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
           createSplitFlap(half, sh, s, f0, f1, thickness, mainBottom)
         );
       }
+      if (scheme?.wing) paintWingBands(spec, half, halfSpan, mainTop, mainBottom);
 
       // Iconic He 162 downward-drooped wingtips!
       if (id === 'he162') {
@@ -2758,8 +2982,8 @@ function buildAircraftMesh(spec, rawMarkings = null) {
   } else {
     const hHalf = spec.twinEngine ? 2.30 : (id === 'ta152' ? 2.05 : 1.78);
     const tPosZ = tailZ - 0.55;
-    const hTopMat = id === 'p51' ? redMat : bodyMat;
-    const hBotMat = id === 'p51' ? redMat : wingBottomMat;
+    const hTopMat = tailPaint || bodyMat;
+    const hBotMat = tailPaint || wingBottomMat;
     for (const s of [-1, 1]) {
       const hSh = new THREE.Shape();
       hSh.moveTo(0, 0.56);
@@ -2802,11 +3026,12 @@ function buildAircraftMesh(spec, rawMarkings = null) {
                  : (id === 'hurricane' || id === 'ki84') ? 1.88
                  : 1.66;
       finTopY = 0.10 + finH * 0.92;
-      const finMat = id === 'p51' ? redMat
+      const finMat = tailPaint ? tailPaint
                    : id === 'bf109' ? yellowMat
                    : id === 'ki84' ? redMat
                    : bodyMat;
       const vFin = createVerticalFinAssembly(finH, 1.38, 0.64, 0.45, finMat);
+      if (scheme?.fin && !unitTail) paintFin(spec, vFin, finH, bodyMat);
       vFin.group.position.set(0, 0.10, tPosZ - 0.32);
       root.add(vFin.group);
       controlSurfaces.rudders.push(vFin.rudder);
@@ -2840,7 +3065,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
   // -------------------------------------------------------------------------
   // 5. HISTORICALLY AUTHENTIC FUSELAGE INSIGNIA, TACTICAL CODES & BANDS
   // -------------------------------------------------------------------------
-  const codeMat = getTacticalCodeMaterial(id, markings.code);
+  const codeMat = getTacticalCodeMaterial(id, markings.code, scheme);
   if (id !== 'p38') {
     for (const s of [-1, 1]) {
       const fMark = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.92), insigniaMat);
@@ -2863,14 +3088,14 @@ function buildAircraftMesh(spec, rawMarkings = null) {
     }
   }
 
-  if (id === 'spitfire' || id === 'hurricane') {
+  if (!scheme && (id === 'spitfire' || id === 'hurricane')) {
     // Classic RAF Sky Type S rear fuselage band!
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.35, 0.62, 12), skyBandMat);
     band.rotation.x = Math.PI / 2;
     band.scale.set(fuseScaleX * 1.03, fuseScaleY * 1.03, 1);
     band.position.set(0, 0.02, 3.45);
     root.add(band);
-  } else if (id === 'p47') {
+  } else if (!scheme && id === 'p47') {
     // Authentic D-Day black & white invasion stripes on the Thunderbolt!
     for (let s = 0; s < 3; s++) {
       const rStripe = 0.60 - s * 0.04;
@@ -2883,7 +3108,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
       band.position.set(0, 0.0, 2.75 + s * 0.32);
       root.add(band);
     }
-  } else if (id === 'fw190' || id === 'ta152') {
+  } else if (!scheme && (id === 'fw190' || id === 'ta152')) {
     // Authentic Luftwaffe Reichsverteidigung (Defense of the Reich) rear tail bands!
     const rB = id === 'ta152' ? 0.42 : 0.40;
     const zB = id === 'ta152' ? 3.85 : 3.25;
@@ -2893,7 +3118,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
     const b2 = new THREE.Mesh(new THREE.CylinderGeometry(rB - 0.02, rB - 0.05, 0.32, 12), id === 'ta152' ? yellowMat : whiteMat);
     b2.rotation.x = Math.PI / 2; b2.scale.set(fuseScaleX * 1.03, fuseScaleY * 1.03, 1);
     b2.position.set(0, 0.02, zB + 0.34); root.add(b2);
-  } else if (id === 'la7') {
+  } else if (!scheme && id === 'la7') {
     // Soviet white fuselage tail band
     const wBand = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.36, 0.45, 12), whiteMat);
     wBand.rotation.x = Math.PI / 2; wBand.scale.set(fuseScaleX * 1.03, fuseScaleY * 1.03, 1);

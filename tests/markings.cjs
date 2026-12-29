@@ -19,7 +19,7 @@ vm.runInNewContext(
   fs.readFileSync('js/i18n.js', 'utf8') + '\n' +
   fs.readFileSync('js/models.js', 'utf8') + '\n' +
   `this.__TEST = {
-    I18N, NOSE_ART_IDS, EMBLEM_IDS, VICTORY_MARK_IDS, OPERATION_PRESET_IDS, romanVictories,
+    I18N, LIVERIES, NOSE_ART_IDS, EMBLEM_IDS, VICTORY_MARK_IDS, OPERATION_PRESET_IDS, romanVictories,
     sanitizeTacticalCode, sanitizeAircraftName, normalizeAircraftMarkings, isDefaultMarkings,
     markingsKey, serializeAircraftMarkings, parseAircraftMarkings,
     loadAircraftMarkings, saveAircraftMarkings, sampleFuseRadius,
@@ -157,10 +157,20 @@ const skin = plane => plane.mesh.children.find(o => o.geometry?.type === 'LatheG
 eq(parseAircraftMarkings(['none', 'none', 'none', '', '', '__proto__']), def);
 for (const spec of Object.values(specs)) {
   const choices = ctx.aircraftLiveries(spec.id);
-  assert.ok(choices.length >= 2 && choices.length <= 3 && choices[0] === 'standard');
+  assert.ok(choices.length >= 2 && choices[0] === 'standard');
+  assert.equal(new Set(choices).size, choices.length);
+  assert.ok(choices.filter(id => id === 'standard' || !ctx.__TEST.LIVERIES[id].type).length <= 3);
   const standard = skin(new Aircraft(1, spec, false, 'Test'));
   for (const liveryId of choices.slice(1)) {
-    for (const lang of ['en', 'de']) assert.ok(I18N[lang].hangar.liveries[liveryId]);
+    const scheme = ctx.__TEST.LIVERIES[liveryId];
+    for (const lang of ['en', 'de']) {
+      const labels = I18N[lang].hangar.liveries;
+      assert.ok(labels[liveryId]);
+      if (scheme.type) {
+        assert.equal(scheme.type, spec.id);
+        assert.ok(labels.notes[liveryId]);
+      }
+    }
     const packet = serializeAircraftMarkings({ liveryId });
     eq(packet, ['none', 'none', 'none', '', '', liveryId]);
     const decoded = parseAircraftMarkings(packet);
@@ -172,6 +182,13 @@ for (const spec of Object.values(specs)) {
 }
 assert.equal(skin(new Aircraft(1, specs.zero, false, 'Test', { liveryId: 'desert' })),
   skin(new Aircraft(2, specs.zero, false, 'Default')));
+for (const [id, scheme] of Object.entries(ctx.__TEST.LIVERIES)) {
+  if (!scheme.type) continue;
+  assert.ok(specs[scheme.type] && ctx.aircraftLiveries(scheme.type).includes(id));
+  const other = scheme.type === 'zero' ? specs.p51 : specs.zero;
+  assert.equal(skin(new Aircraft(1, other, false, 'Wrong type', { liveryId: id })),
+    skin(new Aircraft(2, other, false, 'Default')));
+}
 for (const spec of Object.values(specs)) {
   const plane = new Aircraft(1, spec, false, 'Test', { kills: 'ace20' });
   const root = plane.mesh;

@@ -143,7 +143,7 @@ function fly(book, seconds, ranked = true, lost = false, teamKill = false) {
     book.setAutoSync(true);
   }
   const livery = { noseArt: 'sharkmouth', emblem: 'shamrock', code: 'A7', name: 'Lola', kills: 'ace20' };
-  paintA.setPaint('spitfire', { ...livery, liveryId: 'desert' });
+  paintA.setPaint('spitfire', { ...livery, liveryId: 'overlord' });
   assert.ok(createBook(home, fleet, owner).pending);
   assert.equal(createBook(home, fleet, 'f'.repeat(64)).paintFor('spitfire'), undefined);
   assert.equal(paintA.paintFor('spitfire').kills, undefined);
@@ -152,7 +152,7 @@ function fly(book, seconds, ranked = true, lost = false, teamKill = false) {
   assert.ok(!JSON.stringify(history).includes('Lola'));
   await auto(paintB);
   assert.equal(paintB.paintFor('spitfire').name, 'Lola');
-  assert.equal(paintB.paintFor('spitfire').liveryId, 'desert');
+  assert.equal(paintB.paintFor('spitfire').liveryId, 'overlord');
   paintB.setPaint('corsair', { ...livery, code: '44' });
   paintB.setPaint('spitfire', { ...livery, name: 'Betsy', liveryId: 'night' });
   await auto(paintB);

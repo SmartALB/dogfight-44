@@ -1073,6 +1073,30 @@ function playerLivery(id) {
   return localLiveries.get(id);
 }
 
+// Sources document the identifying pattern, not an exact RGB match. Never
+// fetch these pages at startup or include them in the offline asset cache.
+const LIVERY_SOURCES = {
+  green9: 'https://verde9.com/en/painting-of-green-9-ta-152-h-1-w-nr-150168/5/',
+  jg300: 'https://www.eagle-editions.com/product/eaglecals-77-32-fw-190-a-8s/',
+  white3: 'https://armahobbynews.pl/en/blog/2026/03/18/70083-messerschmitt-me-262-a-1a-wnr-500071-history-camouflage-and-final-flight/',
+  redArrow: 'https://www.staplesandvine.com/index.php/aircraft/struck-off-charge/struck-off-charge-1-72-scale/heinkel-he-162a-2/',
+  blueNose: 'https://www.113wg.ang.af.mil/History/',
+  redTails: 'https://www.nationalmuseum.af.mil/Visit/Museum-Exhibits/Fact-Sheets/Display/Article/195963/escort-excellence/',
+  checker78: 'https://americanairmuseum.com/aircraft/21933',
+  apache: 'https://www.joebaugher.com/usaf_fighters/p51_6.html',
+  bunker: 'https://ww2db.com/image.php?image_id=24415',
+  essex: 'https://making-history.ca/2018/10/30/cv-9-uss-essex-avg-83-march-august-1945/',
+  overlord: 'https://www.eduard.com/out/media/R0008.pdf',
+  intruder87: 'https://armahobbynews.pl/en/blog/2022/08/13/night-hurricanes-in-the-sun-of-dieppe-70054/',
+  recognition: 'https://silverhawkauthor.com/aviation/canadian-warplanes-3-hawker-typhoon/',
+  white: 'https://www.iwm.org.uk/collections/item/object/205211785',
+  leopard: 'http://www.aviationofjapan.com/2017/02/26-colourful-tonys-and-2-nates-148.html',
+  yokosuka: 'http://www.aviationofjapan.com/2021/04/302-ku-collection-from-rising.html',
+  normandie: 'https://www.hyperscale.com/2013/reviews/kits/zvezda4814reviewbf_1.htm',
+  white27: 'https://massimotessitori.altervista.org/sovietwarplanes/pages/la-7/la-7colors/27kozhedub/27kozhedub.htm',
+  moscow: 'https://massimotessitori.altervista.org/sovietwarplanes/pages/mig3/winter.html'
+};
+
 function renderLiveries(spec, labels) {
   const bar = document.getElementById('liveries');
   const selected = playerLivery(spec.id);
@@ -1081,10 +1105,16 @@ function renderLiveries(spec, labels) {
     const btn = document.createElement('button');
     const paint = LIVERIES[id];
     const base = paint?.base || '#' + spec.color.toString(16).padStart(6, '0');
-    const second = paint?.pattern || '#' + (paint?.belly ?? spec.belly).toString(16).padStart(6, '0');
+    const accent = paint?.nose || (paint?.fin?.startsWith('#') ? paint.fin : paint?.fin ? '#fff' : null);
+    const second = accent || paint?.pattern || '#' + (paint?.belly ?? spec.belly).toString(16).padStart(6, '0');
     btn.type = 'button';
     btn.textContent = labels[id];
-    btn.style.setProperty('--swatch', `linear-gradient(125deg, ${base} 50%, ${second} 50%)`);
+    const bands = paint?.bands || (paint?.stripes || paint?.wing === 'recognition' ? ['#fff', '#111', '#fff', '#111', '#fff'] : null);
+    const swatch = bands ? `linear-gradient(90deg, ${bands.map((colour, i) =>
+      `${colour} ${100 * i / bands.length}% ${100 * (i + 1) / bands.length}%`).join(',')})`
+      : `linear-gradient(125deg, ${base} 50%, ${second} 50%)`;
+    btn.style.setProperty('--swatch', swatch);
+    if (labels.notes[id]) btn.title = labels.notes[id];
     btn.setAttribute('aria-pressed', String(id === selected));
     btn.onclick = () => {
       if (selected === id) return;
@@ -1099,6 +1129,17 @@ function renderLiveries(spec, labels) {
     };
     return btn;
   }));
+  if (labels.notes[selected]) {
+    const note = document.createElement('small');
+    note.setAttribute('role', 'status');
+    const source = document.createElement('a');
+    source.textContent = labels.history + ' ↗';
+    source.href = LIVERY_SOURCES[selected];
+    source.target = '_blank';
+    source.rel = 'noopener noreferrer';
+    note.append(source, ` · ${labels.notes[selected]} ${labels.custom}`);
+    bar.append(note);
+  }
 }
 
 function playerMarkings(specId) {

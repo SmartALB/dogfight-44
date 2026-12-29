@@ -454,7 +454,7 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         id('btn-launch').click();
         if (arenaFlight.active || id('arena-message').textContent !== L().arena.dataInvalid) throw Error('Public relay accepted');
         id('arena-endpoint').value = endpoint;
-        id('liveries').children[1].click();
+        id('liveries').querySelector('button:last-of-type').click();
         id('btn-launch').click();
         const frame = document.createElement('iframe');
         const loaded = new Promise(resolve => frame.onload = resolve);
@@ -698,7 +698,7 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
           w.document.getElementById('opt-flight-log').checked = ${logging};
           w.document.getElementById('btn-launch').click();
         };
-        document.getElementById('liveries').children[1].click();
+        document.getElementById('liveries').querySelector('button:last-of-type').click();
         launch(window);
         await wait(() => gameActive && planes.length === 1);
         wing.document.getElementById('plane-next').click();
@@ -852,6 +852,30 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
       bar.children[0].click();
       return !playerMarkings(id).liveryId;
     })()`), true, 'live livery preview and per-aircraft storage');
+    await evaluate(`(() => {
+      const bar = document.getElementById('liveries');
+      const original = selectedSpecId;
+      for (const [key, paint] of Object.entries(LIVERIES)) {
+        if (!paint.type) continue;
+        selectedSpecId = paint.type;
+        updateAircraftPreview();
+        bar.children[aircraftLiveries(paint.type).indexOf(key)].click();
+        if (!/^https?:/.test(bar.querySelector('small a')?.getAttribute('href'))) throw Error('Missing source: ' + key);
+        if (!bar.querySelector('small')?.textContent.includes(L().hangar.liveries.notes[key]) ||
+            !_airSkinCache[paint.type + ':' + key + ':body']) throw Error('Missing historical paint: ' + key);
+        bar.children[0].click();
+      }
+      selectedSpecId = original;
+      updateAircraftPreview();
+      const pixel = (key, x, y) => Array.from(_airSkinCache[key].image.getContext('2d').getImageData(x,y,1,1).data).slice(0,3).join();
+      if (pixel('ta152:green9:body', 407, 64) !== '245,191,33' ||
+          pixel('ta152:green9:body', 425, 64) !== '206,41,36') throw Error('JG 301 band order');
+      if (pixel('fw190:jg300:body', 415, 128) !== '250,250,250') throw Error('JG 300 centre band');
+      if (pixel('p51:blueNose:body', 42, 128) !== '19,73,171') throw Error('352nd FG nose');
+      if (pixel('hellcat:essex:fin', 68, 28) !== '255,255,255') throw Error('Essex tail');
+      if (pixel('typhoon:recognition:bottom', 26, 64) !== '25,27,29' ||
+          _airSkinCache['typhoon:recognition:top']) throw Error('Typhoon underside stripes');
+    })()`);
     assert.equal(await evaluate(`document.querySelector('.handling-tip').textContent.endsWith(
       L().flapTips[AIRCRAFT_SPECS[selectedSpecId].flaps.type])`), true, 'selected aircraft flap tip');
     assert.deepEqual(await evaluate('nationalFleets.raf.map(s => s.id).sort()'),

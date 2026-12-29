@@ -38,6 +38,8 @@
   content: ''; width: 20px; height: 14px; background: var(--swatch); border: 1px solid #ffffff50;
 }
 #liveries button[aria-pressed="true"] { border-color: var(--hangar-accent); color: var(--hangar-accent); }
+#liveries small { flex: 1 0 100%; color: var(--hangar-muted); font: 12px/1.45 system-ui, sans-serif; }
+#liveries small a { color: var(--hangar-accent); text-underline-offset: 2px; }
 .markings-panel { background: #101917; border-top: 1px solid var(--hangar-line); }
 .markings-summary {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
