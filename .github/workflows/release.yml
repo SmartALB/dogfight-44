@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - '.github/workflows/nightly-soak.yml'
     tags:
       - 'v*'
 
@@ -27,12 +29,24 @@ jobs:
 
       - name: Determine release tag
         id: version
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
             echo "create_tag=false" >> "$GITHUB_OUTPUT"
             echo "skip=false" >> "$GITHUB_OUTPUT"
             exit 0
+          fi
+
+          # Installing the nightly schedule also changes this release filter.
+          if [[ "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+            changed="$(git diff --no-renames --name-only "$BEFORE" HEAD)"
+            if [[ "$changed" == $'.github/workflows/nightly-soak.yml\n.github/workflows/release.yml' ]]; then
+              echo "Only the nightly schedule and release filter changed; skipping."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
 
           if git tag --points-at HEAD 'v*' | grep -q .; then
