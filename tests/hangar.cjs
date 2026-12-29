@@ -1574,6 +1574,14 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         startArena();
         if (!isTouchControlMode() || !planes.every(p => p.pos.x*p.vel.x + p.pos.z*p.vel.z < 0))
           return 'team air start not facing center';
+        // Aircraft rolls its initial break direction after building the mesh.
+        // Replay the pre-livery scenarios (8ad0e2c) independently of texture caches.
+        const breaks = {
+          12345: [-1,  1, -1, -1,  1, -1,  1,  1, 1, -1, -1, -1],
+          12346: [ 1, -1,  1,  1,  1, -1,  1, -1, 1,  1, -1,  1],
+          12347: [-1, -1,  1,  1, -1,  1, -1, -1, 1,  1, -1, -1]
+        }[trial];
+        for (const p of planes) p.aiBreakDir = breaks[p.id];
         // Straight flight at 20 Hz. Count actual enemy aircraft rounds, not flak.
         // The 26 km map separates the opposing airfields by up to 9.7 km.
         const hz = 20, dt = 1 / hz, maxSeconds = 75;
