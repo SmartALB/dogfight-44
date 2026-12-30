@@ -3131,10 +3131,6 @@ function buildAircraftMesh(spec, rawMarkings = null) {
       root.add(wire);
     }
 
-    const tailWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 8), darkMat);
-    tailWheel.rotation.z = Math.PI / 2;
-    tailWheel.position.set(0, -0.22, tPosZ + 0.20);
-    root.add(tailWheel);
   }
 
   // -------------------------------------------------------------------------
@@ -3312,8 +3308,9 @@ function buildAircraftMesh(spec, rawMarkings = null) {
   // The He 162 mounts below its high wing, on the sides of the belly.
   const hingeY = fuselageMount ? -0.30 : spec.twinEngine ? -0.35
     : innerWingY + mainX * Math.tan(innerAngle);
-  const splay = fuselageMount ? Math.atan2(0.78, hingeY + 1.85) : 0;
-  const axleDistance = (hingeY + 1.85) / Math.cos(splay);
+  const mainDepth = 1.85, mainRadius = 0.42;
+  const splay = fuselageMount ? Math.atan2(0.78, hingeY + mainDepth) : 0;
+  const axleDistance = (hingeY + mainDepth) / Math.cos(splay);
   const legs = [];
   for (const s of [-1, 1]) {
     const leg = sideWing(s).leg = new THREE.Group();
@@ -3331,24 +3328,45 @@ function buildAircraftMesh(spec, rawMarkings = null) {
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.08, doorLength, 0.45), bellyMat);
     door.position.set(s * 0.09, -doorLength / 2, 0);
     leg.add(door);
-    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 12), tireMat);
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(mainRadius, mainRadius, 0.22, 24), tireMat);
     tire.rotation.z = Math.PI / 2 - leg.userData.splay;
     tire.position.set(-s * 0.10 * Math.cos(splay), -axleDistance + 0.10 * Math.sin(splay), 0);
     leg.add(tire);
   }
-  let noseLeg = null;
+  let noseLeg = null, restPitch = 0;
   if (isTricycle) {
+    const noseRadius = 0.32;
+    const noseDepth = mainDepth + mainRadius - noseRadius;
     noseLeg = new THREE.Group();
     noseLeg.position.set(0, -0.35, -2.85);
     gearGroup.add(noseLeg);
-    const noseStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 1.45, 8), strutMat);
-    noseStrut.position.set(0, -1.08 - noseLeg.position.y, 0);
+    const length = noseDepth + noseLeg.position.y;
+    const noseStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, length, 8), strutMat);
+    noseStrut.position.y = -length / 2;
     noseLeg.add(noseStrut);
-    const noseTire = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.18, 10), tireMat);
+    const noseTire = new THREE.Mesh(new THREE.CylinderGeometry(noseRadius, noseRadius, 0.18, 12), tireMat);
     noseTire.rotation.z = Math.PI / 2;
-    noseTire.position.set(0, -1.78 - noseLeg.position.y, 0);
+    noseTire.position.y = -length;
     noseLeg.add(noseTire);
+  } else {
+    const tailDepth = 0.65, tailRadius = 0.16;
+    const tailLeg = new THREE.Group();
+    tailLeg.position.z = tailZ - 0.35;
+    gearGroup.add(tailLeg);
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, tailDepth, 8), strutMat);
+    strut.position.y = -tailDepth / 2;
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(tailRadius, tailRadius, 0.08, 16), tireMat);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.y = -tailDepth;
+    tailLeg.add(strut, wheel);
+    gearGroup.userData.tailLeg = tailLeg;
+    // At rest the two axle heights above the runway differ by their radii.
+    const dz = tailLeg.position.z - mainZ, dy = mainDepth - tailDepth;
+    restPitch = Math.atan2(dy, dz) + Math.asin((mainRadius - tailRadius) / Math.hypot(dy, dz));
   }
+  gearGroup.userData.restPitch = restPitch;
+  gearGroup.userData.rideHeight = pitch =>
+    mainDepth * Math.cos(pitch) + mainZ * Math.sin(pitch) + mainRadius;
   gearGroup.userData.legs = legs;
   gearGroup.userData.noseLeg = noseLeg;
   gearGroup.visible = !!spec.fixedGear;
