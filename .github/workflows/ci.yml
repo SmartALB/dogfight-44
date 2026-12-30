@@ -1,8 +1,19 @@
 name: CI
 
 on:
+  schedule:
+    - cron: '17 5 * * *' # Verify main before daily nsite maintenance.
   workflow_dispatch:
     inputs:
+      publish:
+        description: Optional deployment after full verification (protected branches only)
+        type: choice
+        options: [none, nsite, itch, pages]
+        default: none
+      maintenance:
+        description: Only repair broken nsite replicas on main
+        type: boolean
+        default: true
       long_soak:
         description: Run the 15-minute FFA memory and performance test
         type: boolean
@@ -12,6 +23,7 @@ on:
         type: string
         required: false
   push:
+    tags: ['v*']
     branches: [main, develop, 'feat/**', 'feature/**', 'fix/**', 'bugfix/**', 'hotfix/**', 'refactor/**', 'ci/**']
   pull_request:
     branches: [main, develop]
@@ -21,12 +33,13 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve release order on protected refs. Supersede obsolete PR checks.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.ref_type == 'branch' && github.ref_name != 'main' && github.ref_name != 'develop') }}
 
 jobs:
   plan:
     name: Select CI suite
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       pull-requests: read
     outputs:
@@ -37,7 +50,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           suite=full
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != main && "$GITHUB_REF_NAME" != develop ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch && "$GITHUB_REF_NAME" != main && "$GITHUB_REF_NAME" != develop ]]; then
             suite=quick
             # Only suppress push tests if a PR to a covered base tests this exact revision.
             if matches=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" \
@@ -54,14 +67,14 @@ jobs:
     needs: plan
     if: needs.plan.outputs.suite != 'skip'
     name: ${{ needs.plan.outputs.suite != 'full' && 'Quick - ' || '' }}Syntax, Assets & Fast-Miner Check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
 
@@ -71,49 +84,66 @@ jobs:
           echo "::warning::Feature and bug-fix PRs should normally target the 'develop' branch rather than 'main' (see CONTRIBUTING.md)."
 
       - name: Run full syntax, unit test, i18n, asset & fast-miner checks
-        run: bash tools/check.sh
+        run: |
+          bash tools/check.sh
+          python3 .github/preview/test_preview.py
+          bash .github/test-publish.sh
 
   hangar-smoke:
     needs: plan
     if: needs.plan.outputs.suite != 'skip'
     name: ${{ needs.plan.outputs.suite != 'full' && 'Quick - ' || '' }}Hangar Browser Smoke Test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
 
+      - uses: ./.github/actions/browser
       - name: Run Chromium hangar smoke test
-        run: |
-          CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-          echo "Using browser: $CHROME"
-          CHROMIUM="$CHROME" node tests/hangar.cjs
+        env:
+          BROWSER_ARTIFACT_DIR: ${{ runner.temp }}/browser-failure
+        run: node tests/hangar.cjs
+      - name: Save browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hangar-failure-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser-failure/
+          retention-days: 7
 
   combat-scenarios:
     needs: plan
     if: needs.plan.outputs.suite != 'skip'
     name: ${{ needs.plan.outputs.suite != 'full' && 'Quick - ' || '' }}Combat & Edge-Case Browser Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
 
+      - uses: ./.github/actions/browser
       - name: Run Chromium combat & edge-case scenarios
-        run: |
-          CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-          echo "Using browser: $CHROME"
-          CHROMIUM="$CHROME" node tests/combat-scenarios.cjs
+        env:
+          BROWSER_ARTIFACT_DIR: ${{ runner.temp }}/browser-failure
+        run: node tests/combat-scenarios.cjs
+      - name: Save browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: combat-scenarios-failure-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser-failure/
+          retention-days: 7
 
   ffa-soak:
     needs: plan
@@ -138,18 +168,19 @@ jobs:
             mass: true
             unlimited: true
     name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.long_soak && 20 || 10 }}
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
 
+      - uses: ./.github/actions/browser
       - name: Run live solo FFA playtest in Chromium
         env:
           SOAK_SECONDS: ${{ matrix.seconds }}
@@ -158,19 +189,94 @@ jobs:
           UNLIMITED_AMMO: ${{ matrix.unlimited }}
           FFA_ARTIFACT_DIR: ${{ runner.temp }}/ffa-report
         run: |
-          CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-          echo "Using browser: $CHROME"
           args=(--software --seconds="$SOAK_SECONDS")
           if [[ "$MASS_BATTLE" == true ]]; then args+=(--mass-battle); fi
           if [[ "$UNLIMITED_AMMO" == true ]]; then args+=(--unlimited-ammo); fi
           if [[ -n "$FFA_SEED" ]]; then args+=("--seed=$FFA_SEED"); fi
-          CHROMIUM="$CHROME" node tests/ffa-soak.cjs "${args[@]}"
+          node tests/ffa-soak.cjs "${args[@]}"
 
       - name: Save FFA telemetry and failure screenshot
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.artifact }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ffa-report/
           retention-days: 7
           if-no-files-found: warn
+
+  publish:
+    name: Select deployment targets
+    needs: [plan, check, hangar-smoke, combat-scenarios, ffa-soak]
+    if: >-
+      success() && needs.plan.outputs.suite == 'full' &&
+      needs.check.result == 'success' && needs.hangar-smoke.result == 'success' &&
+      needs.combat-scenarios.result == 'success' && needs.ffa-soak.result == 'success' &&
+      github.event_name != 'pull_request' && !github.event.deleted &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' ||
+       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')))
+    runs-on: ubuntu-24.04
+    outputs:
+      release: ${{ steps.select.outputs.release }}
+      itch: ${{ steps.select.outputs.itch }}
+      nsite: ${{ steps.select.outputs.nsite }}
+      pages: ${{ steps.select.outputs.pages }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        env:
+          TARGET: ${{ inputs.publish }}
+          BEFORE: ${{ github.event.before }}
+        run: bash .github/publish-targets.sh >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: publish
+    if: needs.publish.outputs.release == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+
+  itch:
+    needs: publish
+    if: github.ref == 'refs/heads/main' && needs.publish.outputs.itch == 'true'
+    uses: ./.github/workflows/deploy-itch.yml
+    secrets:
+      ITCH_API_KEY: ${{ secrets.ITCH_API_KEY }}
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+
+  nsite:
+    needs: publish
+    if: needs.publish.outputs.nsite == 'true'
+    uses: ./.github/workflows/deploy-nsite.yml
+    with:
+      maintenance: ${{ github.event_name == 'schedule' || inputs.maintenance == true }}
+    secrets:
+      NSITE_SECKEY: ${{ secrets.NSITE_SECKEY }}
+
+  pages:
+    needs: publish
+    if: github.ref == 'refs/heads/main' && needs.publish.outputs.pages == 'true' && vars.CI_PAGES == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Stage public assets only
+        run: |
+          mkdir site
+          cp -r index.html privacy.html LICENSE manifest.webmanifest sitemap.xml sw.js \
+            three.min.js wilhelm.mp3 tire-screech.mp3 audio css js icons screenshots air-attack de site/
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

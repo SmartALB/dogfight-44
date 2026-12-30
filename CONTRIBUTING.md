@@ -7,6 +7,9 @@ Contributions, bug fixes, new WWII aircraft, AI improvements, and translations a
 - **`main`** — Stable production branch (automatically deployed to GitHub Pages).
 - **`develop`** — Integration branch for new features and pull requests.
 
+See [CI and deployment operations](docs/CI.md) for the test inventory, manual
+deployment inputs and the one-time Pages and branch protection migration.
+
 Please branch off **`develop`** and open your Pull Request against **`develop`**:
 
 ```bash

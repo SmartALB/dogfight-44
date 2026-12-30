@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   check-today:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
       actions: read
@@ -41,33 +41,50 @@ jobs:
           fi
 
   soak:
+    permissions:
+      contents: read
+      actions: read
     needs: check-today
     if: needs.check-today.outputs.covered != 'true'
     name: Develop FFA memory and performance (15 min)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: refs/heads/develop
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
+      - uses: ./.github/actions/browser
       - name: Run 900 seconds of live FFA
         env:
           FFA_ARTIFACT_DIR: ${{ runner.temp }}/nightly-ffa
         run: |
-          CHROMIUM="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           # Scheduled events carry main's SHA. Report the actual checkout instead.
           commit="$(git rev-parse HEAD)"
           echo "Tested develop: $commit" >> "$GITHUB_STEP_SUMMARY"
-          GITHUB_SHA="$commit" CHROMIUM="$CHROMIUM" node tests/ffa-soak.cjs --software --seconds=900
+          GITHUB_SHA="$commit" node tests/ffa-soak.cjs --software --seconds=900
       - name: Save telemetry and any failure screenshot
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: nightly-ffa-${{ github.run_attempt }}
           path: ${{ runner.temp }}/nightly-ffa/
           retention-days: 7
           if-no-files-found: warn
+      - name: Compare previous nightly reports
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          history=$(mktemp -d)
+          runs=$(gh run list -w nightly-soak.yml -b main -s success -L 10 \
+            --json databaseId,attempt --jq '.[] | [.databaseId,.attempt] | @tsv')
+          while read -r id attempt; do
+            [[ -n "$id" ]] || continue
+            # The fallback schedule can succeed without generating a report.
+            gh run download "$id" -n "nightly-ffa-$attempt" -D "$history/$id" || continue
+          done <<< "$runs"
+          python3 .github/nightly-trend.py "$RUNNER_TEMP/nightly-ffa/report.json" "$history" >> "$GITHUB_STEP_SUMMARY"
