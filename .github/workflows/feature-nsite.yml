@@ -1,0 +1,107 @@
+name: Feature preview on nsite
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: ['feat/**']
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  preview:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: nsite-feature-preview
+      cancel-in-progress: false
+    env:
+      BLOSSOM_SERVERS: https://blossom.primal.net,https://nsite.run
+    steps:
+      # Resolve inside the shared queue, not from completion order. An older
+      # CI finishing late (or being rerun) must never roll back the preview.
+      - name: Select most recent successful feature push
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list -R "$GITHUB_REPOSITORY" -w ci.yml -e push -s success -L 100 \
+            --json headBranch,headSha,number > "$RUNNER_TEMP/runs.json"
+          run=$(jq -ce 'map(select(.headBranch | startswith("feat/"))) | max_by(.number)' "$RUNNER_TEMP/runs.json")
+          branch=$(jq -r .headBranch <<< "$run")
+          sha=$(jq -r .headSha <<< "$run")
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          path: preview
+          persist-credentials: false
+
+      # Treat the topic branch strictly as data. Never run its tools or
+      # follow links out of the static tree during staging or signing.
+      - name: Stage static files and label the preview
+        env:
+          BRANCH: ${{ steps.source.outputs.branch }}
+          SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          python3 - <<'PY'
+          import html, os, shutil
+          from pathlib import Path
+          stage = Path(os.environ['RUNNER_TEMP']) / 'site'
+          stage.mkdir()
+          for name in ('index.html privacy.html LICENSE manifest.webmanifest sitemap.xml sw.js '
+                       'three.min.js wilhelm.mp3 tire-screech.mp3 audio css js icons screenshots air-attack de').split():
+              src = Path('preview') / name
+              if src.is_symlink() or any(p.is_symlink() for p in src.rglob('*')):
+                  raise ValueError(f'Links not allowed in {name}')
+              (shutil.copytree if src.is_dir() else shutil.copyfile)(src, stage / name)
+          page = stage / 'index.html'
+          text = page.read_text()
+          if '<body>' not in text:
+              raise ValueError('Missing preview badge anchor')
+          topic = os.environ['BRANCH'].removeprefix('feat/')
+          ticket, _, slug = topic.partition('-')
+          label = f'#{ticket} · {slug}' if ticket.isdigit() and slug else topic
+          badge = ('<div style="position:fixed;bottom:max(4px,env(safe-area-inset-bottom));left:50%;'
+                   'transform:translateX(-50%);z-index:2147483647;pointer-events:none;background:#351954eb;'
+                   'color:#f2dfff;padding:2px 6px;border-radius:4px;font:600 11px monospace">'
+                   f'FEATURE · {html.escape(label)} · {os.environ["SHA"][:8]}</div>')
+          page.write_text(text.replace('<body>', '<body>\n' + badge, 1)
+                          .replace('<title lang="en">', '<title lang="en">[FEATURE] ', 1)
+                          .replace('</head>', '<meta name="robots" content="noindex">\n</head>', 1))
+          PY
+
+      - name: Install pinned nsyte
+        run: |
+          curl -fsSL -o /tmp/nsyte https://github.com/sandwichfarm/nsyte/releases/download/v0.29.2/nsyte-linux
+          echo '415599c314f02c02f8224dbccfc4ea9bba530ce9bd200e1331116f373ea0a42c  /tmp/nsyte' | sha256sum --check
+          chmod +x /tmp/nsyte
+
+      - name: Publish only the named feature site
+        env:
+          NSITE_SECKEY: ${{ secrets.NSITE_SECKEY }}
+        run: |
+          key=${NSITE_SECKEY:?Missing NSITE_SECKEY}
+          unset NSITE_SECKEY
+          cd "$RUNNER_TEMP/site"
+          /tmp/nsyte deploy . --name feature --no-config --non-interactive --skip-secrets-scan \
+            --servers "$BLOSSOM_SERVERS" --sync --concurrency 1 \
+            --relays wss://nos.lol,wss://relay.primal.net --sec "$key"
+
+      - name: Verify both Blossom replicas
+        run: bash tools/deploy-nsite.sh "$RUNNER_TEMP/site" --check
