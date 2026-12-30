@@ -14,7 +14,7 @@ class PreviewTests(unittest.TestCase):
         self.assertNotEqual(p.site(self.branch), p.site('feat/25-other'))
         self.assertLessEqual(len(p.url(p.site(self.branch)).split('/')[2].split('.')[0]), 63)
         with patch.object(p.subprocess, 'run') as run:
-            for name in ('', 'main', 'develop', 'feature', 'beta'):
+            for name in ('', 'main', 'develop', 'feature', 'beta', 'fix/', 'bugfix/', 'ci/146-test'):
                 with self.assertRaises(ValueError):
                     p.remove(name)
             run.assert_not_called()
@@ -25,9 +25,19 @@ class PreviewTests(unittest.TestCase):
             self.assertEqual(args[1:4], ['delete', '--name', p.site(self.branch)])
             self.assertNotIn('--include-blobs', args)
 
+    def test_preview_types(self):
+        branches = ['feat/146-look', 'fix/146-look', 'bugfix/146-look']
+        self.assertEqual(len(set(map(p.site, branches))), 3)
+        for branch in branches:
+            self.assertEqual(p.ticket(branch), 146)
+            with self.subTest(branch=branch):
+                self.check_lifecycle(branch)
+        self.assertIsNone(p.ticket('ci/146-look'))
+
     @patch.object(p, 'issue_for', return_value={'number': 25, 'title': 'Look <up>'})
     @patch.object(p, 'pulls', return_value=[])
-    def test_lifecycle(self, pulls, issue):
+    def check_lifecycle(self, branch, pulls, issue):
+        self.branch = branch
         rows = {self.branch: self.sha}
         page = p.dashboard(rows)
         self.assertEqual(p.previous(page), rows)
@@ -39,7 +49,8 @@ class PreviewTests(unittest.TestCase):
             prs = [{'merged_at': 'today', 'head': {'sha': '2' * 40}, 'state': 'closed'}]
             pulls.return_value = prs if action == 'merged' else []
             with (tempfile.TemporaryDirectory() as tmp,
-                  patch.object(p, 'pages', return_value=[] if action == 'deleted' else head),
+                  patch.object(p, 'pages', side_effect=lambda path: head if action != 'deleted'
+                               and path == 'git/matching-refs/heads/' + branch.split('/')[0] + '/' else []),
                   patch.object(p, 'passed', return_value=action != 'failed'),
                   patch.object(p, 'stage'), patch.object(p, 'publish') as publish,
                   patch.object(p, 'remove') as remove, patch.object(p, 'comment') as comment,
