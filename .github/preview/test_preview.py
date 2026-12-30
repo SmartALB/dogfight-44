@@ -10,6 +10,25 @@ class PreviewTests(unittest.TestCase):
     branch = 'feat/25-look'
     sha = '1' * 40
 
+    @patch.object(p, 'issue_for', return_value=None)
+    @patch.object(p, 'pulls', return_value=[])
+    def test_scoped_update_preserves_unrelated_preview(self, pulls, issue):
+        other = 'fix/42-other'
+        old = p.dashboard({other: self.sha})
+        head = {'ref': 'refs/heads/' + self.branch, 'object': {'sha': self.sha}}
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(p, 'pages', return_value=[head]),
+              patch.object(p, 'passed', return_value=True) as passed,
+              patch.object(p, 'stage'), patch.object(p, 'publish'),
+              patch.object(p, 'remove') as remove, patch.object(p, 'comment') as comment,
+              patch.object(p.subprocess, 'run', side_effect=lambda args, **kw: args[4].write_text(old))):
+            p.reconcile(Path(tmp), self.branch)
+            passed.assert_called_once_with(self.branch, self.sha)
+            comment.assert_called_once_with(self.branch, self.sha)
+            remove.assert_not_called()
+            self.assertEqual(p.previous((Path(tmp) / 'dashboard/index.html').read_text()),
+                             {other: self.sha, self.branch: self.sha})
+
     def test_scoped_cleanup(self):
         self.assertNotEqual(p.site(self.branch), p.site('feat/25-other'))
         self.assertLessEqual(len(p.url(p.site(self.branch)).split('/')[2].split('.')[0]), 63)

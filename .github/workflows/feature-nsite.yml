@@ -26,16 +26,16 @@ jobs:
          startsWith(github.event.ref, 'bugfix/'))) ||
        (github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name == github.repository &&
         (github.event.workflow_run.head_branch == 'develop' || github.event.workflow_run.conclusion == 'success')))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 75
     concurrency:
       group: nsite-feature-preview
-      cancel-in-progress: false
+      queue: max
     env:
       BLOSSOM_SERVERS: https://blossom.primal.net,https://nsite.run
     steps:
       # Only main's automation runs. Feature archives are static data, never executed.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: Install pinned nsyte
@@ -47,6 +47,7 @@ jobs:
         run: python3 .github/preview/test_preview.py
       - name: Reconcile sites, dashboard and ticket comments
         env:
+          PREVIEW_BRANCH: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch != 'develop' && github.event.workflow_run.head_branch || '' }}
           GH_TOKEN: ${{ github.token }}
           NSITE_SECKEY: ${{ secrets.NSITE_SECKEY }}
         run: python3 .github/preview/preview.py

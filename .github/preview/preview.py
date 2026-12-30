@@ -213,7 +213,9 @@ def previous(page):
     return rows
 
 
-def reconcile(root):
+def reconcile(root, target=None):
+    if target:
+        site(target)  # Reject unintended branch namespaces before doing I/O.
     folder = root / 'dashboard'
     folder.mkdir()
     page = folder / 'index.html'
@@ -226,7 +228,7 @@ def reconcile(root):
     branches = set(rows) | set(heads)
     if len({site(b) for b in branches}) != len(branches):
         raise ValueError('Preview name collision')
-    for branch in sorted(branches):
+    for branch in ([target] if target else sorted(branches)):
         sha = heads.get(branch)
         prs = pulls(branch)
         if not sha or merged(prs, sha):
@@ -247,9 +249,10 @@ def reconcile(root):
         page.write_text(new)
         publish(folder, 'feature')
     for branch, sha in rows.items():
-        comment(branch, sha)
+        if not target or target == branch:
+            comment(branch, sha)
 
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
-        reconcile(Path(tmp))
+        reconcile(Path(tmp), os.getenv('PREVIEW_BRANCH'))

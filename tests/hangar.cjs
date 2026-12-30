@@ -19,6 +19,7 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
     ...flags,
     'about:blank'
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let diagnose;
   let socket, server, relay;
   const timeout = setTimeout(() => { console.error('Chromium test timeout'); browser.kill(); }, 120000);
   try {
@@ -94,6 +95,7 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || 'Evaluation failed');
       return result.result.value;
     };
+    diagnose = error => require('./browser-failure.cjs')(send, evaluate, exceptions, error);
     const viewport = async (width, height) => {
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     };
@@ -1451,174 +1453,8 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         resetFlakBatteries();
       }
     })()`), true, 'independent 240-second flak respawns');
-    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    const touch = (type, ...touchPoints) => send('Input.dispatchTouchEvent', { type, touchPoints });
-    for (const [width, height, comfort, aircraft] of [
-      [844, 390, true, 'la5fn'], [844, 390, true, 'mosquito'], [667, 375, false, 'fw190']
-    ]) {
-      await viewport(width, height);
-      const [stick, fire] = await evaluate(`(() => {
-        openHangar();
-        const byId = id => document.getElementById(id);
-        byId('opt-control').value = 'touch';
-        selectedSpecId = '${aircraft}';
-        byId('opt-inf-ammo').checked = false;
-        byId('opt-runway-start').checked = ${!comfort};
-        byId('opt-control').dispatchEvent(new Event('change'));
-        for (const name of ['floating', 'combined']) {
-          const option = byId('opt-' + name);
-          if (!option.offsetWidth) throw Error('Hidden touch option');
-          if (option.checked !== ${comfort}) option.click();
-        }
-        startArena();
-        const bounds = id => byId(id).getBoundingClientRect();
-        const throttle = bounds('touch-throttle');
-        const button = bounds(${comfort} ? 'btn-fire-all' : 'btn-fire-mg');
-        if (bounds('touch-stick-base').width < 155 || throttle.left <= button.right ||
-            throttle.right > innerWidth || throttle.bottom > innerHeight) throw Error('Touch layout');
-        return ['touch-stick-zone', '${comfort ? 'btn-fire-all' : 'btn-fire-mg'}'].map((name, id) => {
-          const r = byId(name).getBoundingClientRect();
-          if (!r.width || r.right > innerWidth || r.bottom > innerHeight) throw Error(name);
-          return {id, x: Math.round(r.left + r.width / 2) + (id ? 0 : 24), y: Math.round(r.top + r.height / 2)};
-        });
-      })()`);
-      await touch('touchStart', stick);
-      assert.equal(await evaluate('touchStickPtrId !== null && touchStickX === 0'), comfort);
-      await touch('touchStart', stick, fire);
-      await touch('touchMove', { ...stick, x: stick.x + 32 }, fire);
-      assert.deepEqual(await evaluate('[touchStickX > 0, touchFireMG, touchFireCannon]'), [true, true, comfort]);
-      if (comfort) {
-        assert.equal(await evaluate(`new Promise(resolve => {
-          const check = () => {
-            const p = playerPlane;
-            if (p.cannonAmmo < p.spec.cannonAmmo) {
-              const guns = p.spec.cannonOffsets.length;
-              return resolve(p.spec.id === '${aircraft}' && p.cannonAmmo % guns === 0 &&
-                p.shotsCannon >= guns && (!p.spec.mgAmmo || p.shotsMG >= 4));
-            }
-            requestAnimationFrame(check);
-          };
-          check();
-          setTimeout(() => resolve(false), 2000);
-        })`), true, aircraft + ' combined touch fire');
-      }
-      await touch(comfort ? 'touchCancel' : 'touchEnd');
-      assert.equal(await evaluate('!touchFireMG && !touchFireCannon && touchStickPtrId === null && touchStickX === 0'), true);
-      assert.equal(await evaluate(`clearTouchView() && !document.getElementById('touch-sight').hidden
-        && !document.getElementById('btn-touch-gear').offsetWidth`), true);
-      await evaluate(`(() => {
-        const enemy = planes.find(p => p !== playerPlane && isHostile(playerPlane, p));
-        enemy.pos.set(115, 36, -450).applyQuaternion(camera.quaternion).add(camera.position);
-        lockedTargetId = enemy.id;
-        updateMarkers();
-      })()`);
-      assert.equal(await evaluate(`document.querySelectorAll('.tgt-range').length === 1 &&
-        !document.querySelector('.tgt-pill') && document.getElementById('flight-panel').offsetWidth <= 126`), true);
-      if (process.env.TOUCH_SCREENSHOT && comfort) {
-        const shot = await send('Page.captureScreenshot', { format: 'png' });
-        fs.writeFileSync(process.env.TOUCH_SCREENSHOT, Buffer.from(shot.data, 'base64'));
-      }
-      const tap = async id => {
-        const point = await evaluate(`(() => {
-          const r = document.getElementById('${id}').getBoundingClientRect();
-          return {x:r.left+r.width/2, y:r.top+r.height/2};
-        })()`);
-        await touch('touchStart', point);
-        await touch('touchEnd');
-      };
-      await tap('btn-touch-more');
-      assert.ok(await evaluate(`document.getElementById('btn-touch-gear').offsetWidth`));
-      assert.ok(await evaluate(`updateMarkers(); !!document.querySelector('.locked .tgt-pill')`));
-      await tap('btn-touch-more');
-      for (const view of ['cockpit', 'chase', 'clear']) {
-        await tap('btn-touch-cam');
-        assert.equal(await evaluate(`clearTouchView() ? 'clear' : inputOpts.cameraMode`), view);
-      }
-    }
-    console.log('PASS: floating and fixed stick, simultaneous fire, cancellation and release');
-
-    const intercepts = await evaluate(`([12345, 12346, 12347].map(trial => {
-      const random = Math.random;
-      const perfNow = performance.now;
-      const muted = sound.muted;
-      const roster = teamRoster, spawn = spawnPlaneInArena, pilot = assignBattlePilot;
-      let seed = trial;
-      let simNow = 1000;
-      try {
-        openHangar();
-        // Do not inherit input, particles or audio-dependent random draws from
-        // the preceding touch-control and combat scenarios.
-        for (const key of Object.keys(keys)) delete keys[key];
-        for (const particle of particles) scene.remove(particle.mesh);
-        particles.length = 0;
-        sound.muted = true;
-        document.getElementById('opt-control').value = 'touch';
-        document.getElementById('opt-mode').value = 'team';
-        document.getElementById('opt-runway-start').checked = false;
-        document.getElementById('opt-inf-ammo').checked = false;
-        document.getElementById('opt-flak').checked = true;
-        document.getElementById('opt-friendly-fire').checked = true;
-        const aiDiffEl = document.getElementById('opt-ai-diff');
-        if (aiDiffEl) aiDiffEl.value = 'veteran';
-        const botsEl = document.getElementById('opt-bots');
-        if (botsEl) botsEl.value = '6';
-        selectedSpecId = 'spitfire';
-        Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
-        performance.now = () => simNow;
-        // Three.js object creation consumes a cache-dependent number of random
-        // values. Keep roster, pilot and spawn draws independent of mesh caches.
-        let team = 0;
-        teamRoster = (...args) => { seed = trial + team++ * 1000; return roster(...args); };
-        assignBattlePilot = p => { seed = trial + p.id * 1237; return pilot(p); };
-        spawnPlaneInArena = p => { seed = trial + p.id * 7919; return spawn(p); };
-        startArena();
-        if (!isTouchControlMode() || !planes.every(p => p.pos.x*p.vel.x + p.pos.z*p.vel.z < 0))
-          return 'team air start not facing center';
-        // Aircraft rolls its initial break direction after building the mesh.
-        // Replay the pre-livery scenarios (8ad0e2c) independently of texture caches.
-        const breaks = {
-          12345: [-1,  1, -1, -1,  1, -1,  1,  1, 1, -1, -1, -1],
-          12346: [ 1, -1,  1,  1,  1, -1,  1, -1, 1,  1, -1,  1],
-          12347: [-1, -1,  1,  1, -1,  1, -1, -1, 1,  1, -1, -1]
-        }[trial];
-        for (const p of planes) p.aiBreakDir = breaks[p.id];
-        // Straight flight at 20 Hz. Count actual enemy aircraft rounds, not flak.
-        // The 26 km map separates the opposing airfields by up to 9.7 km.
-        const hz = 20, dt = 1 / hz, maxSeconds = 75;
-        let closest = Infinity;
-        for (let i = 0; i < maxSeconds * hz && playerPlane.alive; i++) {
-          // Particle/mesh allocation in one tick must not shift all later AI draws.
-          seed = (trial + Math.imul(i, 0x9e3779b9)) >>> 0;
-          simNow += dt * 1000;
-          readPlayerControls(playerPlane, dt);
-          playerPlane.stepPhysics(dt);
-          for (const ai of planes) {
-            if (ai.isPlayer || !ai.alive) continue;
-            updateAI(ai, dt);
-            ai.stepPhysics(dt);
-          }
-          for (const b of projectiles) {
-            if (b.owner.isFlak || !isHostile(playerPlane, b.owner)) continue;
-            closest = Math.min(closest, b.pos.distanceTo(playerPlane.pos));
-            if (closest < 500) return { trial, seconds: (i + 1) / hz };
-          }
-          updateProjectiles(dt);
-          updateParticles(dt);
-          updateFlak(dt);
-        }
-        return 'seed ' + trial + ': no enemy rounds within 500 m; closest: ' + Math.round(closest) +
-          ' m, elapsed: ' + (simNow - 1000) / 1000 + ' s, alive: ' + playerPlane.alive;
-      } finally {
-        teamRoster = roster;
-        spawnPlaneInArena = spawn;
-        assignBattlePilot = pilot;
-        sound.muted = muted;
-        Math.random = random;
-        performance.now = perfNow;
-      }
-    }))`);
-    for (const result of intercepts) assert.ok(result.seconds > 0, 'touch team intercept: ' + result);
-    console.log('PASS: touch team air start and nearby NPC gunfire', intercepts);
+    await require('./touch-controls.cjs')(send, evaluate, viewport);
+    await require('./touch-team-intercept.cjs')(evaluate);
 
     const salvos = await evaluate(`(() => {
       document.getElementById('opt-inf-ammo').checked = false;
@@ -1841,6 +1677,9 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
     assert.equal(await evaluate(`document.getElementById('menu-overlay').style.display !== 'none'`), true);
     assert.deepEqual(exceptions, [], 'runtime errors during interactions');
     console.log('PASS: hangar DE/EN, filters, modes, integrations, six viewports, launch and return');
+  } catch (error) {
+    try { await diagnose?.(error); } catch (e) { console.warn('Diagnostics unavailable:', e); }
+    throw error;
   } finally {
     if (relay) {
       for (const client of relay.clients) client.terminate();
