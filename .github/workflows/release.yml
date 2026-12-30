@@ -7,6 +7,7 @@ on:
     paths-ignore:
       - '.github/workflows/nightly-soak.yml'
       - '.github/workflows/feature-nsite.yml'
+      - '.github/preview/**'
     tags:
       - 'v*'
 
@@ -43,8 +44,9 @@ jobs:
           # Installing an automation-only workflow also changes this filter.
           if [[ "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
             changed="$(git diff --no-renames --name-only "$BEFORE" HEAD)"
-            if [[ "$changed" == $'.github/workflows/nightly-soak.yml\n.github/workflows/release.yml' ||
-                  "$changed" == $'.github/workflows/feature-nsite.yml\n.github/workflows/release.yml' ]]; then
+            if [[ "$changed" == $'.github/workflows/nightly-soak.yml\n.github/workflows/release.yml' ]] ||
+               { grep -Eq '^\.github/(preview/|workflows/feature-nsite\.yml$)' <<< "$changed" &&
+                 ! grep -Evq '^\.github/(preview/.*|workflows/(feature-nsite|release)\.yml)$' <<< "$changed"; }; then
               echo "Only automation and the release filter changed; skipping."
               echo "skip=true" >> "$GITHUB_OUTPUT"
               exit 0
