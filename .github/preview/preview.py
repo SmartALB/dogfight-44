@@ -1,4 +1,4 @@
-"""Reconcile the shared dashboard and one named nsite per live feat/* branch."""
+"""Reconcile the shared dashboard and named feature and fix previews."""
 import hashlib
 import html
 import io
@@ -24,9 +24,13 @@ ASSETS = set(('index.html privacy.html LICENSE manifest.webmanifest sitemap.xml 
               'three.min.js wilhelm.mp3 tire-screech.mp3 audio css js icons screenshots air-attack de').split())
 
 
+PREVIEWS = {'feat': 'FEATURE', 'fix': 'FIX', 'bugfix': 'BUGFIX'}
+
+
 def site(branch):
-    if not branch.startswith('feat/') or len(branch) <= 5:
-        raise ValueError('Not a feature branch')
+    kind, _, slug = branch.partition('/')
+    if kind not in PREVIEWS or not slug:
+        raise ValueError('Not a preview branch')
     return 'df' + hashlib.sha256(branch.encode()).hexdigest()[:10]
 
 
@@ -35,7 +39,8 @@ def url(name):
 
 
 def ticket(branch):
-    m = re.match(r'^feat/([1-9][0-9]*)(?:[-/]|$)', branch)
+    kind, _, slug = branch.partition('/')
+    m = re.match(r'^([1-9][0-9]*)(?:[-/]|$)', slug) if kind in PREVIEWS else None
     return int(m[1]) if m else None
 
 
@@ -105,13 +110,15 @@ def stage(folder, branch, sha):
     text = page.read_text()
     if '<body>' not in text:
         raise ValueError('Missing badge anchor')
-    label = re.sub(r'^(\d+)-', r'#\1 · ', branch[5:])
+    kind, _, slug = branch.partition('/')
+    badge_type = PREVIEWS[kind]
+    label = re.sub(r'^(\d+)-', r'#\1 · ', slug)
     badge = ('<div style="position:fixed;bottom:max(4px,env(safe-area-inset-bottom));left:50%;'
              'transform:translateX(-50%);z-index:2147483647;pointer-events:none;background:#351954eb;'
              'color:#f2dfff;padding:2px 6px;border-radius:4px;font:600 11px monospace">'
-             f'FEATURE · {html.escape(label)} · {sha[:8]}</div>')
+             f'{badge_type} · {html.escape(label)} · {sha[:8]}</div>')
     page.write_text(text.replace('<body>', '<body>\n' + badge, 1)
-                    .replace('<title lang="en">', '<title lang="en">[FEATURE] ', 1)
+                    .replace('<title lang="en">', f'<title lang="en">[{badge_type}] ', 1)
                     .replace('</head>', '<meta name="robots" content="noindex">\n</head>', 1))
 
 
@@ -161,7 +168,8 @@ def comment(branch, sha, reason=None):
         if reason == 'merged into develop':
             body += f' [Play Beta]({url("beta")})'
     else:
-        body = (f'🟣 **[Play feature preview]({url(site(branch))})** · '
+        kind = PREVIEWS[branch.partition('/')[0]].lower()
+        body = (f'🟣 **[Play {kind} preview]({url(site(branch))})** · '
                 f'[`{sha[:8]}`]({WEB}/commit/{sha}) · [All previews]({url("feature")})')
     body = marker + '\n' + body
     if old and old['body'] != body:
@@ -174,7 +182,7 @@ def dashboard(rows):
     cards = []
     for branch, sha in sorted(rows.items()):
         issue = issue_for(branch)
-        title = branch[5:].replace('-', ' ')
+        title = branch.partition('/')[2].replace('-', ' ')
         links = ''
         if issue:
             number, title = issue['number'], issue['title']
@@ -188,7 +196,7 @@ def dashboard(rows):
                      f'▶ Spielen</a>{links}</nav></article>')
     state = json.dumps(rows, sort_keys=True).replace('<', '\\u003c')
     template = Path(__file__).with_name('dashboard.html').read_text()
-    return template.replace('STATE_JSON', state).replace('CARDS_HTML', ''.join(cards) or '<p>Keine aktiven Features.</p>', 1)
+    return template.replace('STATE_JSON', state).replace('CARDS_HTML', ''.join(cards) or '<p>Keine aktiven Previews.</p>', 1)
 
 
 def previous(page):
@@ -214,7 +222,7 @@ def reconcile(root):
     old = page.read_text()
     rows = previous(old)
     heads = {r['ref'].removeprefix('refs/heads/'): r['object']['sha']
-             for r in pages('git/matching-refs/heads/feat/')}
+             for kind in PREVIEWS for r in pages(f'git/matching-refs/heads/{kind}/')}
     branches = set(rows) | set(heads)
     if len({site(b) for b in branches}) != len(branches):
         raise ValueError('Preview name collision')
