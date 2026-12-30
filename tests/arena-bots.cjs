@@ -35,7 +35,14 @@ module.exports = async function run(port) {
   }
   id('arena-create').click();
   const frame = document.createElement('iframe');
-  frame.src = id('arena-link').value;
+  const invite = new URL(id('arena-link').value);
+  const guestUrl = new URL(location.pathname, location.origin);
+  if (!/^https?:$/.test(invite.protocol) || invite.origin !== location.origin ||
+      invite.pathname !== location.pathname || !invite.hash.startsWith('#arena=')) {
+    throw Error('Expected a local arena invite');
+  }
+  guestUrl.hash = invite.hash;
+  frame.src = guestUrl.href;
   id('btn-launch').click();
   const bots = () => planes.filter(p => p.localBot);
   await wait(() => bots().length === 3);
