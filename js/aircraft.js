@@ -52,7 +52,7 @@ class Aircraft {
 
     this.cockpit = null;
     if (isPlayer) {
-      this.cockpit = buildCockpit(spec);
+      this.cockpit = buildCockpit(spec, built.cockpitFit);
       this.mesh.add(this.cockpit.group);
     }
 

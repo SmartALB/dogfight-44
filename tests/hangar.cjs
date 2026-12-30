@@ -1757,10 +1757,11 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
       paused = true;
       const frame = p.cockpit.group.getObjectByName('Me410-Kanzel');
       const outside = p.canopyMesh.getObjectByName('Me410-Kanzel');
+      const eye = camera.position.clone().sub(p.pos).applyQuaternion(p.quat.clone().invert());
       return !frame && !!outside && !p.canopyMesh.visible && p.cockpit.group.visible &&
-        Math.abs(camera.position.distanceTo(p.pos) - Math.hypot(.96, .08)) < .05;
+        eye.distanceTo(new THREE.Vector3(0, 1.20, -1.64)) < .05;
     })()`);
-    assert.ok(cockpit410, 'Me 410 standard pilot view and custom exterior canopy');
+    assert.ok(cockpit410, 'Me 410 forward pilot station and custom exterior canopy');
     if (process.env.COCKPIT_SCREENSHOT) {
       const shot = await send('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(process.env.COCKPIT_SCREENSHOT, Buffer.from(shot.data, 'base64'));

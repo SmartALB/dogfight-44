@@ -17,6 +17,7 @@ node tests/ai-recovery.cjs
 node tests/buffet.cjs
 node tests/takeoff-speed.cjs
 node tests/input-controls.cjs
+node tests/cockpit-fit.cjs
 node tests/control-surfaces.cjs
 node tests/flaps.cjs
 node tests/jet-exhaust.cjs
