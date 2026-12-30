@@ -591,6 +591,7 @@ const nostrArena = (() => {
       });
     }
     const room = pending;
+    room.bots = room.slot === 0 && !!document.getElementById('arena-bots')?.checked;
     pending = null;
     reset();
     stopBrowse();

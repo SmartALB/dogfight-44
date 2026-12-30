@@ -8,7 +8,7 @@ module.exports = async function checkAircraftResources() {
   view.position.set(0, 8000, 200);
   view.lookAt(0, 0, 0);
   const size = renderer.getSize(new THREE.Vector2());
-  const markings = randomNationalMarkings;
+  const markings = createBattleMarkings;
   const random = Math.random;
   const protectedAssets = new Set();
   const unexpected = e => { throw Error('Disposed shared asset: ' + e.target.type); };
@@ -24,7 +24,7 @@ module.exports = async function checkAircraftResources() {
     selectedSpecId = 'spitfire';
     renderer.setSize(320, 180, false);
     // Keep variation in cosmetic caches out of the comparison.
-    randomNationalMarkings = spec => markings(spec, () => 0.25);
+    createBattleMarkings = (mode, preset, player) => markings(mode, preset, player, () => 0.25);
     protect(getAircraftSkinTexture(AIRCRAFT_SPECS.spitfire));
     protect(getPropBlurMaterial().map);
     let baseline;
@@ -65,7 +65,7 @@ module.exports = async function checkAircraftResources() {
     return baseline;
   } finally {
     for (const asset of protectedAssets) asset.removeEventListener('dispose', unexpected);
-    randomNationalMarkings = markings;
+    createBattleMarkings = markings;
     Math.random = random;
     renderer.setSize(size.x, size.y, false);
   }

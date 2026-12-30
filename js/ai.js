@@ -43,6 +43,9 @@ function assignBattlePilot(ai) {
 }
 
 function needsAirfieldService(ai) {
+  // Duel pilots stay in combat even when damaged or out of ammunition.
+  // Runway starts use the independent onGround path in updateAI.
+  if (gameMode === 'duel') return false;
   const limits = ai.returnLimits ?? RETURN_LIMITS.adaptive;
   const capacity = ai.spec.mgAmmo + ai.spec.cannonAmmo;
   const remaining = ai.mgAmmo + ai.cannonAmmo;
@@ -54,47 +57,50 @@ function needsAirfieldService(ai) {
 
 const AI_PROFILES = {
   rookie: {
-    resp: 2.3,
-    aimResp: 3.1,
-    aimGain: 1.75,
-    maxPitch: 0.68,
+    tracking: 0.61,
+    resp: 3.4,
+    aimResp: 5.8,
+    aimGain: 3.8,
+    maxPitch: 0.78,
     gLimit: 4.8,
     evadeChance: 0.35,
-    evadeDist: 360,
+    evadeDist: 420,
     useFlaps: false,
     useBnZ: false,
-    fireRangeMG: 520,
-    fireRangeCannon: 360,
+    fireRangeMG: 620,
+    fireRangeCannon: 460,
     fireCos: -0.980,
-    leadError: 0.16,
-    burstLen: 0.75,
-    burstPause: 0.85
+    leadError: 0.045,
+    burstLen: 1.05,
+    burstPause: 0.45
   },
   veteran: {
-    resp: 4.2,
-    aimResp: 7.5,
-    aimGain: 3.0,
+    tracking: 0.72,
+    resp: 5.6,
+    aimResp: 9.8,
+    aimGain: 4.3,
     maxPitch: 0.94,
     gLimit: 6.8,
     evadeChance: 0.88,
-    evadeDist: 480,
+    evadeDist: 550,
     useFlaps: true,
     useBnZ: true,
     fireRangeMG: 760,
     fireRangeCannon: 600,
     fireCos: -0.976,
-    leadError: 0.018,
+    leadError: 0.012,
     burstLen: 1.60,
-    burstPause: 0.22
+    burstPause: 0.14
   },
   ace: {
-    resp: 6.2,
-    aimResp: 10.5,
-    aimGain: 4.8,
+    tracking: 0.9,
+    resp: 7.6,
+    aimResp: 12.5,
+    aimGain: 5.1,
     maxPitch: 1.0,
     gLimit: 8.2,
     evadeChance: 1.0,
-    evadeDist: 560,
+    evadeDist: 640,
     useFlaps: true,
     useBnZ: true,
     fireRangeMG: 900,
@@ -107,36 +113,42 @@ const AI_PROFILES = {
 };
 
 AI_PROFILES.legend = {
-  ...AI_PROFILES.ace, resp: 9, aimResp: 14, aimGain: 5.2, evadeDist: 720,
+  ...AI_PROFILES.ace, tracking: 1, resp: 10, aimResp: 16, aimGain: 5.6, evadeDist: 760,
   leadError: 0, burstPause: 0.05, fireCos: -0.985
 };
 const _aiTmp1 = new THREE.Vector3();
 const _aiTmp2 = new THREE.Vector3();
 const _aiEnemyFwd = new THREE.Vector3();
 
-function computeIterativeLead(ai, target, projSpeed, gravMult, leadMult, out, drag = 0) {
+function computeIterativeLead(ai, target, projSpeed, gravMult, leadMult, out, drag = 0, accel = null) {
   const spd = Math.max(250, projSpeed);
   const flightTime = (dist) => typeof ballisticFlightTime === 'function'
     ? ballisticFlightTime(dist, spd, drag, 1.85)
     : Math.min(1.85, dist / spd);
-  const relVx = target.vel.x - ai.vel.x;
-  const relVy = target.vel.y - ai.vel.y;
-  const relVz = target.vel.z - ai.vel.z;
   const d0 = ai.pos.distanceTo(target.pos);
   let t = Math.min(1.85, flightTime(d0) * leadMult);
-  for (let it = 0; it < 3; it++) {
-    const px = target.pos.x + relVx * t;
-    const py = target.pos.y + relVy * t + 0.5 * 9.81 * gravMult * t * t;
-    const pz = target.pos.z + relVz * t;
-    const dist = Math.hypot(px - ai.pos.x, py - ai.pos.y, pz - ai.pos.z);
-    t = Math.min(1.85, flightTime(dist) * leadMult);
+  for (let it = 0; it <= 3; it++) {
+    // Drag also slows the velocity inherited from the firing aircraft.
+    const carry = drag ? Math.log1p(drag * spd * t) / (drag * spd) : t;
+    out.copy(target.pos).addScaledVector(target.vel,t).addScaledVector(ai.vel,-carry);
+    if (accel) out.addScaledVector(accel, 0.5 * Math.min(t,1.2) ** 2);
+    out.y += 0.5 * 9.81 * gravMult * t * t;
+    if (it < 3) t = Math.min(1.85, flightTime(out.distanceTo(ai.pos)) * leadMult);
   }
-  out.set(
-    target.pos.x + relVx * t,
-    target.pos.y + relVy * t + 0.5 * 9.81 * gravMult * t * t,
-    target.pos.z + relVz * t
-  );
   return out;
+}
+
+function aimAtAircraft(ai, target, distance, prof, aim) {
+  const s = ai.spec;
+  const cannon = !s.mgAmmo || (ai.cannonAmmo > 0 && (distance < prof.fireRangeCannon || !ai.mgAmmo));
+  const speed = cannon ? s.cannonSpeed : s.mgSpeed;
+  const gravity = cannon ? s.cannonGravity ?? 1.15 : s.mgGravity ?? 1;
+  const drag = typeof getWeaponBallistics === 'function'
+    ? getWeaponBallistics(cannon ? s.cannonDmg : s.mgDmg, speed, cannon).drag : 0;
+  const error = Math.sin(ai.aiManeuverTimer * 1.9 + ai.id) * prof.leadError;
+  const d = ai.duelState;
+  computeIterativeLead(ai, target, speed, gravity, 1 + error, aim, drag,
+    d?.target === target && d.sample === ai.aiManeuverTimer ? d.accel : null);
 }
 
 // Deliberate suppression passes, separate from aircraft maneuver planning.
@@ -425,10 +437,15 @@ function updateAI(ai, dt) {
 
     // Score offensive target: prefer closer, already in front, wounded ("Hunter instinct"), recent attacker, or defending base/allies
     let score = d;
+    if (other === ai.duelState?.target && d < 1100 && _aiTmp1.z < -0.35) {
+      score *= ai.personality === 'aggressive' ? 0.55 : 0.74;
+    }
+    if (other.speed < other.stallReference * 1.3 && d < 950) score *= 0.76;
     if (_aiTmp1.z < -0.25) score *= 0.82;
     if (other.hp < other.spec.hp * 0.55) score *= 0.65; // finish damaged targets!
     if (ai.aiHitTimer > 0 && other === ai.lastAttacker) score *= 0.72;
     if (gameMode === 'team') {
+      let committed = 0, rescue = false;
       // Base Defense priority: scramble to intercept enemies strafing our own airfields / Flak!
       if (typeof AIRFIELDS !== 'undefined') {
         for (const af of AIRFIELDS) {
@@ -442,15 +459,17 @@ function updateAI(ai, dt) {
       _aiEnemyFwd.set(0, 0, -1).applyQuaternion(other.quat);
       for (const ally of planes) {
         if (!ally.alive || ally === ai || ally.side !== ai.side) continue;
-        const dAlly = other.pos.distanceTo(ally.pos);
-        if (dAlly < 680) {
+        if (other.id != null && ally.pilotPlan?.target === other.id && !ally.pilotPlan.defensive) committed++;
+        if (!rescue && other.pos.distanceToSquared(ally.pos) < 680 ** 2) {
           _aiTmp2.copy(ally.pos).sub(other.pos).normalize();
           if (_aiEnemyFwd.dot(_aiTmp2) > 0.72) {
             score *= ally.isPlayer ? 0.58 : 0.72; // wingmen actively peel bandits off your six!
-            break;
+            rescue = true;
           }
         }
       }
+      // Spread out even on a straight approach. Preserve close shots inside 500 m.
+      if (committed >= 2 && d > 500) score *= 1 + committed * 0.45;
     }
     if (score < bestScore) {
       bestScore = score;
@@ -614,16 +633,7 @@ function updateAI(ai, dt) {
       aimPoint.copy(target.pos).addScaledVector(_aiEnemyFwd, -tailOffset);
       aimPoint.y = Math.max(groundH + 220, aimPoint.y + 30);
     } else {
-      // Exact 3-step iterative ballistic lead: relative velocity + gravity drop compensation!
-      const useCannonLead = (ai.spec.mgAmmo === 0) ||
-        (bestDist < prof.fireRangeCannon && ai.cannonAmmo > 0 && ai.spec.cannonSpeed > 0);
-      const projSpeed = useCannonLead ? ai.spec.cannonSpeed : ai.spec.mgSpeed;
-      const gravMult = useCannonLead ? (ai.spec.cannonGravity ?? 1.15) : (ai.spec.mgGravity ?? 1.0);
-      const drag = typeof getWeaponBallistics === 'function'
-        ? getWeaponBallistics(useCannonLead ? ai.spec.cannonDmg : ai.spec.mgDmg, projSpeed, useCannonLead).drag
-        : 0;
-      const leadMult = 1.0 + Math.sin(ai.aiManeuverTimer * 1.9 + ai.id) * prof.leadError;
-      computeIterativeLead(ai, target, projSpeed, gravMult, leadMult, aimPoint, drag);
+      aimAtAircraft(ai, target, bestDist, prof, aimPoint);
     }
 
     // Subtle flak-jinking if pursuing closely over an active enemy airfield
@@ -750,6 +760,11 @@ function updateAI(ai, dt) {
     cmdRoll = Math.max(-0.95, Math.min(0.95, desiredRoll * 1.15 - ai.angVelR * 0.22));
     cmdPitch = Math.max(-0.55, Math.min(prof.maxPitch * gEase, localPitch * prof.aimGain - ai.angVelP * 0.28));
     cmdYaw = Math.max(-0.75, Math.min(0.75, localYaw * (prof.aimGain * 0.72) - ai.angVelY * 0.25));
+    if (!groundAttack && plan?.firing && ai.duelState.aimRate) {
+      const rate = _aiTmp2.copy(ai.duelState.aimRate).applyQuaternion(invQ);
+      cmdPitch = THREE.MathUtils.clamp(cmdPitch + rate.y * prof.tracking / ai.spec.pitchRate, -0.55, prof.maxPitch * gEase);
+      cmdYaw = THREE.MathUtils.clamp(cmdYaw - rate.x * prof.tracking / ai.spec.yawRate, -0.75, 0.75);
+    }
   } else {
     // Allow full inverted roll-in onto diving targets when safely high (Split-S / diving pursuit!)
     const rollY = rollInverted ? toAim.y : Math.max(0.18, toAim.y);
@@ -834,8 +849,10 @@ function updateAI(ai, dt) {
     _aiTmp1.copy(target.pos).sub(ai.pos).normalize().applyQuaternion(invQ);
     targetInFront = _aiTmp1.z < -0.65;
   }
+  const fireCos = groundAttack ? prof.fireCos :
+    Math.min(prof.fireCos, -Math.cos(0.012 + (26 - 19 * prof.tracking) / Math.max(100,bestDist)));
   const canFire = target && pursuingTarget && targetInFront && !evading &&
-    bestDist < (groundAttack?.strike ? STRIKE_RANGE : groundAttack ? FLAK_FIRE_RANGE_MG : prof.fireRangeMG) && toAim.z < prof.fireCos &&
+    bestDist < (groundAttack?.strike ? STRIKE_RANGE : groundAttack ? FLAK_FIRE_RANGE_MG : prof.fireRangeMG) && toAim.z < fireCos &&
     ai.aiExtendTimer <= 0 && ai.aiZoomTimer <= 0;
   // Strict Friendly Fire line-of-fire discipline up to full gun range (checks predicted crossing corridor!)
   let friendlyInLine = false;
