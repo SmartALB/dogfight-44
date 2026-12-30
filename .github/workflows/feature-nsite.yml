@@ -1,0 +1,53 @@
+name: Feature previews on nsite
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: ['feat/**', 'fix/**', 'bugfix/**', develop]
+    types: [completed]
+  delete:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 6 * * *'
+
+permissions:
+  actions: read
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  reconcile:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
+       (github.event_name == 'delete' && github.event.ref_type == 'branch' &&
+        (startsWith(github.event.ref, 'feat/') || startsWith(github.event.ref, 'fix/') ||
+         startsWith(github.event.ref, 'bugfix/'))) ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name == github.repository &&
+        (github.event.workflow_run.head_branch == 'develop' || github.event.workflow_run.conclusion == 'success')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    concurrency:
+      group: nsite-feature-preview
+      queue: max
+    env:
+      BLOSSOM_SERVERS: https://blossom.primal.net,https://nsite.run
+    steps:
+      # Only main's automation runs. Feature archives are static data, never executed.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install pinned nsyte
+        run: |
+          curl -fsSL -o /tmp/nsyte https://github.com/sandwichfarm/nsyte/releases/download/v0.29.2/nsyte-linux
+          echo '415599c314f02c02f8224dbccfc4ea9bba530ce9bd200e1331116f373ea0a42c  /tmp/nsyte' | sha256sum --check
+          chmod +x /tmp/nsyte
+      - name: Test preview lifecycle
+        run: python3 .github/preview/test_preview.py
+      - name: Reconcile sites, dashboard and ticket comments
+        env:
+          PREVIEW_BRANCH: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch != 'develop' && github.event.workflow_run.head_branch || '' }}
+          GH_TOKEN: ${{ github.token }}
+          NSITE_SECKEY: ${{ secrets.NSITE_SECKEY }}
+        run: python3 .github/preview/preview.py

@@ -1,35 +1,14 @@
 name: Deploy to nsite (Nostr + Blossom)
 
 on:
-  schedule:
-    - cron: '17 5 * * *' # Daily at 05:17 UTC
-  push:
-    branches: [main, develop]
-    paths:
-      - 'index.html'
-      - 'privacy.html'
-      - 'LICENSE'
-      - 'manifest.webmanifest'
-      - 'sitemap.xml'
-      - 'sw.js'
-      - 'three.min.js'
-      - 'wilhelm.mp3'
-      - 'tire-screech.mp3'
-      - 'audio/**'
-      - 'css/**'
-      - 'js/**'
-      - 'icons/**'
-      - 'screenshots/**'
-      - 'air-attack/**'
-      - 'de/**'
-      - '.github/workflows/deploy-nsite.yml'
-      - 'tools/deploy-nsite.sh'
-  workflow_dispatch:
+  workflow_call:
+    secrets:
+      NSITE_SECKEY:
+        required: true
     inputs:
       maintenance:
-        description: Check replicas first and deploy only if repair is needed
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -42,13 +21,13 @@ jobs:
   deploy:
     name: Check and synchronize Blossom replicas
     if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/develop' && github.event_name != 'schedule')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       BLOSSOM_SERVERS: https://blossom.primal.net,https://nsite.run
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Check JavaScript syntax
         run: |
