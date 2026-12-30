@@ -307,6 +307,7 @@ win.dispatch('mouseup', { button: 2 });
 console.log('PASS: mouse-aim loop steering and inverted auto-level (#27), blur/mouseleave reset (#28), cannon-only primary fire (#26)');
 
 // #25: Both input paths must consume look deltas without moving the virtual controls.
+ctx.playerPlane = bf109;
 for (const mode of ['mouseaim', 'mousejoy']) {
   for (const view of ['cockpit', 'chase']) {
     for (const locked of [false, true]) {
@@ -321,6 +322,11 @@ for (const mode of ['mouseaim', 'mousejoy']) {
       const target = axis => vm.runInContext(`${view}LookTarget${axis}`, ctx);
       assert.ok(target('Yaw') < 0);
       assert.ok(view === 'cockpit' ? target('Pitch') > 0 : target('Pitch') < 0);
+      const look = [target('Yaw'), target('Pitch'), bf109.throttle];
+      for (const deltaY of [-1, 1]) {
+        canvas.dispatch('wheel', { deltaY, preventDefault() {} });
+        assert.deepEqual([target('Yaw'), target('Pitch'), bf109.throttle], look);
+      }
       assert.deepEqual(getMouseState(), before);
       readPlayerControls(bf109, 0.016);
       assert.ok(bf109.inPitch === 0 && bf109.inRoll === 0);
@@ -336,4 +342,7 @@ for (const mode of ['mouseaim', 'mousejoy']) {
     }
   }
 }
-console.log('PASS: Alt free look, steering isolation and smooth release (#25)');
+const throttle = bf109.throttle;
+canvas.dispatch('wheel', { deltaY: 1, preventDefault() {} });
+assert.equal(bf109.throttle, throttle - 0.05);
+console.log('PASS: mouse-only Alt free look, steering isolation, wheel throttle and smooth release (#25)');

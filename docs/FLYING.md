@@ -25,7 +25,7 @@ Press `M` to switch between keyboard, mouse stick, mouse aim, touch, tilt and ga
 | Pitch / roll | `W` `S` / `A` `D` or arrow keys |
 | Rudder | `Q` `E` |
 | Throttle | `R` `F`, `Shift` `Ctrl`, or scroll wheel |
-| Free look (cockpit or chase) | Hold `Alt` and move the mouse in Mouse-Aim or Mouse-Stick, or use `Alt` + wheel. Release `Alt` to recenter. |
+| Free look (cockpit or chase) | Hold `Alt` and move the mouse in Mouse-Aim or Mouse-Stick. Release `Alt` to recenter. |
 | Emergency power (WEP) | `Tab` |
 | Combat flaps / landing gear | `G` / `L` |
 | Machine guns | `Space` or left click |
