@@ -31,6 +31,8 @@ let mousePxX = window.innerWidth * 0.5, mousePxY = window.innerHeight * 0.5;
 let mouseDownL = false, mouseDownR = false;
 let smoothPitch = 0, smoothRoll = 0, smoothYaw = 0;
 let cockpitLookTargetYaw = 0;
+let cockpitLookTargetPitch = 0;
+const LOOK_RAD_PER_PIXEL = 0.005;
 let cockpitLookYaw = 0;
 let cockpitLookPitch = 0;
 const COCKPIT_LOOK_STEP = 22.5 * Math.PI / 180;
@@ -52,6 +54,7 @@ function normalizeAngleRad(a) {
 
 function resetCockpitLook(instant = false) {
   cockpitLookTargetYaw = 0;
+  cockpitLookTargetPitch = 0;
   if (instant) {
     cockpitLookYaw = 0;
     cockpitLookPitch = 0;
@@ -404,15 +407,30 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => {
   keys[e.code] = false;
-  if (e.code === 'AltLeft' || e.code === 'AltRight') {
-    cockpitLookTargetYaw = 0;
-    resetChaseLook(false);
+  if ((e.code === 'AltLeft' || e.code === 'AltRight') && !keys.AltLeft && !keys.AltRight) {
+    resetCockpitLook();
+    resetChaseLook();
   }
 });
 
 canvas.addEventListener('mousemove', (e) => {
   if (!gameActive || paused || !mouseMode(inputOpts.controlMode) ||
       (typeof arenaRadio !== 'undefined' && arenaRadio?.isOpen)) return;
+  // Consume deltas before either absolute or captured steering can change.
+  if (keys.AltLeft || keys.AltRight) {
+    const dx = e.movementX * LOOK_RAD_PER_PIXEL;
+    const dy = e.movementY * LOOK_RAD_PER_PIXEL;
+    if (inputOpts.cameraMode === 'cockpit') {
+      cockpitLookTargetYaw = Math.max(-COCKPIT_LOOK_MAX_YAW,
+        Math.min(COCKPIT_LOOK_MAX_YAW, cockpitLookTargetYaw - dx));
+      cockpitLookTargetPitch = Math.max(-COCKPIT_LOOK_MAX_PITCH,
+        Math.min(COCKPIT_LOOK_MAX_PITCH, cockpitLookTargetPitch - dy));
+    } else {
+      chaseLookTargetYaw -= dx;
+      chaseLookTargetPitch += dy; // Orbit pitch is negated by the camera.
+    }
+    return;
+  }
   const cx = window.innerWidth * 0.5;
   const cy = window.innerHeight * 0.5;
   const radius = MOUSE_STICK_RADIUS;
@@ -476,6 +494,11 @@ canvas.addEventListener('wheel', (e) => {
           -COCKPIT_LOOK_MAX_YAW,
           Math.min(COCKPIT_LOOK_MAX_YAW, cockpitLookTargetYaw + dir * COCKPIT_LOOK_STEP)
         );
+        // Wheel-only look still raises the pilot's gaze over the canopy rail.
+        const absYaw = Math.abs(cockpitLookTargetYaw);
+        const backT = (absYaw - Math.PI / 2) / (COCKPIT_LOOK_MAX_YAW - Math.PI / 2);
+        cockpitLookTargetPitch = COCKPIT_LOOK_MAX_PITCH * (backT <= 0
+          ? Math.sin(absYaw) : 1 - 0.45 * backT * backT * (3 - 2 * backT));
       }
       return;
     }
