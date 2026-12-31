@@ -150,7 +150,9 @@ class Aircraft {
     this.crashScreamPlayed = false;
     this.flakContact = null;
     this.pos.copy(pos);
-    this.quat.setFromEuler(new THREE.Euler(0, headingRad, 0, 'YXZ'));
+    this.pitchAngle = onRunway ? this.gearGroup.userData.restPitch : 0;
+    this.rollAngle = 0;
+    this.quat.setFromEuler(new THREE.Euler(this.pitchAngle, headingRad, 0, 'YXZ'));
     _fwd.set(0, 0, -1).applyQuaternion(this.quat);
     this.onGround = !!onRunway;
     this.takeoffBlend = 1;
@@ -163,7 +165,7 @@ class Aircraft {
     this.propSpinRate = onRunway ? 0 : 35;
     this.syncPropVisual();
     if (this.onGround) {
-      this.pos.y = groundSurfaceY(pos.x, pos.z) + 2.2;
+      this.pos.y = groundSurfaceY(pos.x, pos.z) + this.gearGroup.userData.rideHeight(this.pitchAngle);
       this.speed = 0;
       this.vel.set(0, 0, 0);
       this.throttle = 0.0;
@@ -576,6 +578,8 @@ class Aircraft {
     }
     const nose = this.gearGroup.userData?.noseLeg;
     if (nose) nose.rotation.x = fold;
+    const tail = this.gearGroup.userData.tailLeg;
+    if (tail) tail.rotation.x = fold;
   }
 
   get gearLocked() {
@@ -678,26 +682,14 @@ class Aircraft {
         return;
       }
 
-      // Keep aircraft level on runway (taildragger nose settles level as tail lifts, rotates smoothly when pulling back)
-      const isTricycle = (s.id === 'p38' || s.id === 'me262' || s.id === 'he162' || s.id === 'meteor' || s.id === 'p39');
       const takeoffSpd = this.rotationSpeed;
-      const rotatePitch = (this.gearLocked && this.speed > takeoffSpd * 0.72 && this.inPitch > 0.10)
-        ? Math.min(0.11, this.inPitch * 0.12)
-        : 0.0;
-      const groundPitch = isTricycle
-        ? rotatePitch
-        : (this.gearLocked ? Math.max(rotatePitch, 0.07 * Math.max(0, 1 - this.speed / (s.stallSpeed * 0.75))) : 0.0);
-      this.quat.setFromEuler(new THREE.Euler(groundPitch, yaw, 0, 'YXZ'));
-      _fwd.set(0, 0, -1).applyQuaternion(this.quat);
-      this.vel.copy(_fwd).multiplyScalar(this.speed);
-      this.vel.y = 0;
+      this.setGroundAttitude(yaw);
+      this.vel.set(-Math.sin(yaw), 0, -Math.cos(yaw)).multiplyScalar(this.speed);
       this.pos.addScaledVector(this.vel, dt);
       if (checkFlakContact(this, dt)) return;
 
       const groundH = groundSurfaceY(this.pos.x, this.pos.z);
-      this.pos.y = groundH + 1 + 1.2 * this.gearProgress;
-      this.pitchAngle = groundPitch;
-      this.rollAngle = 0;
+      this.pos.y = groundH + this.groundClearance();
       this.aoa = 0;
       this.stallAmount = 0;
       this.buffet = 0;
@@ -1103,8 +1095,9 @@ class Aircraft {
           }
         }
         this.onGround = true;
-        this.pos.y = surface + (this.gearDown ? 2.2 : 1.0);
         this.speed = Math.hypot(this.vel.x, this.vel.z);
+        this.setGroundAttitude(_euler.setFromQuaternion(this.quat, 'YXZ').y);
+        this.pos.y = surface + this.groundClearance();
         this.vel.y = 0;
         this.wep = false;
         this.stallAmount = 0;
@@ -1345,6 +1338,21 @@ class Aircraft {
       if (playerPlane) sound.playExplosion(this.pos.distanceTo(playerPlane.pos));
       if (typeof checkMatchEnd === 'function') checkMatchEnd();
     }
+  }
+
+  setGroundAttitude(yaw) {
+    // Keep the tail down at taxi speed; smoothly lift it during the takeoff roll.
+    const lift = THREE.MathUtils.smoothstep(this.speed / this.spec.stallSpeed, 0.20, 0.75);
+    const rotation = this.speed > this.rotationSpeed * 0.72 && this.inPitch > 0.10
+      ? Math.min(0.11, this.inPitch * 0.12) : 0;
+    this.pitchAngle = this.gearLocked
+      ? Math.max(rotation, this.gearGroup.userData.restPitch * (1 - lift)) : 0;
+    this.rollAngle = 0;
+    this.quat.setFromEuler(_euler.set(this.pitchAngle, yaw, 0, 'YXZ'));
+  }
+
+  groundClearance() {
+    return 1 + (this.gearGroup.userData.rideHeight(this.pitchAngle) - 1) * this.gearProgress;
   }
 
   syncMesh() {

@@ -23,6 +23,7 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
     'about:blank'
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
 
+  let diagnose;
   let socket, session;
   const timeout = setTimeout(() => { console.error('Chromium combat test timeout'); browser.kill(); }, 90000);
 
@@ -75,6 +76,7 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
       }
       return res.result.value;
     };
+    diagnose = error => require('./browser-failure.cjs')(send, evaluate, exceptions, error);
 
     const { targetId } = await send('Target.createTarget', { url: 'about:blank' }, null);
     session = (await send('Target.attachToTarget', { targetId, flatten: true }, null)).sessionId;
@@ -551,6 +553,9 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
     console.log('PASS: 20 FFA restarts, private and shared aircraft resources', resources);
     assert.deepEqual(exceptions, [], 'uncaught browser runtime exceptions during combat scenarios');
     console.log('PASS: specialized browser combat scenarios:', report.join(', '));
+  } catch (error) {
+    try { await diagnose?.(error); } catch (e) { console.warn('Diagnostics unavailable:', e); }
+    throw error;
   } finally {
     socket?.close();
     const exited = new Promise(resolve => browser.once('exit', resolve));

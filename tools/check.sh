@@ -9,33 +9,7 @@ for f in js/*.js sw.js tests/*.cjs server/*.cjs; do
 done
 
 echo "==> Running pure-Node unit tests"
-node tests/flak-sirens.cjs
-node tests/head-on.cjs
-node tests/level-speed.cjs
-node tests/corner-speed.cjs
-node tests/ai-recovery.cjs
-node tests/buffet.cjs
-node tests/takeoff-speed.cjs
-node tests/input-controls.cjs
-node tests/cockpit-fit.cjs
-node tests/control-surfaces.cjs
-node tests/flaps.cjs
-node tests/jet-exhaust.cjs
-node tests/matchups.cjs
-node tests/shot-budget.cjs
-node tests/nostr-shots.cjs
-node tests/nostr-limits.cjs
-node tests/nostr-lobby.cjs
-node tests/markings.cjs
-node tests/logbook.cjs
-node tests/rank-hud.cjs
-node tests/book-sync.cjs
-node tests/squadrons.cjs
-node tests/friends-invite.cjs
-node tests/arena-radio.cjs
-node tests/ready-room.cjs
-node tests/flight-telemetry.cjs
-node tests/frame-rate.cjs
+node tools/test-inventory.cjs
 
 echo "==> Checking i18n DE/EN key parity (js/i18n.js)"
 node -e '

@@ -22,6 +22,26 @@ function checkGeometry(a) {
   assert.equal(cs.ailerons.length, 2, id);
   assert.equal(cs.flaps.length, 2, id);
   a.mesh.updateMatrixWorld(true);
+  for (const panel of Object.values(a.wingSides)) {
+    const wing = panel.skin;
+    for (const side of [1, -1]) {
+      const mark = wing.getObjectByName(side > 0 ? 'wing-insignia-top' : 'wing-insignia-bottom');
+      const target = wing.isMesh ? wing : wing.children[side > 0 ? 0 : 1];
+      const pos = mark.geometry.attributes.position;
+      const p = i => new THREE.Vector3().fromBufferAttribute(pos, i);
+      const center = p(0).lerp(p(3), 0.5);
+      const u = p(1).sub(p(0)), v = p(2).sub(p(0));
+      assert.ok(u.length() > 0.5 && Math.abs(u.length() - v.length()) < 0.002, id);
+      const inward = new THREE.Vector3(0, -side, 0).transformDirection(wing.matrixWorld);
+      for (let i = 0; i < 32; i++) {
+        const angle = i * Math.PI / 16;
+        const point = center.clone().addScaledVector(u, 0.48 * Math.cos(angle))
+          .addScaledVector(v, 0.48 * Math.sin(angle)).applyMatrix4(mark.matrixWorld);
+        const ray = new THREE.Raycaster(point, inward, 0, 0.005);
+        assert.ok(ray.intersectObject(target, false).length, `${id} ${mark.name}: ring ${i}`);
+      }
+    }
+  }
   for (const [side, panel] of [[-1, a.wingSides.wingL], [1, a.wingSides.wingR]]) {
     const pivot = cs.ailerons.find(c => c.side === side).pivot;
     assert.ok(panel.skin.getObjectById(pivot.id), `${id} outer wing`);
@@ -111,4 +131,29 @@ for (const player of [false, true]) {
   }
   ctx.scene.remove(a.mesh);
 }
-console.log(`PASS: control surfaces on ${Object.keys(specs).length} aircraft, AI and player physics`);
+for (const spec of Object.values(specs)) {
+  for (const options of [{ noseArt: 'raf_fin_flash' }, { emblem: 'sentai_stripes' },
+                         { noseArt: 'raf_fin_flash', emblem: 'sentai_stripes' }]) {
+    const { root, controlSurfaces } = ctx.buildAircraftMesh(spec, options);
+    root.rotation.x = 0.25;
+    for (const rudder of controlSurfaces.rudders) rudder.rotation.y = 0.46;
+    root.updateMatrixWorld(true);
+    const fins = controlSurfaces.rudders.length;
+    let count = 0;
+    root.traverse(mark => {
+      if (!['raf_fin_flash', 'sentai_stripes'].includes(mark.name)) return;
+      count++;
+      const { position, uv } = mark.geometry.attributes;
+      const inward = new THREE.Vector3(-Math.sign(mark.position.x), 0, 0)
+        .transformDirection(mark.parent.matrixWorld);
+      for (let i = 0; i < position.count; i++) {
+        const corner = new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mark.matrix);
+        assert.equal(uv.getX(i) === 0, corner.z < mark.position.z, `${spec.id} orientation`);
+        const ray = new THREE.Raycaster(mark.parent.localToWorld(corner), inward, 0, 0.002);
+        assert.ok(ray.intersectObject(mark.parent, false).length, `${spec.id} ${mark.name} overhang`);
+      }
+    });
+    assert.equal(count, (options.noseArt ? 2 * fins : 0) + (options.emblem && fins === 1 ? 2 : 0), spec.id);
+  }
+}
+console.log(`PASS: control surfaces and fin markings on ${Object.keys(specs).length} aircraft, AI and player physics`);

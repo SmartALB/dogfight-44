@@ -1,35 +1,14 @@
 name: Deploy to nsite (Nostr + Blossom)
 
 on:
-  schedule:
-    - cron: '17 5 * * *' # Daily at 05:17 UTC
-  push:
-    branches: [main, develop]
-    paths:
-      - 'index.html'
-      - 'privacy.html'
-      - 'LICENSE'
-      - 'manifest.webmanifest'
-      - 'sitemap.xml'
-      - 'sw.js'
-      - 'three.min.js'
-      - 'wilhelm.mp3'
-      - 'tire-screech.mp3'
-      - 'audio/**'
-      - 'css/**'
-      - 'js/**'
-      - 'icons/**'
-      - 'screenshots/**'
-      - 'air-attack/**'
-      - 'de/**'
-      - '.github/workflows/deploy-nsite.yml'
-      - 'tools/deploy-nsite.sh'
-  workflow_dispatch:
+  workflow_call:
+    secrets:
+      NSITE_SECKEY:
+        required: true
     inputs:
       maintenance:
-        description: Check replicas first and deploy only if repair is needed
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -42,13 +21,13 @@ jobs:
   deploy:
     name: Check and synchronize Blossom replicas
     if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/develop' && github.event_name != 'schedule')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       BLOSSOM_SERVERS: https://blossom.primal.net,https://nsite.run
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Check JavaScript syntax
         run: |
@@ -79,21 +58,9 @@ jobs:
             de \
             /tmp/nsite-stage/
 
-      - name: Mark the staged beta with its revision
+      - name: Version beta badge, scripts, styles and offline cache
         if: github.ref == 'refs/heads/develop'
-        working-directory: /tmp/nsite-stage
-        run: |
-          node <<'NODE'
-          const fs = require('node:fs');
-          const sha = process.env.GITHUB_SHA.slice(0, 8);
-          if (!/^[0-9a-f]{8}$/.test(sha)) throw Error('Invalid revision');
-          const html = fs.readFileSync('index.html', 'utf8');
-          if (!html.includes('<body>')) throw Error('Missing beta badge anchor');
-          const badge = `<div style="position:fixed;bottom:max(4px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:2147483647;pointer-events:none;background:#101820dc;color:#ffda80;padding:2px 6px;border-radius:4px;font:600 11px monospace">BETA · ${sha}</div>`;
-          fs.writeFileSync('index.html', html.replace('<body>', `<body>\n${badge}`)
-            .replace('<title lang="en">', '<title lang="en">[BETA] ')
-            .replace('</head>', '<meta name="robots" content="noindex">\n</head>'));
-          NODE
+        run: python3 .github/preview/beta.py stage /tmp/nsite-stage
 
       - name: Check Blossom replicas without signing
         id: health
@@ -125,3 +92,8 @@ jobs:
         run: |
           bash tools/deploy-nsite.sh /tmp/nsite-stage /tmp/nsyte
           echo "Synchronization complete. All replicas verified." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify public beta HTML, scripts, styles and service worker
+        if: github.ref == 'refs/heads/develop'
+        timeout-minutes: 15
+        run: python3 .github/preview/beta.py verify /tmp/nsite-stage

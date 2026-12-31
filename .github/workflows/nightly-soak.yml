@@ -1,0 +1,90 @@
+name: Nightly FFA soak (develop)
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+      timezone: Europe/Berlin
+    # Independent UTC fallback if GitHub misses the Berlin schedule.
+    - cron: '47 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-ffa-develop
+  cancel-in-progress: false
+
+jobs:
+  check-today:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: read
+    outputs:
+      covered: ${{ steps.history.outputs.covered }}
+    steps:
+      - id: history
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Check both slots under workflow concurrency: the primary can arrive late.
+          since=$(date -u -d 'TZ="Europe/Berlin" today 00:00' +%FT%TZ)
+          if ! previous=$(gh run list -w nightly-soak.yml -b main -s success \
+            --created ">=$since" --limit 1 --json databaseId --jq '.[0].databaseId // empty'); then
+            echo "::warning::Run history unavailable; running the soak as a precaution."
+          elif [[ -n "$previous" ]]; then
+            echo "covered=true" >> "$GITHUB_OUTPUT"
+            echo "Already covered by successful run $previous." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  soak:
+    permissions:
+      contents: read
+      actions: read
+    needs: check-today
+    if: needs.check-today.outputs.covered != 'true'
+    name: Develop FFA memory and performance (15 min)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: refs/heads/develop
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - uses: ./.github/actions/browser
+      - name: Run 900 seconds of live FFA
+        env:
+          FFA_ARTIFACT_DIR: ${{ runner.temp }}/nightly-ffa
+        run: |
+          # Scheduled events carry main's SHA. Report the actual checkout instead.
+          commit="$(git rev-parse HEAD)"
+          echo "Tested develop: $commit" >> "$GITHUB_STEP_SUMMARY"
+          GITHUB_SHA="$commit" node tests/ffa-soak.cjs --software --seconds=900
+      - name: Save telemetry and any failure screenshot
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nightly-ffa-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nightly-ffa/
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Compare previous nightly reports
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          history=$(mktemp -d)
+          runs=$(gh run list -w nightly-soak.yml -b main -s success -L 10 \
+            --json databaseId,attempt --jq '.[] | [.databaseId,.attempt] | @tsv')
+          while read -r id attempt; do
+            [[ -n "$id" ]] || continue
+            # The fallback schedule can succeed without generating a report.
+            gh run download "$id" -n "nightly-ffa-$attempt" -D "$history/$id" || continue
+          done <<< "$runs"
+          python3 .github/nightly-trend.py "$RUNNER_TEMP/nightly-ffa/report.json" "$history" >> "$GITHUB_STEP_SUMMARY"
