@@ -4,6 +4,8 @@ Fly WWII aircraft in your browser. Practice against drones, challenge an AI pilo
 
 **[Play Dogfight '44](https://smartalb.github.io/dogfight-44/)** · [Play on itch.io](https://ometi.itch.io/dogfight-44) · [Play on nsite](https://npub15cupas5lvxmxznggp6pfp0mpkud0zm72v25w8yy7h89tha3fu9zs63qlf0.nsite.lol/) · No installation or account required. Switch between English and German in the hangar.
 
+**[Preview dashboard](https://45543rrr4hoe95os1mzce730mlbwx7kxcmwd1soo1rr4nngeo5feature.nsite.lol/)** — Try individual features and bug fixes before they reach the beta.
+
 ![Cockpit view of a Spitfire pursuit with the lead indicator enabled](screenshots/duel-telemetry.webp)
 
 ## First flight
