@@ -3,7 +3,7 @@
 // Dependency-free Chromium combat & edge-case regression suite (Node >= 22).
 // Exercises engine fires, twin-engine failures, landings & touchdown audio,
 // wing breakoff / G-overload, mid-air collisions, stall tip-over, WEP overheat,
-// auto-combat flaps, Easter-egg flags, and a full 35-aircraft combat/HUD sweep.
+// auto-combat flaps, Easter-egg flags, and a full 36-aircraft combat/HUD sweep.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -487,11 +487,11 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
         results.push('recorded-gear-lifecycle');
       }
 
-      // 8. Full 35-aircraft combat, weapon fire & HUD stress sweep
+      // 8. Full 36-aircraft combat, weapon fire & HUD stress sweep
       // ---------------------------------------------------------------------
       {
         const allIds = Object.keys(AIRCRAFT_SPECS);
-        check(allIds.length === 35, 'expected 35 aircraft specs, got ' + allIds.length);
+        check(allIds.length === 36, 'expected 36 aircraft specs, got ' + allIds.length);
         for (const id of allIds) {
           selectedSpecId = id;
           startArena();
@@ -539,7 +539,7 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
           updateRadar();
           check(finiteVec(p.pos) && finiteVec(p.vel), id + ' state must remain finite');
         }
-        results.push('fleet-35-combat-hud-sweep');
+        results.push('fleet-36-combat-hud-sweep');
       }
 
       return results;

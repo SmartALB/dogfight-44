@@ -503,8 +503,8 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
               throw Error('Denied login did not block launch');
           })()\`);
         }
-        id('plane-next', guest).click();
-        id('liveries', guest).children[1].click();
+        guest.eval("selectedSpecId = 'fw190d9'; updateAircraftPreview()");
+        id('liveries', guest).children[guest.eval("aircraftLiveries('fw190d9').indexOf('jv44')")].click();
         id('btn-launch', guest).click();
         const wait = async fn => {
           const end = performance.now() + 10000;
@@ -517,6 +517,8 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         if (!playerPlane.markings.liveryId || guest.eval('planes[1].markings.liveryId') !== playerPlane.markings.liveryId ||
             !planes[1].markings.liveryId || guest.eval('playerPlane.markings.liveryId') !== planes[1].markings.liveryId)
           throw Error('Arena livery mismatch');
+        if (planes[1].spec.id !== 'fw190d9' || planes[1].markings.liveryId !== 'jv44')
+          throw Error('Missing JV 44 guest');
         playerPlane.pos.x = 130;
         guest.eval('playerPlane.pos.x = -145');
         await wait(() => planes[1].pos.x < -100 && guest.eval('planes[1].pos.x') > 100);
@@ -543,10 +545,11 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         const respawnPicker = id('respawn-plane', guest);
         if (!respawnPicker.options.length || [...respawnPicker.options].some(o => o.textContent.includes('undefined')))
           throw Error('Malformed respawn aircraft option');
-        respawnPicker.value = 'me262';
+        respawnPicker.value = 'fw190d9';
         id('btn-respawn', guest).click();
-        await wait(() => planes[1].alive && planes[1].spec.id === 'me262');
-        if (planes[1].markings.liveryId) throw Error('Respawn retained previous livery');
+        await wait(() => planes[1].alive && planes[1].spec.id === 'fw190d9');
+        if (planes[1].markings.liveryId !== 'jv44' || guest.eval('playerPlane.markings.liveryId') !== 'jv44')
+          throw Error('Respawn lost JV 44 paint');
         if (window.signatures !== undefined) {
           if (signatures !== 1 || planes[1].callsign !== '✓ GuestTest' ||
               guest.eval('planes[1].callsign') !== '✓ AmberTest' ||
@@ -848,7 +851,18 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
       console.log('PASS: WebRTC pairing, capacity, movement, wing damage, overload credit, kill, respawn, disconnect, single player');
       return;
     }
-    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 35);
+    assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 36);
+    // Trace from below in aircraft coordinates, including when the plane is banked.
+    const checkDora = root => {
+      root.updateWorldMatrix(true, true);
+      const up = new THREE.Vector3(0, 1, 0).transformDirection(root.matrixWorld);
+      for (const [part, x, z] of [['body', 0.03, 2.3], ['bottom', 2.76, -0.5], ['tailBottom', 0.96, 5.2]]) {
+        const origin = root.localToWorld(new THREE.Vector3(x, -5, z));
+        const hit = new THREE.Raycaster(origin, up).intersectObject(root, true)[0];
+        const map = _airSkinCache['fw190d9:jv44:' + part];
+        if (!map || hit?.object.material.map !== map) throw Error('JV 44 not visible from below: ' + part);
+      }
+    };
     assert.equal(await evaluate(`(() => {
       const bar = document.getElementById('liveries');
       const id = selectedSpecId;
@@ -871,6 +885,17 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         selectedSpecId = paint.type;
         updateAircraftPreview();
         bar.children[aircraftLiveries(paint.type).indexOf(key)].click();
+        if (key === 'jv44') {
+          localLiveries.clear();
+          const built = buildAircraftMesh(AIRCRAFT_SPECS[paint.type], playerMarkings(paint.type));
+          (${checkDora})(built.root);
+          const stations = built.gunMuzzles.map(m => [m.x, m.y, m.z, m.isCannon]);
+          if (built.halfSpan !== 5.23 || JSON.stringify(stations) !== JSON.stringify([
+            [-0.28, 0.71, -3.2, false], [0.28, 0.71, -3.2, false],
+            [-1.12, -0.29, -1.95, true], [1.12, -0.29, -1.95, true]
+          ])) throw Error('Dora geometry');
+          disposeAircraftModel(built.root);
+        }
         if (!/^https?:/.test(bar.querySelector('small a')?.getAttribute('href'))) throw Error('Missing source: ' + key);
         if (!bar.querySelector('small')?.textContent.includes(L().hangar.liveries.notes[key]) ||
             !_airSkinCache[paint.type + ':' + key + ':body']) throw Error('Missing historical paint: ' + key);
@@ -882,6 +907,11 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
       if (pixel('ta152:green9:body', 407, 64) !== '245,191,33' ||
           pixel('ta152:green9:body', 425, 64) !== '206,41,36') throw Error('JG 301 band order');
       if (pixel('fw190:jg300:body', 415, 128) !== '250,250,250') throw Error('JG 300 centre band');
+      for (const [part, x] of [['body', 18], ['bottom', 9], ['tailBottom', 25]]) {
+        const key = 'fw190d9:jv44:' + part;
+        if (pixel(key, x, 12) !== '255,255,255' || pixel(key, 2, 12) !== '203,36,36' ||
+            _airSkinCache['fw190d9:jv44:top']) throw Error('JV 44 underside: ' + part);
+      }
       if (pixel('p51:blueNose:body', 42, 128) !== '19,73,171') throw Error('352nd FG nose');
       if (pixel('hellcat:essex:fin', 68, 28) !== '255,255,255') throw Error('Essex tail');
       if (pixel('typhoon:recognition:bottom', 26, 64) !== '25,27,29' ||
@@ -905,7 +935,7 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
     assert.equal(await evaluate(`document.querySelectorAll('.stat-delta').length`), 5);
     await evaluate(`document.getElementById('plane-prev').click()`);
     assert.equal(await evaluate(`selectedSpecId === comparison.value`), true);
-    for (let i = 0; i < 35; i++) {
+    for (let i = 0; i < 36; i++) {
       await evaluate(`document.getElementById('plane-next').click()`);
       assert.equal(await evaluate(`!document.querySelector('.flight-specs').textContent.match(/NaN|undefined/)`), true);
     }
@@ -922,7 +952,7 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
       assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 21);
       await evaluate(`document.getElementById('ftab-axis').click(); document.querySelectorAll('.plane-card')[1].click()`);
       assert.equal(await evaluate(`document.getElementById('launch-aircraft').textContent === AIRCRAFT_SPECS[selectedSpecId].name`), true);
-      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 14);
+      assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 15);
       for (const mode of ['team', 'nations', 'duel', 'ffa', 'practice']) {
         await evaluate(`document.getElementById('opt-mode').value='${mode}'; document.getElementById('opt-mode').dispatchEvent(new Event('change'))`);
         const expectedBrief = mode === 'duel'
@@ -1461,10 +1491,24 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
       document.getElementById('opt-inf-ammo').checked = false;
       document.getElementById('opt-mode').value = 'duel';
       return ['yak9t','yak9u','ki61','n1k1','ki44','la5fn','tempest','typhoon','mosquito',
-        'beaufighter','a36','il2','hs129','ki51'].map(id => {
+        'beaufighter','a36','il2','hs129','ki51','fw190d9'].map(id => {
         selectedSpecId = id;
+        if (id === 'fw190d9') {
+          updateAircraftPreview();
+          document.getElementById('liveries').children[aircraftLiveries(id).indexOf('jv44')].click();
+        }
         startArena();
         const p = playerPlane;
+        if (id === 'fw190d9') {
+          (${checkDora})(p.mesh);
+          const previous = inputOpts.cameraMode;
+          for (const mode of ['cockpit', 'chase', previous]) {
+            inputOpts.cameraMode = mode;
+            updateCameraVisibility();
+            if (p.cockpit.group.visible !== (mode === 'cockpit') || p.canopyMesh.visible === (mode === 'cockpit'))
+              throw Error('Dora camera: ' + mode);
+          }
+        }
         p.spawn(new THREE.Vector3(0, 1500, 0), 0);
         p.fireMG = p.fireCannon = true;
         p.stepPhysics(1/60);
@@ -1498,7 +1542,8 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
     assert.deepEqual(salvos, [['yak9t',1,1,2], ['yak9u',2,1,3], ['ki61',2,2,4],
       ['n1k1',0,4,4], ['ki44',4,0,4], ['la5fn',0,2,2],
       ['tempest',0,4,4], ['typhoon',0,4,4], ['mosquito',4,4,8],
-      ['beaufighter',0,4,4], ['a36',6,0,6], ['il2',2,2,4], ['hs129',2,2,4], ['ki51',2,0,2]]);
+      ['beaufighter',0,4,4], ['a36',6,0,6], ['il2',2,2,4], ['hs129',2,2,4], ['ki51',2,0,2],
+      ['fw190d9',2,2,4]]);
     console.log('PASS: flight, ammunition, gun stations and twin-engine damage');
     const defensive = await evaluate(`(() => {
       const equipped = Object.values(AIRCRAFT_SPECS).filter(s => s.rearGun);
@@ -1674,7 +1719,7 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
       return results;
     })()`);
     console.log('Strike passes', runs);
-    assert.equal(runs.length, 21);
+    assert.equal(runs.length, 22);
     assert.ok(runs.every(r => r.fired && r.alive && r.hp < r.maxHp));
     assert.equal(await evaluate(`document.getElementById('menu-overlay').style.display !== 'none'`), true);
     assert.deepEqual(exceptions, [], 'runtime errors during interactions');

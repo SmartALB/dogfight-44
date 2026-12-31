@@ -350,6 +350,7 @@ function updateAI(ai, dt) {
     ai.spec.id === 'p47' ||
     ai.spec.id === 'p51' ||
     ai.spec.id === 'fw190' ||
+    ai.spec.id === 'fw190d9' ||
     ai.spec.id === 'ta152' ||
     ai.spec.id === 'corsair'
   );

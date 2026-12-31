@@ -52,8 +52,11 @@ function fireProjectile(owner, isCannon, rounds) {
   const spread = isCannon ? (s.cannonSpread ?? 0.008) : (s.mgSpread ?? 0.014);
   const gravMult = isCannon ? (s.cannonGravity ?? 1.15) : (s.mgGravity ?? 1.0);
 
+  const muzzle = isCannon ? s.cannonMuzzle : s.mgMuzzle;
   for (const off of stations && rounds < stations.length ? stations.slice(0, rounds) : offsets) {
-    const pos = owner.pos.clone().addScaledVector(_fwd, 3.6).addScaledVector(_right, off);
+    const pos = muzzle
+      ? new THREE.Vector3(off, muzzle.y, muzzle.z).applyQuaternion(owner.quat).add(owner.pos)
+      : owner.pos.clone().addScaledVector(_fwd, 3.6).addScaledVector(_right, off);
     // Aircraft-specific ballistic dispersion + wing gun convergence
     const dir = _fwd.clone();
     dir.addScaledVector(_right, -off / conv);

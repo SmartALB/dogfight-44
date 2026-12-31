@@ -33,6 +33,7 @@ function getPlaneCombatStyle(spec) {
     spec.id === 'p47' ||
     spec.id === 'p51' ||
     spec.id === 'fw190' ||
+    spec.id === 'fw190d9' ||
     spec.id === 'ta152' ||
     spec.id === 'corsair'
   );

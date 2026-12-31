@@ -207,6 +207,31 @@ const AIRCRAFT_SPECS = {
     gunsDesc: '2× 13mm MG + 4× 20mm MG151 (Flügel)',
     stats: { speed: 86, turn: 72, climb: 76, fire: 96, armor: 86 }
   },
+  // See docs/FW190D9.md for measured data vs gameplay units.
+  fw190d9: {
+    id: 'fw190d9', name: 'Fw 190 D-9 Dora',
+    side: 'axis', sideLabel: 'Achse · Luftwaffe',
+    color: 0x536052, accent: 0xe0c83e, belly: 0x9caeb3, roundel: '#282c32',
+    wingSpan: 10.46,
+    handling: { slowPitch: 0.96, slowRoll: 1.09, torque: -0.058, spool: 5.7, rollFloor: 0.78, cleanDrag: 0.97 },
+    serviceCeiling: 12200, optAlt: 6600,
+    maxSpeed: 204, cruiseSpeed: 134, stallSpeed: 49,
+    critAoA: 0.265, stallSnap: 1.38,
+    thrust: 48.5, climbRate: 17, wepMult: 1.30,
+    dragCoeff: 0.00084, inducedDrag: 0.128,
+    pitchRate: 1.26, rollRate: 3.32, yawRate: 0.70,
+    inertia: 0.29, rollInertia: 0.15,
+    diveFactor: 1.38, compressSpeed: 198, liftFactor: 1.18,
+    hp: 350, armor: 0.31, armorLabel: 'Schwer',
+    mgAmmo: 950, cannonAmmo: 500,
+    mgOffsets: [-0.28, 0.28], cannonOffsets: [-1.12, 1.12],
+    mgMuzzle: { y: 0.71, z: -3.2 }, cannonMuzzle: { y: -0.29, z: -1.95 },
+    mgDmg: 6.5, cannonDmg: 19, mgRate: 0.085, cannonRate: 0.145,
+    mgSpeed: 740, cannonSpeed: 700, mgSpread: 0.006, cannonSpread: 0.009,
+    mgGravity: 1.0, cannonGravity: 1.15, convergence: 350,
+    gunsDesc: '2× 13 mm MG 131 + 2× 20 mm MG 151/20',
+    stats: { speed: 91, turn: 71, climb: 83, fire: 83, armor: 78 }
+  },
   p47: {
     id: 'p47',
     handling: { slowPitch: 0.88, slowRoll: 0.86, torque: -0.055, spool: 4.8, rollFloor: 0.74, cleanDrag: 0.94 },
@@ -1060,7 +1085,7 @@ const CORNER_KMH = {
   ki84: 335, n1k1: 330, ki61: 340, la5fn: 335, la7: 350,
   p39: 345, bf109: 350, a36: 340, ki45: 335, beaufighter: 345,
   mig3: 370, ki44: 375, p38: 380, corsair: 390, mosquito: 385,
-  ta152: 400, p51: 400, typhoon: 390, fw190: 405, tempest: 405,
+  ta152: 400, p51: 400, typhoon: 390, fw190: 405, fw190d9: 410, tempest: 405,
   me410: 410, p47: 435, meteor: 455, he162: 475, me262: 510
 };
 for (const spec of Object.values(AIRCRAFT_SPECS)) {
@@ -1076,6 +1101,7 @@ const RUNWAY_PROFILES = {
   bf109: [3150, 1085, 11.9, .022],
   p51: [4300, 1110, 12.8, .021],
   fw190: [4350, 1250, 14.2, .023],
+  fw190d9: [4300, 1290, 14.6, .023],
   p47: [6100, 1490, 16.4, .024],
   // Installed, not bench thrust. Approx. 1 km roll (low-confidence target):
   // https://www.flugzeugforum.de/threads/me262-nachbau-leistung.85578/
@@ -1131,7 +1157,7 @@ for (const spec of Object.values(AIRCRAFT_SPECS)) spec.flaps = FLAP_PROFILES.pla
 for (const id of ['p38', 'ki84', 'ki44', 'n1k1']) {
   AIRCRAFT_SPECS[id].flaps = FLAP_PROFILES.fowler;
 }
-for (const id of ['spitfire', 'hurricane', 'fw190', 'ta152', 'yak3', 'yak9t', 'yak9u',
+for (const id of ['spitfire', 'hurricane', 'fw190', 'fw190d9', 'ta152', 'yak3', 'yak9t', 'yak9u',
   'zero', 'la5fn', 'la7', 'il2', 'p39', 'mig3', 'typhoon', 'meteor']) {
   AIRCRAFT_SPECS[id].flaps = FLAP_PROFILES.split;
 }
@@ -1154,7 +1180,7 @@ gearProfile(['ta152', 'hs129', 'hurricane', 'typhoon', 'meteor', 'zero', 'ki61',
 gearProfile(['bf109', 'me410', 'beaufighter', 'ki45', 'p47', 'p38'], 'hydraulic', 15, 12);
 gearProfile(['mosquito', 'n1k1'], 'hydraulic', 20, 15);
 gearProfile(['me262'], 'hydraulic', 20, 18);
-gearProfile(['fw190'], 'electric', 10, 10);
+gearProfile(['fw190', 'fw190d9'], 'electric', 10, 10);
 gearProfile(['p39'], 'electric', 22, 18);
 gearProfile(['yak3', 'yak9u'], 'pneumatic', 6, 5);
 gearProfile(['yak9t', 'mig3'], 'pneumatic', 7, 6);
@@ -1163,7 +1189,7 @@ gearProfile(['il2'], 'pneumatic', 10, 8);
 // Secondary role only: these aircraft still fill fighter slots, not the
 // reserved ground-attack slots. Assign after sharing airframe defaults.
 for (const id of ['spitfire', 'hurricane', 'tempest', 'typhoon', 'mosquito',
-  'p51', 'p47', 'p38', 'corsair', 'hellcat', 'p39', 'fw190', 'me410', 'yak9t', 'ki84', 'ki45']) {
+  'p51', 'p47', 'p38', 'corsair', 'hellcat', 'p39', 'fw190', 'fw190d9', 'me410', 'yak9t', 'ki84', 'ki45']) {
   AIRCRAFT_SPECS[id].multirole = true;
 }
 

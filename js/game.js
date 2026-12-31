@@ -921,14 +921,14 @@ const PLANE_SIDE_KEY = {
   tempest: 'raf', typhoon: 'raf', mosquito: 'raf', meteor: 'raf', hellcat: 'usn', p39: 'usaaf', mig3: 'vvs',
   beaufighter: 'raf', a36: 'usaaf', il2: 'vvs', hs129: 'lw', ki51: 'ija',
   la5fn: 'vvs', yak9t: 'vvs', yak9u: 'vvs', ki61: 'ija', ki44: 'ija', n1k1: 'ijn', ki45: 'ija',
-  bf109: 'lw', fw190: 'lw', ta152: 'lw', me262: 'lwJet', he162: 'lwJet', zero: 'ijn', ki84: 'ija', me410: 'lw'
+  bf109: 'lw', fw190: 'lw', fw190d9: 'lw', ta152: 'lw', me262: 'lwJet', he162: 'lwJet', zero: 'ijn', ki84: 'ija', me410: 'lw'
 };
 const PLANE_ARMOR_KEY = {
   spitfire: 'light', hurricane: 'medium', p51: 'medium', p47: 'veryHeavy', corsair: 'heavy', yak3: 'light', la7: 'heavy', p38: 'heavy',
   tempest: 'heavy', typhoon: 'heavy', mosquito: 'medium', meteor: 'heavy', hellcat: 'heavy', p39: 'medium', mig3: 'medium',
   beaufighter: 'veryHeavy', a36: 'medium', il2: 'veryHeavy', hs129: 'veryHeavy', ki51: 'medium',
   la5fn: 'heavy', yak9t: 'medium', yak9u: 'medium', ki61: 'medium', ki44: 'medium', n1k1: 'medium', ki45: 'heavy',
-  bf109: 'medium', fw190: 'heavy', ta152: 'heavy', me262: 'medium', he162: 'light', zero: 'veryLight', ki84: 'medium', me410: 'veryHeavy'
+  bf109: 'medium', fw190: 'heavy', fw190d9: 'heavy', ta152: 'heavy', me262: 'medium', he162: 'light', zero: 'veryLight', ki84: 'medium', me410: 'veryHeavy'
 };
 let factionFilter = 'all';
 let nationFilter = null;
@@ -1076,6 +1076,7 @@ function playerLivery(id) {
 // Sources document the identifying pattern, not an exact RGB match. Never
 // fetch these pages at startup or include them in the offline asset cache.
 const LIVERY_SOURCES = {
+  jv44: 'https://ipmsdeutschland.de/archiv/FirstLook/Eduard/Kits/Fw190D_JV44_DC/Edu_JV44_Platzschutzschwarm.html',
   green9: 'https://verde9.com/en/painting-of-green-9-ta-152-h-1-w-nr-150168/5/',
   jg300: 'https://www.eagle-editions.com/product/eaglecals-77-32-fw-190-a-8s/',
   white3: 'https://armahobbynews.pl/en/blog/2026/03/18/70083-messerschmitt-me-262-a-1a-wnr-500071-history-camouflage-and-final-flight/',
