@@ -3298,7 +3298,21 @@ function buildAircraftMesh(spec, rawMarkings = null) {
   const canopyLen = tandem ? 1.45 : (id === 'zero' ? 1.25 : 1.02);
   const canopyW = mosquito ? 0.65 : spec.twinEngine ? 0.48 : (id === 'bf109' ? 0.36 : 0.44);
   const canopyH = id === 'p47' || id === 'p51' ? 0.52 : 0.44;
-  const canopyY = isMe410 || id === 'p47' ? 0.88 : (spec.groundAttack || id === 'hurricane' || mosquito || sabre ? 0.72 : 0.58);
+  const sillY = isMe410 || id === 'p47' ? 0.88 : (spec.groundAttack || id === 'hurricane' || mosquito || sabre ? 0.72 : 0.58);
+  // Use the pilot's station, not the midpoint of the Me 410's two-seat greenhouse.
+  const eyeZ = canopyZ - (isMe410 ? 0.45 : 0.02);
+  const radius = sampleFuseRadius(fusePts, eyeZ);
+  // Keep the sight line above the cowling, even on the deep P-47 and Hellcat.
+  // Raise the exterior pilot and glazing with the seat rather than looking through the roof.
+  let noseTop = radius * fuseScaleY;
+  for (const point of fusePts) {
+    if (point.y < eyeZ) noseTop = Math.max(noseTop, point.x * fuseScaleY);
+  }
+  const eyeY = Math.max(sillY + 0.32, noseTop + 0.10);
+  const canopyY = eyeY - 0.32;
+  // The tub flares from the glazing toward the wider fuselage at the sill.
+  const halfWidth = THREE.MathUtils.lerp(canopyW, radius * fuseScaleX, 0.4);
+  const cockpitFit = { eyeY, eyeZ, halfWidth };
 
   if (isMe410) hornisseCanopy(canopy, darkMat, glassMat);
   else {
@@ -3326,10 +3340,10 @@ function buildAircraftMesh(spec, rawMarkings = null) {
 
   // Pilot silhouette & armored headrest
   const pilotHead = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), darkMat);
-  pilotHead.position.set(0, canopyY + 0.26, canopyZ - (isMe410 ? 0.45 : 0.02));
+  pilotHead.position.set(0, eyeY - 0.06, eyeZ);
   canopy.add(pilotHead);
   const pilotBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.24), darkMat);
-  pilotBody.position.set(0, canopyY + 0.06, canopyZ - (isMe410 ? 0.45 : 0.02));
+  pilotBody.position.set(0, canopyY + 0.06, eyeZ);
   canopy.add(pilotBody);
   const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.09), darkMat);
   headrest.position.set(0, canopyY + 0.20, canopyZ + (isMe410 ? -0.18 : 0.24));
@@ -3610,7 +3624,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
       }
     }
   };
-  return { root, propGroup, jetPlumes, wings, wingSides, canopy, gearGroup, controlSurfaces, halfSpan, wingY, wingZ, rearMounts, gunMuzzles, setVictoryCount };
+  return { root, propGroup, jetPlumes, wings, wingSides, canopy, cockpitFit, gearGroup, controlSurfaces, halfSpan, wingY, wingZ, rearMounts, gunMuzzles, setVictoryCount };
 }
 
 // Final teardown only, never on a kill or respawn that reuses the same model.
@@ -4041,8 +4055,13 @@ const COCKPIT_PALETTES = {
   }
 };
 
-function buildCockpit(spec) {
+function buildCockpit(spec, { eyeY, eyeZ, halfWidth }) {
+  // Interior geometry is authored relative to the original eye point.
+  const group = new THREE.Group();
+  group.position.set(0, eyeY - 0.96, eyeZ - 0.08);
   const g = new THREE.Group();
+  g.scale.x = halfWidth / 0.51;
+  group.add(g);
   const id = spec ? spec.id : 'bf109';
   const nation = spec ? getAircraftNation(id) : 'lw';
   const palKey = (nation === 'lw' && spec && spec.jet) ? 'lwJet' : nation;
@@ -4069,7 +4088,9 @@ function buildCockpit(spec) {
     new THREE.PlaneGeometry(0.90, 0.39),
     new THREE.MeshBasicMaterial({ map: dashTex, depthTest: false, depthWrite: false })
   );
-  dash.position.set(0, 0.655, -0.70);
+  // Scale the instrument face uniformly about its top edge so gauges stay round.
+  dash.scale.y = g.scale.x;
+  dash.position.set(0, 0.85 - 0.195 * g.scale.x, -0.70);
   dash.rotation.x = -0.15;
   dash.renderOrder = 10;
   g.add(dash);
@@ -4078,7 +4099,8 @@ function buildCockpit(spec) {
   dashFrameMat.depthTest = false;
   dashFrameMat.depthWrite = false;
   const dashFrame = new THREE.Mesh(new THREE.PlaneGeometry(0.97, 0.44), dashFrameMat);
-  dashFrame.position.set(0, 0.655, -0.71);
+  dashFrame.scale.y = g.scale.x;
+  dashFrame.position.set(0, dash.position.y, -0.71);
   dashFrame.rotation.x = -0.15;
   dashFrame.renderOrder = 9;
   g.add(dashFrame);
@@ -4301,18 +4323,18 @@ function buildCockpit(spec) {
   // 6. Nation-Specific 3D Reflector Gunsight & Reticle (Revi 16B / Mk.II / K-14 / PBP-1A / Type 98)
   const sightHousing = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.085, 0.14), frameMat);
   sightHousing.position.set(0, 0.835, -0.74);
-  g.add(sightHousing);
+  group.add(sightHousing);
   const sightLens = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.025, 12), chromeMat);
   sightLens.position.set(0, 0.885, -0.74);
-  g.add(sightLens);
+  group.add(sightLens);
   const sightPad = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.045, 0.035), padMat);
   sightPad.position.set(0, 0.84, -0.66);
-  g.add(sightPad);
+  group.add(sightPad);
   for (const s of [-1, 1]) {
     const br = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.14, 0.014), frameMat);
     br.position.set(s * 0.088, 0.93, -0.76);
     br.rotation.x = -0.35;
-    g.add(br);
+    group.add(br);
   }
   const sightGlass = new THREE.Mesh(
     new THREE.PlaneGeometry(0.175, 0.155),
@@ -4320,7 +4342,7 @@ function buildCockpit(spec) {
   );
   sightGlass.position.set(0, 0.94, -0.76);
   sightGlass.rotation.x = -0.35;
-  g.add(sightGlass);
+  group.add(sightGlass);
 
   const retCanvas = document.createElement('canvas');
   retCanvas.width = 256; retCanvas.height = 256;
@@ -4396,7 +4418,7 @@ function buildCockpit(spec) {
   );
   reticle.position.set(0, 0.96, -0.77);
   reticle.renderOrder = 20;
-  g.add(reticle);
+  group.add(reticle);
 
   // 7. Control Stick OR P-38L Control Yoke (renders cleanly in front of dash)
   const stickFrameMat = frameMat.clone();
@@ -4456,7 +4478,7 @@ function buildCockpit(spec) {
   }
   g.add(stickPivot);
 
-  return { group: g, dashCtx, dashTex, stickPivot, throttlePivot, flapsPivot, nation, pal, palKey };
+  return { group, eyeY, eyeZ, halfWidth, dashCtx, dashTex, stickPivot, throttlePivot, flapsPivot, nation, pal, palKey };
 }
 
 function drawAnalogGauge(ctx, cx, cy, r, label, valueText, angleRad, warn, arcs = null, bezelCol = null, dialTextCol = '#f2e8c2', needleCol = '#ffd25a', dialFace = '#0e1215', secondAngle = null) {

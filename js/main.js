@@ -164,7 +164,8 @@ function animate(now) {
       if (Math.abs(cockpitLookPitch) < 0.001 && cockpitLookTargetPitch === 0) cockpitLookPitch = 0;
 
       const leanFrac = Math.min(1, Math.abs(cockpitLookYaw) / (Math.PI * 0.5));
-      const leanX = -Math.sign(cockpitLookYaw) * leanFrac * 0.24;
+      const { eyeY, eyeZ, halfWidth } = playerPlane.cockpit;
+      const leanX = -Math.sign(cockpitLookYaw) * leanFrac * halfWidth * 0.47;
 
       // Subtle automatic turn-in look & G-load head sink while maneuvering
       let tgtTurnYaw = 0, tgtTurnPitch = 0, tgtSink = 0;
@@ -188,7 +189,7 @@ function animate(now) {
       if (Math.abs(headSinkY) < 0.0005 && tgtSink === 0) headSinkY = 0;
 
       const leanY = (cockpitLookPitch / COCKPIT_LOOK_MAX_PITCH) * 0.06 + headSinkY;
-      _v1.set(sx + leanX, 0.96 + sy + leanY, 0.08).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
+      _v1.set(sx + leanX, eyeY + sy + leanY, eyeZ).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
       camera.position.copy(_v1);
       cockpitViewRotation(playerPlane, cockpitLookYaw + turnLookYaw, cockpitLookPitch + turnLookPitch,
         now, camera.quaternion);
