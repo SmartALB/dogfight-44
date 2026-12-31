@@ -206,8 +206,16 @@ def publish(folder, name):
 def remove(branch):
     # Only a derived, non-empty name; never delete shared Blossom blobs.
     name = site(branch)
-    result = subprocess.run([NSYTE, 'delete', '--name', name, '--yes', '--relays', RELAYS,
-                             '--sec', KEY], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    # nsyte 0.29.2 requires a project even with explicit --name and --relays.
+    # Isolate it from both the checkout and the published files.
+    with tempfile.TemporaryDirectory() as tmp:
+        config = Path(tmp) / '.nsite' / 'config.json'
+        config.parent.mkdir()
+        config.write_text(json.dumps({'id': name, 'relays': RELAYS.split(','),
+                                      'servers': SERVERS.split(',')}))
+        result = subprocess.run([NSYTE, 'delete', '--name', name, '--yes', '--relays', RELAYS,
+                                 '--sec', KEY], cwd=tmp, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True)
     if 'No manifest event found for named site' in result.stdout:
         return
     if result.returncode or 'Successfully deleted named site' not in result.stdout:

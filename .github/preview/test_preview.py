@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -105,6 +106,22 @@ class PreviewTests(unittest.TestCase):
             args = run.call_args.args[0]
             self.assertEqual(args[1:4], ['delete', '--name', p.site(self.branch)])
             self.assertNotIn('--include-blobs', args)
+
+    def test_retirement_project(self):
+        projects = []
+
+        def check_project(args, *, cwd, **kwargs):
+            config = Path(cwd) / '.nsite' / 'config.json'
+            projects.append(config)
+            self.assertEqual(json.loads(config.read_text()), {
+                'id': p.site(self.branch), 'relays': p.RELAYS.split(','), 'servers': p.SERVERS.split(',')
+            })
+            self.assertEqual(args[args.index('--name') + 1], p.site(self.branch))
+            return p.subprocess.CompletedProcess(args, 1, 'No manifest event found for named site')
+
+        with patch.object(p.subprocess, 'run', side_effect=check_project):
+            p.remove(self.branch)
+        self.assertFalse(projects[0].exists())
 
     def test_preview_types(self):
         branches = ['feat/146-look', 'fix/146-look', 'bugfix/146-look']
