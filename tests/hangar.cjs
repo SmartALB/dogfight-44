@@ -1393,7 +1393,8 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
           if (!ray.intersectObjects(airframe).length) throw Error(spec.id + ' detached landing gear');
           const wheel = leg.children[leg.children.length - 1];
           const wheelY = wheel.getWorldPosition(new THREE.Vector3()).y;
-          const expected = leg === p.gearGroup.userData.noseLeg ? -1.78 : -1.85;
+          const expected = leg === p.gearGroup.userData.noseLeg ? -1.95
+            : leg === p.gearGroup.userData.tailLeg ? -0.65 : -1.85;
           if (Math.abs(wheelY - expected) > 0.001) throw Error(spec.id + ' axle height');
         }
         for (const key of ['wingL', 'wingR']) {

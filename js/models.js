@@ -1675,7 +1675,8 @@ function createVerticalFinAssembly(height, rootChord, tipChord, sweep, mat) {
   });
   finGeo.translate(0, 0, -0.05);
   finGeo.rotateY(-Math.PI / 2);
-  group.add(new THREE.Mesh(finGeo, mat));
+  const stabilizer = new THREE.Mesh(finGeo, mat);
+  group.add(stabilizer);
 
   // Hinged rudder pivoted at Z = hingeX (rotates around Y)
   const rudder = new THREE.Group();
@@ -1700,7 +1701,40 @@ function createVerticalFinAssembly(height, rootChord, tipChord, sweep, mat) {
   rudder.add(new THREE.Mesh(rudGeo, mat));
   group.add(rudder);
 
-  return { group, rudder };
+  return { group, rudder, stabilizer, finSh, height, hinge: hingeX - gap };
+}
+
+function addFinMarkings(fin, markings, twin) {
+  const flash = markings.noseArt === 'raf_fin_flash';
+  const sentai = !twin && markings.emblem === 'sentai_stripes';
+  if (!flash && !sentai) return;
+  const { stabilizer, finSh, height, hinge } = fin;
+  stabilizer.geometry.computeBoundingBox();
+  const face = stabilizer.geometry.boundingBox.max.x;
+  const outline = finSh.getPoints();
+  function decal(name, material, top, aspect) {
+    // The swept leading edge is narrowest at the upper corners of the decal.
+    const y = top * height;
+    const i = outline.findIndex((p, i) => i && p.y <= y && outline[i - 1].y > y);
+    const a = outline[i - 1], b = outline[i];
+    const leading = a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y);
+    const w = Math.min(hinge - leading - 0.06, height * 0.36 * aspect);
+    for (const side of [-1, 1]) {
+      const geo = new THREE.PlaneGeometry(w, w / aspect);
+      // The red stripe faces forward on both sides.
+      if (side > 0) {
+        const uv = geo.attributes.uv;
+        for (let j = 0; j < uv.count; j++) uv.setX(j, 1 - uv.getX(j));
+      }
+      const mark = new THREE.Mesh(geo, material);
+      mark.name = name;
+      mark.rotation.y = side * Math.PI / 2;
+      mark.position.set(side * (face + 0.001), y - w / aspect / 2, hinge - 0.03 - w / 2);
+      stabilizer.add(mark);
+    }
+  }
+  if (flash) decal('raf_fin_flash', getFinFlashMaterial(), sentai ? 0.79 : 0.68, 0.75);
+  if (sentai) decal('sentai_stripes', getSentaiTailMaterial(), flash ? 0.40 : 0.68, 1);
 }
 
 // Wing outlines run root -> tip -> root. Sample exactly as ExtrudeGeometry
@@ -1751,10 +1785,55 @@ function createWingWithAileron(shape, s, x0, x1, thickness, top, bottom, control
   const moving = new THREE.Shape([h0, h1, outer, ...edge, inner]);
   const span = Math.max(...points.map(p => s * p.x));
   const wing = createExtrudedWingMesh(fixed, thickness, top, bottom, span);
+  wing.fixedOutline = fixed.getPoints();
+  wing.skinSpan = span;
   const mesh = createExtrudedWingMesh(moving, thickness, top, bottom, span);
   const pivot = mountWingSurface(wing, s, h0, h1, mesh, 0);
   controls.ailerons.push({ pivot, side: s });
   return wing;
+}
+
+function addWingInsignia(wing, x, sweep, material) {
+  // Find the chord of the fixed skin, excluding the moving aileron.
+  const points = wing.fixedOutline;
+  const edges = [];
+  let low = Infinity, high = -Infinity;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    if (a.equals(b)) continue;
+    edges.push([a, b]);
+    if ((a.x > x) === (b.x > x)) continue;
+    const y = a.y + (x - a.x) * (b.y - a.y) / (b.x - a.x);
+    low = Math.min(low, y);
+    high = Math.max(high, y);
+  }
+  const center = new THREE.Vector2(x, (low + high) / 2);
+  // Fit a circle, not an ellipse, even near a swept edge or hinge corner.
+  let radius = 0.74;
+  for (const [a, b] of edges) {
+    const ab = b.clone().sub(a);
+    const t = THREE.MathUtils.clamp(center.clone().sub(a).dot(ab) / ab.lengthSq(), 0, 1);
+    radius = Math.min(radius, center.distanceTo(ab.multiplyScalar(t).add(a)) - 0.025);
+  }
+  for (const side of [1, -1]) {
+    // Both skins start at x=0 and taper linearly in wing-local coordinates.
+    const skin = wing.isMesh ? wing : wing.children[side > 0 ? 0 : 1];
+    skin.geometry.computeBoundingBox();
+    const box = skin.geometry.boundingBox;
+    const rootY = side > 0 ? box.max.y : box.min.y;
+    const geo = new THREE.PlaneGeometry(2 * radius, 2 * radius);
+    geo.rotateZ(-side * sweep);
+    geo.rotateX(-side * Math.PI / 2);
+    geo.translate(x, 0, -center.y);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const taper = 1 - 0.55 * Math.abs(pos.getX(i)) / wing.skinSpan;
+      pos.setY(i, rootY * taper + side * 0.003);
+    }
+    const mark = new THREE.Mesh(geo, material);
+    mark.name = side > 0 ? 'wing-insignia-top' : 'wing-insignia-bottom';
+    wing.add(mark);
+  }
 }
 
 function createSplitFlap(wing, shape, s, x0, x1, thickness, mat) {
@@ -2635,6 +2714,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
         turbo.position.set(nx, 0.28, 1.65);
         sideWing(s).add(turbo);
         const vFin = createVerticalFinAssembly(1.90, 1.40, 0.72, 0.35, bodyMat);
+        addFinMarkings(vFin, markings, true);
         vFin.group.position.set(nx, -0.15, 4.55);
         sideWing(s).add(vFin.group);
         controlSurfaces.rudders.push(vFin.rudder);
@@ -2946,21 +3026,8 @@ function buildAircraftMesh(spec, rawMarkings = null) {
 
     // National insignia on upper AND lower wing surfaces!
     const wingThick = id === 'typhoon' ? 0.19 : id === 'hurricane' ? 0.18 : 0.15;
-    const markX = s * (halfSpan * (spec.invasionStripes ? 0.74 : 0.64));
-    const markZ = id === 'me262' ? (wingZ + 0.62) : wingZ;
-    const baseMarkY = wingY + (id === 'corsair' ? 0.06 : Math.abs(markX) * Math.sin(dihedral));
-    const markTaper = 1 - 0.55 * Math.min(1, Math.abs(markX) / halfSpan);
-    const markPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 1.48), insigniaMat);
-    markPlane.rotation.x = -Math.PI / 2;
-    markPlane.rotation.z = id === 'me262' ? -s * 0.26 : 0;
-    markPlane.position.set(markX, baseMarkY + wingThick * 0.54 * markTaper + 0.012, markZ);
-    panel.add(markPlane);
-
-    const lowerMark = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 1.42), insigniaMat);
-    lowerMark.rotation.x = Math.PI / 2;
-    lowerMark.rotation.z = id === 'me262' ? s * 0.26 : 0;
-    lowerMark.position.set(markX, baseMarkY - wingThick * 0.50 * markTaper - 0.012, markZ);
-    panel.add(lowerMark);
+    const markX = s * halfSpan * (spec.invasionStripes ? 0.74 : 0.64) - panel.skin.position.x;
+    addWingInsignia(panel.skin, markX, id === 'me262' ? s * 0.26 : 0, insigniaMat);
 
     // Subtle gun-port muzzle blast stain on upper wing for wing-armed fighters
     if (!spec.twinEngine && !spec.jet && !yak && !lavochkin && id !== 'bf109') {
@@ -3092,6 +3159,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
       // He 162 twin canted endplate tail fins!
       for (const s of [-1, 1]) {
         const fin = createVerticalFinAssembly(1.18, 0.88, 0.45, 0.26, bodyMat);
+        addFinMarkings(fin, markings, true);
         fin.group.position.set(s * 1.68, 0.30, tPosZ - 0.05);
         root.add(fin.group);
         controlSurfaces.rudders.push(fin.rudder);
@@ -3107,6 +3175,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
                    : bodyMat;
       const vFin = createVerticalFinAssembly(finH, 1.38, 0.64, 0.45, finMat);
       if (scheme?.fin && !unitTail) paintFin(spec, vFin, finH, bodyMat);
+      addFinMarkings(vFin, markings, false);
       vFin.group.position.set(0, 0.10, tPosZ - 0.32);
       root.add(vFin.group);
       controlSurfaces.rudders.push(vFin.rudder);
@@ -3131,10 +3200,6 @@ function buildAircraftMesh(spec, rawMarkings = null) {
       root.add(wire);
     }
 
-    const tailWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 8), darkMat);
-    tailWheel.rotation.z = Math.PI / 2;
-    tailWheel.position.set(0, -0.22, tPosZ + 0.20);
-    root.add(tailWheel);
   }
 
   // -------------------------------------------------------------------------
@@ -3312,8 +3377,9 @@ function buildAircraftMesh(spec, rawMarkings = null) {
   // The He 162 mounts below its high wing, on the sides of the belly.
   const hingeY = fuselageMount ? -0.30 : spec.twinEngine ? -0.35
     : innerWingY + mainX * Math.tan(innerAngle);
-  const splay = fuselageMount ? Math.atan2(0.78, hingeY + 1.85) : 0;
-  const axleDistance = (hingeY + 1.85) / Math.cos(splay);
+  const mainDepth = 1.85, mainRadius = 0.42;
+  const splay = fuselageMount ? Math.atan2(0.78, hingeY + mainDepth) : 0;
+  const axleDistance = (hingeY + mainDepth) / Math.cos(splay);
   const legs = [];
   for (const s of [-1, 1]) {
     const leg = sideWing(s).leg = new THREE.Group();
@@ -3331,24 +3397,45 @@ function buildAircraftMesh(spec, rawMarkings = null) {
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.08, doorLength, 0.45), bellyMat);
     door.position.set(s * 0.09, -doorLength / 2, 0);
     leg.add(door);
-    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 12), tireMat);
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(mainRadius, mainRadius, 0.22, 24), tireMat);
     tire.rotation.z = Math.PI / 2 - leg.userData.splay;
     tire.position.set(-s * 0.10 * Math.cos(splay), -axleDistance + 0.10 * Math.sin(splay), 0);
     leg.add(tire);
   }
-  let noseLeg = null;
+  let noseLeg = null, restPitch = 0;
   if (isTricycle) {
+    const noseRadius = 0.32;
+    const noseDepth = mainDepth + mainRadius - noseRadius;
     noseLeg = new THREE.Group();
     noseLeg.position.set(0, -0.35, -2.85);
     gearGroup.add(noseLeg);
-    const noseStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 1.45, 8), strutMat);
-    noseStrut.position.set(0, -1.08 - noseLeg.position.y, 0);
+    const length = noseDepth + noseLeg.position.y;
+    const noseStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, length, 8), strutMat);
+    noseStrut.position.y = -length / 2;
     noseLeg.add(noseStrut);
-    const noseTire = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.18, 10), tireMat);
+    const noseTire = new THREE.Mesh(new THREE.CylinderGeometry(noseRadius, noseRadius, 0.18, 12), tireMat);
     noseTire.rotation.z = Math.PI / 2;
-    noseTire.position.set(0, -1.78 - noseLeg.position.y, 0);
+    noseTire.position.y = -length;
     noseLeg.add(noseTire);
+  } else {
+    const tailDepth = 0.65, tailRadius = 0.16;
+    const tailLeg = new THREE.Group();
+    tailLeg.position.z = tailZ - 0.35;
+    gearGroup.add(tailLeg);
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, tailDepth, 8), strutMat);
+    strut.position.y = -tailDepth / 2;
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(tailRadius, tailRadius, 0.08, 16), tireMat);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.y = -tailDepth;
+    tailLeg.add(strut, wheel);
+    gearGroup.userData.tailLeg = tailLeg;
+    // At rest the two axle heights above the runway differ by their radii.
+    const dz = tailLeg.position.z - mainZ, dy = mainDepth - tailDepth;
+    restPitch = Math.atan2(dy, dz) + Math.asin((mainRadius - tailRadius) / Math.hypot(dy, dz));
   }
+  gearGroup.userData.restPitch = restPitch;
+  gearGroup.userData.rideHeight = pitch =>
+    mainDepth * Math.cos(pitch) + mainZ * Math.sin(pitch) + mainRadius;
   gearGroup.userData.legs = legs;
   gearGroup.userData.noseLeg = noseLeg;
   gearGroup.visible = !!spec.fixedGear;
@@ -3438,36 +3525,6 @@ function buildAircraftMesh(spec, rawMarkings = null) {
       addFuseBand(actualNoseZ + 0.35, actualNoseZ + 0.85, redMat, 1.038);
       addFuseBand(actualNoseZ + 0.85, actualNoseZ + 1.20, whiteMat, 1.038);
     }
-  } else if (markings.noseArt === 'raf_fin_flash') {
-    const flashMat = getFinFlashMaterial();
-    if (id === 'he162') {
-      const tPosZ = tailZ - 0.55;
-      for (const fx of [-1.68, 1.68]) {
-        for (const s of [-1, 1]) {
-          const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.54), flashMat);
-          fl.rotation.y = s * Math.PI / 2;
-          fl.position.set(fx + s * 0.065, 0.82, tPosZ + 0.10);
-          root.add(fl);
-        }
-      }
-    } else if (id === 'p38') {
-      for (const bx of [-2.55, 2.55]) {
-        for (const s of [-1, 1]) {
-          const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.58), flashMat);
-          fl.rotation.y = s * Math.PI / 2;
-          fl.position.set(bx + s * 0.075, 0.92, 5.13);
-          sideWing(bx).add(fl);
-        }
-      }
-    } else {
-      const tPosZ = tailZ - 0.55;
-      for (const s of [-1, 1]) {
-        const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.50, 0.66), flashMat);
-        fl.rotation.y = s * Math.PI / 2;
-        fl.position.set(s * 0.085, 0.96, tPosZ - 0.08);
-        root.add(fl);
-      }
-    }
   } else if (markings.noseArt === 'pacific_stripes') {
     addFuseBand(actualNoseZ + 0.32, actualNoseZ + 0.64, whiteMat, 1.035);
     if (id !== 'p38') {
@@ -3490,16 +3547,6 @@ function buildAircraftMesh(spec, rawMarkings = null) {
         embMesh.rotation.y = s * (Math.PI / 2 + slope);
         embMesh.position.set(s * (embR + 0.032), 0.08, embZ);
         root.add(embMesh);
-      }
-    }
-    if (markings.emblem === 'sentai_stripes' && id !== 'p38' && id !== 'he162') {
-      const sentaiMat = getSentaiTailMaterial();
-      const tPosZ = tailZ - 0.55;
-      for (const s of [-1, 1]) {
-        const st = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.76), sentaiMat);
-        st.rotation.y = s * Math.PI / 2;
-        st.position.set(s * 0.09, 1.08, tPosZ - 0.02);
-        root.add(st);
       }
     }
   }
