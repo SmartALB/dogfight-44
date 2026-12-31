@@ -1785,10 +1785,55 @@ function createWingWithAileron(shape, s, x0, x1, thickness, top, bottom, control
   const moving = new THREE.Shape([h0, h1, outer, ...edge, inner]);
   const span = Math.max(...points.map(p => s * p.x));
   const wing = createExtrudedWingMesh(fixed, thickness, top, bottom, span);
+  wing.fixedOutline = fixed.getPoints();
+  wing.skinSpan = span;
   const mesh = createExtrudedWingMesh(moving, thickness, top, bottom, span);
   const pivot = mountWingSurface(wing, s, h0, h1, mesh, 0);
   controls.ailerons.push({ pivot, side: s });
   return wing;
+}
+
+function addWingInsignia(wing, x, sweep, material) {
+  // Find the chord of the fixed skin, excluding the moving aileron.
+  const points = wing.fixedOutline;
+  const edges = [];
+  let low = Infinity, high = -Infinity;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    if (a.equals(b)) continue;
+    edges.push([a, b]);
+    if ((a.x > x) === (b.x > x)) continue;
+    const y = a.y + (x - a.x) * (b.y - a.y) / (b.x - a.x);
+    low = Math.min(low, y);
+    high = Math.max(high, y);
+  }
+  const center = new THREE.Vector2(x, (low + high) / 2);
+  // Fit a circle, not an ellipse, even near a swept edge or hinge corner.
+  let radius = 0.74;
+  for (const [a, b] of edges) {
+    const ab = b.clone().sub(a);
+    const t = THREE.MathUtils.clamp(center.clone().sub(a).dot(ab) / ab.lengthSq(), 0, 1);
+    radius = Math.min(radius, center.distanceTo(ab.multiplyScalar(t).add(a)) - 0.025);
+  }
+  for (const side of [1, -1]) {
+    // Both skins start at x=0 and taper linearly in wing-local coordinates.
+    const skin = wing.isMesh ? wing : wing.children[side > 0 ? 0 : 1];
+    skin.geometry.computeBoundingBox();
+    const box = skin.geometry.boundingBox;
+    const rootY = side > 0 ? box.max.y : box.min.y;
+    const geo = new THREE.PlaneGeometry(2 * radius, 2 * radius);
+    geo.rotateZ(-side * sweep);
+    geo.rotateX(-side * Math.PI / 2);
+    geo.translate(x, 0, -center.y);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const taper = 1 - 0.55 * Math.abs(pos.getX(i)) / wing.skinSpan;
+      pos.setY(i, rootY * taper + side * 0.003);
+    }
+    const mark = new THREE.Mesh(geo, material);
+    mark.name = side > 0 ? 'wing-insignia-top' : 'wing-insignia-bottom';
+    wing.add(mark);
+  }
 }
 
 function createSplitFlap(wing, shape, s, x0, x1, thickness, mat) {
@@ -2981,21 +3026,8 @@ function buildAircraftMesh(spec, rawMarkings = null) {
 
     // National insignia on upper AND lower wing surfaces!
     const wingThick = id === 'typhoon' ? 0.19 : id === 'hurricane' ? 0.18 : 0.15;
-    const markX = s * (halfSpan * (spec.invasionStripes ? 0.74 : 0.64));
-    const markZ = id === 'me262' ? (wingZ + 0.62) : wingZ;
-    const baseMarkY = wingY + (id === 'corsair' ? 0.06 : Math.abs(markX) * Math.sin(dihedral));
-    const markTaper = 1 - 0.55 * Math.min(1, Math.abs(markX) / halfSpan);
-    const markPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 1.48), insigniaMat);
-    markPlane.rotation.x = -Math.PI / 2;
-    markPlane.rotation.z = id === 'me262' ? -s * 0.26 : 0;
-    markPlane.position.set(markX, baseMarkY + wingThick * 0.54 * markTaper + 0.012, markZ);
-    panel.add(markPlane);
-
-    const lowerMark = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 1.42), insigniaMat);
-    lowerMark.rotation.x = Math.PI / 2;
-    lowerMark.rotation.z = id === 'me262' ? s * 0.26 : 0;
-    lowerMark.position.set(markX, baseMarkY - wingThick * 0.50 * markTaper - 0.012, markZ);
-    panel.add(lowerMark);
+    const markX = s * halfSpan * (spec.invasionStripes ? 0.74 : 0.64) - panel.skin.position.x;
+    addWingInsignia(panel.skin, markX, id === 'me262' ? s * 0.26 : 0, insigniaMat);
 
     // Subtle gun-port muzzle blast stain on upper wing for wing-armed fighters
     if (!spec.twinEngine && !spec.jet && !yak && !lavochkin && id !== 'bf109') {

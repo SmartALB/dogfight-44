@@ -22,6 +22,26 @@ function checkGeometry(a) {
   assert.equal(cs.ailerons.length, 2, id);
   assert.equal(cs.flaps.length, 2, id);
   a.mesh.updateMatrixWorld(true);
+  for (const panel of Object.values(a.wingSides)) {
+    const wing = panel.skin;
+    for (const side of [1, -1]) {
+      const mark = wing.getObjectByName(side > 0 ? 'wing-insignia-top' : 'wing-insignia-bottom');
+      const target = wing.isMesh ? wing : wing.children[side > 0 ? 0 : 1];
+      const pos = mark.geometry.attributes.position;
+      const p = i => new THREE.Vector3().fromBufferAttribute(pos, i);
+      const center = p(0).lerp(p(3), 0.5);
+      const u = p(1).sub(p(0)), v = p(2).sub(p(0));
+      assert.ok(u.length() > 0.5 && Math.abs(u.length() - v.length()) < 0.002, id);
+      const inward = new THREE.Vector3(0, -side, 0).transformDirection(wing.matrixWorld);
+      for (let i = 0; i < 32; i++) {
+        const angle = i * Math.PI / 16;
+        const point = center.clone().addScaledVector(u, 0.48 * Math.cos(angle))
+          .addScaledVector(v, 0.48 * Math.sin(angle)).applyMatrix4(mark.matrixWorld);
+        const ray = new THREE.Raycaster(point, inward, 0, 0.005);
+        assert.ok(ray.intersectObject(target, false).length, `${id} ${mark.name}: ring ${i}`);
+      }
+    }
+  }
   for (const [side, panel] of [[-1, a.wingSides.wingL], [1, a.wingSides.wingR]]) {
     const pivot = cs.ailerons.find(c => c.side === side).pivot;
     assert.ok(panel.skin.getObjectById(pivot.id), `${id} outer wing`);
