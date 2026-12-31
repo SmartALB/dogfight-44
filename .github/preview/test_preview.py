@@ -10,6 +10,68 @@ class PreviewTests(unittest.TestCase):
     branch = 'feat/25-look'
     sha = '1' * 40
 
+    @patch.object(p.time, 'sleep')
+    @patch.object(p, 'matches')
+    @patch.object(p.subprocess, 'run')
+    def test_partial_replica_retry(self, deploy, matches, sleep):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'index.html'
+            path.write_text('test')
+            matches.side_effect = [True, False, True]
+            p.publish(path.parent, 'feature')
+            deploy.assert_called_once()
+            self.assertEqual(matches.call_count, 3)
+            sleep.assert_called_once()
+
+    @patch.object(p.time, 'sleep')
+    @patch.object(p, 'matches')
+    def test_preview_cache_and_public_checks(self, matches, sleep):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            page = folder / 'index.html'
+            page.write_text('<head><link href="./css/style.css"></head><body>'
+                            '<script src="./js/models.js"></script><script>' + p.REGISTER + '</script>')
+            p.prepare_preview(folder, self.branch, self.sha)
+            text = page.read_text()
+            self.assertNotIn(p.REGISTER, text)
+            self.assertIn('unregister()', text)
+            self.assertIn('unregister()', (folder / 'sw.js').read_text())
+            for path in ('css/style.css', 'js/models.js'):
+                self.assertIn(path + '?v=' + self.sha, text)
+            seen = []
+
+            def available(remote, path):
+                seen.append(path.name)
+                return path.name != 'models.js' or seen.count('models.js') == 2
+
+            matches.side_effect = available
+            p.verify_public(folder, self.branch, self.sha)
+            self.assertEqual(seen[0], 'index.html')
+            self.assertEqual(seen.count('models.js'), 2)
+            self.assertEqual(seen.count('style.css'), 1)
+            sleep.assert_called_once()
+
+    @patch.object(p, 'issue_for', return_value=None)
+    @patch.object(p, 'pulls', return_value=[])
+    def test_stale_gateway_never_announces_build(self, pulls, issue):
+        head = {'ref': 'refs/heads/' + self.branch, 'object': {'sha': self.sha}}
+        old = p.dashboard({self.branch: '2' * 40})
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(p, 'pages', return_value=[head]),
+              patch.object(p, 'passed', return_value=True),
+              patch.object(p, 'stage'), patch.object(p, 'publish'),
+              patch.object(p, 'verify_public', side_effect=RuntimeError('stale')),
+              patch.object(p, 'comment') as comment,
+              patch.object(p.subprocess, 'run', side_effect=lambda args, **kw: args[4].write_text(old))):
+            with self.assertRaisesRegex(RuntimeError, 'stale'):
+                p.reconcile(Path(tmp))
+            comment.assert_not_called()
+            page = (Path(tmp) / 'dashboard/index.html').read_text()
+            self.assertEqual(p.previous(page), {self.branch: '2' * 40})
+            self.assertEqual(p.previous(page, 'pending'), {self.branch: self.sha})
+            self.assertIn('Wird veröffentlicht', page)
+            self.assertNotIn('▶ Spielen', page)
+
     @patch.object(p, 'issue_for', return_value=None)
     @patch.object(p, 'pulls', return_value=[])
     def test_scoped_update_preserves_unrelated_preview(self, pulls, issue):
@@ -19,7 +81,7 @@ class PreviewTests(unittest.TestCase):
         with (tempfile.TemporaryDirectory() as tmp,
               patch.object(p, 'pages', return_value=[head]),
               patch.object(p, 'passed', return_value=True) as passed,
-              patch.object(p, 'stage'), patch.object(p, 'publish'),
+              patch.object(p, 'stage'), patch.object(p, 'publish'), patch.object(p, 'verify_public'),
               patch.object(p, 'remove') as remove, patch.object(p, 'comment') as comment,
               patch.object(p.subprocess, 'run', side_effect=lambda args, **kw: args[4].write_text(old))):
             p.reconcile(Path(tmp), self.branch)
@@ -72,6 +134,7 @@ class PreviewTests(unittest.TestCase):
                                and path == 'git/matching-refs/heads/' + branch.split('/')[0] + '/' else []),
                   patch.object(p, 'passed', return_value=action != 'failed'),
                   patch.object(p, 'stage'), patch.object(p, 'publish') as publish,
+                  patch.object(p, 'verify_public') as verify,
                   patch.object(p, 'remove') as remove, patch.object(p, 'comment') as comment,
                   patch.object(p.subprocess, 'run', side_effect=lambda args, **kw: args[4].write_text(page))):
                 p.reconcile(Path(tmp))
@@ -79,7 +142,8 @@ class PreviewTests(unittest.TestCase):
                     publish.assert_not_called()
                     comment.assert_called_once_with(self.branch, self.sha)
                 elif action == 'update':
-                    self.assertEqual([c.args[1] for c in publish.call_args_list], [p.site(self.branch), 'feature'])
+                    self.assertEqual([c.args[1] for c in publish.call_args_list], ['feature', p.site(self.branch), 'feature'])
+                    verify.assert_called_once()
                     comment.assert_called_once_with(self.branch, '2' * 40)
                 else:
                     remove.assert_called_once_with(self.branch)
@@ -94,7 +158,7 @@ class PreviewTests(unittest.TestCase):
         p.comment(self.branch, self.sha)
         args = gh.call_args.args
         self.assertEqual(args[:3], ('issues/25/comments', '-X', 'POST'))
-        self.assertIn(p.url(p.site(self.branch)), args[-1])
+        self.assertIn(p.preview_url(self.branch, self.sha), args[-1])
         pages.return_value = [{'id': 42, 'user': {'login': 'github-actions[bot]'}, 'body': args[-1][5:]}]
         p.comment(self.branch, self.sha)
         gh.assert_called_once()

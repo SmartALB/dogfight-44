@@ -18,6 +18,19 @@ git pull origin develop
 git checkout -b feat/my-awesome-feature
 ```
 
+## Preview readiness
+
+The `main` workflow **Feature previews on nsite** publishes `feat/`, `fix/`
+and `bugfix/` branches after green CI. Yellow means the build is not yet
+verified; green links use the full commit ID to bypass previous browser caches.
+The workflow compares the public game page and its linked scripts and styles
+with the staged bytes before announcing the revision on the ticket. Preview
+builds unregister the offline worker; beta and production keep theirs.
+
+If publication fails, inspect the Actions log for the missing URL. Run the
+workflow on `main` with the exact branch (for example `fix/146-ground-stance`)
+to retry just that preview. Leaving the field empty reconciles all branches.
+
 ## Local Development (Zero Build Step)
 
 Dogfight '44 uses classic `<script>` tags and bundled `three.min.js`, so no bundler or `npm install` is required:

@@ -7,6 +7,11 @@ on:
     types: [completed]
   delete:
   workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Optional preview branch, e.g. fix/146-ground-stance (empty: reconcile all)'
+        type: string
+        required: false
   schedule:
     - cron: '37 6 * * *'
 
@@ -47,7 +52,7 @@ jobs:
         run: python3 .github/preview/test_preview.py
       - name: Reconcile sites, dashboard and ticket comments
         env:
-          PREVIEW_BRANCH: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch != 'develop' && github.event.workflow_run.head_branch || '' }}
+          PREVIEW_BRANCH: ${{ inputs.branch || (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch != 'develop' && github.event.workflow_run.head_branch) || '' }}
           GH_TOKEN: ${{ github.token }}
           NSITE_SECKEY: ${{ secrets.NSITE_SECKEY }}
         run: python3 .github/preview/preview.py
