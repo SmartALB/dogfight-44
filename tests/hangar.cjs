@@ -1121,15 +1121,34 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         if (JSON.stringify(loadAircraftMarkings(paintId)) !== guestPaint) throw Error('Guest paint overwritten');
         if (logbook.paintFor(paintId)?.liveryId !== personalLivery) throw Error('Marking edit lost livery');
         const plane = { spec: { id: 'spitfire' }, kills: 0, alive: true, onGround: false };
-        logbook.begin(plane, { ranked: true });
-        plane.kills++;
-        logbook.finish(plane);
+        const previousPlane = playerPlane;
+        try {
+          playerPlane = plane;
+          beginSortie(true);
+          plane.kills++;
+          finishSortie();
+        } finally { playerPlane = previousPlane; }
         if (history.length) throw Error('Automatic upload');
+        showLogbook();
+        if (id('book-aces').hidden || id('book-publish').disabled) throw Error('No signed-in report');
+        window.confirm = () => false;
+        await id('book-publish').onclick();
+        if (history.length) throw Error('Published without consent');
+        window.confirm = () => true;
+        await id('book-publish').onclick();
+        window.confirm = original;
+        await id('book-global').onclick();
+        if (history.length !== 1 || history[0].kind !== 30078 || !id('book-publish').disabled ||
+            !id('book-board').textContent.includes('✓')) throw Error('Public report missing');
+        await id('book-follows').onclick();
+        if (id('book-board').children.length) throw Error('Empty follows showed global results');
+        history.length = 0;
         await id('book-sync').onclick();
         if (history.length !== 1 || history[0].kind !== 30078) throw Error('Sync failed');
         id('book').close();
         id('pilot-logout').click();
         if (marks.value !== 'none') throw Error('Guest marks overwritten');
+        if (!id('book-aces').hidden || id('book-report').children.length) throw Error('Guest inherited reports');
         if (playerLivery(paintId) !== 'standard') throw Error('Private livery leaked to guest');
         chooseMarks(previousMarks);
         if (logbook.owner || logbook.summary().totals.sorties) throw Error('Logout leaked personal data');

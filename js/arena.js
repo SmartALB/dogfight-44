@@ -4,6 +4,17 @@
 const arenaFlight = (() => {
   const step = 1 / 60;
   let session = null;
+  // Keep the first pairing through disconnect: the winner may leave last.
+  let firstDuel;
+  function rememberDuel(s, peer) {
+    if (s.max !== 2 || s.life || s.bots || !s.identity) return;
+    // A replacement pilot makes this sortie ambiguous.
+    if (firstDuel !== undefined || !peer.proof || peer.accountPub === s.accountPub) {
+      firstDuel = null;
+      return;
+    }
+    firstDuel = { match: (s.isHost ? peer.proof : s.proof).id, opponent: peer.accountPub };
+  }
   let status = 'waiting';
   const notices = document.getElementById('arena-notices');
   const route = document.getElementById('arena-route');
@@ -596,6 +607,7 @@ const arenaFlight = (() => {
           const nick = pilotID.clean(pkt[4]);
           if (nick) sender.callsign = nick;
         }
+        rememberDuel(s, sender);
         sender.wideShots = s.data && pkt[3] === 'shots96';
         const guestMarkings = unpackMarkings(pkt[5]);
         addRemotePlane(s, fromId, pkt[1], sender.callsign, sender.team, 0, 0, null, guestMarkings);
@@ -710,6 +722,7 @@ const arenaFlight = (() => {
           peer.pub = peerId === 0 ? s.host : pub;
           peer.accountPub = proof.pubkey;
         }
+        if (peerId === 0) rememberDuel(s, peer);
         peer.plane.applyWingMarks(marks);
         if (down) {
           peer.plane.alive = false;
@@ -990,6 +1003,7 @@ const arenaFlight = (() => {
 
   function start(room) {
     stop();
+    firstDuel = undefined;
     notices.replaceChildren();
     status = 'waiting';
     const s = session = {
@@ -1279,6 +1293,7 @@ const arenaFlight = (() => {
     if (s.identity) playerPlane.callsign = s.identity;
     spawnAtSlot(playerPlane, s.myId, s.mode, s.team);
     s.life++;
+    firstDuel = null;
     s.sentMarks = 0;
     const m = packMarkings(playerPlane.markings);
     if (s.isHost) broadcastCombat(s, m ? ['spawn', 0, s.life, playerPlane.spec.id, m] : ['spawn', 0, s.life, playerPlane.spec.id]);
@@ -1310,6 +1325,7 @@ const arenaFlight = (() => {
     sendChat, syncRadioContext,
     damage() {},
     get active() { return !!session; },
+    get duelReference() { return firstDuel; },
     get ready() { return !!session?.ready; },
     get isHostWithGuests() { return !!(session?.isHost && activeCount(session) > 1); },
     setLocked(flag) {

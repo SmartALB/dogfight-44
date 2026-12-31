@@ -238,6 +238,19 @@
       <dl id="book-stats"></dl>
       <h3 data-hangar-text="bookRecent"></h3>
       <ol id="book-recent"></ol>
+      <details id="book-aces" hidden>
+        <summary data-hangar-text="aceTitle"></summary>
+        <p data-hangar-text="aceInfo"></p>
+        <button type="button" class="lang-btn" id="book-global" data-hangar-text="aceGlobal"></button>
+        <button type="button" class="lang-btn" id="book-follows" data-hangar-text="aceFollows"></button>
+        <p id="book-board-status" role="status"></p>
+        <ol id="book-board"></ol>
+        <label><span data-hangar-text="aceSelect"></span>
+          <select id="book-report"></select>
+        </label>
+        <button type="button" class="lang-btn" id="book-publish" data-hangar-text="acePublish"></button>
+        <p id="book-published" role="status"></p>
+      </details>
       <p id="book-storage" role="status"></p>
       <div id="book-account" hidden>
         <label><input id="book-private" type="checkbox"> <span data-hangar-text="bookPrivate"></span></label>
@@ -826,6 +839,7 @@
 <script src="./js/flight-log.js"></script>
 <script src="./js/logbook.js"></script>
 <script src="./js/book-sync.js"></script>
+<script src="./js/aces.js"></script>
 <script src="./js/nostr-vendor.js"></script>
 <script src="./js/heritage.js"></script>
 <script src="./js/squadrons.js"></script>
