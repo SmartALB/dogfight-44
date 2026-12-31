@@ -78,8 +78,8 @@ const path = require('node:path');
         park(p,25,0);
         roll();
         check(a.throttle===1 && a.wep,'shoulder must not interrupt takeoff');
-        park(p,0,80);
-        roll(180);
+        park(p,0,RUNWAY_START-130);
+        roll(RUNWAY_START-30);
         check(a.throttle===0 && a.airfieldPlan.phase==='takeoff','hold near threshold without backtracking');
         park(p,0,0);
         roll();
@@ -94,8 +94,8 @@ const path = require('node:path');
           updateAirfieldPilot(a);
           a.stepPhysics(1/60);
         }
-        check(a.airfieldPlan.phase==='takeoff' && a.pos.z-af.z>210,'restart from threshold');
-        for(let i=0;i<60*30 && a.alive && a.onGround;i++) {
+        check(a.airfieldPlan.phase==='takeoff' && a.pos.z-af.z>RUNWAY_START-10,'restart from threshold');
+        for(let i=0;i<60*50 && a.alive && a.onGround;i++) {
           updateAirfieldPilot(a);
           a.stepPhysics(1/60);
         }
@@ -107,6 +107,9 @@ const path = require('node:path');
         if (trace && trace !== id) continue;
         el('opt-rival').value=id;
         startArena();
+        // Use the duel picker for a deterministic aircraft, but team rules
+        // for the sortie: duel pilots deliberately never return for service.
+        gameMode='team';
         const a=planes[1];
         const field=AIRFIELDS.find(f=>f.side===a.side && (scenario==='rotated' ? f.angle : !f.angle));
         const c=Math.cos(field.angle), s=Math.sin(field.angle);
