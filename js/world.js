@@ -75,12 +75,23 @@ function getRiverCenterX(z) {
 }
 
 // Strategic Airfields (Allied West vs Axis East — expanded 26km European front)
+const RUNWAY_HALF = 750;
+const RUNWAY_START = RUNWAY_HALF - 60;
 const AIRFIELDS = [
   { id: 'allied-main', name: 'RAF West',    side: 'allied', x: -3900, z: -400,  y: 26, angle: 0 },
   { id: 'axis-main',   name: 'Flieger Ost', side: 'axis',   x:  3900, z:  400,  y: 26, angle: 0 },
   { id: 'allied-fwd',  name: 'RAF Nord',    side: 'allied', x: -3000, z: -3800, y: 26, angle: Math.PI * 0.25 },
   { id: 'axis-fwd',    name: 'Flieger Süd', side: 'axis',   x:  3000, z:  3800, y: 26, angle: Math.PI * 0.25 }
 ];
+
+// Distance to a segment: extend the original plateau and tree exclusion
+// along the local runway axis without flattening the surrounding valley.
+function airfieldDistance(af, x, z) {
+  const dx = x - af.x, dz = z - af.z;
+  const c = Math.cos(af.angle), s = Math.sin(af.angle);
+  // Keep the entire apron plus one terrain triangle (~132 m) on flat ground.
+  return Math.hypot(dx*c - dz*s, Math.max(0, Math.abs(dx*s + dz*c) - (RUNWAY_HALF - 130)));
+}
 
 // Continuous European Countryside Heightmap (rolling hills, river valley, flat airfields)
 function getTerrainHeight(x, z) {
@@ -108,7 +119,7 @@ function getTerrainHeight(x, z) {
   // Flatten airfield plateaus (wide enough for 72m runway + 120m turnaround pads)
   for (let i = 0; i < AIRFIELDS.length; i++) {
     const af = AIRFIELDS[i];
-    const d = Math.hypot(x - af.x, z - af.z);
+    const d = airfieldDistance(af, x, z);
     if (d < 440) {
       const t = Math.max(0, (d - 310) / 130);
       const smooth = t * t * (3 - 2 * t);
@@ -124,13 +135,13 @@ function getAirfieldAt(x, z) {
     const af = AIRFIELDS[i];
     const dx = x - af.x;
     const dz = z - af.z;
-    if (dx * dx + dz * dz > 330 * 330) continue;
+    if (dx * dx + dz * dz > (RUNWAY_HALF + 60) ** 2) continue;
     const cosA = Math.cos(af.angle);
     const sinA = Math.sin(af.angle);
     const lx = dx * cosA - dz * sinA;
     const lz = dx * sinA + dz * cosA;
     // Wide 72m runway (+ grassy shoulders) & 120m turnaround pads at both ends
-    if (Math.abs(lx) <= 66 && Math.abs(lz) <= 295) return af;
+    if (Math.abs(lx) <= 66 && Math.abs(lz) <= RUNWAY_HALF + 25) return af;
   }
   return null;
 }
@@ -194,26 +205,26 @@ function createPatchworkTexture() {
 // Runway texture with threshold stripes & centerline
 function createRunwayTexture() {
   const c = document.createElement('canvas');
-  c.width = 128; c.height = 512;
+  c.width = 128; c.height = RUNWAY_HALF * 2;
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#3c4044';
-  ctx.fillRect(0, 0, 128, 512);
+  ctx.fillRect(0, 0, 128, c.height);
   // Subtle concrete wear
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < c.height * 0.8; i++) {
     ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)';
-    ctx.fillRect(Math.random() * 128, Math.random() * 512, 12, 16);
+    ctx.fillRect(Math.random() * 128, Math.random() * c.height, 12, 16);
   }
   // White edges
   ctx.fillStyle = '#d8dcd6';
-  ctx.fillRect(6, 0, 3, 512);
-  ctx.fillRect(119, 0, 3, 512);
+  ctx.fillRect(6, 0, 3, c.height);
+  ctx.fillRect(119, 0, 3, c.height);
   // Threshold bars
   for (let x = 18; x <= 102; x += 14) {
     ctx.fillRect(x, 12, 8, 28);
-    ctx.fillRect(x, 472, 8, 28);
+    ctx.fillRect(x, c.height - 40, 8, 28);
   }
   // Centerline dashes
-  for (let y = 58; y < 454; y += 34) {
+  for (let y = 58; y < c.height - 58; y += 34) {
     ctx.fillRect(61, y, 6, 18);
   }
   const tex = new THREE.CanvasTexture(c);
@@ -355,13 +366,12 @@ function createWorld() {
     g.position.set(af.x, af.y, af.z);
     g.rotation.y = af.angle;
 
-    // Wide Main Runway (72m wide × 540m long — plenty of room to turn around for takeoff!)
-    const rw = new THREE.Mesh(new THREE.BoxGeometry(72, 1.2, 540), rwMat);
+    const rw = new THREE.Mesh(new THREE.BoxGeometry(72, 1.2, RUNWAY_HALF * 2), rwMat);
     rw.position.y = 0.6;
     g.add(rw);
 
     // Wide Turnaround Apron Pads (120m × 80m) at both ends of the runway
-    for (const endZ of [-245, 245]) {
+    for (const endZ of [25 - RUNWAY_HALF, RUNWAY_HALF - 25]) {
       const pad = new THREE.Mesh(new THREE.BoxGeometry(120, 1.1, 80), apronMat);
       pad.position.set(0, 0.55, endZ);
       g.add(pad);
@@ -595,7 +605,7 @@ function createWorld() {
     if (th < 8) continue;
     // Keep clear of airfields
     let nearAF = false;
-    for (const af of AIRFIELDS) if (Math.hypot(tx - af.x, tz - af.z) < 430) nearAF = true;
+    for (const af of AIRFIELDS) if (airfieldDistance(af, tx, tz) < 430) nearAF = true;
     if (nearAF) continue;
     const sc = 0.75 + Math.random() * 0.9;
     dummy.position.set(tx, th + 10 * sc, tz);

@@ -84,7 +84,7 @@ function groundPilot(ai, r, x, z, heading) {
   if (r.phase === 'service') {
     if (ai.speed > 0 || ai.serviceDeficit > 0) return;
     // Backtrack to the threshold to leave enough takeoff roll for jets.
-    r.phase = z > 210 ? 'turn' : 'taxi';
+    r.phase = z >= RUNWAY_START ? 'turn' : 'taxi';
   }
   // Do not taxi into a player who entered the strip after touchdown.
   for (const other of planes) {
@@ -94,15 +94,15 @@ function groundPilot(ai, r, x, z, heading) {
     const ahead = ox * runwayNose.x + oz * runwayNose.z;
     const lateral = Math.abs(ox * runwayNose.z - oz * runwayNose.x);
     if (ahead > 0 && lateral < 18 && ai.pos.distanceTo(other.pos) < 28 + ai.speed * ai.speed / 14) {
-      if (r.phase === 'takeoff' && z < 180) r.phase = 'abort';
+      if (r.phase === 'takeoff' && z < RUNWAY_START - 30) r.phase = 'abort';
       return;
     }
   }
   ai.flaps = true;
   let error;
   if (r.phase === 'taxi') {
-    error = runwayAngle(Math.atan2(x, z - 260) - heading);
-    if (z > 220) r.phase = 'turn';
+    error = runwayAngle(Math.atan2(x, z - RUNWAY_START - 50) - heading);
+    if (z > RUNWAY_START + 10) r.phase = 'turn';
   }
   if (r.phase === 'turn') {
     error = runwayAngle(-heading);
@@ -114,7 +114,7 @@ function groundPilot(ai, r, x, z, heading) {
     ai.wep = true;
     ai.inPitch = 0.65;
   } else {
-    const target = Math.abs(error) > 0.35 || z > 190 ? 5 : 12;
+    const target = Math.abs(error) > 0.35 || z > RUNWAY_START - 20 ? 5 : 12;
     ai.throttle = ai.speed > target + 1 ? 0 : runwayClamp(0.25 + (target - ai.speed) * 0.2, 0.05, 0.8);
   }
   ai.inYaw = runwayClamp(error * 3, -1, 1);

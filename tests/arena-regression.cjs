@@ -21,10 +21,11 @@ module.exports = function checkArena() {
       const label = `${spec.id} at ${af.id}`;
       const offset = new THREE.Vector3(Math.sin(af.angle), 0, Math.cos(af.angle));
       const origin = new THREE.Vector3(af.x, af.y + 2, af.z);
-      p.spawn(origin.clone().addScaledVector(offset, 210), af.angle, true);
+      p.spawn(origin.clone().addScaledVector(offset, RUNWAY_START), af.angle, true);
       p.throttle = 1;
       p.inPitch = 0.3;
-      for (let frame = 0; frame < 1800 && p.alive && p.onGround; frame++) p.stepPhysics(dt);
+      for (let frame = 0; frame < 60 * 50 && p.alive && p.onGround; frame++) p.stepPhysics(dt);
+      check(origin.clone().sub(p.pos).dot(offset) < RUNWAY_HALF - 150, `takeoff margin ${label}`);
       check(p.alive && !p.onGround && p.vel.y > 0 && getAirfieldAt(p.pos.x, p.pos.z) === af,
         `takeoff ${label}: speed=${p.speed}, position=${p.pos.toArray()}`);
       p.spawn(origin, af.angle);

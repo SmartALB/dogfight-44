@@ -322,9 +322,9 @@ function spawnPlaneInArena(plane) {
   // In runway duels both pilots launch from opposite main fields.
   if (inputOpts.runwayStart && (plane.isPlayer || gameMode === 'duel')) {
     const homeAF = plane.side === 'allied' ? AIRFIELDS[0] : AIRFIELDS[1];
-    // Spawn near south end of the 540m runway facing straight down the runway (-Z in local airfield frame)
+    // Face local -Z from the threshold.
     const cosA = Math.cos(homeAF.angle), sinA = Math.sin(homeAF.angle);
-    const lz = 210;
+    const lz = RUNWAY_START;
     const rx = homeAF.x + lz * sinA;
     const rz = homeAF.z + lz * cosA;
     plane.spawn(new THREE.Vector3(rx, homeAF.y + 3.4, rz), homeAF.angle, true);

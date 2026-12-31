@@ -1069,6 +1069,54 @@ for (const spec of Object.values(AIRCRAFT_SPECS)) {
   spec.cornerMax = spec.cornerSpeed * 1.08;
 }
 
+// Representative loaded kg, total shaft kW (0 for jets), static kN, rolling
+// coefficient. Estimated gameplay profiles, not certified performance data.
+const RUNWAY_PROFILES = {
+  spitfire: [3400, 1170, 11.6, .022],
+  bf109: [3150, 1085, 11.9, .022],
+  p51: [4300, 1110, 12.8, .021],
+  fw190: [4350, 1250, 14.2, .023],
+  p47: [6100, 1490, 16.4, .024],
+  // Installed, not bench thrust. Approx. 1 km roll (low-confidence target):
+  // https://www.flugzeugforum.de/threads/me262-nachbau-leistung.85578/
+  me262: [7100, 0, 15.6, .021],
+  // VK-105PF2 ground roll 275 m, not obstacle clearance:
+  // https://military.wikireading.ru/h3GCYPTxUu
+  yak3: [2690, 950, 8.4, .020],
+  la7: [3260, 1360, 12.7, .022],
+  hurricane: [3650, 955, 10.1, .023],
+  corsair: [5450, 1490, 16.8, .024],
+  zero: [2500, 700, 8.2, .020],
+  ki84: [3600, 1360, 13.9, .021],
+  ta152: [4750, 1290, 14.5, .023],
+  he162: [2600, 0, 7.8, .020],
+  me410: [9650, 2570, 28.5, .025],
+  p38: [7900, 2200, 25.2, .022],
+  beaufighter: [9900, 2570, 28.1, .026],
+  a36: [4500, 990, 11.8, .022],
+  il2: [6150, 1280, 14.3, .025],
+  hs129: [5050, 1030, 12.4, .025],
+  ki51: [2800, 700, 8.3, .024],
+  tempest: [5200, 1630, 17.7, .023],
+  typhoon: [5300, 1620, 17.2, .023],
+  mosquito: [8600, 2420, 26.5, .024],
+  la5fn: [3300, 1360, 12.4, .022],
+  yak9t: [3025, 870, 9.7, .021],
+  yak9u: [3200, 1100, 11.5, .021],
+  ki61: [3150, 865, 9.9, .021],
+  n1k1: [3900, 1360, 14.2, .023],
+  ki44: [2800, 1130, 11.7, .021],
+  meteor: [6250, 0, 17.8, .022],
+  hellcat: [5650, 1490, 16.1, .024],
+  p39: [3550, 895, 10.4, .021],
+  mig3: [3350, 995, 10.8, .022],
+  ki45: [5300, 1610, 18.1, .023]
+};
+for (const spec of Object.values(AIRCRAFT_SPECS)) {
+  const [massKg, shaftKW, staticKN, rolling] = RUNWAY_PROFILES[spec.id];
+  spec.runway = { massKg, shaftKW, staticKN, rolling };
+}
+
 // Gameplay effects at full extension. Assign after airframe inheritance so
 // variants like the Tempest can differ from their base aircraft.
 const FLAP_PROFILES = {

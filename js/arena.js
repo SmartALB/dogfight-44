@@ -104,8 +104,8 @@ const arenaFlight = (() => {
     const lane = teams ? [0, -24, 24][slot % 3] : (slot < 2 ? -18 : slot < 4 ? 0 : 18);
     const sin = Math.sin(field.angle), cos = Math.cos(field.angle);
     plane.spawn(new THREE.Vector3(
-      field.x + lane * cos + 210 * sin, field.y + 2.2,
-      field.z - lane * sin + 210 * cos
+      field.x + lane * cos + RUNWAY_START * sin, field.y + 2.2,
+      field.z - lane * sin + RUNWAY_START * cos
     ), field.angle, true);
   }
 
