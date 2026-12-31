@@ -1,0 +1,47 @@
+name: Ticket and branch lifecycle
+
+on:
+  workflow_run:
+    workflows: [CI, Feature previews on nsite]
+    types: [requested, completed]
+  schedule:
+    - cron: '12 8 * * *'
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Apply changes (otherwise report only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: ticket-lifecycle
+  queue: max
+
+jobs:
+  reconcile:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.head_repository.full_name == github.repository &&
+        (github.event.workflow_run.event == 'push' ||
+         (github.event.workflow_run.name == 'Feature previews on nsite' && github.event.action == 'completed'))))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Use only default-branch code. Never check out a triggering head or consume its artifacts.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+      - run: python3 .github/test_lifecycle.py
+      - name: Reconcile verified merges and deployments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPLY: ${{ github.event_name != 'workflow_dispatch' || inputs.apply }}
+        run: python3 .github/lifecycle.py

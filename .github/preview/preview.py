@@ -9,6 +9,8 @@ import re
 import subprocess
 import tarfile
 import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from urllib.parse import urlencode
 
@@ -36,6 +38,10 @@ def site(branch):
 
 def url(name):
     return f'https://45543rrr4hoe95os1mzce730mlbwx7kxcmwd1soo1rr4nngeo5{name}.nsite.lol/'
+
+
+def preview_url(branch, sha):
+    return url(site(branch)) + '?v=' + sha
 
 
 def ticket(branch):
@@ -106,10 +112,30 @@ def stage(folder, branch, sha):
             path.write_bytes(archive.extractfile(entry).read())
     if not all((folder / f).exists() for f in ASSETS):
         raise ValueError('Incomplete site')
+    for asset in ('air-attack/index.html', 'de/air-attack/index.html', 'air-attack/history.css',
+                  'air-attack/directory.js', 'screenshots/duel-telemetry.webp'):
+        if not (folder / asset).stat().st_size:
+            raise ValueError('Empty preview asset')
+    prepare_preview(folder, branch, sha)
+
+
+LOCAL_ASSET = re.compile(r'((?:src|href)="(?:\.\.?/)*[a-zA-Z0-9_./-]+\.(?:js|css))"')
+REGISTER = "navigator.serviceWorker.register('./sw.js')"
+
+
+def prepare_preview(folder, branch, sha):
+    # Only the temporary preview archive changes, never production or beta.
+    for path in folder.rglob('*.html'):
+        path.write_text(LOCAL_ASSET.sub(r'\1?v=' + sha + '"', path.read_text()))
     page = folder / 'index.html'
     text = page.read_text()
-    if '<body>' not in text:
-        raise ValueError('Missing badge anchor')
+    if '<body>' not in text or text.count(REGISTER) != 1:
+        raise ValueError('Missing preview badge or worker anchor')
+    text = text.replace(REGISTER, 'navigator.serviceWorker.getRegistration().then(r => r?.unregister())')
+    # Existing installations may check for updates before loading the new HTML.
+    (folder / 'sw.js').write_text(
+        "self.addEventListener('install', e => e.waitUntil(self.skipWaiting()));\n"
+        "self.addEventListener('activate', e => e.waitUntil(self.registration.unregister()));\n")
     kind, _, slug = branch.partition('/')
     badge_type = PREVIEWS[kind]
     label = re.sub(r'^(\d+)-', r'#\1 · ', slug)
@@ -122,33 +148,74 @@ def stage(folder, branch, sha):
                     .replace('</head>', '<meta name="robots" content="noindex">\n</head>', 1))
 
 
+def matches(remote, path):
+    result = subprocess.run(['curl', '-fsSL', '--proto-redir', '=https', '--max-time', '30', '--max-filesize',
+                             str(path.stat().st_size), remote], stdout=subprocess.PIPE)
+    return result.returncode == 0 and result.stdout == path.read_bytes()
+
+
+def wait_for_files(checks, delays=(3, 5, 10, 20, 40, 60, 60, 60, 0)):
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for delay in delays:
+            results = pool.map(lambda pair: matches(*pair), checks)
+            checks = [pair for pair, ok in zip(checks, results) if not ok]
+            if not checks:
+                return
+            if delay:
+                print(f'Waiting for {len(checks)} public files: {checks[0][0]}', flush=True)
+                time.sleep(delay)
+    raise TimeoutError(f'File not current: {checks[0][0]}')
+
+
+def verify_public(folder, branch, sha):
+    # Probe the same links as the browser. Never follow URLs supplied by a branch.
+    base = url(site(branch))
+    page = folder / 'index.html'
+    assets = re.findall(r'(?:src|href)="\./((?:js/|css/)?[\w.-]+\.(?:js|css))\?v='
+                        + sha + '"', page.read_text())
+    if 'js/models.js' not in assets or 'css/style.css' not in assets:
+        raise ValueError('Missing versioned game assets')
+    wait_for_files([(preview_url(branch, sha), page)])
+    wait_for_files([(base + asset + '?v=' + sha, folder / asset) for asset in assets])
+    print(f'Public build verified: {site(branch)} {sha}', flush=True)
+
+
 def publish(folder, name):
     if name != 'feature' and not re.fullmatch('df[0-9a-f]{10}', name):
         raise ValueError('Unexpected site')
+    servers = SERVERS.split(',')
+    if len(set(servers)) < 2:
+        raise ValueError('Expected distinct Blossom replicas')
+    blobs = {hashlib.sha256(path.read_bytes()).hexdigest(): path
+             for path in folder.rglob('*') if path.is_file()}
+    replicas = [(server + '/' + digest, path)
+                for digest, path in blobs.items() for server in servers]
     for attempt in range(3):
         subprocess.run([NSYTE, 'deploy', '.', '--name', name, '--no-config', '--non-interactive',
-                        '--skip-secrets-scan', '--servers', SERVERS, '--sync', '--concurrency', '1',
+                        '--skip-secrets-scan', '--servers', SERVERS, '--sync', '--concurrency', '3',
                         '--relays', RELAYS, '--sec', KEY], cwd=folder, check=True)
-        if name == 'feature':
-            digest = hashlib.sha256((folder / 'index.html').read_bytes()).digest()
-            if all(hashlib.sha256(subprocess.run(
-                    ['curl', '-fsSL', '--max-time', '30', '--retry', '2', server + '/' + digest.hex()],
-                    stdout=subprocess.PIPE).stdout).digest() == digest for server in SERVERS.split(',')):
-                return
-        else:
-            result = subprocess.run(['bash', 'tools/deploy-nsite.sh', folder, '--check'])
-            if result.returncode == 0:
-                return
-            if result.returncode != 2:
-                result.check_returncode()
-    raise RuntimeError('Incomplete replicas')
+        try:
+            # Retry isolated 404s before uploading the entire archive again.
+            wait_for_files(replicas, delays=(3, 8, 15, 0))
+            return
+        except TimeoutError:
+            if attempt == 2:
+                raise
 
 
 def remove(branch):
     # Only a derived, non-empty name; never delete shared Blossom blobs.
     name = site(branch)
-    result = subprocess.run([NSYTE, 'delete', '--name', name, '--yes', '--relays', RELAYS,
-                             '--sec', KEY], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    # nsyte 0.29.2 requires a project even with explicit --name and --relays.
+    # Isolate it from both the checkout and the published files.
+    with tempfile.TemporaryDirectory() as tmp:
+        config = Path(tmp) / '.nsite' / 'config.json'
+        config.parent.mkdir()
+        config.write_text(json.dumps({'id': name, 'relays': RELAYS.split(','),
+                                      'servers': SERVERS.split(',')}))
+        result = subprocess.run([NSYTE, 'delete', '--name', name, '--yes', '--relays', RELAYS,
+                                 '--sec', KEY], cwd=tmp, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True)
     if 'No manifest event found for named site' in result.stdout:
         return
     if result.returncode or 'Successfully deleted named site' not in result.stdout:
@@ -169,7 +236,7 @@ def comment(branch, sha, reason=None):
             body += f' [Play Beta]({url("beta")})'
     else:
         kind = PREVIEWS[branch.partition('/')[0]].lower()
-        body = (f'🟣 **[Play {kind} preview]({url(site(branch))})** · '
+        body = (f'🟢 **[Play {kind} preview]({preview_url(branch, sha)})** · '
                 f'[`{sha[:8]}`]({WEB}/commit/{sha}) · [All previews]({url("feature")})')
     body = marker + '\n' + body
     if old and old['body'] != body:
@@ -178,9 +245,10 @@ def comment(branch, sha, reason=None):
         gh(f'issues/{number}/comments', '-X', 'POST', '-f', 'body=' + body)
 
 
-def dashboard(rows):
+def dashboard(rows, pending=None):
+    pending = pending or {}
     cards = []
-    for branch, sha in sorted(rows.items()):
+    for branch, sha in sorted((rows | pending).items()):
         issue = issue_for(branch)
         title = branch.partition('/')[2].replace('-', ' ')
         links = ''
@@ -191,16 +259,21 @@ def dashboard(rows):
             if pr['state'] == 'open':
                 n = int(pr['number'])
                 links += f'<a href="{WEB}/pull/{n}">PR #{n}</a>'
-        cards.append(f'<article><small>{html.escape(branch)} · {sha[:8]}</small>'
-                     f'<h2>{html.escape(title)}</h2><nav><a class="play" href="{url(site(branch))}">'
-                     f'▶ Spielen</a>{links}</nav></article>')
+        if branch in pending:
+            status = '🟡 Wird veröffentlicht'
+        else:
+            status = '🟢 Verfügbar'
+            links = f'<a class="play" href="{preview_url(branch, sha)}">▶ Spielen</a>' + links
+        cards.append(f'<article><small>{html.escape(branch)} · {sha[:8]} · {status}</small>'
+                     f'<h2>{html.escape(title)}</h2><nav>{links}</nav></article>')
     state = json.dumps(rows, sort_keys=True).replace('<', '\\u003c')
     template = Path(__file__).with_name('dashboard.html').read_text()
-    return template.replace('STATE_JSON', state).replace('CARDS_HTML', ''.join(cards) or '<p>Keine aktiven Previews.</p>', 1)
+    return (template.replace('PENDING_JSON', json.dumps(pending, sort_keys=True).replace('<', '\\u003c'))
+            .replace('STATE_JSON', state).replace('CARDS_HTML', ''.join(cards) or '<p>Keine aktiven Previews.</p>', 1))
 
 
-def previous(page):
-    match = re.search(r'<script type="application/json" id="previews">(.*?)</script>', page)
+def previous(page, key='previews'):
+    match = re.search(rf'<script type="application/json" id="{key}">(.*?)</script>', page)
     if not match:
         if 'FEATURE · #25 · smooth-free-look · 9347f07d' in page:
             return {}  # One-time migration of the shared preview.
@@ -223,34 +296,50 @@ def reconcile(root, target=None):
                     '-p', NPUB, '--relays', RELAYS, '--servers', SERVERS], check=True)
     old = page.read_text()
     rows = previous(old)
+    # Legacy entries need one rebuild with versioned assets and no worker.
+    pending = previous(old, 'pending') if 'id="pending"' in old else rows.copy()
+
+    def update_dashboard():
+        nonlocal old
+        new = dashboard(rows, pending)
+        if new != old:
+            page.write_text(new)
+            publish(folder, 'feature')
+            old = new
+
     heads = {r['ref'].removeprefix('refs/heads/'): r['object']['sha']
              for kind in PREVIEWS for r in pages(f'git/matching-refs/heads/{kind}/')}
-    branches = set(rows) | set(heads)
+    branches = set(rows) | set(heads) | set(pending)
     if len({site(b) for b in branches}) != len(branches):
         raise ValueError('Preview name collision')
-    for branch in ([target] if target else sorted(branches)):
+    # A stale site's retirement must not block unrelated live updates.
+    ordered = [target] if target else sorted(
+        branches, key=lambda b: (b not in heads or merged(pulls(b), heads[b]), b))
+    for branch in ordered:
         sha = heads.get(branch)
         prs = pulls(branch)
         if not sha or merged(prs, sha):
-            if branch in rows:
-                reason = 'merged into develop' if merged(prs, sha or rows[branch]) else 'branch deleted'
+            if branch in rows or branch in pending:
+                reason = 'merged into develop' if merged(prs, sha or rows.get(branch) or pending[branch]) else 'branch deleted'
                 remove(branch)
-                comment(branch, rows[branch], reason)
-                del rows[branch]
+                if branch in rows:
+                    comment(branch, rows.pop(branch), reason)
+                pending.pop(branch, None)
             continue
-        if rows.get(branch) != sha and passed(branch, sha):
+        if (rows.get(branch) != sha or branch in pending) and passed(branch, sha):
+            pending[branch] = sha
+            update_dashboard()
             staged = root / site(branch)
             staged.mkdir()
             stage(staged, branch, sha)
             publish(staged, site(branch))
+            verify_public(staged, branch, sha)
             rows[branch] = sha
-    new = dashboard(rows)
-    if new != old:
-        page.write_text(new)
-        publish(folder, 'feature')
-    for branch, sha in rows.items():
-        if not target or target == branch:
-            comment(branch, sha)
+            del pending[branch]
+            update_dashboard()
+        if branch in rows and branch not in pending:
+            comment(branch, rows[branch])
+    update_dashboard()
 
 
 if __name__ == '__main__':

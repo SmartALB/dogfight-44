@@ -1,0 +1,50 @@
+name: Check Blossom references
+
+on:
+  workflow_call:
+    secrets:
+      NSITE_SECKEY:
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  sweep:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency:
+      group: nsite-feature-preview
+      queue: max
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Install locked Nostr library and run offline safety tests
+        run: |
+          npm ci --prefix tools/nostr --ignore-scripts --no-audit --no-fund
+          node --test .github/preview/blossom-gc.test.cjs
+      - name: Restore inventory only from a successful main run of this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prior=$(gh run list -w blossom-gc.yml -b main -s success -L 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -n "$prior" ]]; then
+            gh run download "$prior" -n blossom-inventory -D "$RUNNER_TEMP/previous"
+          fi
+      - name: Verify signed manifests and update inventory
+        env:
+          NSITE_SECKEY: ${{ github.event_name == 'schedule' && secrets.NSITE_SECKEY || '' }}
+        run: |
+          node .github/preview/blossom-gc.cjs "$RUNNER_TEMP/previous/inventory.json" "$RUNNER_TEMP/inventory.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: blossom-inventory
+          path: ${{ runner.temp }}/inventory.json
+          if-no-files-found: error
+          retention-days: 90

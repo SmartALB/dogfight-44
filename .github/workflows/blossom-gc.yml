@@ -1,0 +1,33 @@
+name: Blossom preview inventory
+
+on:
+  workflow_run:
+    workflows: ['Feature previews on nsite']
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '23 3 * * 0' # Sunday, UTC
+  workflow_dispatch: # Always read-only on Blossom.
+
+permissions:
+  contents: read
+  actions: read
+
+# Acquire the existing production and beta deployment locks in a fixed order.
+# The called job also takes the dashboard/preview lock. No publisher can race
+# the last reference check and DELETE, even across branches.
+concurrency:
+  group: deploy-nsite-main
+  queue: max
+
+jobs:
+  collect:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    concurrency:
+      group: deploy-nsite-develop
+      queue: max
+    uses: ./.github/workflows/blossom-sweep.yml
+    secrets:
+      NSITE_SECKEY: ${{ github.event_name == 'schedule' && secrets.NSITE_SECKEY || '' }}
