@@ -87,6 +87,7 @@ jobs:
         run: |
           bash tools/check.sh
           python3 .github/preview/test_preview.py
+          python3 .github/preview/test_beta.py
           bash .github/test-publish.sh
 
   hangar-smoke:
