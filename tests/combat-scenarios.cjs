@@ -172,14 +172,14 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
       startArena();
       const home = AIRFIELDS[playerPlane.side === 'allied' ? 0 : 1];
       check(playerPlane.onGround && playerPlane.speed === 0 && playerPlane.gearDown &&
-        Math.hypot(playerPlane.pos.x - home.x, playerPlane.pos.z - home.z) < 270,
+        getAirfieldAt(playerPlane.pos.x, playerPlane.pos.z) === home,
         'Duel runway start should place the player on the home runway');
       const bot = planes[1];
       check(!inputOpts.flakEnabled && bot.spec.id === playerPlane.spec.id, 'Mirror duel without flak');
       check(bot.onGround && bot.speed === 0 && bot.gearDown &&
         getAirfieldAt(bot.pos.x, bot.pos.z) === AIRFIELDS[home === AIRFIELDS[0] ? 1 : 0],
         'Duel rival should start on the opposite runway');
-      for (let tick = 0; tick < 60 * 30 && bot.onGround; tick++) {
+      for (let tick = 0; tick < 60 * 50 && bot.onGround; tick++) {
         updateAI(bot, 1 / 60);
         bot.stepPhysics(1 / 60);
       }

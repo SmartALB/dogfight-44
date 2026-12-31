@@ -14,6 +14,9 @@ check $'nsite=true\npages=true\nitch=true\nrelease=true'
 GITHUB_REF_NAME=develop check 'nsite=true'
 files=.github/preview/preview.py
 check 'pages=true'
+files=.github/preview/beta.py
+check 'pages=true'
+GITHUB_REF_NAME=develop check 'nsite=true'
 files=sw.js
 check $'nsite=true\npages=true\nrelease=true'
 GITHUB_REF_TYPE=tag check 'release=true'

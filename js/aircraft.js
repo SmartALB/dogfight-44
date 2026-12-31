@@ -12,6 +12,9 @@ const _right = new THREE.Vector3();
 const _qStep = new THREE.Quaternion();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
+const RUNWAY_DRAG_SCALE = 0.18;
+// Compress the powered start and roll to 2/3 duration and distance at the same Vr.
+const TAKEOFF_RATE = 1.5;
 const wingKeys = ['wingL', 'wingR'];
 function groundSurfaceY(x, z) {
   const h = Math.max(0, getTerrainHeight(x, z));
@@ -52,7 +55,7 @@ class Aircraft {
 
     this.cockpit = null;
     if (isPlayer) {
-      this.cockpit = buildCockpit(spec);
+      this.cockpit = buildCockpit(spec, built.cockpitFit);
       this.mesh.add(this.cockpit.group);
     }
 
@@ -150,7 +153,9 @@ class Aircraft {
     this.crashScreamPlayed = false;
     this.flakContact = null;
     this.pos.copy(pos);
-    this.quat.setFromEuler(new THREE.Euler(0, headingRad, 0, 'YXZ'));
+    this.pitchAngle = onRunway ? this.gearGroup.userData.restPitch : 0;
+    this.rollAngle = 0;
+    this.quat.setFromEuler(new THREE.Euler(this.pitchAngle, headingRad, 0, 'YXZ'));
     _fwd.set(0, 0, -1).applyQuaternion(this.quat);
     this.onGround = !!onRunway;
     this.takeoffBlend = 1;
@@ -163,7 +168,7 @@ class Aircraft {
     this.propSpinRate = onRunway ? 0 : 35;
     this.syncPropVisual();
     if (this.onGround) {
-      this.pos.y = groundSurfaceY(pos.x, pos.z) + 2.2;
+      this.pos.y = groundSurfaceY(pos.x, pos.z) + this.gearGroup.userData.rideHeight(this.pitchAngle);
       this.speed = 0;
       this.vel.set(0, 0, 0);
       this.throttle = 0.0;
@@ -446,7 +451,16 @@ class Aircraft {
   }
 
   get runwayThrust() {
-    return this.spec.thrust * (this.spec.jet ? 0.165 : 0.18);
+    const { massKg, shaftKW, staticKN } = this.spec.runway;
+    // Smoothly approach the propeller power limit F = eta P/v without
+    // a singularity at rest. Early jets retain nearly constant thrust.
+    const ratio = this.spec.jet ? 0 : this.speed * staticKN / (0.8 * shaftKW);
+    return 1000 * staticKN / (massKg * Math.sqrt(1 + ratio * ratio));
+  }
+
+  get runwayDrag() {
+    // Flight drag is gameplay-scaled; use a lower scale in ground effect.
+    return (this.spec.dragCoeff + this.spec.flaps.drag * this.flapExtension) * this.speed ** 2 * RUNWAY_DRAG_SCALE;
   }
 
   get rotationSpeed() {
@@ -576,6 +590,8 @@ class Aircraft {
     }
     const nose = this.gearGroup.userData?.noseLeg;
     if (nose) nose.rotation.x = fold;
+    const tail = this.gearGroup.userData.tailLeg;
+    if (tail) tail.rotation.x = fold;
   }
 
   get gearLocked() {
@@ -610,6 +626,9 @@ class Aircraft {
     this.updateEngineFire(dt);
     if (!this.alive) return;
     const power = this.enginePower;
+    const takeoffRate = this.onGround && this.gearLocked
+      ? 1 + (TAKEOFF_RATE - 1) * (this.wep ? 1 : THREE.MathUtils.smoothstep(this.throttle, 0.8, 1))
+      : 1;
     if (!power) {
       this.wep = false;
       this.effThrottle = 0;
@@ -636,13 +655,13 @@ class Aircraft {
         }
       }
       if (this.engineStartTimer > 0) {
-        this.engineStartTimer = Math.max(0, this.engineStartTimer - dt);
+        this.engineStartTimer = Math.max(0, this.engineStartTimer - dt * takeoffRate);
       }
     }
     if (s.fullPowerHeat && this.engineTemp > 116) this.wep = false;
     const startReady = this.engineStartTimer > 0 ? Math.max(0, 1 - this.engineStartTimer / 0.85) : 1;
     const targetThr = (!power || !this.engineRunning) ? 0 : (this.wep ? s.wepMult : this.throttle) * startReady;
-    this.effThrottle += (targetThr - this.effThrottle) * (1 - Math.exp(-dt * handling.spool));
+    this.effThrottle += (targetThr - this.effThrottle) * (1 - Math.exp(-dt * handling.spool * takeoffRate));
     this.syncJetExhaust(dt);
 
     // -----------------------------------------------------------------------
@@ -659,17 +678,19 @@ class Aircraft {
         yaw += steerInput * turnRate * dt;
       }
 
-      // Longer rolls for fast, heavy aircraft. Keep room for braking on the 540 m strip.
       const effThr = this.effThrottle * power;
       const thrustAcc = this.runwayThrust * effThr;
-      const aeroDrag = (s.dragCoeff + s.flaps.drag * this.flapExtension) * this.speed * this.speed * 0.65;
-      const rollingDrag = this.gearLocked ? 0.85 : 7.5;
+      const aeroDrag = this.runwayDrag;
+      const wheelLoad = Math.max(0, 1 - (this.speed / this.rotationSpeed) ** 2);
+      const rollingDrag = this.gearLocked ? 9.81 * s.runway.rolling * wheelLoad : 7.5;
       const braking = !power || (!this.wep && this.throttle <= 0.04);
       const brakeDecel = braking ? 8.6 - 4 * s.inertia : 0;
       const af = (typeof getAirfieldAt === 'function') ? getAirfieldAt(this.pos.x, this.pos.z) : null;
       const offRunwayDrag = af ? 0 : 12.0;
 
-      this.speed = Math.max(0, this.speed + (thrustAcc - aeroDrag - rollingDrag - brakeDecel - offRunwayDrag) * dt);
+      const netRoll = thrustAcc - aeroDrag - rollingDrag;
+      const boost = af && !braking ? Math.max(0, netRoll) * (takeoffRate - 1) : 0;
+      this.speed = Math.max(0, this.speed + (netRoll + boost - brakeDecel - offRunwayDrag) * dt);
       if (this.speed < 0.15 && !this.wep && this.throttle <= 0.04) this.speed = 0;
 
       // Crash if speeding off the airfield into rough terrain
@@ -678,26 +699,14 @@ class Aircraft {
         return;
       }
 
-      // Keep aircraft level on runway (taildragger nose settles level as tail lifts, rotates smoothly when pulling back)
-      const isTricycle = (s.id === 'p38' || s.id === 'me262' || s.id === 'he162' || s.id === 'meteor' || s.id === 'p39');
       const takeoffSpd = this.rotationSpeed;
-      const rotatePitch = (this.gearLocked && this.speed > takeoffSpd * 0.72 && this.inPitch > 0.10)
-        ? Math.min(0.11, this.inPitch * 0.12)
-        : 0.0;
-      const groundPitch = isTricycle
-        ? rotatePitch
-        : (this.gearLocked ? Math.max(rotatePitch, 0.07 * Math.max(0, 1 - this.speed / (s.stallSpeed * 0.75))) : 0.0);
-      this.quat.setFromEuler(new THREE.Euler(groundPitch, yaw, 0, 'YXZ'));
-      _fwd.set(0, 0, -1).applyQuaternion(this.quat);
-      this.vel.copy(_fwd).multiplyScalar(this.speed);
-      this.vel.y = 0;
+      this.setGroundAttitude(yaw);
+      this.vel.set(-Math.sin(yaw), 0, -Math.cos(yaw)).multiplyScalar(this.speed);
       this.pos.addScaledVector(this.vel, dt);
       if (checkFlakContact(this, dt)) return;
 
       const groundH = groundSurfaceY(this.pos.x, this.pos.z);
-      this.pos.y = groundH + 1 + 1.2 * this.gearProgress;
-      this.pitchAngle = groundPitch;
-      this.rollAngle = 0;
+      this.pos.y = groundH + this.groundClearance();
       this.aoa = 0;
       this.stallAmount = 0;
       this.buffet = 0;
@@ -715,6 +724,7 @@ class Aircraft {
       if (!braking && this.gearLocked && this.speed >= takeoffSpd && (this.inPitch > 0.12 || this.speed >= takeoffSpd * 1.65)) {
         this.onGround = false;
         this.takeoffBlend = 0;
+        this.rotationBoost = boost;
         airfieldEvent(this, 'launches');
         if (this.airfieldPlan) this.airfieldPlan.phase = 'climb';
         this.repairing = false;
@@ -1014,9 +1024,15 @@ class Aircraft {
     // Carry runway thrust through rotation, then ease in the airborne
     // acceleration (including climb assist) without masking drag or gravity.
     if (this.takeoffBlend < 1) {
-      // Allow for the extra drag of extended gear and the initial climb.
-      const launchThrust = 1.35 * this.runwayThrust * this.effThrottle * power;
+      // Match net acceleration at rotation despite the flight drag scale.
+      // Never compensate for drag when the pilot cuts power.
+      const scaleGap = ((1 - RUNWAY_DRAG_SCALE) * (s.dragCoeff + flapDrag) + gearDrag)
+        * Math.min(this.rotationSpeed, this.speed) ** 2;
       const t = this.takeoffBlend;
+      // Fade the extra runway acceleration over the first second after rotation.
+      const carry = this.rotationBoost * (1 - THREE.MathUtils.smoothstep(t * 12, 0, 1));
+      const launchThrust = this.runwayThrust * this.effThrottle * power
+        + Math.min(1, this.effThrottle * power) * (scaleGap + carry);
       forwardThrust -= Math.max(0, forwardThrust - launchThrust) * (1 - t * t * (3 - 2 * t));
       this.takeoffBlend = Math.min(1, t + dt / 12);
     }
@@ -1103,8 +1119,9 @@ class Aircraft {
           }
         }
         this.onGround = true;
-        this.pos.y = surface + (this.gearDown ? 2.2 : 1.0);
         this.speed = Math.hypot(this.vel.x, this.vel.z);
+        this.setGroundAttitude(_euler.setFromQuaternion(this.quat, 'YXZ').y);
+        this.pos.y = surface + this.groundClearance();
         this.vel.y = 0;
         this.wep = false;
         this.stallAmount = 0;
@@ -1345,6 +1362,21 @@ class Aircraft {
       if (playerPlane) sound.playExplosion(this.pos.distanceTo(playerPlane.pos));
       if (typeof checkMatchEnd === 'function') checkMatchEnd();
     }
+  }
+
+  setGroundAttitude(yaw) {
+    // Keep the tail down at taxi speed; smoothly lift it during the takeoff roll.
+    const lift = THREE.MathUtils.smoothstep(this.speed / this.spec.stallSpeed, 0.20, 0.75);
+    const rotation = this.speed > this.rotationSpeed * 0.72 && this.inPitch > 0.10
+      ? Math.min(0.11, this.inPitch * 0.12) : 0;
+    this.pitchAngle = this.gearLocked
+      ? Math.max(rotation, this.gearGroup.userData.restPitch * (1 - lift)) : 0;
+    this.rollAngle = 0;
+    this.quat.setFromEuler(_euler.set(this.pitchAngle, yaw, 0, 'YXZ'));
+  }
+
+  groundClearance() {
+    return 1 + (this.gearGroup.userData.rideHeight(this.pitchAngle) - 1) * this.gearProgress;
   }
 
   syncMesh() {

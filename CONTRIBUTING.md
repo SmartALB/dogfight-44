@@ -13,9 +13,11 @@ deployment inputs and the one-time Pages and branch protection migration.
 Please branch off **`develop`** and open your Pull Request against **`develop`**:
 
 ```bash
-git checkout develop
-git pull origin develop
-git checkout -b feat/my-awesome-feature
+git fetch origin develop
+git switch --no-track -c feat/my-awesome-feature origin/develop
+# After committing and testing:
+git push -u origin feat/my-awesome-feature
+gh pr create --base develop
 ```
 
 ## Preview readiness

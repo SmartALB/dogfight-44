@@ -305,3 +305,44 @@ assert.equal(bf109.fireCannon, true);
 win.dispatch('mouseup', { button: 2 });
 
 console.log('PASS: mouse-aim loop steering and inverted auto-level (#27), blur/mouseleave reset (#28), cannon-only primary fire (#26)');
+
+// #25: Both input paths must consume look deltas without moving the virtual controls.
+ctx.playerPlane = bf109;
+for (const mode of ['mouseaim', 'mousejoy']) {
+  for (const view of ['cockpit', 'chase']) {
+    for (const locked of [false, true]) {
+      inputOpts.controlMode = mode;
+      inputOpts.cameraMode = view;
+      doc.pointerLockElement = locked ? canvas : null;
+      ctx.resetMouseInputs();
+      const before = getMouseState();
+      const code = locked ? 'AltRight' : 'AltLeft';
+      win.dispatch('keydown', { code, preventDefault() {} });
+      canvas.dispatch('mousemove', { movementX: 20, movementY: -10, clientX: 520, clientY: 290 });
+      const target = axis => vm.runInContext(`${view}LookTarget${axis}`, ctx);
+      assert.ok(target('Yaw') < 0);
+      assert.ok(view === 'cockpit' ? target('Pitch') > 0 : target('Pitch') < 0);
+      const look = [target('Yaw'), target('Pitch'), bf109.throttle];
+      for (const deltaY of [-1, 1]) {
+        canvas.dispatch('wheel', { deltaY, preventDefault() {} });
+        assert.deepEqual([target('Yaw'), target('Pitch'), bf109.throttle], look);
+      }
+      assert.deepEqual(getMouseState(), before);
+      readPlayerControls(bf109, 0.016);
+      assert.ok(bf109.inPitch === 0 && bf109.inRoll === 0);
+
+      // Simulate an in-progress pan. Release changes targets, not the rendered view.
+      vm.runInContext(`${view}LookYaw = -0.02`, ctx);
+      win.dispatch('keyup', { code });
+      assert.equal(target('Yaw'), 0);
+      assert.equal(target('Pitch'), 0);
+      assert.ok(Math.abs(vm.runInContext(`${view}LookYaw`, ctx) + 0.02) < 1e-10);
+      ctx.resetCockpitLook(true);
+      ctx.resetChaseLook(true);
+    }
+  }
+}
+const throttle = bf109.throttle;
+canvas.dispatch('wheel', { deltaY: 1, preventDefault() {} });
+assert.equal(bf109.throttle, throttle - 0.05);
+console.log('PASS: mouse-only Alt free look, steering isolation, wheel throttle and smooth release (#25)');

@@ -31,16 +31,16 @@ let mousePxX = window.innerWidth * 0.5, mousePxY = window.innerHeight * 0.5;
 let mouseDownL = false, mouseDownR = false;
 let smoothPitch = 0, smoothRoll = 0, smoothYaw = 0;
 let cockpitLookTargetYaw = 0;
+let cockpitLookTargetPitch = 0;
+const LOOK_RAD_PER_PIXEL = 0.005;
 let cockpitLookYaw = 0;
 let cockpitLookPitch = 0;
-const COCKPIT_LOOK_STEP = 22.5 * Math.PI / 180;
 const COCKPIT_LOOK_MAX_YAW = 112.5 * Math.PI / 180;
 const COCKPIT_LOOK_MAX_PITCH = 26 * Math.PI / 180;
 let chaseLookTargetYaw = 0;
 let chaseLookYaw = 0;
 let chaseLookTargetPitch = 0;
 let chaseLookPitch = 0;
-const CHASE_LOOK_STEP = 30 * Math.PI / 180;
 let gameActive = false;
 
 function normalizeAngleRad(a) {
@@ -52,6 +52,7 @@ function normalizeAngleRad(a) {
 
 function resetCockpitLook(instant = false) {
   cockpitLookTargetYaw = 0;
+  cockpitLookTargetPitch = 0;
   if (instant) {
     cockpitLookYaw = 0;
     cockpitLookPitch = 0;
@@ -404,15 +405,30 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => {
   keys[e.code] = false;
-  if (e.code === 'AltLeft' || e.code === 'AltRight') {
-    cockpitLookTargetYaw = 0;
-    resetChaseLook(false);
+  if ((e.code === 'AltLeft' || e.code === 'AltRight') && !keys.AltLeft && !keys.AltRight) {
+    resetCockpitLook();
+    resetChaseLook();
   }
 });
 
 canvas.addEventListener('mousemove', (e) => {
   if (!gameActive || paused || !mouseMode(inputOpts.controlMode) ||
       (typeof arenaRadio !== 'undefined' && arenaRadio?.isOpen)) return;
+  // Consume deltas before either absolute or captured steering can change.
+  if (keys.AltLeft || keys.AltRight) {
+    const dx = e.movementX * LOOK_RAD_PER_PIXEL;
+    const dy = e.movementY * LOOK_RAD_PER_PIXEL;
+    if (inputOpts.cameraMode === 'cockpit') {
+      cockpitLookTargetYaw = Math.max(-COCKPIT_LOOK_MAX_YAW,
+        Math.min(COCKPIT_LOOK_MAX_YAW, cockpitLookTargetYaw - dx));
+      cockpitLookTargetPitch = Math.max(-COCKPIT_LOOK_MAX_PITCH,
+        Math.min(COCKPIT_LOOK_MAX_PITCH, cockpitLookTargetPitch - dy));
+    } else {
+      chaseLookTargetYaw -= dx;
+      chaseLookTargetPitch += dy; // Orbit pitch is negated by the camera.
+    }
+    return;
+  }
   const cx = window.innerWidth * 0.5;
   const cy = window.innerHeight * 0.5;
   const radius = MOUSE_STICK_RADIUS;
@@ -468,26 +484,8 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('wheel', (e) => {
   if (!gameActive || paused || !playerPlane || !playerPlane.alive) return;
   e.preventDefault();
-  if (e.altKey || keys['AltLeft'] || keys['AltRight']) {
-    if (inputOpts.cameraMode === 'cockpit') {
-      const dir = e.deltaY < 0 ? 1 : (e.deltaY > 0 ? -1 : 0);
-      if (dir !== 0) {
-        cockpitLookTargetYaw = Math.max(
-          -COCKPIT_LOOK_MAX_YAW,
-          Math.min(COCKPIT_LOOK_MAX_YAW, cockpitLookTargetYaw + dir * COCKPIT_LOOK_STEP)
-        );
-      }
-      return;
-    }
-    if (inputOpts.cameraMode === 'chase') {
-      if (e.deltaY < 0) {
-        chaseLookTargetYaw += CHASE_LOOK_STEP;
-      } else if (e.deltaY > 0) {
-        chaseLookTargetPitch += CHASE_LOOK_STEP;
-      }
-      return;
-    }
-  }
+  // Ignore scrolling during free look so it cannot change the throttle.
+  if (e.altKey || keys.AltLeft || keys.AltRight) return;
   if (e.deltaY < 0) {
     if (playerPlane.throttle >= 0.995) {
       playerPlane.throttle = 1.0;

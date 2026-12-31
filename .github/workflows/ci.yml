@@ -27,6 +27,7 @@ on:
     branches: [main, develop, 'feat/**', 'feature/**', 'fix/**', 'bugfix/**', 'hotfix/**', 'refactor/**', 'ci/**']
   pull_request:
     branches: [main, develop]
+    types: [opened, synchronize, reopened, edited] # Also check retargeted PRs.
 
 permissions:
   contents: read
@@ -78,15 +79,22 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Remind PRs targeting main to use develop
+      - name: Require feature PRs to target develop
         if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref != 'develop'
         run: |
+          case "$GITHUB_HEAD_REF" in
+            feat/*|feature/*)
+              echo "::error::Create feature branches from origin/develop and target develop (see CONTRIBUTING.md)."
+              exit 1
+              ;;
+          esac
           echo "::warning::Feature and bug-fix PRs should normally target the 'develop' branch rather than 'main' (see CONTRIBUTING.md)."
 
       - name: Run full syntax, unit test, i18n, asset & fast-miner checks
         run: |
           bash tools/check.sh
           python3 .github/preview/test_preview.py
+          python3 .github/preview/test_beta.py
           bash .github/test-publish.sh
 
   hangar-smoke:

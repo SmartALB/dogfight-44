@@ -154,28 +154,22 @@ function animate(now) {
 
     if (inputOpts.cameraMode === 'cockpit') {
       resetChaseLook(true);
-      if (!keys['AltLeft'] && !keys['AltRight']) cockpitLookTargetYaw = 0;
-      const absYaw = Math.abs(cockpitLookTargetYaw);
-      let targetPitch = 0;
-      if (absYaw <= Math.PI * 0.5) {
-        targetPitch = Math.sin(absYaw) * COCKPIT_LOOK_MAX_PITCH;
-      } else {
-        const backT = Math.min(1, (absYaw - Math.PI * 0.5) / (COCKPIT_LOOK_MAX_YAW - Math.PI * 0.5));
-        targetPitch = COCKPIT_LOOK_MAX_PITCH * (1 - 0.45 * backT * backT * (3 - 2 * backT));
-      }
-      const lookRate = cockpitLookTargetYaw === 0 ? 14 : 11;
+      if (!keys.AltLeft && !keys.AltRight) resetCockpitLook();
+      const cockpitReturning = cockpitLookTargetYaw === 0 && cockpitLookTargetPitch === 0;
+      const lookRate = cockpitReturning ? 14 : 11;
       const lookAlpha = Math.min(1, dt * lookRate);
       cockpitLookYaw += (cockpitLookTargetYaw - cockpitLookYaw) * lookAlpha;
-      cockpitLookPitch += (targetPitch - cockpitLookPitch) * lookAlpha;
+      cockpitLookPitch += (cockpitLookTargetPitch - cockpitLookPitch) * lookAlpha;
       if (Math.abs(cockpitLookYaw) < 0.001 && cockpitLookTargetYaw === 0) cockpitLookYaw = 0;
-      if (Math.abs(cockpitLookPitch) < 0.001 && targetPitch === 0) cockpitLookPitch = 0;
+      if (Math.abs(cockpitLookPitch) < 0.001 && cockpitLookTargetPitch === 0) cockpitLookPitch = 0;
 
       const leanFrac = Math.min(1, Math.abs(cockpitLookYaw) / (Math.PI * 0.5));
-      const leanX = -Math.sign(cockpitLookYaw) * leanFrac * 0.24;
+      const { eyeY, eyeZ, halfWidth } = playerPlane.cockpit;
+      const leanX = -Math.sign(cockpitLookYaw) * leanFrac * halfWidth * 0.47;
 
       // Subtle automatic turn-in look & G-load head sink while maneuvering
       let tgtTurnYaw = 0, tgtTurnPitch = 0, tgtSink = 0;
-      if (!playerPlane.onGround && cockpitLookTargetYaw === 0) {
+      if (!playerPlane.onGround && cockpitReturning) {
         const pull = Math.max(0, playerPlane.angVelP - 0.14);
         const push = Math.max(0, -playerPlane.angVelP - 0.25);
         const rollMag = Math.max(0, Math.abs(playerPlane.angVelR) - 0.25) * Math.sign(playerPlane.angVelR);
@@ -195,7 +189,7 @@ function animate(now) {
       if (Math.abs(headSinkY) < 0.0005 && tgtSink === 0) headSinkY = 0;
 
       const leanY = (cockpitLookPitch / COCKPIT_LOOK_MAX_PITCH) * 0.06 + headSinkY;
-      _v1.set(sx + leanX, 0.96 + sy + leanY, 0.08).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
+      _v1.set(sx + leanX, eyeY + sy + leanY, eyeZ).applyQuaternion(playerPlane.quat).add(playerPlane.pos);
       camera.position.copy(_v1);
       cockpitViewRotation(playerPlane, cockpitLookYaw + turnLookYaw, cockpitLookPitch + turnLookPitch,
         now, camera.quaternion);

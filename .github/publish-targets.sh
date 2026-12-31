@@ -21,6 +21,10 @@ case "$GITHUB_EVENT_NAME" in
       changed=$(git diff --no-renames --name-only "$BEFORE" HEAD)
     fi
     shared='index\.html$|privacy\.html$|LICENSE$|three\.min\.js$|wilhelm\.mp3$|tire-screech\.mp3$|audio/|css/|js/|icons/'
+    if [[ "$GITHUB_REF_NAME" == develop ]] && grep -Fxq '.github/preview/beta.py' <<< "$changed"; then
+      echo nsite=true
+      exit 0
+    fi
     if grep -Eq "^($shared|manifest\.webmanifest$|sitemap\.xml$|sw\.js$|screenshots/|air-attack/|de/|\.github/workflows/deploy-nsite\.yml$|tools/deploy-nsite\.sh$)" <<< "$changed"; then
       echo nsite=true
     fi
