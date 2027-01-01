@@ -48,6 +48,8 @@ const LIVERIES = {
 
   // Named schemes: IDs travel in the existing optional paint field. Only local
   // definitions (never packet contents) control texture generation.
+  jv44: { type: 'fw190d9', base: '#584e3e', pattern: '#435a38', belly: 0xcb2424, style: 'splinter',
+    wing: 'jv44', code: '1', ink: '#d52622' },
   green9: { type: 'ta152', base: '#534536', pattern: '#48633e', belly: 0xaab8bc, style: 'splinter',
     bands: ['#f5bf21', '#ce2924'], code: '9', ink: '#29964a' },
   jg300: { type: 'fw190', base: '#83888a', pattern: '#495453', belly: 0xb5c6cf, style: 'splinter',
@@ -84,7 +86,7 @@ const OPERATION_LIVERIES = {
   bob_1940: [],
   eastern_1943: [],
   dday_1944: ['overlord', 'checker78', 'blueNose'],
-  reich_1945: ['green9', 'jg300', 'white3', 'redArrow', 'blueNose', 'redTails', 'checker78', 'white'],
+  reich_1945: ['green9', 'jg300', 'jv44', 'white3', 'redArrow', 'blueNose', 'redTails', 'checker78', 'white'],
   pacific_1943: [],
   air_attack: [] // Keep the tribute squadron artwork.
 };
@@ -526,11 +528,12 @@ function getAircraftSkinTexture(spec) {
       ctx.arc(rand() * 256, rand() * 256, 6 + rand() * 12, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (id === 'ta152' || id === 'me262' || id === 'he162') {
+  } else if (id === 'ta152' || id === 'fw190d9' || id === 'me262' || id === 'he162') {
     // Late-war Luftwaffe RLM 81/82/83 Green & Brown-Violet Mottled Camo
-    ctx.fillStyle = id === 'ta152' ? '#584e3e' : '#576b49';
+    const lateWar = id === 'ta152' || id === 'fw190d9';
+    ctx.fillStyle = lateWar ? '#584e3e' : '#576b49';
     ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = id === 'ta152' ? '#435a38' : '#3a4a35';
+    ctx.fillStyle = lateWar ? '#435a38' : '#3a4a35';
     ctx.beginPath();
     ctx.moveTo(0, 10); ctx.lineTo(150, 0); ctx.lineTo(110, 128); ctx.lineTo(0, 105); ctx.closePath(); ctx.fill();
     ctx.beginPath();
@@ -780,6 +783,7 @@ const TACTICAL_CODES = {
   la5fn:     { text: '05',   fill: '#f4f6f8', stroke: '#303b46' },
   bf109:     { text: '4',    fill: '#f2d036', stroke: '#141618' },
   fw190:     { text: '13',   fill: '#181a1c', stroke: '#f2f4f6' },
+  fw190d9:   { text: '1',    fill: '#181a1c', stroke: '#f2f4f6' },
   ta152:     { text: '9',    fill: '#3c8e42', stroke: '#f2f4f6' },
   me262:     { text: '3',    fill: '#f2f4f6', stroke: '#181a1c' },
   he162:     { text: '1',    fill: '#f2f4f6', stroke: '#c82620' },
@@ -2136,6 +2140,13 @@ function paintFuselage(spec, geo, body, nose, tail) {
       ctx.fillStyle = '#' + p.belly.toString(16).padStart(6, '0');
       ctx.fillRect(0, 0, w, 44);
       ctx.fillRect(0, h - 44, w, 44);
+      if (spec.liveryId === 'jv44') {
+        ctx.fillStyle = '#fff';
+        for (let x = 16; x < w; x += 32) {
+          ctx.fillRect(x, 0, 6, 44);
+          ctx.fillRect(x, h - 44, 6, 44);
+        }
+      }
     }
     if (p.style === 'splinter') {
       ctx.fillStyle = p.type === 'me262' ? '#a9bdcb66' : '#373a323b';
@@ -2208,19 +2219,24 @@ function paintFin(spec, fin, height, body) {
 
 // The fixed panels, ailerons and split flaps retain their original wing
 // coordinates, so the bands stay aligned even when those surfaces move.
-function paintWingBands(spec, half, span, top, bottom) {
+function paintWingBands(spec, half, span, top, bottom, tail = false) {
   const recognition = LIVERIES[spec.liveryId].wing === 'recognition';
+  const jv44 = spec.liveryId === 'jv44';
   const materials = new Map();
   half.traverse(obj => {
     if (!obj.isMesh || (obj.material !== top && obj.material !== bottom)) return;
     const upper = obj.material === top;
-    if (upper && recognition) return;
+    if (upper && (recognition || jv44)) return;
     if (!materials.has(obj.material)) {
-      const mat = paintedPart(spec, upper ? 'top' : 'bottom', obj.material, ctx => {
+      const mat = paintedPart(spec, tail ? 'tailBottom' : upper ? 'top' : 'bottom', obj.material, ctx => {
         ctx.fillStyle = '#' + spec.belly.toString(16).padStart(6, '0');
         ctx.fillRect(0, 0, 128, 128);
         if (upper) ctx.drawImage(top.map.image, 0, 0, 128, 128);
-        if (recognition) {
+        if (jv44) {
+          ctx.fillStyle = '#fff';
+          const pitch = 128 * 0.6 / span;
+          for (let x = pitch / 2; x < 128; x += pitch) ctx.fillRect(x, 0, pitch / 5, 128);
+        } else if (recognition) {
           // Four 12-inch black bars with 24-inch white intervals, not D-Day stripes.
           const unit = 128 * 0.3048 / span;
           ctx.fillStyle = '#eee';
@@ -2450,6 +2466,16 @@ function buildAircraftMesh(spec, rawMarkings = null) {
       new THREE.Vector2(0.16,  6.15)
     ];
     fuseScaleX = 0.86; fuseScaleY = 1.06; noseZ = -4.65; tailZ = 6.15;
+  } else if (id === 'fw190d9') {
+    // Jumo 213 A cowling and the D series' rear fuselage extension.
+    fusePts = [
+      new THREE.Vector2(0.64, -4.18), new THREE.Vector2(0.70, -4.06),
+      new THREE.Vector2(0.72, -3.50), new THREE.Vector2(0.77, -1.75),
+      new THREE.Vector2(0.76, -0.15), new THREE.Vector2(0.58, 1.50),
+      new THREE.Vector2(0.38, 3.20), new THREE.Vector2(0.37, 3.70),
+      new THREE.Vector2(0.22, 5.00), new THREE.Vector2(0.14, 5.65)
+    ];
+    fuseScaleX = 0.92; fuseScaleY = 1.06; noseZ = -4.18; tailZ = 5.65;
   } else if (id === 'bf109') {
     // Very narrow, slab-sided slender Messerschmitt fuselage
     fusePts = [
@@ -2633,6 +2659,16 @@ function buildAircraftMesh(spec, rawMarkings = null) {
     yChin.scale.set(fuseScaleX * 1.03, fuseScaleY * 1.03, 1);
     yChin.position.set(0, -0.02, -2.85);
     root.add(yChin);
+  } else if (id === 'fw190d9') {
+    const radiator = new THREE.Mesh(new THREE.RingGeometry(0.27, 0.64, 32), darkMat);
+    radiator.rotation.y = Math.PI;
+    radiator.scale.set(fuseScaleX, fuseScaleY, 1);
+    radiator.position.z = noseZ - 0.01;
+    root.add(radiator);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.035, 6, 32), bodyMat);
+    lip.scale.copy(radiator.scale);
+    lip.position.z = noseZ;
+    root.add(lip);
   } else if (id === 'he162') {
     // Classic JG 1 bright red Salamander nose tip!
     const rTip = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.78, 12), redMat);
@@ -2745,7 +2781,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
     let spinMat = (id === 'p51' || yak || lavochkin) ? redMat
                   : (sabre || id === 'spitfire' || id === 'hurricane') ? skyBandMat
                   : (japanese || id === 'corsair') ? darkMat
-                  : (id === 'bf109' || id === 'fw190' || id === 'ta152') ? getSpinnerSpiralMaterial()
+                  : (id === 'bf109' || id === 'fw190' || id === 'fw190d9' || id === 'ta152') ? getSpinnerSpiralMaterial()
                   : accentMat;
     if (scheme?.spinner) {
       if (scheme.spinner.startsWith('#')) spinMat = new THREE.MeshStandardMaterial({ color: scheme.spinner });
@@ -2898,7 +2934,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
         sh.lineTo(s * halfSpan, -1.58);
         sh.lineTo(0, -1.04);
         sh.closePath();
-      } else if (id === 'bf109' || id === 'fw190' || id === 'p51' || id === 'a36') {
+      } else if (id === 'bf109' || id === 'fw190' || id === 'fw190d9' || id === 'p51' || id === 'a36') {
         // Crisp straight-tapered square-tipped wing (Bf 109 / Fw 190 / P-51 laminar)
         const rL = id === 'p51' ? 1.12 : 1.04;
         const rT = id === 'p51' ? -1.08 : -0.96;
@@ -3031,11 +3067,12 @@ function buildAircraftMesh(spec, rawMarkings = null) {
 
     // Subtle gun-port muzzle blast stain on upper wing for wing-armed fighters
     if (!spec.twinEngine && !spec.jet && !yak && !lavochkin && id !== 'bf109') {
-      const sootTaper = 1 - 0.55 * Math.min(1, 2.15 / halfSpan);
+      const gunX = spec.cannonMuzzle ? Math.abs(spec.cannonOffsets[0]) : 2.15;
+      const sootTaper = 1 - 0.55 * Math.min(1, gunX / halfSpan);
       const gunSoot = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.26), sootMat);
       gunSoot.rotation.x = -Math.PI / 2;
       gunSoot.rotation.z = Math.PI / 2;
-      gunSoot.position.set(s * 2.15, wingY + wingThick * 0.54 * sootTaper + 0.014 + 2.15 * Math.sin(dihedral), wingZ - 0.35);
+      gunSoot.position.set(s * gunX, wingY + wingThick * 0.54 * sootTaper + 0.014 + gunX * Math.sin(dihedral), wingZ - 0.35);
       panel.add(gunSoot);
     }
   }
@@ -3150,6 +3187,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
       eSh.closePath();
       elevPivot.add(createExtrudedWingMesh(eSh, 0.085, hTopMat, hBotMat));
       hMesh.add(elevPivot);
+      if (scheme?.wing === 'jv44') paintWingBands(spec, hMesh, hHalf, hTopMat, hBotMat, true);
       controlSurfaces.elevators.push(elevPivot);
       root.add(hMesh);
     }
@@ -3181,7 +3219,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
       controlSurfaces.rudders.push(vFin.rudder);
 
       // Sleek dorsal fin fillet strake ahead of vertical stabilizer (P-51D, P-47D, Spitfire, Bf 109, Fw 190, Ta 152, Me 410)
-      if (id === 'p51' || id === 'p47' || id === 'spitfire' || id === 'bf109' || id === 'fw190' || id === 'ta152' || id === 'me410') {
+      if (id === 'p51' || id === 'p47' || id === 'spitfire' || id === 'bf109' || id === 'fw190' || id === 'fw190d9' || id === 'ta152' || id === 'me410') {
         const dFin = createVerticalFinMesh(0.46, 1.15, 0.15, 0.95, finMat);
         dFin.position.set(0, 0.16, tPosZ - 1.35);
         root.add(dFin);
@@ -3293,7 +3331,7 @@ function buildAircraftMesh(spec, rawMarkings = null) {
                 : id === 'p39' ? -0.35
                 : id === 'p38' ? -0.55
                 : id === 'he162' ? -1.45   // He 162 cockpit sits far forward ahead of dorsal jet!
-                : id === 'fw190' || id === 'ta152' ? 0.55
+                : id === 'fw190' || id === 'fw190d9' || id === 'ta152' ? 0.55
                 : 0.15;
   const canopyLen = tandem ? 1.45 : (id === 'zero' ? 1.25 : 1.02);
   const canopyW = mosquito ? 0.65 : spec.twinEngine ? 0.48 : (id === 'bf109' ? 0.36 : 0.44);
@@ -3459,7 +3497,14 @@ function buildAircraftMesh(spec, rawMarkings = null) {
   const addForwardMuzzles = (offsets, isCannon) => {
     for (const x of offsets) {
       let y, z;
-      if (Math.abs(x) < 0.85) {
+      const muzzle = isCannon ? spec.cannonMuzzle : spec.mgMuzzle;
+      if (muzzle) {
+        ({ y, z } = muzzle);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.72, 8), darkMat);
+        barrel.rotation.x = Math.PI / 2;
+        barrel.position.set(x, y, z + 0.36);
+        (isCannon ? sideWing(x) : root).add(barrel);
+      } else if (Math.abs(x) < 0.85) {
         if (mosquito) {
           y = isCannon ? -0.38 : 0.08;
           z = isCannon ? -4.52 : -5.28;
@@ -4692,6 +4737,7 @@ const DASHBOARD_CONFIGS = {
   // Luftwaffe
   bf109:       { plate: 'Bf 109 G-6',      layout: 'lwStep',   trim: 'rivets',  panelBg: '#1f242a', subBg: '#14181d', accent: '#d9c74a', dialText: '#f0ead8', needle: '#ffcf54' },
   fw190:       { plate: 'Fw 190 A-8',      layout: 'lwStep',   trim: 'hood',    panelBg: '#23282e', subBg: '#15191f', accent: '#e0c03e', dialText: '#f2ebd6', needle: '#ffba42' },
+  fw190d9:     { plate: 'Fw 190 D-9',      layout: 'lwStep',   trim: 'hood',    panelBg: '#23282e', subBg: '#15191f', accent: '#e0c03e', dialText: '#f2ebd6', needle: '#ffba42' },
   ta152:       { plate: 'Ta 152 H-1',      layout: 'lwStep',   trim: 'highAlt', panelBg: '#1c242b', subBg: '#11171e', accent: '#56b4e6', dialText: '#e2f4ff', needle: '#72d8ff' },
   me262:       { plate: 'Me 262 A-1a',     layout: 'twinWide', trim: 'highAlt', panelBg: '#151c24', subBg: '#0d131a', accent: '#48c8f0', dialText: '#d4f4ff', needle: '#66e4ff', pwrLabel: 'TURB' },
   he162:       { plate: 'He 162 A-2',      layout: 'lwStep',   trim: 'wood',    panelBg: '#2b2824', subBg: '#15181c', accent: '#b89464', dialText: '#dff2ff', needle: '#6ee0ff', pwrLabel: 'TURB' },

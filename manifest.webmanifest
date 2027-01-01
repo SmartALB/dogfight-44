@@ -1,7 +1,7 @@
 {
   "name": "Dogfight '44 — WWII Cockpit Flight Combat",
   "short_name": "Dogfight '44",
-  "description": "Fly 35 WWII aircraft in your browser. Duel AI pilots, join team battles or play online with 2–6 players.",
+  "description": "Fly 36 WWII aircraft in your browser. Duel AI pilots, join team battles or play online with 2–6 players.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

@@ -137,6 +137,7 @@ const SOUND_PROFILES = {
 };
 const _heavy37Cannon = { ...SOUND_PROFILES.yak3.cannon, freq: 240, dur: 0.22, thumpVol: 0.48 };
 Object.assign(SOUND_PROFILES, {
+  fw190d9: { ...SOUND_PROFILES.ta152, mg: SOUND_PROFILES.fw190.mg, cannon: SOUND_PROFILES.fw190.cannon },
   beaufighter: { ...SOUND_PROFILES.p47, chugRate: 16, cannon: SOUND_PROFILES.hurricane.cannon },
   a36: { ...SOUND_PROFILES.p51, engSpan: 53 },
   il2: { ...SOUND_PROFILES.yak3, engBase: 34, mg: SOUND_PROFILES.spitfire.mg,
@@ -500,7 +501,7 @@ class SoundEngine {
     const isTwin = !!(spec && (spec.twinEngine || specId === 'me262'));
     const isRadial = !!(spec ? spec.radial : (pr.chugDepth >= 34 && pr.harmMult <= 1.6));
     const isSabre = specId === 'tempest' || specId === 'typhoon';
-    const isGermanV12 = specId === 'bf109' || specId === 'ta152' || specId === 'me410';
+    const isGermanV12 = specId === 'bf109' || specId === 'fw190d9' || specId === 'ta152' || specId === 'me410';
 
     const route = (pan) => {
       if (pan && this.ctx.createStereoPanner) {

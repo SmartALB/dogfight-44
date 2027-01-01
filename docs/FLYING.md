@@ -4,7 +4,7 @@
 
 ## First flight
 
-Pick one of **35 aircraft** (seven per nation). Rotate the 3D model in the hangar to inspect it. Start in the air in **Practice** against unarmed drones. Press `H` to toggle target markers and the ballistic lead indicator.
+Pick one of **36 aircraft**. Rotate the 3D model in the hangar to inspect it. Start in the air in **Practice** against unarmed drones. Press `H` to toggle target markers and the ballistic lead indicator.
 
 Try a duel, enter a free-for-all or join a team battle with up to 40 pilots. Adjust AI difficulty and flying style separately.
 
