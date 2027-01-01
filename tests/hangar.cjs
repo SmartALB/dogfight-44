@@ -884,9 +884,9 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
       const summary = panel.querySelector('summary');
       const emblem = document.getElementById('marking-emblem');
       summary.click();
-      if (panel.open || !document.getElementById('pilot-id').open || !emblem.matches(':disabled'))
-        throw Error('Guest markings must prompt for Nostr');
-      document.getElementById('pilot-id').close();
+      if (panel.open || document.getElementById('pilot-id').open || !emblem.matches(':disabled') ||
+          document.getElementById('markings-active-tag').textContent !== '🔒 Nostr')
+        throw Error('Guest markings must stay locked without opening login');
       savePlayerMarkings({ emblem: 'shamrock' });
       if (playerMarkings(initial).emblem !== 'none') throw Error('Guest markings applied');
       for (const card of cards()) {

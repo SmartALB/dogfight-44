@@ -1052,10 +1052,9 @@ const markingNameEl = document.getElementById('marking-name');
 const markingResetEl = document.getElementById('marking-reset');
 const markingActiveTagEl = document.getElementById('markings-active-tag');
 const markingsPanel = document.getElementById('markings-panel');
-markingsPanel.querySelector('summary').addEventListener('click', event => {
-  if (pilotID.pub) return;
-  event.preventDefault();
-  pilotID.openDialog();
+const markingsSummary = markingsPanel.querySelector('summary');
+markingsSummary.addEventListener('click', event => {
+  if (!pilotID.pub) event.preventDefault();
 });
 
 function populateMarkingsOptions() {
@@ -1224,6 +1223,8 @@ function syncMarkingsControls(specId) {
   if (!markingNoseEl || typeof loadAircraftMarkings !== 'function') return normalizeAircraftMarkings(null);
   const locked = !pilotID.pub;
   markingsPanel.classList.toggle('locked', locked);
+  markingsSummary.setAttribute('aria-disabled', String(locked));
+  markingsSummary.tabIndex = locked ? -1 : 0;
   document.getElementById('markings-fields').disabled = locked;
   if (locked) markingsPanel.open = false;
   const m = playerMarkings(specId);
@@ -1245,7 +1246,7 @@ function syncMarkingsControls(specId) {
     if (m.kills !== 'none') parts.push(h.victoryMarks?.[m.kills] || m.kills);
     if (m.code) parts.push(m.code);
     if (m.name) parts.push(`„${m.name}“`);
-    markingActiveTagEl.textContent = locked ? `🔒 ${L().arena.aircraftSignIn}` : parts.join(' · ');
+    markingActiveTagEl.textContent = locked ? '🔒 Nostr' : parts.join(' · ');
   }
   return m;
 }
