@@ -479,7 +479,7 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         await guest.eval('pilotID.checking');
         await guest.eval("selectedSpecId = 'ho229'; updateHangarBrief(); startArena()");
         if (guest.eval('arenaFlight.active') || !id('pilot-id', guest).open ||
-            !id('arena-aircraft', guest).textContent.includes(guest.eval('L().arena.hortenLogin')))
+            !id('arena-aircraft', guest).textContent.includes(guest.eval('L().arena.aircraftLogin')))
           throw Error('Guest Horten launch not blocked');
         id('pilot-done', guest).click();
         if (window.signatures !== undefined) {
@@ -552,9 +552,11 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         if (!respawnPicker.options.length || [...respawnPicker.options].some(o => o.textContent.includes('undefined')))
           throw Error('Malformed respawn aircraft option');
         const signed = window.signatures !== undefined;
-        if (!!respawnPicker.querySelector('option[value="ho229"]') !== signed)
-          throw Error('Horten picker does not match pilot proof');
-        if (!signed && guest.eval("flight.respawn('ho229')")) throw Error('Unsigned Horten respawn');
+        for (const spec of ['ho229', 'meteor', 'spitfire', 'me410']) {
+          if ([...respawnPicker.options].some(o => o.value === spec) !== signed)
+            throw Error('Picker does not match pilot proof: ' + spec);
+          if (!signed && guest.eval('flight').respawn(spec)) throw Error('Unsigned respawn: ' + spec);
+        }
         if (signed) guest.eval("localLiveries.set('ho229', 'gothaV3')");
         respawnPicker.value = signed ? 'ho229' : 'fw190d9';
         id('btn-respawn', guest).click();
@@ -761,10 +763,11 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         }
         if (wing.document.querySelector('#respawn-plane option[value="ho229"]') ||
             wing.eval("flight.respawn('ho229')")) throw Error('LAN Horten respawn');
-        wing.document.getElementById('respawn-plane').value = 'me262';
+        if (wing.eval("flight.respawn('me262')")) throw Error('LAN jet respawn');
+        wing.document.getElementById('respawn-plane').value = 'p38';
         wing.document.getElementById('btn-respawn').click();
         await wait(() => planes[1].alive && planes[1].hp === planes[1].spec.hp);
-        if (planes[1].spec.id !== 'me262' || planes[1].spec.radarStealth ||
+        if (planes[1].spec.id !== 'p38' || planes[1].spec.radarStealth ||
             wing.document.getElementById('hud-plane-name').textContent !== planes[1].spec.name.toUpperCase() ||
             wing.eval('playerPlane.callsign') !== wing.eval('L().you') + ' (' + planes[1].spec.name + ')') {
           throw Error('Respawn aircraft, HUD or callsign mismatch');
@@ -813,7 +816,7 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         const route = w => w.document.getElementById('arena-route');
         await wait(() => [window, wing].every(w => !route(w).hidden && route(w).textContent.startsWith('HOST ')));
         await wait(() => planes.length === 2 && wing.eval('planes.length === 2'));
-        if (planes[1].spec.id !== 'me262' || planes[1].spec.radarStealth) throw Error('Guest arena aircraft mismatch');
+        if (planes[1].spec.id !== 'p38' || planes[1].spec.radarStealth) throw Error('Guest arena aircraft mismatch');
         for (const [victim, shooter, key] of [[wing, window, 'wingR'], [window, wing, 'wingL']]) {
           victim.eval('playerPlane.spawn(new THREE.Vector3(0, 1300, 0), 0)');
           await wait(() => shooter.eval('planes[1].pos.y > 1000'));
@@ -829,7 +832,7 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
           if (!victim.eval("!playerPlane.alive && playerPlane.hp > 0 && planes[1].kills === 1") ||
               shooter.eval('playerPlane.kills') !== 1) throw Error('Arena wing kill credit');
           if (victim.eval("flight.respawn('ho229')")) throw Error('Guest WebRTC Horten respawn');
-          const next = key === 'wingR' ? 'me262' : 'meteor';
+          const next = key === 'wingR' ? 'fw190' : 'p38';
           victim.document.getElementById('respawn-plane').value = next;
           victim.respawnPlayer();
           await wait(() => shooter.eval('planes[1].alive && !planes[1].wingMarks && !planes[1].brokenWing'));
@@ -872,6 +875,27 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
       return;
     }
     assert.equal(await evaluate('document.querySelectorAll(".plane-card").length'), 37);
+    await evaluate(`(() => {
+      const locked = ['beaufighter','he162','ho229','il2','ki45','ki51','me262','me410','meteor','spitfire'];
+      const cards = () => [...document.querySelectorAll('.plane-card:disabled')];
+      if (cards().map(c => c.value).sort().join() !== locked.join()) throw Error('Guest aircraft list');
+      const initial = selectedSpecId;
+      for (const card of cards()) {
+        card.click();
+        if (selectedSpecId !== initial || !card.querySelector('.plane-lock') || !card.title)
+          throw Error('Guest lock: ' + card.value);
+      }
+      const pub = Object.getOwnPropertyDescriptor(pilotID, 'pub');
+      Object.defineProperty(pilotID, 'pub', { value: 'a'.repeat(64), configurable: true });
+      pilotID.render();
+      if (cards().length) throw Error('Signed-in locks');
+      document.querySelector('.plane-card[value="spitfire"]').click();
+      if (selectedSpecId !== 'spitfire') throw Error('Signed-in selection');
+      Object.defineProperty(pilotID, 'pub', pub);
+      pilotID.render();
+      if (!canFlyAircraft(selectedSpecId) || cards().length !== locked.length) throw Error('Logout fallback');
+      document.querySelector('.plane-card[value="' + initial + '"]').click();
+    })()`);
     // Trace from below in aircraft coordinates, including when the plane is banked.
     const checkDora = root => {
       root.updateWorldMatrix(true, true);
@@ -1505,22 +1529,21 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
       }
     })()`), true, 'independent 240-second flak respawns');
     await require('./touch-controls.cjs')(send, evaluate, viewport);
+    // The remaining flight scenarios exercise the full fleet, including crewed aircraft.
+    await evaluate(`Object.defineProperty(pilotID, 'pub', { value: 'a'.repeat(64), configurable: true }); true`);
     await require('./touch-team-intercept.cjs')(evaluate);
 
     const salvos = await evaluate(`(() => {
       document.getElementById('opt-inf-ammo').checked = false;
       document.getElementById('opt-mode').value = 'duel';
-      const originalPub = Object.getOwnPropertyDescriptor(pilotID, 'pub');
       return ['yak9t','yak9u','ki61','n1k1','ki44','la5fn','tempest','typhoon','mosquito',
         'beaufighter','a36','il2','hs129','ki51','fw190d9','ho229'].map(id => {
         selectedSpecId = id;
-        if (id === 'ho229') Object.defineProperty(pilotID, 'pub', { value: 'a'.repeat(64), configurable: true });
         if (id === 'fw190d9') {
           updateAircraftPreview();
           document.getElementById('liveries').children[aircraftLiveries(id).indexOf('jv44')].click();
         }
         startArena();
-        if (id === 'ho229') Object.defineProperty(pilotID, 'pub', originalPub);
         const p = playerPlane;
         if (id === 'fw190d9') {
           (${checkDora})(p.mesh);

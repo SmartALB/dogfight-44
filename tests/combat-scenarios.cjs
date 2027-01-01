@@ -206,7 +206,7 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
         updateHangarBrief();
         startArena();
         check(playerPlane === prevPlane && document.getElementById('pilot-id').open &&
-          document.getElementById('btn-launch').textContent === L().arena.hortenSignIn, 'guest blocked: ' + solo);
+          document.getElementById('btn-launch').textContent === L().arena.aircraftSignIn, 'guest blocked: ' + solo);
         document.getElementById('pilot-id').close();
       }
       mode.value = 'duel';
@@ -348,7 +348,7 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
         sound.playBellyScrape = (...args) => { scrapes++; return origScrape(...args); };
 
         selectedSpecId = 'spitfire';
-        startArena();
+        launchAsPilot();
         const p = playerPlane;
         const af = AIRFIELDS.find(a => a.side === p.side) || AIRFIELDS[0];
 
@@ -451,7 +451,7 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
       {
         // 6a. Steep vertical climb stall tip-over (no NaN)
         selectedSpecId = 'spitfire';
-        startArena();
+        launchAsPilot();
         const p = playerPlane;
         p.spawn(new THREE.Vector3(0, 1500, 0), 0, false);
         p.quat.setFromEuler(new THREE.Euler(Math.PI * 0.44, 0, 0, 'YXZ'));
@@ -608,6 +608,8 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
       return results;
     })()`);
 
+    // Runway and resource checks fly the Spitfire.
+    await evaluate(`Object.defineProperty(pilotID, 'pub', { value: 'a'.repeat(64), configurable: true }); true`);
     const arena = await evaluate(`(${require('./arena-regression.cjs')})()`);
     console.log('PASS: arena flight, practice, radar and impacts', arena);
     const traffic = await evaluate(`(${require('./runway-traffic.cjs')})()`);

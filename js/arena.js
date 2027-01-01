@@ -251,7 +251,7 @@ const arenaFlight = (() => {
   function fillSlot(s, id) {
     const team = pickTeam(s);
     const axis = team === 'ffa' ? id % 2 === 1 : team === 'axis';
-    const spec = axis ? 'bf109' : 'spitfire';
+    const spec = axis ? 'bf109' : 'p51';
     // Keep stale, unordered bot snapshots distinct from a new pilot's life 0.
     const bot = addRemotePlane(s, id, spec, '', team, 0, s.nextBotLife, null, null, true);
     s.nextBotLife += 10000;
