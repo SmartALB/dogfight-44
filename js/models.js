@@ -178,9 +178,9 @@ function parseAircraftMarkings(pkt) {
   return normalizeAircraftMarkings(null);
 }
 
-function loadAircraftMarkings(specId) {
+function loadAircraftMarkings(specId, pub = '') {
   try {
-    const raw = localStorage.getItem(MARKINGS_STORAGE_KEY);
+    const raw = localStorage.getItem(pub ? `${MARKINGS_STORAGE_KEY}:${pub}` : MARKINGS_STORAGE_KEY);
     const map = raw ? JSON.parse(raw) : null;
     if (map && typeof map === 'object' && Object.hasOwn(map, specId)) {
       return normalizeAircraftMarkings(map[specId]);
@@ -189,17 +189,18 @@ function loadAircraftMarkings(specId) {
   // Keep the prototype's muted finish unless the player chooses custom artwork.
   const initial = specId === 'ho229' ? normalizeAircraftMarkings({}) : randomNationalMarkings(specId, Math.random, true);
   initial.kills = 'auto';
-  return saveAircraftMarkings(specId, initial);
+  return saveAircraftMarkings(specId, initial, pub);
 }
 
-function saveAircraftMarkings(specId, markings) {
+function saveAircraftMarkings(specId, markings, pub = '') {
   const clean = normalizeAircraftMarkings(markings);
   try {
-    const raw = localStorage.getItem(MARKINGS_STORAGE_KEY);
+    const key = pub ? `${MARKINGS_STORAGE_KEY}:${pub}` : MARKINGS_STORAGE_KEY;
+    const raw = localStorage.getItem(key);
     const map = raw ? JSON.parse(raw) : {};
     const store = map && typeof map === 'object' ? map : {};
     store[specId] = clean;
-    localStorage.setItem(MARKINGS_STORAGE_KEY, JSON.stringify(store));
+    localStorage.setItem(key, JSON.stringify(store));
   } catch (_) {}
   return clean;
 }
@@ -349,18 +350,19 @@ function createBattleMarkings(mode, preset, player, rng = Math.random) {
   };
 }
 
-function loadOperationPreset() {
+function loadOperationPreset(pub = '') {
   try {
-    const val = localStorage.getItem(OPERATION_PRESET_STORAGE_KEY);
+    const val = localStorage.getItem(pub ? `${OPERATION_PRESET_STORAGE_KEY}:${pub}` : OPERATION_PRESET_STORAGE_KEY);
     return OPERATION_PRESET_IDS.includes(val) ? val : 'custom';
   } catch (_) {
     return 'custom';
   }
 }
 
-function saveOperationPreset(presetId) {
+function saveOperationPreset(presetId, pub = '') {
   const clean = OPERATION_PRESET_IDS.includes(presetId) ? presetId : 'custom';
-  try { localStorage.setItem(OPERATION_PRESET_STORAGE_KEY, clean); } catch (_) {}
+  const key = pub ? `${OPERATION_PRESET_STORAGE_KEY}:${pub}` : OPERATION_PRESET_STORAGE_KEY;
+  try { localStorage.setItem(key, clean); } catch (_) {}
   return clean;
 }
 

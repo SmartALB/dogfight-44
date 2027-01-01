@@ -40,11 +40,25 @@
 #liveries button[aria-pressed="true"] { border-color: var(--hangar-accent); color: var(--hangar-accent); }
 #liveries small { flex: 1 0 100%; color: var(--hangar-muted); font: 12px/1.45 system-ui, sans-serif; }
 #liveries small a { color: var(--hangar-accent); text-underline-offset: 2px; }
-.markings-panel { background: #101917; border-top: 1px solid var(--hangar-line); }
+.markings-panel {
+  margin: 6px 0; border: 1px solid #947947; border-left: 4px solid var(--hangar-accent);
+  border-radius: 7px; background: #101917;
+}
 .markings-summary {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 9px 12px; cursor: pointer; font-size: 12px; font-weight: 600;
-  color: var(--hangar-ink); list-style: none; user-select: none;
+  padding: 12px; cursor: pointer; font-size: 14px; font-weight: 700;
+  background: linear-gradient(105deg, #ecc57822, transparent); border-radius: 5px;
+  color: var(--hangar-accent); list-style: none; user-select: none;
+}
+.markings-summary:hover, .markings-summary:focus-visible { background-color: #ecc57812; }
+.markings-summary [data-hangar-text] { flex: 1 0 45%; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .markings-summary { flex-wrap: wrap; gap: 6px; padding: 10px; }
+  .markings-summary [data-hangar-text] { flex-basis: 85%; }
+  .markings-active-tag { max-width: 100%; }
+}
+.markings-panel.locked .markings-active-tag {
+  flex: none; padding: 4px 8px; border-radius: 5px; background: #ecc57820; font-weight: 700;
 }
 .markings-summary::-webkit-details-marker { display: none; }
 .markings-summary::before {
@@ -58,6 +72,7 @@
 }
 .markings-active-tag:empty { display: none; }
 .markings-grid {
+  min-width: 0; margin: 0; border: 0;
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
   padding: 0 12px 12px; border-top: 1px solid #24312c; padding-top: 10px;
 }
