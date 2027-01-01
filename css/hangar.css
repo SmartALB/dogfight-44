@@ -57,9 +57,9 @@
   .markings-summary [data-hangar-text] { flex-basis: 85%; }
   .markings-active-tag { max-width: 100%; }
 }
-.markings-panel.locked .markings-active-tag {
-  flex: none; padding: 4px 8px; border-radius: 5px; background: #ecc57820; font-weight: 700;
-}
+.markings-panel.locked .markings-summary { cursor: not-allowed; background-color: transparent; }
+.markings-panel.locked .markings-summary::before { display: none; }
+.markings-panel.locked .markings-summary [data-hangar-text] { flex: 1; }
 .markings-summary::-webkit-details-marker { display: none; }
 .markings-summary::before {
   content: '▸'; color: var(--hangar-accent); font-size: 11px; margin-right: 4px;
@@ -174,7 +174,8 @@
 .plane-card img { height: 54px; transform: scale(1.25); }
 .plane-card:disabled { cursor: not-allowed; }
 .plane-card:disabled img { filter: grayscale(1); opacity: .45; transform: none; }
-.plane-lock { position: absolute; top: 5px; right: 5px; padding: 2px 5px; border-radius: 4px; background: #101511; color: var(--hangar-accent); font-size: 11px; }
+.plane-lock { position: absolute; top: 5px; right: 5px; }
+.plane-lock, .markings-panel.locked .markings-active-tag { flex: none; padding: 2px 5px; border-radius: 4px; background: #101511; color: var(--hangar-accent); font-size: 11px; }
 .plane-card:hover img { transform: scale(1.35); }
 .plane-card:hover { background: #ffffff08; border-color: #8c9c88; }
 .plane-card.selected { background: #bda36314; border-color: var(--hangar-accent); box-shadow: inset 0 -3px var(--hangar-accent); }
