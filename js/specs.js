@@ -1248,6 +1248,12 @@ const CALLSIGNS_AXIS = [
   'Kaze-9', 'Sperber-10', 'Würger-11', 'Schwalbe-12'
 ];
 
+// Applies to human pilots only. Solo uses the signed-in account; arena
+// callers supply the verified session identity, never just a relay key.
+function canFlyAircraft(id, identity = null) {
+  return typeof id === 'string' && (id !== 'ho229' || !!identity);
+}
+
 function shortAircraftType(name) {
   const parts = String(name || '').split(' ');
   return (parts.length > 1 && /^\d/.test(parts[1])) ? `${parts[0]} ${parts[1]}` : parts[0];

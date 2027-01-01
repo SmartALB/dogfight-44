@@ -152,6 +152,37 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
     })()`), true, 'opt-out is saved and mirrored in pause settings');
     console.log('PASS: pointer lock on launch, pause, resume, death and hangar');
 
+    // Measure the actual stereo graph without a microphone or audio device.
+    const levels = await evaluate(`(async () => {
+      async function render(id, parts, cockpit = false, power = 1) {
+        const engine = new SoundEngine();
+        const ctx = engine.ctx = new OfflineAudioContext(2, 48000, 48000);
+        engine.master = ctx.destination;
+        engine.noiseBuf = sound.noiseBuf;
+        engine.turbines = [engine.createTurbine(0.31), engine.createTurbine(1.17)];
+        engine.updateTurbines(SOUND_PROFILES[id].jet, 1, power, parts, cockpit, 0);
+        const audio = await ctx.startRendering();
+        return [0, 1].map(channel => {
+          const samples = audio.getChannelData(channel).subarray(36000);
+          return Math.sqrt(samples.reduce((sum, x) => sum + x*x, 0) / samples.length);
+        });
+      }
+      return {
+        outside: await render('ho229'), inside: await render('ho229', {}, true),
+        leftOut: await render('ho229', {engineL: 0}), rightOut: await render('ho229', {engineR: 0}),
+        single: await render('he162'), meteor: await render('meteor'), jumo: await render('me262'),
+        off: await render('ho229', {}, false, 0), piston: await render('bf109')
+      };
+    })()`);
+    for (const key of ['outside','inside','single','meteor','jumo']) {
+      assert.ok(levels[key].every(x => x > 0.005 && x < 0.2), key);
+    }
+    assert.ok(levels.outside[0] > levels.inside[0]);
+    assert.ok(levels.leftOut[1] > levels.leftOut[0] && levels.rightOut[0] > levels.rightOut[1]);
+    assert.deepEqual(levels.off, [0, 0]);
+    assert.deepEqual(levels.piston, [0, 0]);
+    console.log('PASS: offline jet sound, cockpit, stereo engine failure and shutdown', levels);
+
     // Run all specialized combat & edge-case scenarios inside the live browser context
     const report = await evaluate(`(() => {
       const check = (ok, msg) => { if (!ok) throw new Error(msg); };
@@ -168,6 +199,25 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
       const rival = document.getElementById('opt-rival');
       const previousRival = rival.value;
       const prototype = AIRCRAFT_SPECS.ho229;
+      const prevSpec = selectedSpecId, prevPlane = playerPlane;
+      selectedSpecId = 'ho229';
+      for (const solo of ['team', 'nations', 'practice', 'duel', 'ffa']) {
+        mode.value = solo;
+        updateHangarBrief();
+        startArena();
+        check(playerPlane === prevPlane && document.getElementById('pilot-id').open &&
+          document.getElementById('btn-launch').textContent === L().arena.hortenSignIn, 'guest blocked: ' + solo);
+        document.getElementById('pilot-id').close();
+      }
+      mode.value = 'duel';
+      selectedSpecId = prevSpec;
+      updateHangarBrief();
+      const launchAsPilot = () => {
+        const pub = Object.getOwnPropertyDescriptor(pilotID, 'pub');
+        Object.defineProperty(pilotID, 'pub', { value: 'a'.repeat(64), configurable: true });
+        try { startArena(); } finally { Object.defineProperty(pilotID, 'pub', pub); }
+        check(playerPlane.spec.id === selectedSpecId, 'pilot launch: ' + selectedSpecId);
+      };
       const pool = [AIRCRAFT_SPECS.me262, prototype];
       check(aiPool(pool, () => 0).length === 2 && aiPool(pool, () => 0.1).length === 1,
         'rare random prototype');
@@ -262,7 +312,7 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
         const twins = ['p38', 'me410', 'me262', 'mosquito', 'meteor', 'ki45', 'ho229'];
         for (const id of twins) {
           selectedSpecId = id;
-          startArena();
+          launchAsPilot();
           const p = playerPlane;
           check(p.isTwin && p.parts.engineL === 100 && p.parts.engineR === 100, id + ' should be twin-engine');
           if (id === 'ho229') {
@@ -507,7 +557,7 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
         check(allIds.length === 37, 'expected 37 aircraft specs, got ' + allIds.length);
         for (const id of allIds) {
           selectedSpecId = id;
-          startArena();
+          launchAsPilot();
           const p = playerPlane;
           if (p.spec.fixedGear) {
             p.stepGear(1);

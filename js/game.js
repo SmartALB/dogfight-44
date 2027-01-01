@@ -419,9 +419,15 @@ function createPlayerAircraft(spec) {
 
 async function startArena() {
   const mode = document.getElementById('opt-mode').value;
+  if (mode === 'flight' && !canFlyAircraft(selectedSpecId)) return;
+  if (!canFlyAircraft(selectedSpecId, pilotID.pub)) {
+    pilotID.openDialog();
+    return;
+  }
   let invite = mode === 'arena' ? nostrArena.take() : null;
   if (invite instanceof Promise) invite = await invite;
   if (mode === 'arena' && !invite) return;
+  if (invite && !canFlyAircraft(selectedSpecId, invite.proof)) return;
   bookGeneration++;
   bookResult = '';
   finishSortie();
@@ -606,7 +612,8 @@ function syncRespawnPlanePicker(show) {
   select.replaceChildren(...Object.entries(nationalFleets).map(([key, fleet]) => {
     const group = document.createElement('optgroup');
     group.label = nations[key];
-    group.append(...fleet.map(s => new Option(s.name, s.id)));
+    group.append(...fleet.filter(s => canFlyAircraft(s.id, arenaFlight.verifiedPilot))
+      .map(s => new Option(s.name, s.id)));
     return group;
   }));
   select.onchange = () => select.blur();
@@ -620,7 +627,10 @@ function respawnPlayer() {
     if (!flight.respawn(nextSpec)) return openHangar();
     selectedSpecId = playerPlane.spec.id;
     updateScoreUI();
-  } else spawnPlaneInArena(playerPlane);
+  } else {
+    if (!canFlyAircraft(playerPlane.spec.id, pilotID.pub)) return openHangar();
+    spawnPlaneInArena(playerPlane);
+  }
   if (gameMode !== 'flight') resetSoloClock();
   logbook.begin(playerPlane, { ranked: isRankedSortie });
   syncRespawnPlanePicker(false);
@@ -1301,8 +1311,18 @@ function updateHangarBrief() {
     ? ` ${(aiDiffSel ? aiDiffSel.value : aiDifficulty) === 'legend' ? full.duelRankedActive : full.duelRankedHint}`
     : '';
   document.getElementById('mission-brief').textContent = baseBrief + duelNote;
+  const needsLogin = !canFlyAircraft(selectedSpecId, pilotID.pub);
+  if (mode.value !== 'arena') {
+    const lanLocked = mode.value === 'flight' && !canFlyAircraft(selectedSpecId);
+    const launch = document.getElementById('btn-launch');
+    launch.disabled = lanLocked;
+    launch.textContent = needsLogin && !lanLocked ? full.arena.hortenSignIn : full.btnLaunch;
+    if (lanLocked || needsLogin) document.getElementById('mission-brief').textContent =
+      lanLocked ? full.arena.hortenLan : full.arena.hortenLogin;
+  }
   document.getElementById('launch-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
-  document.getElementById('arena-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
+  document.getElementById('arena-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name +
+    (mode.value === 'arena' && needsLogin ? ` · ${full.arena.hortenLogin}` : '');
   const runway = mode.value === 'arena' || (mode.value !== 'flight' && document.getElementById('opt-runway-start').checked);
   const start = runway ? tr.runwayStart : tr.airStart;
   const pilotName = typeof pilotID !== 'undefined' ? (pilotID.label || pilotID.nickname) : '';
@@ -2058,6 +2078,7 @@ document.getElementById('mode-tab-multi').addEventListener('click', () => {
   syncModeOptionVisibility();
 });
 document.getElementById('opt-runway-start').addEventListener('change', updateHangarBrief);
+window.addEventListener('pilot-change', updateHangarBrief);
 applyLanguage(currentLang);
 syncModeOptionVisibility();
 
