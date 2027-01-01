@@ -101,13 +101,16 @@ function launchRound(owner, pos, vel, isCannon, gravMult, dmg, muzzleSpeed, shot
   mesh.position.copy(pos);
   mesh.lookAt(pos.x + vel.x, pos.y + vel.y, pos.z + vel.z);
   scene.add(mesh);
-  // The Dora's cowl flashes drift through the sight as the plane advances.
-  // Keep the 17.5 m tracer out of the cockpit until its tail clears the nose.
-  const cockpitMG = owner === playerPlane && s?.id === 'fw190d9' && !isCannon &&
-    inputOpts.cameraMode === 'cockpit';
-  if (cockpitMG) mesh.visible = false;
-  else spawnParticle(pos, 'muzzle');
-  projectiles.push({ mesh, pos, vel, owner, side: owner.side, isCannon, gravMult, dmg,
+  let tracerGrowth = 0;
+  if (owner === playerPlane && s?.id === 'fw190d9' && !isCannon && inputOpts.cameraMode === 'cockpit') {
+    // Match the A-8 flash height and reach without moving the Dora's rounds (#169).
+    const offset = _v1.set(0, -s.mgMuzzle.y, -3.6 - s.mgMuzzle.z).applyQuaternion(owner.quat);
+    spawnParticle(offset.add(pos), 'muzzle');
+    // Show a short streak immediately, then extend it as the shot clears the nose.
+    mesh.scale.z = 0.1;
+    tracerGrowth = refSpeed / (tracerGlowGeoMG.parameters.depth / 2);
+  } else spawnParticle(pos, 'muzzle');
+  projectiles.push({ mesh, pos, vel, owner, side: owner.side, isCannon, gravMult, dmg, tracerGrowth,
     drag: bal.drag, initSpeed: Math.max(120, vel.length()), minDmgScale: bal.minDmgScale,
     life: bal.life, maxLife: bal.life, smokeCd: isCannon ? 0.035 : 0.09 });
 }
@@ -318,7 +321,10 @@ function updateProjectiles(dt) {
     p.vel.y -= 9.81 * (p.gravMult || 1.0) * dt; // realistic weapon-specific ballistic drop!
     p.pos.addScaledVector(p.vel, dt);
     p.mesh.position.copy(p.pos);
-    if (!p.mesh.visible && p.maxLife - p.life >= 0.02) p.mesh.visible = true;
+    if (p.tracerGrowth) {
+      p.mesh.scale.z = Math.min(1, p.mesh.scale.z + dt * p.tracerGrowth);
+      if (p.mesh.scale.z === 1) p.tracerGrowth = 0;
+    }
     // Align tracer streak along its curving ballistic trajectory
     p.mesh.lookAt(p.pos.x + p.vel.x, p.pos.y + p.vel.y, p.pos.z + p.vel.z);
 

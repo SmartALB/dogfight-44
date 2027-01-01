@@ -1507,17 +1507,24 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
             updateCameraVisibility();
             if (p.cockpit.group.visible !== (mode === 'cockpit') || p.canopyMesh.visible === (mode === 'cockpit'))
               throw Error('Dora camera: ' + mode);
-            const flashes = particles.filter(f => f.mesh.material === partMats.muzzle).length;
+            const before = particles.length;
             fireProjectile(p, false, 2);
             const shots = projectiles.slice(-2);
-            const external = mode === 'chase';
-            if (shots.length !== 2 || shots.some(b => b.mesh.visible !== external) ||
-                particles.filter(f => f.mesh.material === partMats.muzzle).length !== flashes + (external ? 2 : 0))
-              throw Error('Dora MG effects: ' + mode);
-            updateProjectiles(1/120);
-            if (shots.some(b => b.mesh.visible !== external)) throw Error('Dora near tracer');
-            updateProjectiles(2/120);
-            if (shots.some(b => !b.mesh.visible)) throw Error('Dora missing tracer');
+            const flashes = particles.slice(before);
+            const cockpit = mode === 'cockpit';
+            const local = pos => pos.clone().sub(p.pos).applyQuaternion(p.quat.clone().invert());
+            if (shots.length !== 2 || flashes.length !== 2) throw Error('Dora MG pair');
+            shots.forEach((b, i) => {
+              const muzzle = new THREE.Vector3(p.spec.mgOffsets[i], 0.71, -3.2);
+              const flash = cockpit ? new THREE.Vector3(muzzle.x, 0, -3.6) : muzzle;
+              if (local(b.pos).distanceTo(muzzle) > 1e-6 || !b.mesh.visible ||
+                  !(b.mesh.scale.z > 0) || (b.mesh.scale.z < 1) !== cockpit ||
+                  flashes[i].mesh.material !== partMats.muzzle ||
+                  local(flashes[i].mesh.position).distanceTo(flash) > 1e-6)
+                throw Error('Dora MG effects: ' + mode);
+            });
+            updateProjectiles(1/60);
+            if (shots.some(b => b.mesh.scale.z !== 1)) throw Error('Dora short tracer');
             for (const shot of shots) scene.remove(shot.mesh);
             projectiles.splice(-2);
           }
