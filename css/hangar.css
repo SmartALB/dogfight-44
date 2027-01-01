@@ -17,6 +17,8 @@
 .hangar-eyebrow { color: var(--hangar-accent); font: 10px/1.5 monospace; letter-spacing: 2px; }
 .menu-title { font-size: clamp(32px, 4vw, 52px); line-height: 1.15; letter-spacing: -1px; }
 .menu-title span { color: var(--hangar-accent); }
+.hangar-motto { margin: 4px 0; color: var(--hangar-ink); font: 14px/1.4 system-ui, sans-serif; text-wrap: balance; }
+.hangar-motto strong { margin-right: 5px; color: var(--hangar-accent); font-style: italic; letter-spacing: 1px; }
 #heritage-link, #privacy-link { color: var(--hangar-accent); font: 13px/1.6 system-ui, sans-serif; text-underline-offset: 3px; }
 .hangar-intro { max-width: min(52ch, 100%); color: var(--hangar-muted); font: 13px/1.4 system-ui, sans-serif; }
 .fleet-stepper, .comparison-bar, .stat-line { display: flex; align-items: center; gap: 10px; }

@@ -7,6 +7,7 @@ const I18N = {
   de: {
     hangar: {
       eyebrow: 'FLUGBETRIEB / 1944',
+      motto: 'Fliege als Gast. Werde mit Nostr zur Legende.',
       heritage: 'Erinnerst du dich an Air Attack?',
       guideTitle: 'Neu bei Nostr? So geht’s',
       guideGuest: 'Du willst nur fliegen? Als Gast kannst du auch online spielen und dein Flugbuch lokal speichern.',
@@ -681,6 +682,7 @@ const I18N = {
   en: {
     hangar: {
       eyebrow: 'FLIGHT OPERATIONS / 1944',
+      motto: 'Fly as a guest. Become a legend with Nostr.',
       heritage: 'Remember Air Attack?',
       guideTitle: 'New to Nostr? Start here',
       guideGuest: 'Just want to fly? Guests can play online and save a logbook locally.',
