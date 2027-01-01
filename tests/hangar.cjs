@@ -880,6 +880,15 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
       const cards = () => [...document.querySelectorAll('.plane-card:disabled')];
       if (cards().map(c => c.value).sort().join() !== locked.join()) throw Error('Guest aircraft list');
       const initial = selectedSpecId;
+      const panel = document.getElementById('markings-panel');
+      const summary = panel.querySelector('summary');
+      const emblem = document.getElementById('marking-emblem');
+      summary.click();
+      if (panel.open || !document.getElementById('pilot-id').open || !emblem.matches(':disabled'))
+        throw Error('Guest markings must prompt for Nostr');
+      document.getElementById('pilot-id').close();
+      savePlayerMarkings({ emblem: 'shamrock' });
+      if (playerMarkings(initial).emblem !== 'none') throw Error('Guest markings applied');
       for (const card of cards()) {
         card.click();
         if (selectedSpecId !== initial || !card.querySelector('.plane-lock') || !card.title)
@@ -889,11 +898,18 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
       Object.defineProperty(pilotID, 'pub', { value: 'a'.repeat(64), configurable: true });
       pilotID.render();
       if (cards().length) throw Error('Signed-in locks');
+      summary.click();
+      if (!panel.open || emblem.matches(':disabled')) throw Error('Markings editor locked after login');
+      emblem.value = 'shamrock';
+      emblem.dispatchEvent(new Event('change'));
+      if (playerMarkings(initial).emblem !== 'shamrock') throw Error('Local pilot emblem not saved');
       document.querySelector('.plane-card[value="spitfire"]').click();
       if (selectedSpecId !== 'spitfire') throw Error('Signed-in selection');
       Object.defineProperty(pilotID, 'pub', pub);
       pilotID.render();
       if (!canFlyAircraft(selectedSpecId) || cards().length !== locked.length) throw Error('Logout fallback');
+      if (panel.open || !emblem.matches(':disabled') || playerMarkings(initial).emblem !== 'none')
+        throw Error('Markings not locked on logout');
       document.querySelector('.plane-card[value="' + initial + '"]').click();
     })()`);
     // Trace from below in aircraft coordinates, including when the plane is banked.

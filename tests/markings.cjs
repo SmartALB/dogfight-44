@@ -101,6 +101,11 @@ const autoBf = loadAircraftMarkings('bf109');
 assert.ok(autoBf.noseArt !== 'none' || autoBf.emblem !== 'none');
 saveAircraftMarkings('spitfire', null);
 eq(loadAircraftMarkings('spitfire'), def);
+saveAircraftMarkings('spitfire', valid, 'pilot1');
+saveAircraftMarkings('spitfire', null, 'pilot2');
+eq(loadAircraftMarkings('spitfire', 'pilot1'), valid);
+eq(loadAircraftMarkings('spitfire', 'pilot2'), def);
+eq(loadAircraftMarkings('spitfire'), def);
 
 // 5. Every marking ID has both DE and EN labels in I18N
 for (const lang of ['de', 'en']) {

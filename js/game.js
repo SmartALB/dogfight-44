@@ -1051,6 +1051,12 @@ const markingCodeEl = document.getElementById('marking-code');
 const markingNameEl = document.getElementById('marking-name');
 const markingResetEl = document.getElementById('marking-reset');
 const markingActiveTagEl = document.getElementById('markings-active-tag');
+const markingsPanel = document.getElementById('markings-panel');
+markingsPanel.querySelector('summary').addEventListener('click', event => {
+  if (pilotID.pub) return;
+  event.preventDefault();
+  pilotID.openDialog();
+});
 
 function populateMarkingsOptions() {
   const h = L().hangar;
@@ -1179,26 +1185,29 @@ function renderLiveries(spec, labels) {
     source.href = LIVERY_SOURCES[key];
     source.target = '_blank';
     source.rel = 'noopener noreferrer';
-    note.append(source, ` · ${labels.notes[key]} ${labels.custom}`);
+    note.append(source, ` · ${labels.notes[key]}`, pilotID.pub ? ` ${labels.custom}` : '');
     bar.append(note);
   }
 }
 
 function playerMarkings(specId) {
-  const saved = logbook.paintFor(specId);
-  const m = saved ? normalizeAircraftMarkings(saved) : loadAircraftMarkings(specId);
   const livery = playerLivery(specId);
+  if (!pilotID.pub) return normalizeAircraftMarkings({ liveryId: livery });
+  const saved = logbook.paintFor(specId);
+  const m = saved ? normalizeAircraftMarkings(saved) : loadAircraftMarkings(specId, pilotID.pub);
   if (livery !== 'standard') m.liveryId = livery;
   else delete m.liveryId;
   if (pilotID.bookOwner) m.kills = pilotMarkChoices.get(specId) ?? 'auto';
   return m;
 }
 function playerPreset(specId) {
-  if (!logbook.owner) return loadOperationPreset();
+  if (!pilotID.pub) return 'custom';
+  if (!logbook.owner) return loadOperationPreset(pilotID.pub);
   const preset = logbook.paintFor(specId)?.preset;
   return OPERATION_PRESET_IDS.includes(preset) ? preset : 'custom';
 }
 function savePlayerMarkings(markings, preset = 'custom', liveryId = playerLivery(selectedSpecId)) {
+  if (!pilotID.pub) return;
   if (logbook.owner) {
     try {
       logbook.setPaint(selectedSpecId, normalizeAircraftMarkings({ ...markings, liveryId }), preset);
@@ -1208,14 +1217,15 @@ function savePlayerMarkings(markings, preset = 'custom', liveryId = playerLivery
     refreshCareer();
     return;
   }
-  if (pilotID.bookOwner) {
-    markings = { ...markings, kills: loadAircraftMarkings(selectedSpecId).kills };
-  }
-  saveAircraftMarkings(selectedSpecId, markings);
+  saveAircraftMarkings(selectedSpecId, markings, pilotID.pub);
 }
 
 function syncMarkingsControls(specId) {
   if (!markingNoseEl || typeof loadAircraftMarkings !== 'function') return normalizeAircraftMarkings(null);
+  const locked = !pilotID.pub;
+  markingsPanel.classList.toggle('locked', locked);
+  document.getElementById('markings-fields').disabled = locked;
+  if (locked) markingsPanel.open = false;
   const m = playerMarkings(specId);
   const preset = playerPreset(specId);
   if (markingPresetEl) markingPresetEl.value = preset;
@@ -1223,7 +1233,7 @@ function syncMarkingsControls(specId) {
   markingEmblemEl.value = m.emblem;
   markingKillsEl.value = m.kills;
   if (markingCodeEl && markingCodeEl.value !== m.code) markingCodeEl.value = m.code;
-  if (markingNameEl && document.activeElement !== markingNameEl && markingNameEl.value !== m.name) {
+  if (markingNameEl && (locked || document.activeElement !== markingNameEl) && markingNameEl.value !== m.name) {
     markingNameEl.value = m.name;
   }
   if (markingActiveTagEl) {
@@ -1235,13 +1245,13 @@ function syncMarkingsControls(specId) {
     if (m.kills !== 'none') parts.push(h.victoryMarks?.[m.kills] || m.kills);
     if (m.code) parts.push(m.code);
     if (m.name) parts.push(`„${m.name}“`);
-    markingActiveTagEl.textContent = parts.join(' · ');
+    markingActiveTagEl.textContent = locked ? `🔒 ${L().arena.aircraftSignIn}` : parts.join(' · ');
   }
   return m;
 }
 
 function onMarkingsChange(event) {
-  if (!markingNoseEl || typeof saveAircraftMarkings !== 'function') return;
+  if (!pilotID.pub || !markingNoseEl || typeof saveAircraftMarkings !== 'function') return;
   if (pilotID.bookOwner && event?.target === markingKillsEl) {
     pilotMarkChoices.set(selectedSpecId, markingKillsEl.value);
     updateAircraftPreview();
@@ -1262,7 +1272,8 @@ function onMarkingsChange(event) {
 
 if (markingPresetEl) {
   markingPresetEl.addEventListener('change', () => {
-    const preset = logbook.owner ? markingPresetEl.value : saveOperationPreset(markingPresetEl.value);
+    if (!pilotID.pub) return;
+    const preset = logbook.owner ? markingPresetEl.value : saveOperationPreset(markingPresetEl.value, pilotID.pub);
     const presetMarkings = getOperationPresetMarkings(preset, selectedSpecId);
     if (presetMarkings) {
       savePlayerMarkings(presetMarkings, preset);
@@ -1273,6 +1284,7 @@ if (markingPresetEl) {
 }
 if (markingRandomEl) {
   markingRandomEl.addEventListener('click', () => {
+    if (!pilotID.pub) return;
     const preset = playerPreset(selectedSpecId);
     const next = randomNationalMarkings(selectedSpecId, Math.random, true, preset);
     next.kills = markingKillsEl.value;
@@ -1288,7 +1300,8 @@ if (markingCodeEl) markingCodeEl.addEventListener('input', onMarkingsChange);
 if (markingNameEl) markingNameEl.addEventListener('input', onMarkingsChange);
 if (markingResetEl) {
   markingResetEl.addEventListener('click', () => {
-    if (!logbook.owner) saveOperationPreset('custom');
+    if (!pilotID.pub) return;
+    if (!logbook.owner) saveOperationPreset('custom', pilotID.pub);
     pilotMarkChoices.delete(selectedSpecId);
     savePlayerMarkings(null);
     if (markingNameEl) markingNameEl.value = '';
