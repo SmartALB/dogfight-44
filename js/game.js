@@ -726,6 +726,7 @@ function updateMouseJoyVisibility() {
 
   if (lbl) lbl.textContent = L().ctrlShort[mode] || mode;
   ring.style.display = (gameActive && mode === 'mousejoy') ? 'block' : 'none';
+  ring.classList.toggle('stick-visible', gameActive && mode === 'mousejoy');
   dot.style.display  = (gameActive && (mode === 'mousejoy' || mode === 'mouseaim')) ? 'block' : 'none';
   if (touchEl) touchEl.style.display = (gameActive && isTouch) ? 'block' : 'none';
   if (hintEl) {
@@ -1610,10 +1611,70 @@ function updateAircraftPreview() {
   updateHangarBrief();
 }
 
+function renderStickOptions() {
+  const panel = document.getElementById('stick-options');
+  const de = currentLang === 'de';
+  const fields = [
+    ['x', 'Empfindlichkeit X', 'Sensitivity X', 20, 180],
+    ['y', 'Empfindlichkeit Y', 'Sensitivity Y', 20, 180],
+    ['dead', 'Totzone', 'Dead zone', 0, 20],
+    ['exponent', 'Progression', 'Response curve', 1, 2.5, 0.1, ''],
+    ['smooth', 'Glättung', 'Smoothing', 0, 80, 5, ' ms'],
+    ['spring', 'Adaptive Rückstellung (Mausfang)', 'Adaptive spring (pointer lock)'],
+    ['assist', 'Automatisches Seitenruder', 'Rudder assist'],
+    ['rudder', 'Seitenruder', 'Rudder', 0, 100],
+    ['combat', 'Nahkampf bei Feuer', 'Combat mode on fire'],
+    ['indicator', 'Nahkampf anzeigen', 'Combat indicator'],
+    ['combatX', 'Nahkampf X', 'Combat X', 20, 150],
+    ['combatY', 'Nahkampf Y', 'Combat Y', 20, 150],
+    ['combatRudder', 'Nahkampf-Seitenruder', 'Combat rudder', 0, 100],
+    ['duration', 'Rückkehr nach', 'Return after', 1, 10, 1, ' s']
+  ];
+  const save = () => {
+    try { localStorage.setItem('dogfight44_stick', JSON.stringify(stickSettings)); } catch (_) {}
+  };
+  const title = document.createElement('summary');
+  title.textContent = de ? 'Maus-Joystick · R zum Zentrieren' : 'Mouse joystick · R to center';
+  panel.replaceChildren(title);
+  for (const [key, german, english, min, max, step = 1, unit = '%'] of fields) {
+    const row = document.createElement('label');
+    row.textContent = de ? german : english;
+    const input = document.createElement('input');
+    input.id = `stick-${key}`;
+    const output = document.createElement('span');
+    const toggle = min === undefined;
+    if (toggle) {
+      input.type = 'checkbox';
+      input.checked = stickSettings[key];
+    } else {
+      Object.assign(input, { type: 'range', min, max, step, value: stickSettings[key] });
+      stickSettings[key] = input.valueAsNumber;
+      output.textContent = input.value + unit;
+    }
+    input.addEventListener('input', () => {
+      stickSettings[key] = toggle ? input.checked : input.valueAsNumber;
+      if (!toggle) output.textContent = input.value + unit;
+      save();
+    });
+    row.append(input, output);
+    panel.append(row);
+  }
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.textContent = de ? 'Standardwerte' : 'Restore defaults';
+  reset.onclick = () => {
+    Object.assign(stickSettings, stickDefaults);
+    save();
+    renderStickOptions();
+  };
+  panel.append(reset);
+}
+
 function applyLanguage(lang) {
   currentLang = (lang === 'de' || lang === 'en') ? lang : 'en';
   try { localStorage.setItem('dogfight44_lang', currentLang); } catch (_) {}
   document.documentElement.lang = currentLang;
+  renderStickOptions();
   const tr = L();
   for (const element of document.querySelectorAll('[data-hangar-text]')) {
     element.textContent = tr.hangar[element.dataset.hangarText];
@@ -1880,10 +1941,17 @@ document.getElementById('pilot-bench').addEventListener('click', async event => 
 document.getElementById('opt-control').value = inputOpts.controlMode;
 {
   const control = document.getElementById('opt-control');
+  try {
+    const saved = JSON.parse(localStorage.getItem('dogfight44_stick'));
+    for (const [key, value] of Object.entries(stickDefaults)) {
+      if (typeof saved?.[key] === typeof value) stickSettings[key] = saved[key];
+    }
+  } catch (_) {}
   const captureOptions = ['opt-pointer-lock', 'pause-pointer-lock'].map(id => document.getElementById(id));
   const captureKey = 'dogfight44_pointer_lock';
   try { inputOpts.pointerLock = localStorage.getItem(captureKey) !== '0'; } catch (_) {}
   const syncCapture = () => {
+    document.getElementById('stick-options').hidden = control.value !== 'mousejoy';
     for (const option of captureOptions) {
       option.checked = inputOpts.pointerLock;
       option.parentElement.style.display = canvas.requestPointerLock && mouseMode(control.value) ? 'flex' : 'none';

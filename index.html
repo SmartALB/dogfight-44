@@ -113,7 +113,7 @@
   </div>
 
   <div id="mousejoy-hud">
-    <div id="mj-ring"></div>
+    <div id="mj-ring"><i id="mj-arm"></i><span id="mj-combat"></span></div>
     <div id="mj-dot"></div>
     <svg id="hit-marker" viewBox="0 0 26 26">
       <line x1="3" y1="3" x2="9" y2="9" stroke="#ffdd55" stroke-width="2.2"/>
@@ -646,6 +646,7 @@
           <input type="checkbox" id="opt-pointer-lock" autocomplete="off">
           <span id="lbl-opt-pointer-lock"></span>
         </label>
+        <details class="field-wide" id="stick-options" hidden></details>
         <label class="opt-label field-wide" style="display:none">
           <input type="checkbox" id="opt-floating" checked autocomplete="off">
           <span id="lbl-opt-floating">Joystick unter dem Daumen zentrieren</span>

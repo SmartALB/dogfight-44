@@ -26,6 +26,53 @@ const inputOpts = {
 const CTRL_LABELS = { keyboard: 'Tastatur', mousejoy: 'Maus-Stick', mouseaim: 'Mouse-Aim', touch: 'Touch', gyro: 'Gyro', gamepad: 'Gamepad' };
 let mjX = 0, mjY = 0;           // -1..1 virtual stick deflection
 const MOUSE_STICK_RADIUS = 150;
+const stickDefaults = Object.freeze({
+  x: 100, y: 100, dead: 5, exponent: 1.4, smooth: 20, spring: true,
+  assist: true, rudder: 25, combat: true, indicator: true,
+  combatX: 65, combatY: 50, combatRudder: 40, duration: 3
+});
+const stickSettings = { ...stickDefaults };
+let stickIdle = 0, combatLeft = 0, combatBlend = 0, stickRoll = 0, stickPitch = 0;
+
+function centerStick() {
+  mjX = mjY = stickRoll = stickPitch = stickIdle = 0;
+  mousePxX = window.innerWidth / 2;
+  mousePxY = window.innerHeight / 2;
+}
+
+function updateStick(dt) {
+  const s = stickSettings;
+  const firing = mouseDownL || mouseDownR || keys.Space || keys.KeyX || keys.KeyB;
+  combatLeft = !s.combat ? 0 : firing ? s.duration : Math.max(0, combatLeft - dt);
+  const active = combatLeft > 0;
+  // Switch immediately, crossfade the response rather than moving the cursor.
+  combatBlend += ((active ? 1 : 0) - combatBlend) * (1 - Math.exp(-dt / (active ? 0.06 : 0.18)));
+  const mix = (normal, combat) => normal + combatBlend * (combat - normal);
+  // Absolute cursor mode must stay aligned with the actual mouse position.
+  if (s.spring && document.pointerLockElement === canvas && !keys.AltLeft && !keys.AltRight) {
+    stickIdle += dt;
+    if (stickIdle > 0.2) {
+      const rate = mix(3 - 2.5 * Math.max(Math.abs(mjX), Math.abs(mjY)), 0.35);
+      const decay = Math.exp(-rate * Math.min(dt, stickIdle - 0.2));
+      mjX *= decay;
+      mjY *= decay;
+      mousePxX = window.innerWidth / 2 + mjX * MOUSE_STICK_RADIUS;
+      mousePxY = window.innerHeight / 2 + mjY * MOUSE_STICK_RADIUS;
+    }
+  }
+  const dead = mix(s.dead, 2) / 100;
+  const exponent = mix(s.exponent, 1.7);
+  const axis = (value, gain) => {
+    const v = Math.max(0, (Math.abs(value) - dead) / (1 - dead));
+    // Vary center sensitivity while retaining full authority at both stops.
+    return Math.sign(value) * Math.pow(v * gain / (1 + (gain - 1) * v), exponent);
+  };
+  const tau = mix(s.smooth, 35);
+  const alpha = tau > 0 ? 1 - Math.exp(-dt * 1000 / tau) : 1;
+  stickRoll += (axis(mjX, mix(s.x, s.combatX) / 100) - stickRoll) * alpha;
+  stickPitch += (axis(mjY, mix(s.y, s.combatY) / 100) - stickPitch) * alpha;
+  return mix(s.rudder, s.combatRudder) / 100;
+}
 let mouseNdcX = 0, mouseNdcY = 0; // -1..1 screen NDC for Mouse-Aim
 let mousePxX = window.innerWidth * 0.5, mousePxY = window.innerHeight * 0.5;
 let mouseDownL = false, mouseDownR = false;
@@ -271,12 +318,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && gameActive && !paused && isTouchControlMode()) togglePause();
 });
 function resetMouseInputs() {
-  mjX = 0;
-  mjY = 0;
+  centerStick();
+  combatLeft = combatBlend = 0;
   mouseNdcX = 0;
   mouseNdcY = 0;
-  mousePxX = window.innerWidth * 0.5;
-  mousePxY = window.innerHeight * 0.5;
   mouseDownL = false;
   mouseDownR = false;
 }
@@ -390,6 +435,7 @@ window.addEventListener('keydown', (e) => {
     if (inputOpts.controlMode === 'gyro') requestGyroPermission();
     updateMouseJoyVisibility();
   }
+  if (e.code === 'KeyR' && inputOpts.controlMode === 'mousejoy') centerStick();
   if (e.code === 'KeyT') {
     lockClosestTargetToCrosshair();
   }
@@ -446,6 +492,8 @@ canvas.addEventListener('mousemove', (e) => {
   mouseNdcX = mousePxX / cx - 1;
   mouseNdcY = 1 - mousePxY / cy;
   if (inputOpts.controlMode !== 'mousejoy') return;
+  stickIdle = 0;
+  if (keys.KeyR) return centerStick();
   mjX = Math.max(-1, Math.min(1, (mousePxX - cx) / radius));
   mjY = Math.max(-1, Math.min(1, (mousePxY - cy) / radius));
 });
@@ -545,11 +593,14 @@ function readPlayerControls(p, dt) {
   let outYaw   = smoothYaw;
 
   if (inputOpts.controlMode === 'mousejoy') {
-    const dead = 0.06;
-    const mx = Math.abs(mjX) < dead ? 0 : (mjX - Math.sign(mjX) * dead) / (1 - dead);
-    const my = Math.abs(mjY) < dead ? 0 : (mjY - Math.sign(mjY) * dead) / (1 - dead);
-    if (targetRoll === 0)  outRoll  = curve(mx);
-    if (targetPitch === 0) outPitch = curve(inputOpts.invertPitch ? my : -my);
+    const rudder = updateStick(dt);
+    if (targetRoll === 0) outRoll = stickRoll;
+    if (targetPitch === 0) outPitch = inputOpts.invertPitch ? stickPitch : -stickPitch;
+    if (stickSettings.assist && !keys.KeyQ && !keys.KeyE && !targetRoll) {
+      // Vertical component of the local right vector grows with bank.
+      _right.set(1, 0, 0).applyQuaternion(p.quat);
+      outYaw -= stickRoll * rudder * (1 - Math.min(1, Math.abs(_right.y))) * (1 - Math.abs(smoothYaw));
+    }
   } else if (inputOpts.controlMode === 'mouseaim') {
     // Unproject cursor into aircraft local frame (-Z forward, +Y up, +X right).
     // In cockpit mode or during chase freelook, project directly against the forward aircraft axis so freelook never yanks the plane.

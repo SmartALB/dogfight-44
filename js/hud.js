@@ -654,7 +654,19 @@ function updateHUD(dt) {
   const dot = document.getElementById('mj-dot');
   if (inputOpts.controlMode === 'mousejoy') {
     dot.style.left = '50%'; dot.style.top = '50%';
-    dot.style.transform = `translate(${mjX * 80}px, ${mjY * 80}px)`;
+    const ring = document.getElementById('mj-ring');
+    const combat = stickSettings.indicator && combatLeft > 0;
+    ring.classList.toggle('combat', combat);
+    const label = document.getElementById('mj-combat');
+    const bars = Math.ceil(3 * combatLeft / stickSettings.duration);
+    const text = combat ? `COMBAT ${'▰'.repeat(bars)}` : '';
+    if (label.textContent !== text) label.textContent = text;
+    // Map the square input range into the ring, without clipping diagonal controls.
+    const length = 80 * Math.max(Math.abs(mjX), Math.abs(mjY));
+    const angle = Math.atan2(mjY, mjX);
+    const arm = document.getElementById('mj-arm');
+    arm.style.transform = `rotate(${angle}rad) scaleX(${length / 80})`;
+    dot.style.transform = `translate(${length * Math.cos(angle)}px, ${length * Math.sin(angle)}px)`;
   } else if (inputOpts.controlMode === 'mouseaim') {
     dot.style.left = mousePxX + 'px';
     dot.style.top  = mousePxY + 'px';
