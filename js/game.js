@@ -5,7 +5,7 @@
    ============================================================================ */
 let planes = [];
 let playerPlane = null;
-let selectedSpecId = 'spitfire';
+let selectedSpecId = 'p51';
 let pilotPersonality = 'adaptive';
 let showPilotDebug = false;
 let showAirTraffic = true;
@@ -984,7 +984,6 @@ function buildNationFilters() {
     button.setAttribute('aria-pressed', nationFilter === key);
     button.addEventListener('click', () => {
       nationFilter = nationFilter === key ? null : key;
-      if (nationFilter && getAircraftNation(selectedSpecId) !== key) selectedSpecId = fleet[0].id;
       buildMenuCards();
       filters.querySelector(`button[value="${key}"]`).focus({ preventScroll: true });
     });
@@ -992,17 +991,30 @@ function buildNationFilters() {
   }
 }
 
+let cardsSignedIn = false;
+function refreshAircraftAccess() {
+  if (cardsSignedIn !== !!pilotID.pub) buildMenuCards();
+}
+
 function buildMenuCards() {
   const grid = document.getElementById('plane-grid');
   const tr = L();
+  cardsSignedIn = !!pilotID.pub;
+  const visible = Object.values(nationalFleets).flat().filter(s =>
+    (factionFilter === 'all' || s.side === factionFilter) &&
+    (!nationFilter || getAircraftNation(s.id) === nationFilter));
+  if (!visible.some(s => s.id === selectedSpecId && canFlyAircraft(s.id, pilotID.pub))) {
+    selectedSpecId = visible.find(s => canFlyAircraft(s.id, pilotID.pub)).id;
+  }
   grid.innerHTML = '';
   buildNationFilters();
-  for (const s of Object.values(nationalFleets).flat()) {
+  for (const s of visible) {
     const id = s.id;
-    if (factionFilter !== 'all' && s.side !== factionFilter) continue;
-    if (nationFilter && getAircraftNation(id) !== nationFilter) continue;
     const card = document.createElement('button');
     card.type = 'button';
+    card.value = id;
+    card.disabled = !canFlyAircraft(id, pilotID.pub);
+    if (card.disabled) card.title = tr.arena.aircraftLogin;
     card.setAttribute('aria-pressed', id === selectedSpecId);
     card.className = 'plane-card' + (id === selectedSpecId ? ' selected' : '');
     const sideTxt = tr.nations[getAircraftNation(id)];
@@ -1010,6 +1022,7 @@ function buildMenuCards() {
     const thumbHtml = thumbSrc ? `<img src="${thumbSrc}" alt="" draggable="false">` : '';
     card.innerHTML = `
       ${thumbHtml}
+      ${card.disabled ? '<span class="plane-lock">🔒 Nostr</span>' : ''}
       <span class="plane-name">${s.name}</span>
       <span class="plane-side ${s.side}">${sideTxt}</span>
     `;
@@ -1285,7 +1298,7 @@ if (markingResetEl) {
 for (const [id, step] of [['plane-prev', -1], ['plane-next', 1]]) {
   document.getElementById(id).addEventListener('click', () => {
     const grid = document.getElementById('plane-grid');
-    const cards = [...grid.children];
+    const cards = [...grid.children].filter(card => !card.disabled);
     const index = cards.findIndex(card => card.classList.contains('selected'));
     if (index < 0) return;
     const card = cards[(index + step + cards.length) % cards.length];
@@ -1316,13 +1329,13 @@ function updateHangarBrief() {
     const lanLocked = mode.value === 'flight' && !canFlyAircraft(selectedSpecId);
     const launch = document.getElementById('btn-launch');
     launch.disabled = lanLocked;
-    launch.textContent = needsLogin && !lanLocked ? full.arena.hortenSignIn : full.btnLaunch;
+    launch.textContent = needsLogin && !lanLocked ? full.arena.aircraftSignIn : full.btnLaunch;
     if (lanLocked || needsLogin) document.getElementById('mission-brief').textContent =
-      lanLocked ? full.arena.hortenLan : full.arena.hortenLogin;
+      lanLocked ? full.arena.aircraftLan : full.arena.aircraftLogin;
   }
   document.getElementById('launch-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name;
   document.getElementById('arena-aircraft').textContent = AIRCRAFT_SPECS[selectedSpecId].name +
-    (mode.value === 'arena' && needsLogin ? ` · ${full.arena.hortenLogin}` : '');
+    (mode.value === 'arena' && needsLogin ? ` · ${full.arena.aircraftLogin}` : '');
   const runway = mode.value === 'arena' || (mode.value !== 'flight' && document.getElementById('opt-runway-start').checked);
   const start = runway ? tr.runwayStart : tr.airStart;
   const pilotName = typeof pilotID !== 'undefined' ? (pilotID.label || pilotID.nickname) : '';
@@ -1834,9 +1847,6 @@ for (const f of ['all', 'allied', 'axis']) {
   document.getElementById('ftab-' + f).addEventListener('click', () => {
     factionFilter = f;
     nationFilter = null;
-    if (f !== 'all' && AIRCRAFT_SPECS[selectedSpecId].side !== f) {
-      selectedSpecId = Object.keys(AIRCRAFT_SPECS).find(id => AIRCRAFT_SPECS[id].side === f);
-    }
     for (const k of ['all', 'allied', 'axis']) {
       document.getElementById('ftab-' + k).classList.toggle('active', k === f);
       document.getElementById('ftab-' + k).setAttribute('aria-pressed', k === f);

@@ -165,6 +165,7 @@ const pilotID = (() => {
     } else {
       box.textContent = state && state !== 'pilotGuest' ? (tr[state] || '') : '';
     }
+    if (typeof refreshAircraftAccess === 'function') refreshAircraftAccess();
     if (typeof updateHangarBrief === 'function') updateHangarBrief();
   }
   uriField.onclick = () => uriField.select();

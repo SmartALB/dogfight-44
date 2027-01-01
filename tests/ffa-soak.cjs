@@ -252,6 +252,7 @@ const commit = process.env.GITHUB_SHA || spawnSync('git', ['rev-parse', 'HEAD'],
       document.getElementById('opt-control').value = 'keyboard';
       document.getElementById('opt-control').dispatchEvent(new Event('change'));
       if (typeof llmPilot !== 'undefined') llmPilot.enabled = false;
+      Object.defineProperty(pilotID, 'pub', { value: 'a'.repeat(64), configurable: true });
       selectedSpecId = roster[0];
       document.getElementById('btn-launch').click();
       checkFormation();

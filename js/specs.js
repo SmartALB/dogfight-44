@@ -1251,7 +1251,9 @@ const CALLSIGNS_AXIS = [
 // Applies to human pilots only. Solo uses the signed-in account; arena
 // callers supply the verified session identity, never just a relay key.
 function canFlyAircraft(id, identity = null) {
-  return typeof id === 'string' && (id !== 'ho229' || !!identity);
+  if (typeof id !== 'string' || !Object.hasOwn(AIRCRAFT_SPECS, id)) return false;
+  const spec = AIRCRAFT_SPECS[id];
+  return !!identity || !(spec.jet || spec.rearGun || id === 'spitfire');
 }
 
 function shortAircraftType(name) {
