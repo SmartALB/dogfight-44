@@ -101,7 +101,12 @@ function launchRound(owner, pos, vel, isCannon, gravMult, dmg, muzzleSpeed, shot
   mesh.position.copy(pos);
   mesh.lookAt(pos.x + vel.x, pos.y + vel.y, pos.z + vel.z);
   scene.add(mesh);
-  spawnParticle(pos, 'muzzle');
+  // The Dora's cowl flashes drift through the sight as the plane advances.
+  // Keep the 17.5 m tracer out of the cockpit until its tail clears the nose.
+  const cockpitMG = owner === playerPlane && s?.id === 'fw190d9' && !isCannon &&
+    inputOpts.cameraMode === 'cockpit';
+  if (cockpitMG) mesh.visible = false;
+  else spawnParticle(pos, 'muzzle');
   projectiles.push({ mesh, pos, vel, owner, side: owner.side, isCannon, gravMult, dmg,
     drag: bal.drag, initSpeed: Math.max(120, vel.length()), minDmgScale: bal.minDmgScale,
     life: bal.life, maxLife: bal.life, smokeCd: isCannon ? 0.035 : 0.09 });
@@ -313,6 +318,7 @@ function updateProjectiles(dt) {
     p.vel.y -= 9.81 * (p.gravMult || 1.0) * dt; // realistic weapon-specific ballistic drop!
     p.pos.addScaledVector(p.vel, dt);
     p.mesh.position.copy(p.pos);
+    if (!p.mesh.visible && p.maxLife - p.life >= 0.02) p.mesh.visible = true;
     // Align tracer streak along its curving ballistic trajectory
     p.mesh.lookAt(p.pos.x + p.vel.x, p.pos.y + p.vel.y, p.pos.z + p.vel.z);
 

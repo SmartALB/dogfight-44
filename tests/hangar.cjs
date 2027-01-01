@@ -1502,12 +1502,27 @@ const { flags, software, logRenderer } = require('./chromium-renderer.cjs')();
         if (id === 'fw190d9') {
           (${checkDora})(p.mesh);
           const previous = inputOpts.cameraMode;
-          for (const mode of ['cockpit', 'chase', previous]) {
+          for (const mode of ['cockpit', 'chase']) {
             inputOpts.cameraMode = mode;
             updateCameraVisibility();
             if (p.cockpit.group.visible !== (mode === 'cockpit') || p.canopyMesh.visible === (mode === 'cockpit'))
               throw Error('Dora camera: ' + mode);
+            const flashes = particles.filter(f => f.mesh.material === partMats.muzzle).length;
+            fireProjectile(p, false, 2);
+            const shots = projectiles.slice(-2);
+            const external = mode === 'chase';
+            if (shots.length !== 2 || shots.some(b => b.mesh.visible !== external) ||
+                particles.filter(f => f.mesh.material === partMats.muzzle).length !== flashes + (external ? 2 : 0))
+              throw Error('Dora MG effects: ' + mode);
+            updateProjectiles(1/120);
+            if (shots.some(b => b.mesh.visible !== external)) throw Error('Dora near tracer');
+            updateProjectiles(2/120);
+            if (shots.some(b => !b.mesh.visible)) throw Error('Dora missing tracer');
+            for (const shot of shots) scene.remove(shot.mesh);
+            projectiles.splice(-2);
           }
+          inputOpts.cameraMode = previous;
+          updateCameraVisibility();
         }
         p.spawn(new THREE.Vector3(0, 1500, 0), 0);
         p.fireMG = p.fireCannon = true;
