@@ -144,6 +144,29 @@ for (const direction of [-1, 1]) {
   }
 }
 
+function mouseTurn(dx, dy, bank = 0) {
+  canvas.dispatch('mousemove', { clientX: 500 + dx, clientY: 300 - dy });
+  const plane = makePlane({ mgAmmo: 1000, cannonAmmo: 200 }, Quat.fromAxisAngle(0, 0, 1, bank));
+  readPlayerControls(plane, 0.016);
+  return plane;
+}
+
+for (const sign of [-1, 1]) {
+  assert.equal(Math.abs(mouseTurn(sign * 2, 0).inYaw), 0);
+  assert.ok(-sign * mouseTurn(sign * 5, 0).inYaw > 0);
+  assert.equal(mouseTurn(sign * 440, 0).inPitch, 0, 'No automatic pull');
+  const diagonal = mouseTurn(sign * 150, 260);
+  assert.ok(diagonal.inPitch === 1 && sign * diagonal.inRoll > 0.7);
+  assert.ok(Math.abs(mouseTurn(sign * 5, 0, sign * 1.1).inRoll) < 0.2);
+  assert.ok(Math.abs(mouseTurn(sign * 499, 0, -sign * 85 * Math.PI / 180).inRoll) < 0.001);
+  let prev = mouseTurn(0, 0, -sign).inRoll;
+  for (let px = 1; px <= 200; px++) {
+    const roll = mouseTurn(sign * px, 0, -sign).inRoll;
+    assert.ok(Math.abs(roll - prev) < 0.04, `Roll discontinuity at ${px}px`);
+    prev = roll;
+  }
+}
+
 // Inverted aircraft with centered cursor: auto-leveling must be softened (no snap across ±π)
 canvas.dispatch('mousemove', { clientX: 500, clientY: 300 });
 const invertedPlus = makePlane({ mgAmmo: 1000, cannonAmmo: 200 }, Quat.fromAxisAngle(0, 0, 1, 3.1));

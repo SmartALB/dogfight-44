@@ -506,6 +506,11 @@ canvas.addEventListener('wheel', (e) => {
 
 const _aimRay = new THREE.Vector3();
 
+function mouseAimBlend(value, lo, hi) {
+  const t = Math.max(0, Math.min(1, (value - lo) / (hi - lo)));
+  return t * t * (3 - 2 * t);
+}
+
 function readPlayerControls(p, dt) {
   let targetPitch = 0, targetRoll = 0, targetYaw = 0;
 
@@ -576,31 +581,31 @@ function readPlayerControls(p, dt) {
     const horizonWeight = Math.max(0, 1 - Math.abs(_fwd.y) * 1.4);
     const uprightWeight = Math.max(0, Math.min(1, (_up.y + 0.25) / 0.75));
     const autoLevelWeight = horizonWeight * uprightWeight;
-    const verticalPull = targetPitch !== 0
-      || (Math.abs(pitchErr) > 0.22 && Math.abs(pitchErr) > Math.abs(yawErr) * 1.4);
+    // Soft radial dead zone (~0.2°); preserve direction and full travel.
+    const gain = mouseAimBlend(mag, Math.PI / 900, 0.014)
+      * (0.65 + 0.35 * mouseAimBlend(mag, 0.014, 0.09));
+    const x = yawErr * gain;
+    const y = pitchErr * gain;
+    const lateral = Math.abs(x);
+    const aimPitch = Math.max(-1, Math.min(1, y * 3.4));
+    const aimYaw = Math.max(-1, Math.min(1, -x * 2.6));
 
-    let aimRoll = 0, aimPitch = 0, aimYaw = 0;
-    if (mag > 0.015) {
-      if (verticalPull) {
-        // Keep wings steady through loops and steep climbs/dives; allow gentle lateral trim
-        aimRoll = Math.max(-0.6, Math.min(0.6, yawErr * 1.4));
-      } else if (Math.abs(yawErr) > 0.14) {
-        // A horizon-relative bank can reverse the stick past vertical. Blend
-        // back to cockpit steering before the horizon flips in a loop.
-        const desiredBank = Math.max(-1.35, Math.min(1.35, yawErr * 2.2));
-        const bankWeight = horizonWeight * Math.max(0, Math.min(1, _up.y / 0.2));
-        const bankErr = desiredBank + horizonRoll * bankWeight;
-        const bankScale = 0.35 + 0.65 * horizonWeight;
-        aimRoll = Math.max(-1, Math.min(1, bankErr * 1.45 * bankScale));
-      } else {
-        // Gentle auto-level when flying straight / fine-aiming near level
-        aimRoll = Math.max(-0.55, Math.min(0.55, horizonRoll * 1.2 * autoLevelWeight + yawErr * 1.8));
-      }
-      aimPitch = Math.max(-1, Math.min(1, pitchErr * 3.4));
-      aimYaw   = Math.max(-1, Math.min(1, -yawErr * 2.6));
-    } else if (!verticalPull) {
-      aimRoll = Math.max(-0.35, Math.min(0.35, horizonRoll * 0.9 * autoLevelWeight));
-    }
+    // Keep fine tracking from rapidly rolling out of a bank.
+    const level = Math.max(-0.18, Math.min(0.18, horizonRoll * 0.55 * autoLevelWeight));
+    const fineRoll = level + x * 1.8;
+    const maxBank = 85 * Math.PI / 180;
+    const desiredBank = Math.max(-maxBank, Math.min(maxBank, x * 2.5));
+    // Keep the horizon reference through 85°, fading it before inversion.
+    const bankWeight = horizonWeight * mouseAimBlend(_up.y, 0, Math.cos(maxBank));
+    const bankErr = desiredBank + horizonRoll * bankWeight;
+    const bankRoll = Math.max(-1, Math.min(1, bankErr * 1.45 * (0.35 + 0.65 * horizonWeight)));
+    const turnRoll = fineRoll + (bankRoll - fineRoll) * mouseAimBlend(lateral, 0.08, 0.20);
+
+    // Only near-vertical pulls need loop trim. Diagonals retain roll authority.
+    const loopWeight = targetPitch !== 0 ? 1 : mouseAimBlend(Math.abs(y), 0.16, 0.26)
+      * (1 - mouseAimBlend(lateral, 0.04, 0.16));
+    const trimRoll = Math.max(-0.6, Math.min(0.6, x * 1.4));
+    const aimRoll = turnRoll + (trimRoll - turnRoll) * loopWeight;
 
     if (targetPitch === 0) outPitch = aimPitch;
     if (targetRoll === 0)  outRoll  = aimRoll;
