@@ -11,7 +11,7 @@ const distances = {};
 for (const spec of Object.values(specs)) {
   const a = new Aircraft(1, spec, false, 'Test');
   a.spawn(new THREE.Vector3(), 0.8, true);
-  const tricycle = ['p38', 'me262', 'he162', 'meteor', 'p39'].includes(spec.id);
+  const tricycle = ['p38', 'me262', 'he162', 'meteor', 'p39', 'ho229'].includes(spec.id);
   assert.ok(tricycle ? a.pitchAngle === 0 : a.pitchAngle > 0.15 && a.pitchAngle < 0.30, spec.id);
   assert.equal(a.gearGroup.children.length, 3);
   for (const leg of a.gearGroup.children) {

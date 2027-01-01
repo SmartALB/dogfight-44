@@ -91,6 +91,8 @@ assert.notStrictEqual(markingsKey(valid), markingsKey(def));
 
 // 4. Per-aircraft localStorage persistence + initial national auto-assignment
 const autoSpit = loadAircraftMarkings('spitfire');
+eq(loadAircraftMarkings('ho229'), { ...def, kills: 'auto' });
+eq(ctx.aircraftLiveries('ho229'), ['standard', 'night', 'gothaV3', 'wald', 'museum']);
 assert.ok(autoSpit.noseArt !== 'none' || autoSpit.emblem !== 'none', 'First load should assign a visible national marking');
 eq(loadAircraftMarkings('spitfire'), autoSpit);
 saveAircraftMarkings('spitfire', valid);

@@ -315,7 +315,10 @@ function splitShoreline(geo) {
   geo.addGroup(land.length, water.length, 1);
 }
 
+// Keep the rendered puff centres and radii for optical contact checks.
+const sightClouds = [];
 function createWorld() {
+  sightClouds.length = 0;
   // Continuous Patchwork Terrain Mesh (26.0 km × 26.0 km)
   const size = 26000;
   const segs = 280;
@@ -651,6 +654,7 @@ function createWorld() {
       const m = new THREE.Mesh(cloudGeo, cloudMat);
       m.scale.set(90 + Math.random() * 110, 24 + Math.random() * 24, 75 + Math.random() * 95);
       m.position.set((Math.random() - 0.5) * 170, (Math.random() - 0.5) * 16, (Math.random() - 0.5) * 140);
+      sightClouds.push({ centre: g.position.clone().add(m.position), radius: m.scale, range: 450 });
       g.add(m);
     }
     scene.add(g);
@@ -666,6 +670,7 @@ function createWorld() {
       const m = new THREE.Mesh(cloudGeo, highCloudMat);
       m.scale.set(180 + Math.random() * 160, 14 + Math.random() * 12, 130 + Math.random() * 120);
       m.position.set((Math.random() - 0.5) * 240, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 200);
+      sightClouds.push({ centre: g.position.clone().add(m.position), radius: m.scale, range: 900 });
       g.add(m);
     }
     scene.add(g);
