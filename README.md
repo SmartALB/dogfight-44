@@ -10,7 +10,7 @@ Fly WWII aircraft in your browser. Practice against drones, challenge an AI pilo
 
 ## First flight
 
-Choose one of **36 aircraft** and select **Practice** to start in the air. Steer with `W` `A` `S` `D`, adjust throttle with `R` and `F`, and fire with `Space`. Press `H` for the lead indicator, `C` to switch cameras or `M` to change controls.
+Choose one of **37 aircraft** and select **Practice** to start in the air. Steer with `W` `A` `S` `D`, adjust throttle with `R` and `F`, and fire with `Space`. Press `H` for the lead indicator, `C` to switch cameras or `M` to change controls.
 
 | Choose your aircraft | Fly in chase view |
 | :---: | :---: |

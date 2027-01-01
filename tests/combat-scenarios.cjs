@@ -3,7 +3,7 @@
 // Dependency-free Chromium combat & edge-case regression suite (Node >= 22).
 // Exercises engine fires, twin-engine failures, landings & touchdown audio,
 // wing breakoff / G-overload, mid-air collisions, stall tip-over, WEP overheat,
-// auto-combat flaps, Easter-egg flags, and a full 36-aircraft combat/HUD sweep.
+// auto-combat flaps, Easter-egg flags, and a full fleet combat/HUD sweep.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -167,6 +167,14 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
       check(!flak.checked, 'Duel flak should default to off');
       const rival = document.getElementById('opt-rival');
       const previousRival = rival.value;
+      const prototype = AIRCRAFT_SPECS.ho229;
+      const pool = [AIRCRAFT_SPECS.me262, prototype];
+      check(aiPool(pool, () => 0).length === 2 && aiPool(pool, () => 0.1).length === 1,
+        'rare random prototype');
+      rival.value = 'ho229';
+      runway.checked = false;
+      startArena();
+      check(planes[1].spec === prototype && lockedTargetId === null, 'explicit Horten duel without distant lock');
       rival.value = selectedSpecId;
       runway.checked = true;
       startArena();
@@ -251,12 +259,17 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
       // 2. Twin-engine asymmetric failure & HUD rendering
       // ---------------------------------------------------------------------
       {
-        const twins = ['p38', 'me410', 'me262', 'mosquito', 'meteor', 'ki45'];
+        const twins = ['p38', 'me410', 'me262', 'mosquito', 'meteor', 'ki45', 'ho229'];
         for (const id of twins) {
           selectedSpecId = id;
           startArena();
           const p = playerPlane;
           check(p.isTwin && p.parts.engineL === 100 && p.parts.engineR === 100, id + ' should be twin-engine');
+          if (id === 'ho229') {
+            const hit = x => classifyHitZone(p, new THREE.Vector3(x, 0.14, 0).applyQuaternion(p.quat).add(p.pos));
+            check(hit(-1.12) === 'engineL' && hit(1.12) === 'engineR' && hit(2.4) === 'wingR',
+              'integrated Horten engines');
+          }
           p.hp = 1e6;
           p.takeDamage(900, null, false, 'engineL', true);
           p.hp = p.spec.hp;
@@ -487,11 +500,11 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
         results.push('recorded-gear-lifecycle');
       }
 
-      // 8. Full 36-aircraft combat, weapon fire & HUD stress sweep
+      // 8. Full fleet combat, weapon fire & HUD stress sweep
       // ---------------------------------------------------------------------
       {
         const allIds = Object.keys(AIRCRAFT_SPECS);
-        check(allIds.length === 36, 'expected 36 aircraft specs, got ' + allIds.length);
+        check(allIds.length === 37, 'expected 37 aircraft specs, got ' + allIds.length);
         for (const id of allIds) {
           selectedSpecId = id;
           startArena();
@@ -539,7 +552,7 @@ const { flags, logRenderer } = require('./chromium-renderer.cjs')();
           updateRadar();
           check(finiteVec(p.pos) && finiteVec(p.vel), id + ' state must remain finite');
         }
-        results.push('fleet-36-combat-hud-sweep');
+        results.push('fleet-37-combat-hud-sweep');
       }
 
       return results;

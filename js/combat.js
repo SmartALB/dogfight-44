@@ -148,6 +148,7 @@ function updateRearGunner(p, dt) {
       if (d2 >= nearest || d2 < 25 ** 2) continue;
       rearAim.copy(other.pos).sub(p.pos).applyQuaternion(rearInv);
       if (!inRearArc(gun, rearAim)) continue;
+      if (other.spec.radarStealth && !clearAircraftSight(p.pos, other.pos, Math.sqrt(d2))) continue;
       nearest = d2;
       best = other;
     }
@@ -161,6 +162,7 @@ function updateRearGunner(p, dt) {
   if (!target?.alive || target.onGround || !isHostile(p, target)) return;
   const distance = target.pos.distanceTo(p.pos);
   if (distance > gun.range || distance < 25) return;
+  if (target.spec.radarStealth && !clearAircraftSight(p.pos, target.pos, distance)) return;
   rearAim.copy(target.pos).sub(p.pos).applyQuaternion(rearInv);
   if (!inRearArc(gun, rearAim)) return;
   const rearBal = getWeaponBallistics(gun.damage, gun.speed, false);
@@ -241,6 +243,13 @@ function classifyHitZone(tgt, hitPos) {
   _hitInvQ.copy(tgt.quat).invert();
   _hitLocal.applyQuaternion(_hitInvQ); // local: -Z nose/engine, +Z tail, +-X wings, +Y cockpit
   const side = _hitLocal.x < 0 ? 'L' : 'R';
+  if (tgt.spec?.flyingWing) {
+    const span = Math.abs(_hitLocal.x);
+    if (Math.abs(span - tgt.spec.jetSpacing) < 0.5 && _hitLocal.z < tgt.spec.jetOutletZ) return 'engine' + side;
+    if (span > 1.35) return 'wing' + side;
+    if (_hitLocal.y > 0.5 && Math.abs(_hitLocal.z + 1.84) < 1) return 'cockpit';
+    return 'fuselage';
+  }
   if (tgt.isTwin) {
     // Twins carry their engines in wing nacelles (about 2.3-2.6 m out); the nose holds guns.
     const span = Math.abs(_hitLocal.x);
@@ -847,6 +856,7 @@ function updateFlak(dt) {
       const dz = pl.pos.z - fb.pos.z;
       const hSq = dx * dx + dz * dz;
       if (hSq < bestDistSq) {
+        if (pl.spec?.radarStealth && !clearAircraftSight(fb.pos, pl.pos, fb.pos.distanceTo(pl.pos))) continue;
         bestDistSq = hSq;
         bestTgt = pl;
       }

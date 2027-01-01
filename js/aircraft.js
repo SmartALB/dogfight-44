@@ -148,6 +148,10 @@ class Aircraft {
   }
 
   spawn(pos, headingRad, onRunway = false) {
+    this.visualContacts = null;
+    this.nextLookBack = null;
+    this.lookBackUntil = 0;
+    this.sortie = (this.sortie || 0) + 1;
     if (this.isPlayer) sound.stopGear();
     this.resetWings();
     this.crashScreamPlayed = false;
@@ -372,7 +376,7 @@ class Aircraft {
   }
 
   get isTwin() {
-    return !!(this.spec.twinEngine || this.spec.id === 'me262' || this.spec.id === 'meteor');
+    return !!(this.spec.twinEngine || this.spec.flyingWing || this.spec.id === 'me262' || this.spec.id === 'meteor');
   }
 
   // Twins track each engine; parts.engine stays their average for AI and effects.
@@ -566,8 +570,16 @@ class Aircraft {
     for (const e of cs.elevators) e.rotation.x = elevAngle;
     const rudAngle = -this.ctrlYaw * 0.46;
     for (const r of cs.rudders) r.rotation.y = rudAngle;
+    if (cs.dragRudders) {
+      for (const { side, upper, lower } of cs.dragRudders) {
+        const spread = Math.max(0, -side * this.ctrlYaw) * 0.96;
+        upper.rotation.x = -spread;
+        lower.rotation.x = spread;
+      }
+    }
     const rollAngle = this.ctrlRoll * 0.42;
-    for (const a of cs.ailerons) a.pivot.rotation.x = -a.side * rollAngle;
+    // Tailless aircraft mix pitch and roll on the same pair of elevons.
+    for (const a of cs.ailerons) a.pivot.rotation.x = (this.spec.flyingWing ? elevAngle : 0) - a.side * rollAngle;
     const flapAngle = this.ctrlFlap * 0.62;
     for (const f of cs.flaps) f.rotation.x = flapAngle;
   }
@@ -589,7 +601,7 @@ class Aircraft {
       }
     }
     const nose = this.gearGroup.userData?.noseLeg;
-    if (nose) nose.rotation.x = fold;
+    if (nose) nose.rotation.x = this.spec.flyingWing ? -fold : fold;
     const tail = this.gearGroup.userData.tailLeg;
     if (tail) tail.rotation.x = fold;
   }
@@ -1219,7 +1231,8 @@ class Aircraft {
       if (this.contrailTimer <= 0) {
         this.contrailTimer = 0.065;
         const intensity = Math.min(1, (this.pos.y - 4500) / 1400);
-        const offsets = (s.id === 'me262' || s.id === 'meteor' || s.twinEngine)
+        const offsets = s.flyingWing ? [[-s.jetSpacing, s.jetHeight, s.jetOutletZ], [s.jetSpacing, s.jetHeight, s.jetOutletZ]]
+          : this.isTwin
           ? [[-2.35, -0.35, 2.2], [2.35, -0.35, 2.2]]
           : [[0, 0.05, 4.3]];
         const curPts = offsets.map(([ox, oy, oz]) =>
@@ -1246,7 +1259,7 @@ class Aircraft {
         this.vortexTimer = 0.035;
         for (let i = 0; i < 2; i++) {
           const tip = _v1.set((i ? 1 : -1) * this.halfSpan, this.wingY + 0.35,
-            this.wingZ + (s.id === 'me262' ? 1.15 : 0.15)).applyQuaternion(this.quat).add(this.pos);
+            this.wingZ + (s.flyingWing ? 3.4 : s.id === 'me262' ? 1.15 : 0.15)).applyQuaternion(this.quat).add(this.pos);
           if (this.vortexActive) spawnTrailSegment(this.vortexTips[i], tip, 'vortex', Math.min(1, vortex));
           this.vortexTips[i].copy(tip);
         }

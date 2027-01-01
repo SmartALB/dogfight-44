@@ -154,6 +154,7 @@ Object.assign(SOUND_PROFILES, {
   n1k1: { ...SOUND_PROFILES.ki84, cannon: SOUND_PROFILES.zero.cannon },
   ki44: { ...SOUND_PROFILES.ki84, engBase: 33, chugRate: 18 },
   meteor: { ...SOUND_PROFILES.me262, engBase: 148, cannon: SOUND_PROFILES.hurricane.cannon },
+  ho229: { ...SOUND_PROFILES.me262, engBase: 136 },
   hellcat: { ...SOUND_PROFILES.corsair, engBase: 30, chugRate: 17 },
   p39: { ...SOUND_PROFILES.p38, subGain: 0.48, cannon: _heavy37Cannon },
   mig3: { ...SOUND_PROFILES.yak3, engBase: 36, engSpan: 68, cannon: SOUND_PROFILES.p51.mg },
@@ -498,7 +499,7 @@ class SoundEngine {
     const now = this.ctx.currentTime;
     const pr = SOUND_PROFILES[specId] || this.profile || SOUND_PROFILES.spitfire;
     const spec = (typeof AIRCRAFT_SPECS !== 'undefined' && AIRCRAFT_SPECS[specId]) || null;
-    const isTwin = !!(spec && (spec.twinEngine || specId === 'me262'));
+    const isTwin = !!(spec && (spec.twinEngine || specId === 'me262' || spec.flyingWing));
     const isRadial = !!(spec ? spec.radial : (pr.chugDepth >= 34 && pr.harmMult <= 1.6));
     const isSabre = specId === 'tempest' || specId === 'typhoon';
     const isGermanV12 = specId === 'bf109' || specId === 'fw190d9' || specId === 'ta152' || specId === 'me410';

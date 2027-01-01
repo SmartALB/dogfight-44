@@ -4,7 +4,11 @@
 
 ## First flight
 
-Pick one of **36 aircraft**. Rotate the 3D model in the hangar to inspect it. Start in the air in **Practice** against unarmed drones. Press `H` to toggle target markers and the ballistic lead indicator.
+Pick one of **37 aircraft**. Rotate the 3D model in the hangar to inspect it. Start in the air in **Practice** against unarmed drones. Press `H` to toggle target markers and the ballistic lead indicator.
+
+The experimental **Horten Ho 229 V3** never appears on other pilots’ radar, even when firing. This is a gameplay rule, not a historical claim. Watch for its silhouette and listen for the twin jets. Get within 800 m to acquire it visually; keep it in view and within 1,000 m to retain the lock.
+
+AI pilots can spot the Horten out to 1,500 m in a 120° forward cone. The rest of the forward hemisphere requires 0.65 seconds of continuous observation. Inside 100 m they notice it in any direction unless terrain blocks the view. Low clouds cut sight range to 450 m and high clouds to 900 m. Experienced pilots check behind more often; nearby jet noise prompts an earlier glance without revealing a position. After losing sight, pilots can search along the last observed flight path for two seconds but cannot aim or fire at the unseen aircraft. A dedicated rear gunner watches its own firing arc.
 
 Try a duel, enter a free-for-all or join a team battle with up to 40 pilots. Adjust AI difficulty and flying style separately.
 

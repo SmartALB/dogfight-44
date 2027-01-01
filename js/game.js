@@ -289,9 +289,10 @@ function lockClosestTargetToCrosshair() {
   for (const other of planes) {
     if (!other.alive || !isHostile(playerPlane, other)) continue;
     const dist = playerPlane.pos.distanceTo(other.pos);
-    if (dist > 2200) continue;
+    if (dist > 2200 || !canVisuallyTarget(playerPlane, other, other.id === lockedTargetId)) continue;
     _v1.copy(other.pos).project(camera);
     if (_v1.z > 1) continue;
+    if (other.spec.radarStealth && (Math.abs(_v1.x) > 1 || Math.abs(_v1.y) > 1)) continue;
     const err = Math.hypot(_v1.x, _v1.y);
     if (err < bestErr) { bestErr = err; best = other; }
   }
@@ -387,15 +388,21 @@ function spawnPlaneInArena(plane) {
   plane.spawn(pos, heading);
 }
 
+// Gate rare prototypes once per roster, preserving normal rotation and strike slots.
+function aiPool(pool, random = Math.random) {
+  return pool.filter(s => s.aiWeight == null || random() < s.aiWeight);
+}
+
 // Reserve NPC slots even for a four-plane squadron. Cycle the eligible
 // national fleet separately so specialists never replace the whole escort.
 function teamRoster(pool, count) {
   const strike = pool.filter(s => s.groundAttack);
-  const fighters = pool.filter(s => !s.groundAttack);
   const slots = strike.length ? Math.max(1, Math.round(count / 5)) : 0;
   const offset = Math.floor(Math.random() * strike.length);
-  // Rotate the roster so even late entries like the Hornisse fly in small matches.
-  const fighterOffset = Math.floor(Math.random() * fighters.length);
+  // Draw rotation before rare entries so normal seeded rosters stay stable.
+  const rotation = Math.random();
+  const fighters = aiPool(pool.filter(s => !s.groundAttack));
+  const fighterOffset = Math.floor(rotation * fighters.length);
   return Array.from({ length: count }, (_, i) =>
     i < count - slots ? fighters[(i + fighterOffset) % fighters.length] : strike[(i + offset) % strike.length]);
 }
@@ -491,7 +498,7 @@ async function startArena() {
     flight.start(invite);
   } else if (gameMode === 'duel') {
     const rivalChoice = document.getElementById('opt-rival').value;
-    const rivalPool = pSpec.side === 'allied' ? axisPool : alliedPool;
+    const rivalPool = aiPool(pSpec.side === 'allied' ? axisPool : alliedPool);
     const rivalSpec = (rivalChoice && rivalChoice !== 'random' && AIRCRAFT_SPECS[rivalChoice])
       ? AIRCRAFT_SPECS[rivalChoice]
       : rivalPool[Math.floor(Math.random() * rivalPool.length)];
@@ -502,7 +509,7 @@ async function startArena() {
     setPilotProfile(ai, pilotPersonality);
     spawnPlaneInArena(ai);
     planes.push(ai);
-    lockedTargetId = ai.id;
+    lockedTargetId = canVisuallyTarget(playerPlane, ai) ? ai.id : null;
   } else if (gameMode === 'practice') {
     const labels = L().practiceLabels;
     for (let i = 0; i < 6; i++) {
@@ -514,8 +521,10 @@ async function startArena() {
   } else if (gameMode === 'ffa') {
     inputOpts.flakEnabled = false;
     const totalBots = perSide * 2 - 1;
+    const roster = aiPool(allPool);
+    const offset = Math.floor(Math.random() * roster.length);
     for (let i = 0; i < totalBots; i++) {
-      const sp = allPool[i % allPool.length];
+      const sp = roster[(i + offset) % roster.length];
       const ai = new Aircraft(nextId++, sp, false, allNames[i % allNames.length], aiMarkings(sp));
       assignBattlePilot(ai);
       spawnPlaneInArena(ai);
@@ -917,6 +926,7 @@ function showHitMarker(zone = 'fuselage') {
 
 /* Build Plane Selection Cards */
 const PLANE_SIDE_KEY = {
+  ho229: 'lwJet',
   spitfire: 'raf', hurricane: 'raf', p51: 'usaaf', p47: 'usaaf', corsair: 'usn', yak3: 'vvs', la7: 'vvs', p38: 'usaaf',
   tempest: 'raf', typhoon: 'raf', mosquito: 'raf', meteor: 'raf', hellcat: 'usn', p39: 'usaaf', mig3: 'vvs',
   beaufighter: 'raf', a36: 'usaaf', il2: 'vvs', hs129: 'lw', ki51: 'ija',
@@ -924,6 +934,7 @@ const PLANE_SIDE_KEY = {
   bf109: 'lw', fw190: 'lw', fw190d9: 'lw', ta152: 'lw', me262: 'lwJet', he162: 'lwJet', zero: 'ijn', ki84: 'ija', me410: 'lw'
 };
 const PLANE_ARMOR_KEY = {
+  ho229: 'light',
   spitfire: 'light', hurricane: 'medium', p51: 'medium', p47: 'veryHeavy', corsair: 'heavy', yak3: 'light', la7: 'heavy', p38: 'heavy',
   tempest: 'heavy', typhoon: 'heavy', mosquito: 'medium', meteor: 'heavy', hellcat: 'heavy', p39: 'medium', mig3: 'medium',
   beaufighter: 'veryHeavy', a36: 'medium', il2: 'veryHeavy', hs129: 'veryHeavy', ki51: 'medium',
@@ -1076,6 +1087,10 @@ function playerLivery(id) {
 // Sources document the identifying pattern, not an exact RGB match. Never
 // fetch these pages at startup or include them in the offline asset cache.
 const LIVERY_SOURCES = {
+  gothaV3: 'https://airandspace.si.edu/explore/researchers/projects/horten-ho-229-v3-preservation/construction',
+  wald: 'https://airandspace.si.edu/collection-objects/horten-ho-229-v3/nasm_A19600324000',
+  hoNight: 'https://airandspace.si.edu/collection-objects/horten-ho-229-v3/nasm_A19600324000',
+  museum: 'https://airandspace.si.edu/multimedia-gallery/image/10017hjpg',
   jv44: 'https://ipmsdeutschland.de/archiv/FirstLook/Eduard/Kits/Fw190D_JV44_DC/Edu_JV44_Platzschutzschwarm.html',
   green9: 'https://verde9.com/en/painting-of-green-9-ta-152-h-1-w-nr-150168/5/',
   jg300: 'https://www.eagle-editions.com/product/eaglecals-77-32-fw-190-a-8s/',
@@ -1099,6 +1114,8 @@ const LIVERY_SOURCES = {
 };
 
 function renderLiveries(spec, labels) {
+  // Keep the original standard/night IDs for saved and multiplayer paint.
+  const labelKey = id => spec.flyingWing ? ({ standard: 'hoStandard', night: 'hoNight' }[id] || id) : id;
   const bar = document.getElementById('liveries');
   const selected = playerLivery(spec.id);
   bar.setAttribute('aria-label', labels.title);
@@ -1109,13 +1126,13 @@ function renderLiveries(spec, labels) {
     const accent = paint?.nose || (paint?.fin?.startsWith('#') ? paint.fin : paint?.fin ? '#fff' : null);
     const second = accent || paint?.pattern || '#' + (paint?.belly ?? spec.belly).toString(16).padStart(6, '0');
     btn.type = 'button';
-    btn.textContent = labels[id];
+    btn.textContent = labels[labelKey(id)];
     const bands = paint?.bands || (paint?.stripes || paint?.wing === 'recognition' ? ['#fff', '#111', '#fff', '#111', '#fff'] : null);
     const swatch = bands ? `linear-gradient(90deg, ${bands.map((colour, i) =>
       `${colour} ${100 * i / bands.length}% ${100 * (i + 1) / bands.length}%`).join(',')})`
       : `linear-gradient(125deg, ${base} 50%, ${second} 50%)`;
     btn.style.setProperty('--swatch', swatch);
-    if (labels.notes[id]) btn.title = labels.notes[id];
+    if (labels.notes[labelKey(id)]) btn.title = labels.notes[labelKey(id)];
     btn.setAttribute('aria-pressed', String(id === selected));
     btn.onclick = () => {
       if (selected === id) return;
@@ -1130,15 +1147,16 @@ function renderLiveries(spec, labels) {
     };
     return btn;
   }));
-  if (labels.notes[selected]) {
+  const key = labelKey(selected);
+  if (labels.notes[key]) {
     const note = document.createElement('small');
     note.setAttribute('role', 'status');
     const source = document.createElement('a');
     source.textContent = labels.history + ' ↗';
-    source.href = LIVERY_SOURCES[selected];
+    source.href = LIVERY_SOURCES[key];
     source.target = '_blank';
     source.rel = 'noopener noreferrer';
-    note.append(source, ` · ${labels.notes[selected]} ${labels.custom}`);
+    note.append(source, ` · ${labels.notes[key]} ${labels.custom}`);
     bar.append(note);
   }
 }
@@ -1315,8 +1333,8 @@ function getHangarViewer() {
 
     const vCam = new THREE.PerspectiveCamera(32, 2, 0.5, 140);
     const defDir = new THREE.Vector3(0.88, 0.38, -0.78).normalize();
-    const defaultYaw = Math.atan2(defDir.x, defDir.z);
-    const defaultPitch = Math.asin(defDir.y);
+    let defaultYaw = Math.atan2(defDir.x, defDir.z);
+    let defaultPitch = Math.asin(defDir.y);
 
     const box = new THREE.Box3();
     const sphere = new THREE.Sphere();
@@ -1493,6 +1511,15 @@ function getHangarViewer() {
           if (state.meshRoot) disposeAircraftModel(state.meshRoot);
           if (state.gunfire) vScene.remove(state.gunfire.group);
           const spec = AIRCRAFT_SPECS[id];
+          // A shallow side view hides the far half of the swept wing.
+          // Preserve the inspection angle when switching between finishes.
+          if (!!spec.flyingWing !== !!state.spec?.flyingWing) {
+            const view = spec.flyingWing ? hortenHangarView() : defDir;
+            defaultYaw = Math.atan2(view.x, view.z);
+            defaultPitch = Math.asin(view.y);
+            state.yaw = state.targetYaw = defaultYaw;
+            state.pitch = state.targetPitch = defaultPitch;
+          }
           const built = buildAircraftMesh(spec, markings);
           state.setVictoryCount = built.setVictoryCount;
           state.mark = built.root.getObjectByName('victory-right');
@@ -1642,9 +1669,11 @@ function applyLanguage(lang) {
   document.getElementById('menu-sub').textContent = tr.menuSub;
   document.getElementById('mission-title').textContent = tr.missionTitle;
   document.getElementById('flight-summary').textContent = tr.flightSummary;
-  document.getElementById('ftab-all').textContent = tr.ftabAll;
-  document.getElementById('ftab-allied').textContent = tr.ftabAllied;
-  document.getElementById('ftab-axis').textContent = tr.ftabAxis;
+  const fleet = Object.values(AIRCRAFT_SPECS);
+  for (const [side, label] of [['all', tr.ftabAll], ['allied', tr.ftabAllied], ['axis', tr.ftabAxis]]) {
+    const count = side === 'all' ? fleet.length : fleet.filter(s => s.side === side).length;
+    document.getElementById('ftab-' + side).textContent = `${label} (${count})`;
+  }
   document.getElementById('lbl-opt-inf-ammo').textContent = tr.optInfAmmo;
   const rwLbl = document.getElementById('lbl-opt-runway-start');
   if (rwLbl) rwLbl.textContent = tr.optRunwayStart;

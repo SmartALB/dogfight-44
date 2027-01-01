@@ -62,6 +62,7 @@ module.exports = function checkArena() {
   // corners, whereas an out-of-range pointer has three.
   check(RADAR_RANGE === 6000 && el('radar-range').textContent === '6 km', 'radar range');
   const target = planes[1];
+  const normal = target.spec;
   p.spawn(new THREE.Vector3(0, 900, 0), 0);
   for (const t of planes.slice(2)) t.alive = false;
   const vertices = [];
@@ -79,9 +80,64 @@ module.exports = function checkArena() {
       check(contact.length === (range > 6000 ? 3 : 4), `radar symbol at ${range}`);
       if (range === 3000) check(Math.abs(contact[0][0] - 144.5) < 0.1, 'radar half-range scale');
     }
+    target.spec = AIRCRAFT_SPECS.ho229;
+    target.fireCannon = true;
+    lockedTargetId = target.id;
+    target.alive = false;
+    updateRadar();
+    const emptyScope = radarCtx.canvas.toDataURL();
+    target.alive = true;
+    for (const range of [500, 4799, 4801, 6001]) {
+      target.pos.set(range, 1150, 0);
+      vertices.length = 0;
+      updateRadar();
+      check(vertices.length === 1, `only own aircraft on radar at ${range}`);
+      check(radarCtx.canvas.toDataURL() === emptyScope, `no lock box or altitude tick at ${range}`);
+    }
+    const ownSpec = p.spec;
+    p.spec = target.spec;
+    target.spec = normal;
+    updateRadar();
+    check(radarCtx.canvas.toDataURL() !== emptyScope, 'Horten radar still shows ordinary contacts');
+    target.spec = p.spec;
+    p.spec = ownSpec;
   } finally {
     Object.assign(radarCtx, { moveTo, lineTo, beginPath, closePath });
   }
+
+  inputOpts.cameraMode = 'cockpit';
+  inputOpts.showMarkers = true;
+  camera.position.copy(p.pos);
+  camera.quaternion.identity();
+  camera.updateMatrixWorld();
+  lockedTargetId = null;
+  target.pos.set(0, 900, -801);
+  lockClosestTargetToCrosshair();
+  check(lockedTargetId === null, 'no distant manual lock');
+  updateMarkers();
+  check(lockedTargetId === null && !markersLayer.querySelector('.enemy'), 'no distant marker');
+  target.pos.z = -800;
+  lockClosestTargetToCrosshair();
+  check(lockedTargetId === target.id, 'manual visual lock');
+  target.pos.z = -1000;
+  updateMarkers();
+  check(lockedTargetId === target.id, 'retain visual lock');
+  target.pos.z = -1001;
+  updateMarkers();
+  check(lockedTargetId === null && !lastTrackedPlane, 'drop stale contact');
+  target.pos.z = -700;
+  updateMarkers();
+  check(lockedTargetId === target.id, 'automatic reacquisition');
+  target.pos.z = 700;
+  updateMarkers();
+  check(!lastTrackedPlane && bearingArrow.style.opacity === '0', 'no rear bearing');
+  target.spec = normal;
+  target.fireCannon = false;
+  updateMarkers();
+  check(bearingArrow.style.opacity !== '0', 'normal nearest bearing restored');
+  target.pos.z = -1100;
+  updateMarkers();
+  check(lockedTargetId === target.id, 'normal selection restored');
 
   const terrain = scene.getObjectByName('terrain');
   const ray = new THREE.Raycaster();

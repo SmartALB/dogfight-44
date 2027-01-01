@@ -1006,6 +1006,21 @@ Object.assign(AIRCRAFT_SPECS, {
     mgAmmo: 1000, cannonAmmo: 0, mgSpread: 0.009, gunsDesc: '4× 12,7mm Ho-103',
     stats: { speed: 71, turn: 55, climb: 98, fire: 61, armor: 52 }
   },
+  ho229: {
+    ...AIRCRAFT_SPECS.me262,
+    id: 'ho229', name: 'Horten Ho 229 V3 „Nachtschatten“',
+    // Permanent radar stealth is a game mechanic, not a historical claim.
+    radarStealth: true, aiWeight: 0.1, flyingWing: true,
+    jetSpacing: 1.12, jetHeight: 0.24, jetOutletZ: 0.62,
+    color: 0x34383d, accent: 0x888e94, belly: 0x41464b, wingSpan: 16.8,
+    handling: { slowPitch: 0.86, slowRoll: 0.9, torque: 0, spool: 1.8, rollFloor: 0.62 },
+    maxSpeed: 960 / 3.6, cruiseSpeed: 176, thrust: 47, dragCoeff: 0.00049,
+    pitchRate: 1.08, rollRate: 2.45, yawRate: 0.48, compressSpeed: 258,
+    hp: 210, armor: 0.10, armorLabel: 'Leicht',
+    cannonAmmo: 240, cannonOffsets: [-0.65, 0.65], gunsDesc: '2× 30 mm MK 108',
+    cannonMuzzle: { y: -0.10, z: -3.67 },
+    stats: { speed: 100, turn: 51, climb: 87, fire: 80, armor: 30 }
+  },
   meteor: {
     ...AIRCRAFT_SPECS.me262,
     id: 'meteor', name: 'Gloster Meteor F.Mk.III', side: 'allied', sideLabel: 'Alliierte · GB (RAF Jet)',
@@ -1086,7 +1101,7 @@ const CORNER_KMH = {
   p39: 345, bf109: 350, a36: 340, ki45: 335, beaufighter: 345,
   mig3: 370, ki44: 375, p38: 380, corsair: 390, mosquito: 385,
   ta152: 400, p51: 400, typhoon: 390, fw190: 405, fw190d9: 410, tempest: 405,
-  me410: 410, p47: 435, meteor: 455, he162: 475, me262: 510
+  me410: 410, p47: 435, meteor: 455, he162: 475, me262: 510, ho229: 535
 };
 for (const spec of Object.values(AIRCRAFT_SPECS)) {
   spec.cornerSpeed = CORNER_KMH[spec.id] / 3.6;
@@ -1133,6 +1148,7 @@ const RUNWAY_PROFILES = {
   n1k1: [3900, 1360, 14.2, .023],
   ki44: [2800, 1130, 11.7, .021],
   meteor: [6250, 0, 17.8, .022],
+  ho229: [7000, 0, 17.6, .021],
   hellcat: [5650, 1490, 16.1, .024],
   p39: [3550, 895, 10.4, .021],
   mig3: [3350, 995, 10.8, .022],
@@ -1179,7 +1195,7 @@ gearProfile(['ta152', 'hs129', 'hurricane', 'typhoon', 'meteor', 'zero', 'ki61',
   'p51', 'corsair', 'hellcat', 'a36'], 'hydraulic', 12, 10);
 gearProfile(['bf109', 'me410', 'beaufighter', 'ki45', 'p47', 'p38'], 'hydraulic', 15, 12);
 gearProfile(['mosquito', 'n1k1'], 'hydraulic', 20, 15);
-gearProfile(['me262'], 'hydraulic', 20, 18);
+gearProfile(['me262', 'ho229'], 'hydraulic', 20, 18);
 gearProfile(['fw190', 'fw190d9'], 'electric', 10, 10);
 gearProfile(['p39'], 'electric', 22, 18);
 gearProfile(['yak3', 'yak9u'], 'pneumatic', 6, 5);

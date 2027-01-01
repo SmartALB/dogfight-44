@@ -10,15 +10,23 @@ function checkAngles(a, input, flap, pitch = input) {
   const cs = a.controlSurfaces, id = a.spec.id;
   for (const e of cs.elevators) near(e.rotation.x, -pitch * 0.44, `${id} elevator`);
   for (const r of cs.rudders) near(r.rotation.y, -input * 0.46, `${id} rudder`);
+  if (id === 'ho229') {
+    assert.equal(cs.dragRudders.length, 2);
+    for (const { side, upper, lower } of cs.dragRudders) {
+      const angle = side * input < 0 ? 0.96 : 0;
+      near(upper.rotation.x, -angle, 'upper split rudder');
+      near(lower.rotation.x, angle, 'lower split rudder');
+    }
+  }
   for (const { pivot, side } of cs.ailerons)
-    near(pivot.rotation.x, -side * input * 0.42, `${id} aileron ${side}`);
+    near(pivot.rotation.x, -side * input * 0.42 - (id === 'ho229' ? pitch * 0.44 : 0), `${id} aileron ${side}`);
   for (const f of cs.flaps) near(f.rotation.x, flap * 0.62, `${id} flap`);
 }
 
 function checkGeometry(a) {
   const cs = a.controlSurfaces, id = a.spec.id;
-  assert.equal(cs.elevators.length, id === 'p38' ? 1 : 2, id);
-  assert.equal(cs.rudders.length, ['p38', 'he162'].includes(id) ? 2 : 1, id);
+  assert.equal(cs.elevators.length, id === 'ho229' ? 0 : id === 'p38' ? 1 : 2, id);
+  assert.equal(cs.rudders.length, id === 'ho229' ? 0 : ['p38', 'he162'].includes(id) ? 2 : 1, id);
   assert.equal(cs.ailerons.length, 2, id);
   assert.equal(cs.flaps.length, 2, id);
   a.mesh.updateMatrixWorld(true);
