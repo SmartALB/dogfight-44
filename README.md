@@ -2,7 +2,7 @@
 
 **[Play in your browser](https://smartalb.github.io/dogfight-44/)** · [itch.io](https://ometi.itch.io/dogfight-44) · [nsite](https://npub15cupas5lvxmxznggp6pfp0mpkud0zm72v25w8yy7h89tha3fu9zs63qlf0.nsite.lol/) · [Latest release](https://github.com/SmartALB/dogfight-44/releases/latest)
 
-Dogfight '44 is a free, open-source WWII air combat game inspired by **Air Attack**. Climb into a Spitfire for a one-on-one duel, join a **40-pilot battle against AI** or invite friends to a **2–6 pilot online arena**.
+Dogfight '44 is a free, open-source WWII air combat game inspired by **Air Attack**. Fly solo against AI pilots, challenge friends online or join a squadron. Whether you're lining up your first shot or trying to shake a fighter off your tail, keep an eye on your speed and remember to check your six.
 
 No install or account needed. Switch between **English** and **German** in the hangar.
 
@@ -20,30 +20,20 @@ Press `M` to switch between keyboard, mouse, touch, tilt and gamepad controls. [
 | :---: | :---: |
 | ![Aircraft selection in the hangar](screenshots/hangar.webp) | ![Fighter descending over a river](screenshots/chase-view.webp) |
 
-## Choose your fight
+## Flying and fighting
 
-| Mode | What to expect |
-| --- | --- |
-| Solo combat | Duel an AI pilot, enter a free-for-all or join a team battle with up to 40 pilots. Set AI difficulty and flying style independently. |
-| [Online arena](docs/MULTIPLAYER.md) | Join a public match or share a private invite for 2–6 pilots. Optional bots fill empty slots and give way as friends arrive. |
-| [Local LLM duel](docs/FLYING.md#local-llm-opponent) | Connect a language model running on your own machine and see how it flies against you. |
+Each aircraft handles differently. Try the same turn in two fighters and watch how much speed you lose. If your wings take damage, ease off the controls and head for a friendly airfield. Come to a stop on the runway to repair and reload.
 
-**Hosting a match?** Select **Multiplayer → Online Arena → Create arena**. Choose direct WebRTC or a Nostr relay. Either way, guests can fly without signing in. You start on the runway at idle, so hold `R` to throttle up.
+**Flying solo?** Practice against drones, take on an AI pilot in a duel or join a free-for-all or team battle. Choose the difficulty and flying style of your opponents.
 
-## Aircraft and survival
-
-The hangar holds **37 aircraft**. One of them, the experimental **Horten Ho 229 V3**, stays off radar even while firing. Watch for its silhouette and listen for the twin jets. Guests can encounter AI Hortens, but flying one yourself requires Nostr sign-in. [How visual detection works](docs/FLYING.md#first-flight)
-
-A damaged wing loses lift. At **25% wing health or less**, pulling past the displayed G limit can tear it off. Ease out of the turn and come to a stop on a friendly runway to repair and reload.
+**Flying with friends?** Select **Multiplayer** in the hangar. Join a public arena or host a private match and share the invitation link. Guests can fly without signing in. You'll start on the runway, so hold `R` to throttle up.
 
 ## Pilot guides
 
-**New to Nostr?** [Quick start in English](docs/NOSTR.md#english) · [Kurzanleitung auf Deutsch](docs/NOSTR.md#deutsch). You can also open the guide under **Sign in** in the hangar.
-
 | Guide | What you can do |
 | --- | --- |
-| [Flying and controls](docs/FLYING.md) | Learn the [controls](docs/FLYING.md#controls), repair at an airfield, fly a 40-pilot team battle or duel a [local LLM](docs/FLYING.md#local-llm-opponent). |
-| [Multiplayer](docs/MULTIPLAYER.md) | Join or host a 2–6 pilot arena, choose WebRTC or Nostr, and troubleshoot connections. |
+| [Flying and controls](docs/FLYING.md) | Learn to fly, aim and bring a damaged aircraft home. |
+| [Multiplayer](docs/MULTIPLAYER.md) | Join or host an arena and troubleshoot connections. |
 | [Pilot profiles and logbooks](docs/PILOTS.md) | Sign in with Amber or a browser signer, earn ranks and sync your logbook across devices. |
 | [Squadrons](docs/SQUADRONS.md) | Find a squadron, apply to join, review requests or found your own. |
 
@@ -51,7 +41,9 @@ A damaged wing loses lift. At **25% wing health or less**, pulling past the disp
 
 You can keep a local logbook as a guest. Sign in with Nostr to join a squadron or sync a personal logbook. **Squadron applications are public. Personal logbook contents are encrypted before sync.**
 
-Your aircraft displays your lifetime ranked kills in Roman numerals below the cockpit, and losses never erase earned marks. Your personal logbook saves nose art, squadron emblems, fuselage codes and names separately for each aircraft type and syncs them across devices when you enable Nostr sync.
+Give each aircraft its own name, nose art and squadron markings. Your logbook keeps track of your flights, and the victory marks below the cockpit show your lifetime ranked kills.
+
+**New to Nostr?** [Quick start in English](docs/NOSTR.md#english) · [Kurzanleitung auf Deutsch](docs/NOSTR.md#deutsch).
 
 | [Apply to join](docs/SQUADRONS.md#apply-to-join) | [Review requests](docs/SQUADRONS.md#manage-a-squadron) | [Track your flights](docs/PILOTS.md#your-logbook) |
 | :---: | :---: | :---: |
