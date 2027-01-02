@@ -845,10 +845,7 @@ class Aircraft {
     );
     // Lift-limited below corner, roughly constant peak normal acceleration
     // above (turn rate ~ 1/v). Retain low-speed elevator authority for recovery.
-    const ratio = this.speed / s.cornerSpeed;
-    const turnCurve = 0.8 * (ratio < 1 ? ratio ** 1.6 : 1 / ratio);
-    const pitchQ = THREE.MathUtils.lerp(qNorm, turnCurve,
-      THREE.MathUtils.smoothstep(this.speed, s.stallSpeed * 1.25, s.cornerMin));
+    const pitchQ = pitchPressure(s, this.speed, qNorm);
     let tgtP = this.inPitch * s.pitchRate * 0.84 * aiTurnCap * pitchQ * pitchAuthority * compress * flapBonus * gLimiter * (0.48 + 0.52 * tailRatio);
     const stallImbal = leftStall - rightStall;
     const rollBias = wingImbal * 0.55 + stallImbal * 0.45;
@@ -991,7 +988,12 @@ class Aircraft {
     const fast = Math.max(0, Math.min(1, (this.speed - s.cruiseSpeed) / (s.maxSpeed - s.cruiseSpeed)));
     const cleanFactor = handling.cleanDrag && !this.gearDown && !flap ? 1 + fast * (handling.cleanDrag - 1) : 1;
     const cushion = Math.max(0, 1 - clearance / 12);
+    // Excess normal load costs energy even at full power. Use the previous
+    // filtered load, not stick deflection, so brief corrections stay cheap.
+    const excessLoad = Math.max(0, Math.abs(this.gForce) - 2);
+    const turnDrag = s.inducedDrag * 1.65 * excessLoad ** 2;
     const dragAccel = (s.dragCoeff * cleanFactor + flapDrag + gearDrag + damageDrag) * this.speed * this.speed * altDensity
+                    + turnDrag
                     + s.inducedDrag * (cl * cl + gTurnLoad * gTurnLoad * 0.65) * 9.5 * (1 - 0.3 * cushion);
 
     // Side-slip restoring force (vertical stabilizer weathercocking)
@@ -999,40 +1001,21 @@ class Aircraft {
 
     // Combine accelerations (heavy aircraft like P-47 / Fw 190 accelerate noticeably faster in dives!)
     const diveBoost = _fwd.y < -0.1 ? (1 + (-_fwd.y) * ((s.diveFactor || 1.0) - 1.0) * 0.75) : 1.0;
-    // Above ~45° climb (_fwd.y >= 0.72), shed the arcade thrust excess completely and cap remaining
-    // climb thrust strictly below gravity so NO aircraft can sustain a 45°-90° climb even with WEP.
-    // At moderate climb angles (15°-35°), calibrate sustained climb rate against each aircraft's
-    // historical climbRate (scaled up for brisk arcade-sim pacing). During high-speed zoom climbs
-    // (> 85% maxSpeed), fade excess-Vy braking and cap climbGravity at thrustAccel so kinetic energy
-    // converts cleanly into altitude; jets also retain extra high-speed zoom thrust (P = F * v).
-    const steepFactor = _fwd.y > 0 ? Math.min(1, _fwd.y / 0.72) : 0;
-    const maxClimbThrust = Math.min(thrustAccel * 0.085, 4.8);
-    let climbGravity = 0;
-    if (steepFactor > 0 && vFwd > 0.5) {
-      const steepCut = steepFactor * Math.max(0, thrustAccel - maxClimbThrust);
-      const climbBand = Math.sin(steepFactor * Math.PI);
-      const targetVy = (s.climbRate || 15) * 5.125 * this.effThrottle * altPowerFactor * power * (1 - 0.75 * this.stallTipOver);
-      const vyDiff = (vFwd * _fwd.y) - targetVy;
-      const zoomFrac = Math.max(0, Math.min(1.2, (vFwd - s.maxSpeed * 0.85) / (s.maxSpeed * 0.25)));
-      const jetZoomKeep = s.jet ? Math.min(1, zoomFrac) * Math.max(0, thrustAccel - maxClimbThrust) * 0.55 : 0;
-      let climbTrim;
-      if (vyDiff > 0) {
-        const fade = Math.max(0.1, 1 - 0.85 * Math.min(1, zoomFrac));
-        climbTrim = Math.min(thrustAccel * 1.1 * fade, vyDiff * 3.2 * fade) * climbBand;
-      } else {
-        climbTrim = Math.max(-thrustAccel * 1.8, vyDiff * 3.2) * climbBand;
-      }
-      climbGravity = Math.min(thrustAccel, steepCut + climbTrim) - jetZoomKeep;
-    }
-    // Fade arcade acceleration above cruise. At rated speed, full power
-    // balances clean drag; thin air must not give unlimited excess thrust.
-    // Keep WEP and altitude bonuses modest at the top end, and leave
-    // gravity free to accelerate the aircraft past maxSpeed in a dive.
+    // Limit excess thrust, not airspeed. Keep the rated-speed equilibrium,
+    // but do not reimburse flap, gear, damage or manoeuvre drag.
     const ratedDrag = s.dragCoeff * s.maxSpeed * s.maxSpeed * altDensity;
     const topPower = this.effThrottle * altPowerFactor;
     const ratedThrust = ratedDrag * power * (topPower - 0.6 * Math.max(0, topPower - 1));
-    const availableThrust = thrustAccel - climbGravity;
-    let forwardThrust = availableThrust - fast * Math.max(0, availableThrust - ratedThrust);
+    const available = thrustAccel - fast * Math.max(0, thrustAccel - ratedThrust);
+    const cleanDrag = s.dragCoeff * this.speed ** 2 * altDensity;
+    const levelBudget = 0.115 * thrustAccel;
+    // Specific excess power = V * (thrust - drag) / g. A zoom climb can
+    // exceed the sustainable rate by spending airspeed, never by adding thrust.
+    const climbPower = 2.25 * s.climbRate * 9.81 * thrustAccel / s.thrust;
+    const climbBudget = Math.min(levelBudget, climbPower / Math.max(1, vFwd));
+    const budget = THREE.MathUtils.lerp(levelBudget, climbBudget,
+      THREE.MathUtils.smoothstep(_fwd.y, 0, 0.25));
+    let forwardThrust = Math.min(available, cleanDrag + budget);
     // Carry runway thrust through rotation, then ease in the airborne
     // acceleration (including climb assist) without masking drag or gravity.
     if (this.takeoffBlend < 1) {
@@ -1049,7 +1032,10 @@ class Aircraft {
       this.takeoffBlend = Math.min(1, t + dt / 12);
     }
     const acc = _v1.set(0, -9.81 * diveBoost, 0); // Gravity (real energy trade: climb loses speed, dive gains speed!)
-    acc.addScaledVector(_fwd, forwardThrust - dragAccel);
+    // The basis has already rotated through the full step. Apply lift at
+    // mid-pitch to avoid extra, timestep-dependent braking in hard turns.
+    const liftCorrection = liftAccel * pRate * dt * 0.5;
+    acc.addScaledVector(_fwd, forwardThrust - dragAccel + liftCorrection);
     acc.addScaledVector(_up, liftAccel);
     acc.addScaledVector(_right, sideAccel);
 

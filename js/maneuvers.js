@@ -169,7 +169,7 @@ function matchupDefense(ai, target, distance, agl) {
       ai.speed < own.compressSpeed * 0.94) return 'DIVING_ESCAPE';
   if (style === 'roll' && own.rollRate > rival.rollRate * 1.12 &&
       distance < 550 && ai.speed < own.compressSpeed) return 'SNAP_REVERSAL';
-  if (style === 'turn' && own.stats.turn >= rival.stats.turn + 6 &&
+  if (style === 'turn' && cleanPitchRate(own, ai.speed) >= cleanPitchRate(rival, target.speed) * 1.08 &&
       ai.speed < own.cruiseSpeed * 1.25) return 'CIRCLE_FIGHT';
   if (own.stats.climb >= 90 && own.stats.climb >= rival.stats.climb + 6 &&
       !own.jet && distance > 320 && ai.speed > own.cruiseSpeed * 0.95 &&
@@ -292,7 +292,8 @@ function rankIntercepts(ai, target, distance, agl, pool, personality) {
   const d = ai.duelState;
   const skill = AI_PROFILES[aiDifficulty].tracking;
   const horizon = 1 + 1.6 * skill;
-  const tight = target.spec.stats.turn > ai.spec.stats.turn + 5;
+  const ownRate = cleanPitchRate(ai.spec, ai.speed);
+  const tight = cleanPitchRate(target.spec, target.speed) > ownRate * 1.08;
   const overshoot = d.closing > 0 && distance - d.closing * horizon < 160 + d.braking * 160 * skill;
   const vulnerable = target.speed < target.stallReference * 1.4 || target.hp < target.spec.hp * 0.45;
   const future = _aiTmp1.subVectors(target.pos,ai.pos).addScaledVector(target.vel,horizon)
@@ -308,7 +309,7 @@ function rankIntercepts(ai, target, distance, agl, pool, personality) {
       const offset = lag ? -Math.min(distance * 0.4,180) / Math.max(50,target.speed) :
         name === 'LEAD_PURSUIT' ? distance / 750 : 0;
       const dir = _aiTmp2.subVectors(target.pos,ai.pos).addScaledVector(target.vel,offset).normalize();
-      const turn = Math.min(1, horizon * ai.spec.pitchRate * 0.45);
+      const turn = Math.min(1, horizon * ownRate * 0.45);
       dir.lerp(forward,1-turn).normalize();
       const travel = ai.speed * horizon;
       const along = dir.dot(future) - travel;

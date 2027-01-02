@@ -856,6 +856,12 @@ function updateAI(ai, dt) {
     cmdYaw = Math.max(-0.75, Math.min(0.75, localYaw * (prof.aimGain * 0.72) - ai.angVelY * 0.25));
     if (!groundAttack && plan?.firing && ai.duelState.aimRate) {
       const rate = _aiTmp2.copy(ai.duelState.aimRate).applyQuaternion(invQ);
+      // Partially compensate for available control rates. The feedback loop
+      // handles the rest; full inverse gain overshoots at low airspeed.
+      const pitch = Math.max(ai.spec.pitchRate * 0.35, cleanPitchRate(ai.spec, ai.speed));
+      const yaw = ai.spec.yawRate * 0.48 * THREE.MathUtils.clamp((ai.speed / ai.spec.cruiseSpeed) ** 1.35, 0.6, 1.22);
+      cmdPitch += rate.y * prof.tracking * 0.18 * (1 / pitch - 1 / ai.spec.pitchRate);
+      cmdYaw -= rate.x * prof.tracking * 0.18 * (1 / yaw - 1 / ai.spec.yawRate);
       cmdPitch = THREE.MathUtils.clamp(cmdPitch + rate.y * prof.tracking / ai.spec.pitchRate, -0.55, prof.maxPitch * gEase);
       cmdYaw = THREE.MathUtils.clamp(cmdYaw - rate.x * prof.tracking / ai.spec.yawRate, -0.75, 0.75);
     }
