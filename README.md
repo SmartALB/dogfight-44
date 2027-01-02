@@ -1,20 +1,40 @@
 # Dogfight '44
 
-Fly WWII aircraft in your browser. Practice against drones, challenge an AI pilot or meet friends in a public or private arena. Inspired by the classic online game **Air Attack**.
+**[Play in your browser](https://smartalb.github.io/dogfight-44/)** · [itch.io](https://ometi.itch.io/dogfight-44) · [nsite](https://npub15cupas5lvxmxznggp6pfp0mpkud0zm72v25w8yy7h89tha3fu9zs63qlf0.nsite.lol/) · [Latest release](https://github.com/SmartALB/dogfight-44/releases/latest)
 
-**[Play Dogfight '44](https://smartalb.github.io/dogfight-44/)** · [Play on itch.io](https://ometi.itch.io/dogfight-44) · [Play on nsite](https://npub15cupas5lvxmxznggp6pfp0mpkud0zm72v25w8yy7h89tha3fu9zs63qlf0.nsite.lol/) · No installation or account required. Switch between English and German in the hangar.
+Dogfight '44 is a free, open-source WWII air combat game inspired by **Air Attack**. Climb into a Spitfire for a one-on-one duel, join a **40-pilot battle against AI** or invite friends to a **2–6 pilot online arena**.
 
-**[Play the beta](https://45543rrr4hoe95os1mzce730mlbwx7kxcmwd1soo1rr4nngeo5beta.nsite.lol/)** to test changes merged into `develop`, or visit the **[Preview dashboard](https://45543rrr4hoe95os1mzce730mlbwx7kxcmwd1soo1rr4nngeo5feature.nsite.lol/)** to try individual features and bug fixes before they reach the beta.
+No install or account needed. Switch between **English** and **German** in the hangar.
 
 ![Cockpit view of a Spitfire pursuit with the lead indicator enabled](screenshots/duel-telemetry.webp)
 
 ## First flight
 
-Choose one of **37 aircraft** and select **Practice** to start in the air. Steer with `W` `A` `S` `D`, adjust throttle with `R` and `F`, and fire with `Space`. Press `H` for the lead indicator, `C` to switch cameras or `M` to change controls.
+1. Pick a fighter in the hangar and select **Practice**. You'll start airborne with unarmed drones as targets.
+2. Steer with `W` `A` `S` `D` and adjust throttle with `R` and `F`. Press `C` to switch between cockpit and chase view.
+3. Press `H` to see where to aim ahead of a moving target. Line up the lead indicator with your gunsight and fire with `Space`.
+
+Press `M` to switch between keyboard, mouse, touch, tilt and gamepad controls. [Full control list](docs/FLYING.md#controls)
 
 | Choose your aircraft | Fly in chase view |
 | :---: | :---: |
 | ![Aircraft selection in the hangar](screenshots/hangar.webp) | ![Fighter descending over a river](screenshots/chase-view.webp) |
+
+## Choose your fight
+
+| Mode | What to expect |
+| --- | --- |
+| Solo combat | Duel an AI pilot, enter a free-for-all or join a team battle with up to 40 pilots. Set AI difficulty and flying style independently. |
+| [Online arena](docs/MULTIPLAYER.md) | Join a public match or share a private invite for 2–6 pilots. Optional bots fill empty slots and give way as friends arrive. |
+| [Local LLM duel](docs/FLYING.md#local-llm-opponent) | Connect a language model running on your own machine and see how it flies against you. |
+
+**Hosting a match?** Select **Multiplayer → Online Arena → Create arena**. Choose direct WebRTC or a Nostr relay. Either way, guests can fly without signing in. You start on the runway at idle, so hold `R` to throttle up.
+
+## Aircraft and survival
+
+The hangar holds **37 aircraft**. One of them, the experimental **Horten Ho 229 V3**, stays off radar even while firing. Watch for its silhouette and listen for the twin jets. Guests can encounter AI Hortens, but flying one yourself requires Nostr sign-in. [How visual detection works](docs/FLYING.md#first-flight)
+
+A damaged wing loses lift. At **25% wing health or less**, pulling past the displayed G limit can tear it off. Ease out of the turn and come to a stop on a friendly runway to repair and reload.
 
 ## Pilot guides
 
@@ -41,7 +61,11 @@ Your aircraft displays your lifetime ranked kills in Roman numerals below the co
 
 **Former Air Attack commander?** [Contact Ometi to reopen a historical squadron](docs/SQUADRONS.md#reopen-a-historical-squadron). Once authorized, the commander decides who joins. Pilots apply directly to the active squadron.
 
-## Running locally
+## Development
+
+**[Play the beta](https://45543rrr4hoe95os1mzce730mlbwx7kxcmwd1soo1rr4nngeo5beta.nsite.lol/)** to test changes merged into `develop`, or visit the **[Preview dashboard](https://45543rrr4hoe95os1mzce730mlbwx7kxcmwd1soo1rr4nngeo5feature.nsite.lol/)** to try individual features and bug fixes before they reach the beta.
+
+### Running locally
 
 Open `index.html` in a modern browser for solo play. No build step is required. For multiplayer or Nostr sign-in, run this from the project root with Node.js 22+:
 
