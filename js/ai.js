@@ -362,6 +362,25 @@ function aiSeesAircraft(ai, other, distance, localZ) {
   return true;
 }
 
+// Predict closest approach in seconds. Return a signed bank command: both
+// pilots keep right on a reciprocal course, unless already passing safely left.
+function collisionBreak(ai, other, invQ, agl) {
+  const delta = _aiEnemyFwd.subVectors(other.pos, ai.pos);
+  const relative = _aiTmp2.subVectors(other.vel, ai.vel);
+  const v2 = relative.lengthSq();
+  if (v2 < 40 * 40) return 0;
+  const t = -delta.dot(relative) / v2;
+  const rollTime = Math.min(1.2, (0.9 + Math.abs(ai.rollAngle)) / Math.max(0.5, ai.spec.rollRate));
+  const horizon = 0.46 + 0.35 * rollTime + Math.min(0.25, Math.sqrt(v2) / 2200);
+  if (t <= 0 || t > horizon || delta.dot(ai.vel) <= 0) return 0;
+  const clearance = 6 + ((ai.spec.wingSpan ?? 12) + (other.spec.wingSpan ?? 12)) * 0.60;
+  delta.addScaledVector(relative, t);
+  if (delta.lengthSq() > clearance * clearance) return 0;
+  const side = delta.applyQuaternion(invQ).x;
+  const dir = side > 3 ? -1 : 1;
+  return dir * (agl < 200 ? 0.55 : 1.05);
+}
+
 function updateAI(ai, dt) {
   if (!ai.alive) {
     // Only respawn target drones continuously in Practice Mode; combat modes play to a real victory!
@@ -487,6 +506,7 @@ function updateAI(ai, dt) {
   let attacker = ai.lastAttacker?.alive && !ai.lastAttacker.spec?.radarStealth ? ai.lastAttacker : null;
   let duelVisible = !ai.duelState?.target?.spec?.radarStealth;
   let strikeVisible = !ai.flakAttack?.moving?.spec?.radarStealth;
+  let avoidBank = 0, avoidDistance = Infinity, conflict = null;
 
   for (const other of planes) {
     if (!other.alive || !isHostile(ai, other)) continue;
@@ -499,6 +519,10 @@ function updateAI(ai, dt) {
       continue;
     }
     if (other === ai.lastAttacker) attacker = other;
+    if (d < 1400 && d < avoidDistance) {
+      const bank = collisionBreak(ai, other, invQ, agl);
+      if (bank) { avoidBank = bank; avoidDistance = d; conflict = other; }
+    }
     if (other === ai.duelState?.target) duelVisible = true;
     if (other === ai.flakAttack?.moving) strikeVisible = true;
     if (strike && d < strike.radius) {
@@ -774,14 +798,7 @@ function updateAI(ai, dt) {
   const toAim = aimPoint.sub(ai.pos).normalize();
   toAim.applyQuaternion(invQ);
 
-  // Head-on collision avoidance when closing fast nose-to-nose
-  if (target && !groundAttack && !evading && bestDist < 175 && toAim.z < -0.82) {
-    _aiEnemyFwd.set(0, 0, -1).applyQuaternion(target.quat);
-    _aiTmp2.copy(ai.pos).sub(target.pos).normalize();
-    if (_aiEnemyFwd.dot(_aiTmp2) > 0.75) {
-      headOnAvoid = true;
-    }
-  }
+  headOnAvoid = avoidBank !== 0;
 
   // Post-merge extension or Boom-and-Zoom climb after flying closely past an enemy
   if (!plan && ai.aiZoomTimer > 0) {
@@ -818,9 +835,9 @@ function updateAI(ai, dt) {
     ai.flaps = false;
   } else if (headOnAvoid) {
     // Crisp last-second defensive roll & pull away from head-on collision
-    cmdRoll = 0.85 * ai.aiBreakDir;
-    cmdPitch = 0.45;
-    cmdYaw = 0.25 * ai.aiBreakDir;
+    cmdRoll = THREE.MathUtils.clamp((ai.rollAngle + avoidBank) * 2 - ai.angVelR * 0.25, -1, 1);
+    cmdPitch = Math.cos(ai.rollAngle) > 0 ? 0.45 : 0;
+    cmdYaw = -0.45 * Math.sign(avoidBank);
     ai.throttle = 1.0;
   } else if (plan?.manual) {
     cmdRoll = plan.roll;
@@ -856,6 +873,12 @@ function updateAI(ai, dt) {
     cmdYaw = Math.max(-0.75, Math.min(0.75, localYaw * (prof.aimGain * 0.72) - ai.angVelY * 0.25));
     if (!groundAttack && plan?.firing && ai.duelState.aimRate) {
       const rate = _aiTmp2.copy(ai.duelState.aimRate).applyQuaternion(invQ);
+      // Partially compensate for available control rates. The feedback loop
+      // handles the rest; full inverse gain overshoots at low airspeed.
+      const pitch = Math.max(ai.spec.pitchRate * 0.35, cleanPitchRate(ai.spec, ai.speed));
+      const yaw = ai.spec.yawRate * 0.48 * THREE.MathUtils.clamp((ai.speed / ai.spec.cruiseSpeed) ** 1.35, 0.6, 1.22);
+      cmdPitch += rate.y * prof.tracking * 0.18 * (1 / pitch - 1 / ai.spec.pitchRate);
+      cmdYaw -= rate.x * prof.tracking * 0.18 * (1 / yaw - 1 / ai.spec.yawRate);
       cmdPitch = THREE.MathUtils.clamp(cmdPitch + rate.y * prof.tracking / ai.spec.pitchRate, -0.55, prof.maxPitch * gEase);
       cmdYaw = THREE.MathUtils.clamp(cmdYaw - rate.x * prof.tracking / ai.spec.yawRate, -0.75, 0.75);
 
@@ -990,13 +1013,15 @@ function updateAI(ai, dt) {
       }
     }
   }
-  const headOnShot = headOnAvoid && pursuingTarget && targetInFront && bestDist > 120 && toAim.z < -0.94;
+  const headOnShot = headOnAvoid && conflict === target && !groundAttack && !evading &&
+    pursuingTarget && targetInFront && bestDist > 120 && toAim.z < -0.94;
   if ((canFire || headOnShot) && !friendlyInLine) {
     if (ai.aiBurstTimer <= -prof.burstPause) {
       ai.aiBurstTimer = prof.burstLen + Math.random() * 0.4;
     }
     if (ai.aiBurstTimer > 0 || headOnShot) {
       ai.fireMG = true;
+      if (plan) plan.hadShot = true;
       if (bestDist < (groundAttack?.strike ? STRIKE_RANGE : groundAttack ? FLAK_FIRE_RANGE_CANNON : prof.fireRangeCannon) &&
           (ai.cannonAmmo > 0 || ai.spec.mgAmmo === 0)) {
         ai.fireCannon = true;

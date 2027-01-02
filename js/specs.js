@@ -1,5 +1,22 @@
 'use strict';
 
+// Shared by the flight model and the pilot's clean-aircraft prediction.
+function pitchPressure(s, speed, qNorm) {
+  const ratio = speed / s.cornerSpeed;
+  const curve = 0.8 * (ratio < 1 ? ratio ** 1.6 : 1 / ratio);
+  const low = s.stallSpeed * 1.25;
+  const t = Math.max(0, Math.min(1, (speed - low) / (s.cornerMin - low)));
+  return qNorm + (curve - qNorm) * t * t * (3 - 2 * t);
+}
+
+function cleanPitchRate(s, speed) {
+  const q = Math.min(1.22, Math.max(0.18, (speed / s.cruiseSpeed) ** 1.35));
+  const slow = Math.max(0, Math.min(1, (s.cruiseSpeed - speed) / (s.cruiseSpeed - s.stallSpeed)));
+  const compression = Math.max(0.55, 1 - Math.max(0, speed - s.compressSpeed) / 140);
+  return s.pitchRate * 0.84 * pitchPressure(s, speed, q) * compression *
+    (1 + slow * (s.handling.slowPitch - 1));
+}
+
 /* ============================================================================
    1. AIRCRAFT SPECIFICATIONS (Simulation-oriented WWII stats)
    ============================================================================ */

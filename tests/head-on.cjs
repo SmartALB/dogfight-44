@@ -56,4 +56,21 @@ for (const speed of [130, 220]) {
   assert.equal(tick(150, 0.85).firing, false);
   assert.equal(pass.manual, true);
 }
-console.log('Local and model head-on checks passed');
+// Same range, different closing speeds: only the jets must break now.
+const own = { pos: new Vector3(), vel: new Vector3(0,0,-230), rollAngle: 0, spec: { rollRate: 1.8 } };
+const rival = { pos: new Vector3(0,0,-300), vel: new Vector3(0,0,230), rollAngle: 0,
+  spec: { wingSpan: 13, rollRate: 2 } };
+const avoid = () => ctx.collisionBreak(own, rival, new Quaternion(), 700);
+assert.ok(avoid() > 0);
+assert.ok(ctx.collisionBreak(rival, own, new Quaternion(0,1,0,0), 700) > 0);
+rival.pos.x = 50;
+assert.equal(avoid(), 0, 'safe lateral separation');
+rival.pos.x = 0;
+own.vel.z = -100;
+rival.vel.z = 100;
+assert.equal(avoid(), 0, 'outside prediction horizon');
+rival.pos.z = -100;
+assert.ok(avoid() > 0);
+rival.vel.z = -180;
+assert.equal(avoid(), 0, 'separating');
+console.log('Local, model and predictive head-on checks passed');
