@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 
 const suites = {
-  unit: `flak-sirens head-on level-speed corner-speed ai-recovery buffet takeoff-speed
+  unit: `flak-sirens head-on level-speed corner-speed negative-g ai-recovery buffet takeoff-speed
     input-controls cockpit-fit control-surfaces flaps jet-exhaust matchups shot-budget
     nostr-limits nostr-lobby markings logbook rank-hud book-sync aces squadrons friends-invite
     arena-radio ready-room flight-telemetry frame-rate pursuit`,

@@ -850,6 +850,13 @@ class Aircraft {
     const pitchQ = THREE.MathUtils.lerp(qNorm, turnCurve,
       THREE.MathUtils.smoothstep(this.speed, s.stallSpeed * 1.25, s.cornerMin));
     let tgtP = this.inPitch * s.pitchRate * 0.84 * aiTurnCap * pitchQ * pitchAuthority * compress * flapBonus * gLimiter * (0.48 + 0.52 * tailRatio);
+    if (tgtP < 0) {
+      // Keep recovery authority near stall. At speed, don't let the nose
+      // outrun a sustained -2.5 G flight path (including gravity in body axes).
+      const pushRate = (2.5 + _up.y) * 9.81 / Math.max(1, vFwd);
+      const pushBlend = THREE.MathUtils.smoothstep(vFwd, s.stallSpeed, s.cornerMin);
+      tgtP = THREE.MathUtils.lerp(tgtP, Math.max(tgtP * 0.5, -pushRate), pushBlend);
+    }
     const stallImbal = leftStall - rightStall;
     const rollBias = wingImbal * 0.55 + stallImbal * 0.45;
     const propRoll = handling.torque * power * this.effThrottle * slow * slow;
@@ -1055,13 +1062,21 @@ class Aircraft {
 
     // Also blend velocity gently toward nose direction proportional to lift authority (keeps AoA realistic & prevents deep-stall lock)
     const alignRate = Math.min(1, dt * (2.6 * liftEff));
+    const beforeUp = this.vel.dot(_up);
     const speedBefore = this.vel.length();
     this.vel.addScaledVector(acc, dt);
     if (this.vel.length() > 20) {
       _v2.copy(_fwd).multiplyScalar(this.vel.length());
       const alignBlend = this.stallAmount < 0.55 ? (alignRate * 0.35) : Math.min(0.18, dt * 0.9);
-      this.vel.lerp(_v2, alignBlend);
+      const pushAssist = 1 - 0.6 * THREE.MathUtils.smoothstep(-liftAccel, 0, 2 * 9.81);
+      this.vel.lerp(_v2, alignBlend * pushAssist);
     }
+
+    // Include nose alignment in the load budget. Soften negative proper
+    // acceleration below -2 G, approaching -3 G without clipping gravity.
+    const pathG = (this.vel.dot(_up) - beforeUp) / (9.81 * dt) + _up.y;
+    const limitedG = pathG < -2 ? -2 - Math.tanh(-2 - pathG) : pathG;
+    if (pathG < -2) this.vel.addScaledVector(_up, (limitedG - pathG) * 9.81 * dt);
 
     // Clamp max dive speed slightly (terminal drag wall)
     const vne = s.diveLimit ?? s.maxSpeed * 1.26;
@@ -1072,7 +1087,7 @@ class Aircraft {
     // G-Force calculation (normal acceleration felt by pilot in +up axis)
     const normalAcc = (acc.dot(_up) + 9.81 * _up.y) / 9.81;
     const pitchG = 1 + (pRate * this.speed) / 9.81;
-    const targetG = Math.max(-4, Math.min(10, normalAcc * 0.4 + pitchG * 0.6));
+    const targetG = limitedG < 0 ? limitedG : Math.min(10, Math.max(0, normalAcc * 0.4 + pitchG * 0.6));
     this.gForce += (targetG - this.gForce) * Math.min(1, dt * 8);
     this.stressWings(dt);
     if (!this.alive) return;
