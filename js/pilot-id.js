@@ -701,6 +701,14 @@ const pilotID = (() => {
     get followList() { return active?.followList ? active.followList.slice() : []; },
     get followProfiles() { return active?.followProfiles || new Map(); },
     get bookOwner() { return active?.pub || ''; },
+    async publishAce(report, owner) {
+      const a = active;
+      if (!a?.pub || a.pub !== owner || a.busy || changing) throw Error('Pilot unavailable');
+      a.busy = true;
+      try {
+        await aceBoard.publish(report, owner, a.signer, () => active === a, AIRCRAFT_SPECS);
+      } finally { a.busy = false; }
+    },
     async syncBook(book, selected, automatic = false) {
       const a = active;
       if (!a?.pub || a.pub !== book.owner || a.busy) throw Error('Pilot unavailable');

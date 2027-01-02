@@ -126,16 +126,106 @@ function pilotBookChanged() {
   }
 }
 window.addEventListener('pilot-change', pilotBookChanged);
+let sortieOwner = '', aceReports = [], aceRequest = 0, publishingAce = null;
+function resetAces() {
+  sortieOwner = '';
+  aceReports = [];
+  publishingAce = null;
+  aceRequest++;
+  bookEl('aces').open = false;
+  bookEl('aces').hidden = !pilotID.pub;
+  bookEl('board').replaceChildren();
+  bookEl('report').replaceChildren();
+  bookEl('board-status').textContent = bookEl('published').textContent = '';
+}
+window.addEventListener('pilot-change', resetAces);
+function beginSortie(ranked) {
+  sortieOwner = pilotID.pub;
+  logbook.begin(playerPlane, { ranked });
+}
 function isRankedSortie() {
   return (gameMode === 'flight' && typeof arenaFlight !== 'undefined' && arenaFlight.active && !arenaFlight.squadTraining()) ||
     (gameMode === 'duel' && aiDifficulty === 'legend');
 }
 function finishSortie(lost = false) {
   rankHud.hidden = true;
-  logbook.finish(playerPlane, lost);
+  const result = logbook.finish(playerPlane, lost);
+  if (result && sortieOwner && sortieOwner === pilotID.pub) {
+    const duel = gameMode === 'flight' && result.kills <= 1 && arenaFlight.duelReference;
+    const match = duel?.match || Array.from(crypto.getRandomValues(new Uint8Array(32)),
+      b => b.toString(16).padStart(2, '0')).join('');
+    aceReports.unshift({ ...result, match, opponent: duel?.opponent, name: pilotID.rawName,
+      mode: gameMode, time: Math.floor(Date.now() / 1000) });
+    aceReports.length = Math.min(aceReports.length, 8);
+    bookEl('published').textContent = '';
+  }
+  sortieOwner = '';
   if (pendingBookChange) pilotBookChanged();
 }
+function showAceReports() {
+  bookEl('aces').hidden = !pilotID.pub;
+  if (!pilotID.pub) return;
+  const select = bookEl('report'), selected = select.value;
+  const modes = { team: L().modeTeam, duel: L().modeDuel, ffa: L().modeFfa,
+    practice: L().modePractice, flight: L().modeArena };
+  select.replaceChildren(...aceReports.map(r => new Option(
+    `${new Date(r.time * 1000).toLocaleTimeString(currentLang)} · ${modes[r.mode]} · ${AIRCRAFT_SPECS[r.aircraft].name} · K/D ${r.kills}/${r.deaths}`, r.match)));
+  if (aceReports.some(r => r.match === selected)) select.value = selected;
+  if (!aceReports.length) select.add(new Option(L().hangar.aceEmpty));
+  select.disabled = bookEl('publish').disabled = !!publishingAce || !aceReports.length;
+}
+async function loadAces(follows) {
+  if (!pilotID.pub) return;
+  const request = ++aceRequest, tr = L().hangar;
+  const status = bookEl('board-status'), board = bookEl('board');
+  for (const key of ['global', 'follows']) {
+    const on = (key === 'follows') === follows;
+    bookEl(key).classList.toggle('active', on);
+    bookEl(key).setAttribute('aria-pressed', String(on));
+  }
+  board.replaceChildren();
+  status.textContent = tr.aceLoading;
+  try {
+    const rows = await aceBoard.load(follows ? pilotID.follows : null, AIRCRAFT_SPECS);
+    if (request !== aceRequest) return;
+    status.textContent = rows.length ? '' : tr.aceEmpty;
+    for (const p of rows) {
+      const item = document.createElement('li');
+      const kd = p.deaths ? (p.kills / p.deaths).toFixed(2) : '—';
+      item.textContent = `✓ ${p.name} ${pilotID.shortNpub(p.pubkey)} · ${tr.bookStats[2]}: ${p.kills} · K/D ${kd} · ${AIRCRAFT_SPECS[p.favorite].name} · ⇄ ${p.mutual}`;
+      board.append(item);
+    }
+  } catch { if (request === aceRequest) status.textContent = tr.aceFailed; }
+}
+bookEl('global').onclick = () => loadAces(false);
+bookEl('follows').onclick = () => loadAces(true);
+bookEl('aces').ontoggle = () => {
+  if (bookEl('aces').open) loadAces(false);
+};
+bookEl('publish').onclick = async () => {
+  const select = bookEl('report'), tr = L().hangar;
+  const report = aceReports.find(r => r.match === select.value);
+  if (!report || publishingAce || !pilotID.pub) return;
+  const peer = report.opponent ? `\n${tr.aceOpponent} ${report.opponent}` : '';
+  if (!window.confirm(`${tr.aceConfirm}\n${pilotID.label} · ${select.selectedOptions[0].text}${peer}`)) return;
+  publishingAce = report;
+  showAceReports();
+  const status = bookEl('published');
+  status.textContent = tr.aceSigning;
+  try {
+    await pilotID.publishAce(report, pilotID.pub);
+    if (publishingAce !== report) return;
+    aceReports = aceReports.filter(r => r !== report);
+    status.textContent = tr.aceSent;
+    loadAces(bookEl('follows').classList.contains('active'));
+  } catch {
+    if (publishingAce === report) status.textContent = tr.aceFailed;
+  } finally {
+    if (publishingAce === report) { publishingAce = null; showAceReports(); }
+  }
+};
 function showLogbook() {
+  showAceReports();
   const { totals: t, rank, rankScore, balance, penalty, favorite, next, killsToNext, recent, temporary, failed } = logbook.summary();
   const tr = L().hangar;
   const el = bookEl;
@@ -252,7 +342,7 @@ document.getElementById('book-persist').onchange = e => {
   showLogbook();
 };
 document.getElementById('book-delete').onclick = () => {
-  if (window.confirm(L().hangar.bookConfirm)) logbook.clear();
+  if (window.confirm(L().hangar.bookConfirm)) { logbook.clear(); resetAces(); }
   showLogbook();
 };
 document.getElementById('book-export').onclick = () => {
@@ -574,7 +664,7 @@ async function startArena() {
   requestMouseCapture();
   if (gameMode !== 'flight') {
     resetSoloClock();
-    logbook.begin(playerPlane, { ranked: isRankedSortie() });
+    beginSortie(isRankedSortie());
   }
   updateCameraVisibility();
   updateMouseJoyVisibility();
@@ -632,7 +722,7 @@ function respawnPlayer() {
     spawnPlaneInArena(playerPlane);
   }
   if (gameMode !== 'flight') resetSoloClock();
-  logbook.begin(playerPlane, { ranked: isRankedSortie });
+  beginSortie(isRankedSortie);
   syncRespawnPlanePicker(false);
   blackoutLevel = 0;
   resetMouseInputs();

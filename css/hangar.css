@@ -246,6 +246,12 @@
 #book-info { margin: 6px 0; }
 #book-open[data-sync]::after { content: attr(data-sync); margin-left: .35em; }
 #book [hidden] { display: none; }
+#book-aces { margin: 12px 0; font-size: 13px; overflow-wrap: anywhere; }
+#book-aces summary { color: var(--hangar-accent); cursor: pointer; font-weight: bold; }
+#book-aces p { margin: 6px 0; color: var(--hangar-muted); }
+#book-board { padding-left: 24px; font-variant-numeric: tabular-nums; }
+#book-board li { border-top: 1px solid var(--hangar-line); padding: 5px 0; }
+#book-report { width: 100%; margin: 6px 0; }
 #pilot-id [hidden], #menu-overlay .mission-fields > [hidden], #menu-overlay .opt-label[hidden], .pilot-avatar [hidden] { display: none; }
 #pilot-id p { font-size: 12px; line-height: 1.55; }
 #pilot-title { font-size: 17px; }

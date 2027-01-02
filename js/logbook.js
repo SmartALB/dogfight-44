@@ -225,8 +225,10 @@ function createLogbook(browser, fleet, owner = '') {
       if (ranked()) totals.rankLosses++;
     }
     save();
+    const result = { aircraft: current.id, kills: current.kills, deaths: lost ? 1 : 0 };
     current = null;
     currentRanked = false;
+    return result;
   }
   function summary() {
     const data = snapshot();

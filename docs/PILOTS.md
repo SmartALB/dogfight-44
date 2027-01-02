@@ -56,6 +56,26 @@ Open **Logbook** in the hangar to see flight time, sorties, kills, losses, K/D, 
 
 By default, guest flights stay in memory until reload. **Save logbook on this device** imports older local entries and saves progress for everyone using this browser profile on this site. Turning it off deletes the saved copy after confirmation. **Delete logbook** also resets the current session.
 
+## Public ace leaderboard
+
+After signing in, open **Logbook → Aces · Nostr leaderboard**. Global ranks the
+latest available reports (up to 500 requested per relay) by kills, then fewer
+deaths. **My follows** filters that sample locally using your signed `kind: 3`
+list. Neither view is a complete lifetime ranking. K/D is shown as a dash
+when no deaths were reported.
+
+Select one of your last eight completed sorties this session and choose
+**Sign and publish result**. Review the disclosure before signing. This sends a
+**public** `kind: 30078` report to `relay.primal.net` and `nos.lol`, separate
+from encrypted sync. Signing out or reloading discards unpublished reports,
+not public copies. No personal book or automatic sync is required.
+
+✓ authenticates the author's key, not the score. For the first sortie of a
+two-pilot arena without bots, signed-in opponents can publish matching reports
+referencing the guest's join proof ID and each other's public keys. ⇄ counts
+duels where both signatures and reciprocal kill/death totals agree. Respawns
+receive separate sortie IDs.
+
 ## Sync a personal logbook
 
 Use a signer that supports NIP-44. Sign in **before flying** on each device.
