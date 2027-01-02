@@ -66,6 +66,7 @@ function returnThreat(ai, r) {
     r.pursued = ai.aiHitTimer > 1 || planes.some(p => {
       if (!p.alive || p === ai || !isHostile(ai, p) || p.pos.distanceToSquared(ai.pos) > 800 ** 2) return false;
       const line = _aiTmp1.copy(ai.pos).sub(p.pos).normalize();
+      if (p.spec.radarStealth && !aiSeesAircraft(ai, p, ai.pos.distanceTo(p.pos), line.dot(runwayNose))) return false;
       return line.dot(runwayNose) > 0.25 && line.dot(_aiTmp2.set(0,0,-1).applyQuaternion(p.quat)) > 0.75;
     });
   }

@@ -16,7 +16,7 @@ function checkVisible(jet, visible) {
 }
 
 let shared;
-for (const id of ['he162', 'me262', 'meteor']) {
+for (const id of ['he162', 'me262', 'meteor', 'ho229']) {
   const a = new Aircraft(1, specs[id], id === 'he162', 'Jet');
   const jets = a.jetPlumes;
   assert.deepEqual(Array.from(jets, j => j.key), id === 'he162' ? ['engine'] : ['engineL', 'engineR']);

@@ -289,6 +289,79 @@ function climbReserveLow(ai) {
   return predicted < ai.stallReference * (1.32 + skill * 0.08);
 }
 
+function clearAircraftSight(a, b, distance) {
+  if (distance > 1500) return false;
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+  // Even a close pass can be hidden across a ridge. Skip high flights.
+  const low = Math.min(a.y, b.y), high = Math.max(a.y, b.y);
+  if (low < 650) {
+    const steps = Math.max(2, Math.ceil(distance / 25));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      if (getTerrainHeight(a.x + dx*t, a.z + dz*t) >= a.y + dy*t) return false;
+    }
+  }
+  if (distance <= 450 || high < 1140 || low > 6640 || (low > 2260 && high < 4160) ||
+      typeof sightClouds === 'undefined') return true;
+  for (const { centre: c, radius: r, range } of sightClouds) {
+    if (distance <= range || c.y + r.y < low || c.y - r.y > high) continue;
+    // Closest point on the sight segment in unit-ellipsoid coordinates.
+    const x = (a.x-c.x)/r.x, y = (a.y-c.y)/r.y, z = (a.z-c.z)/r.z;
+    const u = dx/r.x, v = dy/r.y, w = dz/r.z;
+    const t = Math.max(0, Math.min(1, -(x*u + y*v + z*w)/(u*u + v*v + w*w)));
+    if ((x+t*u)**2 + (y+t*v)**2 + (z+t*w)**2 <= 1) return false;
+  }
+  return true;
+}
+
+// One scan schedule per pilot, not per opponent. Noise brings the next
+// glance forward but supplies neither a bearing nor a firing solution.
+function checkingSix(ai, other, distance) {
+  const now = ai.aiManeuverTimer;
+  const skill = { rookie: 0, veteran: 1, ace: 2, legend: 3 }[aiDifficulty] ?? 1;
+  const interval = 8 - 1.65 * skill;
+  if (ai.nextLookBack == null) ai.nextLookBack = now + interval * (0.5 + (ai.id % 7) / 14);
+  if (now < ai.lookBackUntil) return true;
+  if (now >= ai.nextLookBack) {
+    ai.lookBackUntil = now + 0.32 + skill * 0.08;
+    ai.nextLookBack = now + interval;
+    return true;
+  }
+  if (now >= ai.lookBackUntil + 1 && other.throttle > 0.15 && other.parts.engine > 0 &&
+      distance < 180 + 420 * other.throttle) {
+    ai.nextLookBack = Math.min(ai.nextLookBack, now + 1.1 - skill * 0.2);
+  }
+  return false;
+}
+
+function aiSeesAircraft(ai, other, distance, localZ) {
+  if (!other.spec.radarStealth) return true;
+  const now = ai.aiManeuverTimer;
+  const rear = checkingSix(ai, other, distance);
+  const contacts = ai.visualContacts ??= new WeakMap();
+  let c = contacts.get(other);
+  if (distance > 1500 || (distance > 100 && localZ > 0 && !rear) ||
+      !clearAircraftSight(ai.pos, other.pos, distance)) {
+    if (c) c.peripheral = null;
+    return false;
+  }
+  if (!c || c.sortie !== other.sortie) {
+    c = { sortie: other.sortie, pos: new THREE.Vector3(), vel: new THREE.Vector3(), seen: -Infinity };
+    contacts.set(other, c);
+  }
+  if (distance > 100 && localZ > -0.5 && localZ <= 0 && now - c.seen > 0.1) {
+    if (now - c.scan > 0.1) c.peripheral = null;
+    c.scan = now;
+    c.peripheral ??= now;
+    if (now - c.peripheral < 0.65) return false;
+  }
+  c.peripheral = null;
+  c.seen = now;
+  c.pos.copy(other.pos);
+  c.vel.copy(other.vel);
+  return true;
+}
+
 function updateAI(ai, dt) {
   if (!ai.alive) {
     // Only respawn target drones continuously in Practice Mode; combat modes play to a real victory!
@@ -350,6 +423,7 @@ function updateAI(ai, dt) {
     ai.spec.id === 'p47' ||
     ai.spec.id === 'p51' ||
     ai.spec.id === 'fw190' ||
+    ai.spec.id === 'fw190d9' ||
     ai.spec.id === 'ta152' ||
     ai.spec.id === 'corsair'
   );
@@ -406,13 +480,27 @@ function updateAI(ai, dt) {
   let bestDist = Infinity;
   let sixThreat = null;
   let sixThreatDist = Infinity;
+  let search = null;
   const strike = strikeProfile(ai);
   let closeAirThreat = false;
   let strikeTarget = null, strikeCost = Infinity;
+  let attacker = ai.lastAttacker?.alive && !ai.lastAttacker.spec?.radarStealth ? ai.lastAttacker : null;
+  let duelVisible = !ai.duelState?.target?.spec?.radarStealth;
+  let strikeVisible = !ai.flakAttack?.moving?.spec?.radarStealth;
 
   for (const other of planes) {
     if (!other.alive || !isHostile(ai, other)) continue;
     const d = ai.pos.distanceTo(other.pos);
+    _aiTmp1.copy(other.pos).sub(ai.pos).normalize().applyQuaternion(invQ);
+    if (!aiSeesAircraft(ai, other, d, _aiTmp1.z)) {
+      const c = ai.visualContacts.get(other);
+      if (c && c.sortie === other.sortie && ai.aiManeuverTimer - c.seen < 2 &&
+          (!search || c.seen > search.seen)) search = c;
+      continue;
+    }
+    if (other === ai.lastAttacker) attacker = other;
+    if (other === ai.duelState?.target) duelVisible = true;
+    if (other === ai.flakAttack?.moving) strikeVisible = true;
     if (strike && d < strike.radius) {
       const cost = strikeAircraftCost(other, d);
       if (cost < strikeCost) { strikeCost = cost; strikeTarget = other; }
@@ -421,9 +509,6 @@ function updateAI(ai, dt) {
     } else if (d < 1400) {
       closeAirThreat = true;
     }
-
-    // Local direction to other aircraft
-    _aiTmp1.copy(other.pos).sub(ai.pos).normalize().applyQuaternion(invQ);
 
     // Check if this enemy is on our six and pointing toward us
     if (d < prof.evadeDist && _aiTmp1.z > 0.35) {
@@ -478,6 +563,8 @@ function updateAI(ai, dt) {
     }
   }
 
+  if (!duelVisible) ai.duelState = null;
+  if (!strikeVisible) ai.flakAttack = null;
   // Light flak hits aren't a tail chase. Damage and service limits still apply.
   const recentHit = ai.aiHitTimer > 2.6 && !(strike === SPECIALIST && ai.lastAttacker?.isFlak);
   // Trigger defensive Break-Turn / Rolling Scissors when hit or threatened on six
@@ -493,7 +580,7 @@ function updateAI(ai, dt) {
       // Short, sharp break-turn INTO the attacker's side to maximize angular crossing rate!
       ai.aiEvadeTimer = 1.45 + Math.random() * 0.8;
       ai.aiEvadeFlipTimer = 0.95 + Math.random() * 0.5;
-      const evadeThreat = sixThreat || (ai.lastAttacker && ai.lastAttacker.alive ? ai.lastAttacker : null);
+      const evadeThreat = sixThreat || attacker;
       if (evadeThreat) {
         _aiTmp1.copy(evadeThreat.pos).sub(ai.pos).applyQuaternion(invQ);
         ai.aiBreakDir = Math.abs(_aiTmp1.x) > 15 ? (_aiTmp1.x >= 0 ? 1 : -1) : (Math.random() < 0.5 ? 1 : -1);
@@ -532,9 +619,9 @@ function updateAI(ai, dt) {
 
   const useModel = gameMode === 'duel' && llmPilot.enabled;
   const outside = ai.pos.length() > 5400;
-  const defensive = !!(sixThreat || (recentHit && ai.lastAttacker?.alive));
+  const defensive = !!(sixThreat || (recentHit && attacker));
   if (defensive) {
-    target = sixThreat || ai.lastAttacker;
+    target = sixThreat || attacker;
     bestDist = ai.pos.distanceTo(target.pos);
   } else if (ai.duelState?.active && ai.duelState.target.alive &&
              ai.aiManeuverTimer < ai.duelState.until) {
@@ -569,10 +656,10 @@ function updateAI(ai, dt) {
     pursuingTarget = plan.firing;
     evading = plan.defensive && !plan.firing;
     ai.aiZoomTimer = ai.aiExtendTimer = 0;
-  } else if (ai.aiEvadeTimer > 0 && (sixThreat || (ai.lastAttacker && ai.lastAttacker.alive))) {
+  } else if (ai.aiEvadeTimer > 0 && (sixThreat || attacker)) {
     // Active defensive Break-Turn / Overshoot-Forcing Scissors across attacker's gun line!
     evading = true;
-    const threat = sixThreat || ai.lastAttacker;
+    const threat = sixThreat || attacker;
     const threatDist = ai.pos.distanceTo(threat.pos);
     _aiTmp2.copy(ai.pos).sub(threat.pos);
     const tLen = Math.max(1, _aiTmp2.length());
@@ -674,6 +761,13 @@ function updateAI(ai, dt) {
     ) {
       ai.flaps = true;
     }
+  }
+
+  // A lost contact is a navigation point only, never a live planner target.
+  if (search && !target && !outside && !dangerEnemyAF && !groundAttack) {
+    aimPoint.copy(search.pos).addScaledVector(search.vel, ai.aiManeuverTimer - search.seen);
+    ai.throttle = 0.88;
+    ai.wep = false;
   }
 
   // Convert desired direction into AI's local frame (-Z forward, +Y up, +X right)

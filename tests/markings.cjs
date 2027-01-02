@@ -91,6 +91,8 @@ assert.notStrictEqual(markingsKey(valid), markingsKey(def));
 
 // 4. Per-aircraft localStorage persistence + initial national auto-assignment
 const autoSpit = loadAircraftMarkings('spitfire');
+eq(loadAircraftMarkings('ho229'), { ...def, kills: 'auto' });
+eq(ctx.aircraftLiveries('ho229'), ['standard', 'night', 'gothaV3', 'wald', 'museum']);
 assert.ok(autoSpit.noseArt !== 'none' || autoSpit.emblem !== 'none', 'First load should assign a visible national marking');
 eq(loadAircraftMarkings('spitfire'), autoSpit);
 saveAircraftMarkings('spitfire', valid);
@@ -98,6 +100,11 @@ eq(loadAircraftMarkings('spitfire'), valid);
 const autoBf = loadAircraftMarkings('bf109');
 assert.ok(autoBf.noseArt !== 'none' || autoBf.emblem !== 'none');
 saveAircraftMarkings('spitfire', null);
+eq(loadAircraftMarkings('spitfire'), def);
+saveAircraftMarkings('spitfire', valid, 'pilot1');
+saveAircraftMarkings('spitfire', null, 'pilot2');
+eq(loadAircraftMarkings('spitfire', 'pilot1'), valid);
+eq(loadAircraftMarkings('spitfire', 'pilot2'), def);
 eq(loadAircraftMarkings('spitfire'), def);
 
 // 5. Every marking ID has both DE and EN labels in I18N

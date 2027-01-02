@@ -17,6 +17,8 @@
 .hangar-eyebrow { color: var(--hangar-accent); font: 10px/1.5 monospace; letter-spacing: 2px; }
 .menu-title { font-size: clamp(32px, 4vw, 52px); line-height: 1.15; letter-spacing: -1px; }
 .menu-title span { color: var(--hangar-accent); }
+.hangar-motto { margin: 4px 0; color: var(--hangar-ink); font: 14px/1.4 system-ui, sans-serif; text-wrap: balance; }
+.hangar-motto strong { margin-right: 5px; color: var(--hangar-accent); font-style: italic; letter-spacing: 1px; }
 #heritage-link, #privacy-link { color: var(--hangar-accent); font: 13px/1.6 system-ui, sans-serif; text-underline-offset: 3px; }
 .hangar-intro { max-width: min(52ch, 100%); color: var(--hangar-muted); font: 13px/1.4 system-ui, sans-serif; }
 .fleet-stepper, .comparison-bar, .stat-line { display: flex; align-items: center; gap: 10px; }
@@ -40,12 +42,26 @@
 #liveries button[aria-pressed="true"] { border-color: var(--hangar-accent); color: var(--hangar-accent); }
 #liveries small { flex: 1 0 100%; color: var(--hangar-muted); font: 12px/1.45 system-ui, sans-serif; }
 #liveries small a { color: var(--hangar-accent); text-underline-offset: 2px; }
-.markings-panel { background: #101917; border-top: 1px solid var(--hangar-line); }
+.markings-panel {
+  margin: 6px 0; border: 1px solid #947947; border-left: 4px solid var(--hangar-accent);
+  border-radius: 7px; background: #101917;
+}
 .markings-summary {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 9px 12px; cursor: pointer; font-size: 12px; font-weight: 600;
-  color: var(--hangar-ink); list-style: none; user-select: none;
+  padding: 12px; cursor: pointer; font-size: 14px; font-weight: 700;
+  background: linear-gradient(105deg, #ecc57822, transparent); border-radius: 5px;
+  color: var(--hangar-accent); list-style: none; user-select: none;
 }
+.markings-summary:hover, .markings-summary:focus-visible { background-color: #ecc57812; }
+.markings-summary [data-hangar-text] { flex: 1 0 45%; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .markings-summary { flex-wrap: wrap; gap: 6px; padding: 10px; }
+  .markings-summary [data-hangar-text] { flex-basis: 85%; }
+  .markings-active-tag { max-width: 100%; }
+}
+.markings-panel.locked .markings-summary { cursor: not-allowed; background-color: transparent; }
+.markings-panel.locked .markings-summary::before { display: none; }
+.markings-panel.locked .markings-summary [data-hangar-text] { flex: 1; }
 .markings-summary::-webkit-details-marker { display: none; }
 .markings-summary::before {
   content: '▸'; color: var(--hangar-accent); font-size: 11px; margin-right: 4px;
@@ -58,6 +74,7 @@
 }
 .markings-active-tag:empty { display: none; }
 .markings-grid {
+  min-width: 0; margin: 0; border: 0;
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
   padding: 0 12px 12px; border-top: 1px solid #24312c; padding-top: 10px;
 }
@@ -157,6 +174,10 @@
 .plane-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
 .plane-card { position: relative; padding: 8px 6px; gap: 4px; background: #ffffff03; border: 1px solid var(--hangar-line); border-radius: 7px; }
 .plane-card img { height: 54px; transform: scale(1.25); }
+.plane-card:disabled { cursor: not-allowed; }
+.plane-card:disabled img { filter: grayscale(1); opacity: .45; transform: none; }
+.plane-lock { position: absolute; top: 5px; right: 5px; }
+.plane-lock, .markings-panel.locked .markings-active-tag { flex: none; padding: 2px 5px; border-radius: 4px; background: #101511; color: var(--hangar-accent); font-size: 11px; }
 .plane-card:hover img { transform: scale(1.35); }
 .plane-card:hover { background: #ffffff08; border-color: #8c9c88; }
 .plane-card.selected { background: #bda36314; border-color: var(--hangar-accent); box-shadow: inset 0 -3px var(--hangar-accent); }
