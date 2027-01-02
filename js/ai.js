@@ -875,6 +875,26 @@ function updateAI(ai, dt) {
       const rate = _aiTmp2.copy(ai.duelState.aimRate).applyQuaternion(invQ);
       cmdPitch = THREE.MathUtils.clamp(cmdPitch + rate.y * prof.tracking / ai.spec.pitchRate, -0.55, prof.maxPitch * gEase);
       cmdYaw = THREE.MathUtils.clamp(cmdYaw - rate.x * prof.tracking / ai.spec.yawRate, -0.75, 0.75);
+
+      // A centered sight can still be sweeping across the horizon. Bank
+      // into that motion rather than chasing it with sustained negative G.
+      if (aiDifficulty !== 'rookie' && plan.name !== 'BOOM_ZOOM' &&
+          agl > 280 && Math.abs(ai.rollAngle) < 1.65 && Math.abs(ai.pitchAngle) < 0.75) {
+        const c = Math.cos(ai.rollAngle), s = Math.sin(ai.rollAngle);
+        const lateral = rate.x * c - rate.y * s;
+        const vertical = rate.x * s + rate.y * c;
+        const threshold = aiDifficulty === 'legend' ? 0.025 : aiDifficulty === 'ace' ? 0.045 : 0.10;
+        const opposite = ai.rollAngle * Math.sign(lateral);
+        const weight = THREE.MathUtils.smoothstep(Math.abs(lateral), threshold, threshold + 0.08)
+          * THREE.MathUtils.smoothstep(opposite, 0.04, 0.40);
+        const support = Math.max(0.045, vertical + 9.81 / ai.speed);
+        const bankError = ai.rollAngle + Math.atan2(lateral, support);
+        const roll = THREE.MathUtils.clamp(1.6 * bankError - 0.32 * ai.angVelR, -1, 1);
+        cmdRoll = THREE.MathUtils.lerp(cmdRoll, roll, weight);
+        // Unload during the reversal; resume fine pitch tracking once aligned.
+        const unload = weight * THREE.MathUtils.smoothstep(Math.abs(bankError), 0.7, 1.5);
+        cmdPitch *= 1 - 0.45 * unload;
+      }
     }
   } else {
     // Allow full inverted roll-in onto diving targets when safely high (Split-S / diving pursuit!)
