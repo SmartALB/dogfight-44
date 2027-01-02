@@ -5,6 +5,8 @@
 const FLIGHT_PLANS = {
   LEAD_PURSUIT: ['lead', 'track'],
   HEAD_ON_PASS: ['lead', 'break'],
+  OFFSET_PASS: ['offset', 'extend'],
+  EXTEND_RESET: ['extend', 'climbTurn', 'lag', 'lead'],
   GET_ON_SIX: ['tail', 'lag', 'lead'],
   LAG_PURSUIT: ['lag', 'lead'],
   PURE_PURSUIT: ['direct', 'lead'],
@@ -188,6 +190,57 @@ function recoveryRadius(ai, speed) {
   return speed / Math.max(0.08, rate * 0.7 * ai.wingGLimit / 7.5);
 }
 
+// Only external cues: a missing wing, visible fire or a near-stalled target.
+function exposedTarget(target) {
+  return !!target.brokenWing || target.engineFire > 0 || target.speed < target.spec.stallSpeed * 1.4;
+}
+
+// Choose the kind of fight before selecting a steering primitive. A temporary
+// extension is useful after a merge, not with a gun already on our six.
+function combatStrategy(ai, target, distance, agl, threat) {
+  const d = ai.duelState, own = ai.spec, rival = target.spec;
+  if (aiDifficulty === 'rookie' || agl < 380 || ai.speed < ai.stallReference * 1.55 ||
+      ai.wingGLimit < 5 || ai.parts.tail < 45 || ai.parts.engine < 55 ||
+      ai.engineTemp > 105 || threat || d.active) return null;
+  const margin = aiDifficulty === 'legend' ? 5 : aiDifficulty === 'ace' ? 9 : 15;
+  const outturned = rival.stats.turn - own.stats.turn >= margin;
+  const faster = own.maxSpeed > rival.maxSpeed || own.stats.speed > rival.stats.speed + 3;
+  const frontal = d.ahead > 0.83 && d.aim > 0.78 && d.closing > 60;
+  if (frontal) {
+    // Break the line of fire before gun range, even if our armour is better.
+    const betterInTurn = own.stats.turn > rival.stats.turn && own.stats.speed >= rival.stats.speed &&
+      own.stats.fire < rival.stats.fire &&
+      own.stats.armor < rival.stats.armor && aiDifficulty !== 'veteran';
+    const risky = betterInTurn || rival.stats.fire - own.stats.fire >= margin ||
+      (rival.stats.armor - own.stats.armor >= margin && rival.stats.turn >= own.stats.turn) ||
+      (outturned && faster);
+    if (risky && d.turning < 0.25 &&
+        distance < 1600 && distance > Math.max(310, d.closing * 1.6) &&
+        ai.aiManeuverTimer >= (d.nextOffset ?? 0)) return 'OFFSET_PASS';
+    return null;
+  }
+  if (d.ahead > 0.93 && distance < 800) return 'LEAD_PURSUIT';
+  if (distance > 1350) return null;
+  if (exposedTarget(target) && d.energy > -120) return d.ahead > 0 ? 'LEAD_PURSUIT' : 'GET_ON_SIX';
+  if (!outturned) {
+    if (own.stats.turn - rival.stats.turn >= margin && distance < 750 && d.turning > 0.35 &&
+        d.ahead < 0.65 && ai.speed < own.cornerMax * 1.15) return 'GET_ON_SIX';
+    return null;
+  }
+  // Don't give away the first reversal on equal terms. A faster top speed
+  // alone doesn't buy enough time to extend in front of a turning pursuer.
+  if (d.ahead > -0.65 && d.ahead < 0.3 && d.aim < 0.45 && distance < 850 && d.closing < 0 &&
+      ai.speed > own.cornerMax && (ai.speed > target.speed + 20 || d.energy > 200) &&
+      ai.aiManeuverTimer >= (d.nextReset ?? 0) && (faster || ai.speed > target.speed + 15)) {
+    return 'EXTEND_RESET';
+  }
+  if (d.ahead > 0.3 && d.energy > 180 && ai.speed > own.cornerMax &&
+      (d.closing > 30 || d.turning > 0.35)) return 'HIGH_YOYO';
+  if (d.ahead > 0.6 && ai.speed > own.cornerMax && d.energy > 0) return 'HIGH_SPEED_PASS';
+  if (d.energy < -120 && d.ahead > 0) return 'LAG_PURSUIT';
+  return null;
+}
+
 function pilotChoices(ai, target, distance, agl, threat) {
   const personality = ai.personality ?? pilotPersonality;
   const style = personality === 'energy' || personality === 'turn' ? personality : PILOT_STYLES[ai.spec.id];
@@ -294,7 +347,7 @@ function rankIntercepts(ai, target, distance, agl, pool, personality) {
   const horizon = 1 + 1.6 * skill;
   const tight = target.spec.stats.turn > ai.spec.stats.turn + 5;
   const overshoot = d.closing > 0 && distance - d.closing * horizon < 160 + d.braking * 160 * skill;
-  const vulnerable = target.speed < target.stallReference * 1.4 || target.hp < target.spec.hp * 0.45;
+  const vulnerable = exposedTarget(target);
   const future = _aiTmp1.subVectors(target.pos,ai.pos).addScaledVector(target.vel,horizon)
     .addScaledVector(d.accel,0.5 * horizon ** 2);
   const forward = _aiEnemyFwd.set(0,0,-1).applyQuaternion(ai.quat);
@@ -382,6 +435,7 @@ function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
     ai.pilotThreat = threat;
     d.cover = threat || d.active ? 0 : coverSide(ai,target,distance);
     ai.pilotChoices = pilotChoices(ai, target, distance, agl, threat);
+    d.strategy = useModel ? null : combatStrategy(ai, target, distance, agl, threat);
     // Keep the normal fallback first when no model reply is available.
     if (frontal) {
       ai.pilotChoices.splice(1, 0, 'HEAD_ON_PASS');
@@ -397,20 +451,30 @@ function advancePilot(ai, target, distance, agl, threat, dt, useModel) {
   const ready = plan && !passing && plan.name !== 'BOOM_ZOOM' &&
     now >= plan.unlock && !plan.rotating && !ACROBATIC.has(plan.name);
   // Local pilots weigh the matchup; don't reroll the decision every frame.
-  const localPass = !useModel && frontal && (
+  const offset = !useModel && d.strategy === 'OFFSET_PASS' && frontal && !passing && !plan?.rotating &&
+    (ai.personality ?? pilotPersonality) !== 'aggressive';
+  const extending = plan?.name === 'OFFSET_PASS' && !plan.finished;
+  const localPass = !useModel && frontal && !offset && !extending && (
     (ai.personality ?? pilotPersonality) === 'aggressive' ||
     (ai.spec.stats.fire >= target.spec.stats.fire && ai.spec.stats.armor > target.spec.stats.armor)
   );
   const takePass = (localPass || request === 'HEAD_ON_PASS') && (ready || plan?.step === 'gain');
   const shot = !threat && distance < AI_PROFILES[aiDifficulty].fireRangeMG && d.ahead > 0.955;
-  const switchToLead = ready && !takePass && shot && !plan.firing && plan.name !== 'LEAD_PURSUIT';
+  const switchToLead = ready && !extending && !takePass && shot && !plan.firing && plan.name !== 'LEAD_PURSUIT';
+  // Only abandon a flat chase. Let committed vertical figures finish.
+  const reset = !useModel && ready && d.strategy === 'EXTEND_RESET' && !shot && !threat && !d.active &&
+    ['LEAD_PURSUIT', 'PURE_PURSUIT', 'GET_ON_SIX', 'LAG_PURSUIT'].includes(plan.name) &&
+    now >= (d.nextReset ?? 0);
   const changeDefense = ready && d.active && threat && request && request !== plan.name &&
     now - plan.started > 1.8 && d.score < plan.entry + 0.06 && plan.step !== 'sustain';
-  if (interrupt || plan.finished || takePass || switchToLead || changeDefense ||
+  if (interrupt || plan.finished || takePass || switchToLead || changeDefense || reset || (offset && !extending) ||
       (ready && !d.active && request && request !== plan.name && plan.phase > 1 && !plan.firing && !shot)) {
     if (changeDefense) recordDefense(ai, plan, d);
-    const name = localPass ? 'HEAD_ON_PASS' :
-      switchToLead || (d.active && d.counter && shot) ? 'LEAD_PURSUIT' : request || ai.pilotChoices[0];
+    const strategy = useModel || d.strategy === 'OFFSET_PASS' ? null : d.strategy;
+    const name = offset ? 'OFFSET_PASS' : localPass ? 'HEAD_ON_PASS' :
+      switchToLead || (d.active && d.counter && shot) ? 'LEAD_PURSUIT' : request || strategy || ai.pilotChoices[0];
+    if (name === 'EXTEND_RESET') d.nextReset = now + 9;
+    if (name === 'OFFSET_PASS') d.nextOffset = now + 7;
     plan = ai.pilotPlan = {
       name, target: target.id, previous: plan?.name || '—', phase: 1, total: FLIGHT_PLANS[name].length,
       defensive: threat, personality: ai.personality ?? pilotPersonality, entry: d.score, started: now,
@@ -567,6 +631,16 @@ function flyPilotPhase(ai, target, plan, aim, distance, agl, dt, prof, invQ) {
     aim.y = Math.max(ai.pos.y - agl + 180, aim.y + (distance > 900 ? 135 : 0));
     complete = distance < 380 && t > 0.32;
     duration = 0.85;
+  } else if (step === 'offset') {
+    bank(dir * 1.05, 0.38);
+    duration = 1.55;
+    complete = distance < Math.max(330, d.closing * 1.3);
+  } else if (step === 'extend' && plan.name === 'EXTEND_RESET') {
+    // Build separation at full power before turning back, not an endless escape.
+    const pitch = d.energy > 120 && ai.speed > ai.spec.cornerMax ? 0.24 : 0.025;
+    bank(0, (pitch - ai.pitchAngle) * Math.cos(ai.rollAngle));
+    duration = 2.2;
+    complete = distance > 1050 || d.aim > 0.55 || agl < 350;
   } else if (step === 'level' || step === 'recover' || step === 'extend') {
     bank(0, ((step === 'extend' ? 0.12 : 0) - ai.pitchAngle) * Math.cos(ai.rollAngle));
     complete = step !== 'extend' && Math.abs(ai.rollAngle) < 0.15 && Math.abs(ai.pitchAngle) < 0.15;
