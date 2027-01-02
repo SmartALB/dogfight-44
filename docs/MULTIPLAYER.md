@@ -6,11 +6,22 @@ Use the same game version on HTTPS or localhost. Guest play is the default. Sign
 
 ## Join or host
 
-1. Select **Multiplayer → Online Arena (2–6 pilots)** in the hangar.
-2. **Join:** Pick a public arena from the shared lobby, or open a private invitation and select **Join arena**. Lobby entries show the connection type and relay. The game selects preset relays automatically. For a private custom relay, enter the address supplied by the host.
-3. **Host:** Choose **Create arena**, then the connection, mode and pilot limit. Select **Create invitation → Copy link** and share the link privately before launch. To accept anyone, enable **List publicly in the lobby** instead. This works with WebRTC and preset Nostr relays.
+In the hangar, select **Multiplayer → Online Arena (2–6 pilots)**.
 
-**Fill empty slots with AI pilots** is off by default. Enable it before launch to have the host fly `[AI]` aircraft in empty slots. Each arriving pilot replaces a bot, and a bot returns when someone leaves. The lobby counts only humans. Shooting down a bot counts toward the match score, not ranked kills.
+### Join a match
+
+- **Public match:** Choose an arena in the lobby. Each listing shows the connection type and relay.
+- **Private match:** Open the host's invitation link and select **Join arena**. The game selects preset relays automatically. For a custom relay, enter the address the host sends separately.
+
+### Host a match
+
+1. Select **Create arena**. Choose a [connection](#choose-a-connection), mode and pilot limit.
+2. For a private match, select **Create invitation → Copy link** and send it to your friends before launch. For a public match, enable **List publicly in the lobby** instead. Public listings support WebRTC and preset Nostr relays.
+3. If you want opponents while you wait for friends, enable **Fill empty slots with AI pilots** before launch.
+
+Bots are off by default. Each arriving pilot replaces a bot, and a bot returns when someone leaves. The lobby counts only humans. Shooting down an `[AI]` aircraft counts toward the match score, not ranked kills.
+
+### Take off and respawn
 
 You start on the runway at idle. Increase throttle with `R` or `Shift` to take off. After being shot down, you can switch aircraft and press `Enter` to respawn.
 
@@ -32,6 +43,11 @@ Lobby relays see your IP when you browse, regardless of the connection you selec
 
 ## Nostr relay diagnostics
 
+If you're reporting a connection problem, press `N` in flight to inspect the connection. Press `Shift` + `N` **before reloading** to save a report. For developer tests, skip to [Local testing](#local-testing).
+
+<details>
+<summary>Relay traffic, shot counters and rate limits</summary>
+
 The shared `kind: 30078` lobby accepts only known preset relay IDs for public Nostr arenas, validates announcements and removes expired or closed rooms. Gameplay uses a separate data relay. Each host/guest pair exchanges signed, NIP-44 encrypted ephemeral `kind: 24446` events, with NIP-42 authentication when required. Game traffic is not broadcast to the lobby.
 
 | In flight | Diagnostics |
@@ -45,6 +61,8 @@ Relay acceptance is not proof of delivery. In the **Shots** counters, ↑ and �
 **Rate limits:** Motion backs off from 10 → 8 → 5 → 3 → 2 Hz and recovers one step per 15 quiet seconds. Stale motion is dropped. A refused combat packet is retried once only if still last in sequence. Later combat waits for confirmation. Unsafe gaps or repeated refusal end the connection rather than silently desyncing.
 
 **OpenAgents only:** The HUD shows this pilot's publish attempts over the last 60 seconds against the advertised 3,000/key budget. At 2,100 / 2,400 / 2,700 / 2,850 attempts, motion is capped at 8 / 5 / 3 / 2 Hz. Each cap lifts 100 events below its threshold. Combat is not throttled by this policy, so this is not a hard limit or a guarantee against relay rejection.
+
+</details>
 
 ## Local testing
 
