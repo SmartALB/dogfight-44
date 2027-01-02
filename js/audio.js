@@ -46,7 +46,7 @@ const SOUND_PROFILES = {
   },
   me262: {
     // Twin Jumo 004 Jet Turbines: deep twin-jet roar + brutal 4x 30mm MK 108 "pneumatic hammer" boom
-    jet: true, jetFreqBase: 280, jetFreqSpan: 1080,
+    jet: { engines: 2, whistle: 510, rise: 1460, tone: 0.029, exhaust: 1550, rumble: 0.85, spread: 0.44, split: 0.0032 },
     engBase: 26, engSpan: 30, harmMult: 1.5, subGain: 0.48, filtBase: 90, filtSpan: 135,
     chugRate: 0, chugDepth: 0,
     wave1: 'triangle', wave2: 'triangle',
@@ -111,7 +111,7 @@ const SOUND_PROFILES = {
   },
   he162: {
     // Single dorsal BMW 003 Jet: brighter, tighter single-turbine rush + snappy twin 20mm MG151 nose cannons
-    jet: true, jetFreqBase: 450, jetFreqSpan: 1450,
+    jet: { engines: 1, whistle: 690, rise: 1920, tone: 0.032, exhaust: 2200, rumble: 0.38, spread: 0, split: 0 },
     engBase: 36, engSpan: 40, harmMult: 1.5, subGain: 0.32, filtBase: 120, filtSpan: 180,
     chugRate: 0, chugDepth: 0,
     wave1: 'triangle', wave2: 'triangle',
@@ -137,6 +137,7 @@ const SOUND_PROFILES = {
 };
 const _heavy37Cannon = { ...SOUND_PROFILES.yak3.cannon, freq: 240, dur: 0.22, thumpVol: 0.48 };
 Object.assign(SOUND_PROFILES, {
+  fw190d9: { ...SOUND_PROFILES.ta152, mg: SOUND_PROFILES.fw190.mg, cannon: SOUND_PROFILES.fw190.cannon },
   beaufighter: { ...SOUND_PROFILES.p47, chugRate: 16, cannon: SOUND_PROFILES.hurricane.cannon },
   a36: { ...SOUND_PROFILES.p51, engSpan: 53 },
   il2: { ...SOUND_PROFILES.yak3, engBase: 34, mg: SOUND_PROFILES.spitfire.mg,
@@ -152,7 +153,10 @@ Object.assign(SOUND_PROFILES, {
   ki61: { ...SOUND_PROFILES.bf109, mg: SOUND_PROFILES.ki84.mg, cannon: SOUND_PROFILES.ki84.cannon },
   n1k1: { ...SOUND_PROFILES.ki84, cannon: SOUND_PROFILES.zero.cannon },
   ki44: { ...SOUND_PROFILES.ki84, engBase: 33, chugRate: 18 },
-  meteor: { ...SOUND_PROFILES.me262, engBase: 148, cannon: SOUND_PROFILES.hurricane.cannon },
+  meteor: { ...SOUND_PROFILES.me262, cannon: SOUND_PROFILES.hurricane.cannon,
+    jet: { engines: 2, whistle: 390, rise: 1120, tone: 0.039, exhaust: 1720, rumble: 0.53, spread: 0.54, split: 0.0016 } },
+  ho229: { ...SOUND_PROFILES.me262,
+    jet: { engines: 2, whistle: 510, rise: 1460, tone: 0.037, exhaust: 1260, rumble: 1.05, spread: 0.36, split: 0.0022 } },
   hellcat: { ...SOUND_PROFILES.corsair, engBase: 30, chugRate: 17 },
   p39: { ...SOUND_PROFILES.p38, subGain: 0.48, cannon: _heavy37Cannon },
   mig3: { ...SOUND_PROFILES.yak3, engBase: 36, engSpan: 68, cannon: SOUND_PROFILES.p51.mg },
@@ -184,6 +188,7 @@ class SoundEngine {
     this.noiseBuf = null;
     this.lastImpactTime = -Infinity;
     this.flybys = [];
+    this.turbines = [];
     this.lastDistantGunTime = 0;
     this.lastWhizTime = 0;
     this.airfieldSirens = new Map();
@@ -308,19 +313,8 @@ class SoundEngine {
     this.chugGain.connect(this.engineFilter.frequency);
     this.chugOsc.start();
 
-    // Jet Turbine Roar (filtered noise rush — only active for jet aircraft like Me 262)
-    const jetSrc = this.ctx.createBufferSource();
-    jetSrc.buffer = this.noiseBuf;
-    jetSrc.loop = true;
-    this.jetFilter = this.ctx.createBiquadFilter();
-    this.jetFilter.type = 'lowpass';
-    this.jetFilter.frequency.value = 650;
-    this.jetGain = this.ctx.createGain();
-    this.jetGain.gain.value = 0.0;
-    jetSrc.connect(this.jetFilter);
-    this.jetFilter.connect(this.jetGain);
-    this.jetGain.connect(this.master);
-    jetSrc.start();
+    // Independent noise phases keep the two engines distinct even in mono.
+    this.turbines = [this.createTurbine(0.31), this.createTurbine(1.17)];
 
     // Wind & Buffet noise
     const windSrc = this.ctx.createBufferSource();
@@ -375,7 +369,7 @@ class SoundEngine {
       osc.type = 'sawtooth';
       osc.frequency.value = 60;
       const oscGain = this.ctx.createGain();
-      oscGain.gain.value = 1.0;
+      oscGain.gain.value = 0;
       osc.connect(oscGain);
       oscGain.connect(filter);
       osc.start();
@@ -387,13 +381,78 @@ class SoundEngine {
       jetNoiseGain.gain.value = 0.0;
       jetNoise.connect(jetNoiseGain);
       jetNoiseGain.connect(filter);
-      jetNoise.start();
+      jetNoise.start(0, 0.23 + i * 0.49);
 
       filter.connect(gain);
       if (panner) { gain.connect(panner); panner.connect(this.master); }
       else { gain.connect(this.master); }
 
-      this.flybys.push({ osc, oscGain, jetNoiseGain, filter, gain, panner });
+      const compressor = this.ctx.createOscillator();
+      const whistle = this.ctx.createGain();
+      whistle.gain.value = 0;
+      compressor.connect(whistle);
+      whistle.connect(gain);
+      compressor.start();
+      this.flybys.push({ osc, oscGain, jetNoiseGain, filter, gain, panner, compressor, whistle });
+    }
+  }
+
+  createTurbine(offset) {
+    const ctx = this.ctx;
+    const output = ctx.createGain();
+    output.gain.value = 0;
+    const pan = ctx.createStereoPanner?.();
+    output.connect(pan || this.master);
+    pan?.connect(this.master);
+    const air = ctx.createBufferSource();
+    air.buffer = this.noiseBuf;
+    air.loop = true;
+    const layer = (type, q) => {
+      const filter = ctx.createBiquadFilter(), level = ctx.createGain();
+      filter.type = type;
+      filter.Q.value = q;
+      level.gain.value = 0;
+      air.connect(filter);
+      filter.connect(level);
+      level.connect(output);
+      return { freq: filter.frequency, gain: level.gain };
+    };
+    const rumble = layer('lowpass', 0);
+    const exhaust = layer('lowpass', 0);
+    const intake = layer('bandpass', 9);
+    air.start(0, offset);
+    const rotor = ctx.createOscillator(), whistle = ctx.createGain();
+    whistle.gain.value = 0;
+    rotor.connect(whistle);
+    whistle.connect(output);
+    rotor.start();
+    return { rumble, exhaust, intake, rotor, whistle, pan, output };
+  }
+
+  updateTurbines(jet, throttle, factor, parts, cockpit, now) {
+    // effThrottle already follows the physical spool time. Smooth only the
+    // audio transitions; damage affects each shaft independently.
+    for (let i = 0; i < this.turbines.length; i++) {
+      const t = this.turbines[i];
+      if (!jet || i >= jet.engines || !factor) {
+        t.output.gain.setTargetAtTime(0, now, 0.08);
+        continue;
+      }
+      const key = jet.engines === 2 ? (i ? 'engineR' : 'engineL') : 'engine';
+      const health = Math.max(0, Math.min(1, (parts?.[key] ?? 100) / 100));
+      const rpm = Math.min(1.1, throttle) * (0.55 + 0.45 * health);
+      const pitch = (jet.whistle + jet.rise * rpm) * (1 + i * jet.split);
+      const lag = i ? 0.119 : 0.105;
+      t.pan?.pan.setTargetAtTime((i ? 1 : -1) * jet.spread, now, 0.06);
+      t.rotor.frequency.setTargetAtTime(pitch, now, lag);
+      t.whistle.gain.setTargetAtTime(jet.tone * (cockpit ? 1 : 0.64), now, 0.08);
+      t.intake.freq.setTargetAtTime(pitch, now, lag);
+      t.intake.gain.setTargetAtTime(cockpit ? 0.72 : 0.55, now, 0.08);
+      t.rumble.freq.setTargetAtTime(110 + rpm * 170, now, lag);
+      t.rumble.gain.setTargetAtTime(jet.rumble, now, 0.08);
+      t.exhaust.freq.setTargetAtTime((340 + rpm * jet.exhaust) * (cockpit ? 0.62 : 1), now, lag);
+      t.exhaust.gain.setTargetAtTime((0.58 + 0.4 * rpm) * (cockpit ? 0.72 : 1), now, 0.08);
+      t.output.gain.setTargetAtTime(factor * Math.sqrt(health / jet.engines) * (0.085 + 0.225 * rpm), now, 0.08);
     }
   }
 
@@ -497,10 +556,10 @@ class SoundEngine {
     const now = this.ctx.currentTime;
     const pr = SOUND_PROFILES[specId] || this.profile || SOUND_PROFILES.spitfire;
     const spec = (typeof AIRCRAFT_SPECS !== 'undefined' && AIRCRAFT_SPECS[specId]) || null;
-    const isTwin = !!(spec && (spec.twinEngine || specId === 'me262'));
+    const isTwin = !!(spec && (spec.twinEngine || specId === 'me262' || spec.flyingWing));
     const isRadial = !!(spec ? spec.radial : (pr.chugDepth >= 34 && pr.harmMult <= 1.6));
     const isSabre = specId === 'tempest' || specId === 'typhoon';
-    const isGermanV12 = specId === 'bf109' || specId === 'ta152' || specId === 'me410';
+    const isGermanV12 = specId === 'bf109' || specId === 'fw190d9' || specId === 'ta152' || specId === 'me410';
 
     const route = (pan) => {
       if (pan && this.ctx.createStereoPanner) {
@@ -519,7 +578,8 @@ class SoundEngine {
         const dest = route(pan);
 
         // 1) Riedel 2-stroke starter putter (gritty low mechanical pops, ~1.5 s spool-up)
-        for (let i = 0; i < 16; i++) {
+        const starterPops = specId === 'meteor' ? 0 : 16;
+        for (let i = 0; i < starterPops; i++) {
           const t = t0 + i * (0.105 - i * 0.0022);
           const src = this.ctx.createBufferSource();
           src.buffer = this.noiseBuf;
@@ -538,6 +598,7 @@ class SoundEngine {
         // 2) Deep hollow air-intake rush & kerosene ignition "WOOMPH" (~3.4 s total)
         const rush = this.ctx.createBufferSource();
         rush.buffer = this.noiseBuf;
+        rush.loop = true;
         const rf = this.ctx.createBiquadFilter();
         rf.type = 'lowpass';
         rf.frequency.setValueAtTime(100, t0 + 0.85);
@@ -562,7 +623,7 @@ class SoundEngine {
         ign.connect(ig); ig.connect(dest);
         ign.start(t0 + 1.55); ign.stop(t0 + 2.45);
       };
-      if (isTwin) { startTurbine(0, -0.35); startTurbine(0.42, 0.35); }
+      if (pr.jet.engines === 2) { startTurbine(0, -0.35); startTurbine(0.42, 0.35); }
       else startTurbine(0, 0);
       return;
     }
@@ -700,14 +761,14 @@ class SoundEngine {
     }
   }
 
-  updateFlight(rpmNorm, speedNorm, stallLevel, active, engineFactor = 1, buffet = 0) {
+  updateFlight(rpmNorm, speedNorm, stallLevel, active, engineFactor = 1, buffet = 0, parts, cockpit = false) {
     if (!this.started || !this.ctx) return;
     const now = this.ctx.currentTime;
     this.buffetGain.gain.setTargetAtTime(active ? buffet * 0.38 : 0, now, 0.035);
     if (!active) {
       this.stopGear();
       this.engineGain.gain.setTargetAtTime(0, now, 0.1);
-      if (this.jetGain) this.jetGain.gain.setTargetAtTime(0, now, 0.1);
+      for (const t of this.turbines) t.output.gain.setTargetAtTime(0, now, 0.1);
       this.windGain.gain.setTargetAtTime(0, now, 0.1);
       this.stallGain.gain.setTargetAtTime(0, now, 0.05);
       for (const fb of this.flybys) fb.gain.gain.setTargetAtTime(0, now, 0.08);
@@ -718,29 +779,22 @@ class SoundEngine {
       return;
     }
     const pr = this.profile;
-    const baseFreq = pr.engBase + rpmNorm * pr.engSpan + speedNorm * 14;
-    this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.05);
-    this.engineOsc2.frequency.setTargetAtTime(baseFreq * pr.harmMult, now, 0.05);
-    this.engineSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.05);
-    this.engineFilter.frequency.setTargetAtTime(pr.filtBase + rpmNorm * pr.filtSpan, now, 0.06);
-    if (this.chugOsc && this.chugGain) {
-      const chugF = (pr.chugRate || 0) * (0.65 + rpmNorm * 0.65);
-      this.chugOsc.frequency.setTargetAtTime(Math.max(4, chugF), now, 0.06);
-      this.chugGain.gain.setTargetAtTime(pr.jet ? 0 : (pr.chugDepth || 0) * (0.5 + rpmNorm * 0.7), now, 0.06);
-    }
     const ef = Math.max(0, Math.min(1, engineFactor));
+    this.updateTurbines(pr.jet, rpmNorm, ef, parts, cockpit, now);
     if (pr.jet) {
-      // Smooth turbine rush + subtle deep jet rumble (distinct twin Jumo 004 vs compact BMW 003!)
-      this.engineGain.gain.setTargetAtTime((0.03 + rpmNorm * 0.04) * ef, now, 0.08);
-      if (this.jetFilter && this.jetGain) {
-        const jfBase = pr.jetFreqBase || 340;
-        const jfSpan = pr.jetFreqSpan || 1250;
-        this.jetFilter.frequency.setTargetAtTime(jfBase + rpmNorm * jfSpan + speedNorm * 350, now, 0.08);
-        this.jetGain.gain.setTargetAtTime((0.07 + rpmNorm * 0.17) * ef, now, 0.08);
-      }
+      this.engineGain.gain.setTargetAtTime(0, now, 0.035);
     } else {
+      const baseFreq = pr.engBase + rpmNorm * pr.engSpan + speedNorm * 14;
+      this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.05);
+      this.engineOsc2.frequency.setTargetAtTime(baseFreq * pr.harmMult, now, 0.05);
+      this.engineSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.05);
+      this.engineFilter.frequency.setTargetAtTime(pr.filtBase + rpmNorm * pr.filtSpan, now, 0.06);
+      if (this.chugOsc && this.chugGain) {
+        const chugF = (pr.chugRate || 0) * (0.65 + rpmNorm * 0.65);
+        this.chugOsc.frequency.setTargetAtTime(Math.max(4, chugF), now, 0.06);
+        this.chugGain.gain.setTargetAtTime((pr.chugDepth || 0) * (0.5 + rpmNorm * 0.7), now, 0.06);
+      }
       this.engineGain.gain.setTargetAtTime((0.08 + rpmNorm * 0.10) * ef, now, 0.08);
-      if (this.jetGain) this.jetGain.gain.setTargetAtTime(0, now, 0.08);
     }
 
     const windVol = Math.min(0.22, speedNorm * speedNorm * 0.12 + stallLevel * 0.14);
@@ -795,12 +849,23 @@ class SoundEngine {
       const att = Math.max(0, 1 - dist / 360);
       const vol = att * att * (pr.jet ? 0.42 : 0.26);
 
-      const basePitch = (pr.engBase + o.throttle * pr.engSpan) * doppler;
-      fb.osc.frequency.setTargetAtTime(basePitch, now, 0.04);
-      fb.oscGain.gain.setTargetAtTime(pr.jet ? 0.18 : 1.0, now, 0.05);
-      fb.jetNoiseGain.gain.setTargetAtTime(pr.jet ? 1.2 : 0.12, now, 0.05);
-      fb.filter.frequency.setTargetAtTime((pr.jet ? 950 : 280) * doppler * (0.4 + 0.6 * att), now, 0.05);
-      fb.gain.gain.setTargetAtTime(vol, now, 0.04);
+      const jet = pr.jet;
+      // Remote motion packets contain velocity but no throttle or engine state.
+      const remote = jet && typeof gameMode !== 'undefined' && gameMode === 'flight' && !o.localBot;
+      const rpm = remote ? Math.min(1, o.vel.length() / o.spec.cruiseSpeed * 0.82) : o.effThrottle ?? o.throttle;
+      if (jet) {
+        fb.compressor.frequency.setTargetAtTime((jet.whistle + jet.rise * rpm) * doppler, now, 0.04);
+      } else {
+        fb.osc.frequency.setTargetAtTime((pr.engBase + o.throttle * pr.engSpan) * doppler, now, 0.04);
+      }
+      fb.oscGain.gain.setTargetAtTime(jet ? 0 : 1, now, jet ? 0.008 : 0.05);
+      fb.whistle.gain.setTargetAtTime(jet ? jet.tone * att : 0, now, 0.05);
+      fb.jetNoiseGain.gain.setTargetAtTime(jet ? 0.65 + 0.55 * rpm : 0.12, now, 0.05);
+      const cutoff = jet ? 340 + jet.exhaust * rpm : 280;
+      fb.filter.frequency.setTargetAtTime(cutoff * doppler * (0.4 + 0.6 * att), now, 0.05);
+      const silent = remote ? o.onGround && rpm < 0.01 : o.engineRunning === false;
+      const power = jet ? (silent ? 0 : o.enginePower ?? 1) : 1;
+      fb.gain.gain.setTargetAtTime(vol * power, now, 0.04);
     }
   }
 

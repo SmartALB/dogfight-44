@@ -6,6 +6,10 @@ Sign in and select your callsign in the hangar to open **Pilot profile**. You ca
 
 > **Public on Nostr:** Applications, invitations, membership decisions and departures can be archived permanently. Withdrawing an application doesn't erase copies. Your [personal logbook](PILOTS.md#sync-a-personal-logbook) is separate.
 
+**Pilots:** [Apply to join](#apply-to-join) · [Accept an invitation or leave](#invitations-and-departures) · [Missing tag?](#if-a-change-doesnt-appear)
+
+**Commanders:** [Create a squadron](#create-a-squadron) · [Manage members](#manage-a-squadron) · [Reopen an Air Attack squadron](#reopen-a-historical-squadron)
+
 ## Apply to join
 
 1. Open **Find squadrons**. Search by name, tag or the commander's public key (`npub`). Check the full key with the commander if two names look alike.
@@ -19,7 +23,10 @@ Sign in and select your callsign in the hangar to open **Pilot profile**. You ca
 
 These screenshots use test pilots and simulated relays. After approval, `Kestrel` flies as `OWL_Kestrel`. The tag also appears in the pilot's [logbook](PILOTS.md#your-logbook).
 
-**Already invited?** Open **Find squadrons** and choose **Accept invitation** instead. The commander's invitation and your acceptance are both required. To leave, choose **Leave squadron** and sign. If your commander has already removed you, use **Reset squadron choice**.
+### Invitations and departures
+
+- **Invited by a commander?** Open **Find squadrons** and choose **Accept invitation**. You don't need to apply separately.
+- **Leaving a squadron?** Choose **Leave squadron** and sign. If the commander already removed you, use **Reset squadron choice** instead.
 
 ## Create a squadron
 

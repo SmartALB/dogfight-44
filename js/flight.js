@@ -75,6 +75,7 @@ const flight = (() => {
   function respawn(specId) {
     const s = session;
     if (!s?.remote || playerPlane.alive) return false;
+    if (!canFlyAircraft(specId ?? playerPlane.spec.id)) return false;
     clearRounds();
     s.credit = 0;
     s.collideCooldown = 0;
@@ -131,6 +132,7 @@ const flight = (() => {
         launchRound(r, pos, vel, value, gravity, value ? spec.cannonDmg : spec.mgDmg);
       }
     } else if (type === 'spawn' && !r.alive && life === s.remoteLife + 1) {
+      if (value != null && !canFlyAircraft(value)) return stop('signer');
       s.remoteLife = life;
       const paint = normalizeAircraftMarkings({ liveryId: coords[0] });
       if (typeof value === 'string' && Object.hasOwn(AIRCRAFT_SPECS, value) &&
@@ -183,6 +185,7 @@ const flight = (() => {
     if (!Array.isArray(packet) || packet.length !== 14) return;
     const [seq, id, life, hp, ...values] = packet;
     if (life !== s.remoteLife || !Number.isFinite(hp)) return;
+    if (!canFlyAircraft(id)) return stop('signer');
     if (!Number.isSafeInteger(seq) || seq <= s.received || typeof id !== 'string' ||
         !Object.hasOwn(AIRCRAFT_SPECS, id) || !values.every(v => Number.isFinite(v) && Math.abs(v) < 1e6) ||
         Math.abs(Math.hypot(...values.slice(6)) - 1) > 0.01) return;

@@ -55,6 +55,71 @@ for (const a of fleet) {
 }
 console.log(`PASS: AI dive and climb recovery on ${Object.keys(specs).length} aircraft`);
 
+{
+  const observer = new Aircraft(110, specs.spitfire, false, 'Observer');
+  const wing = new Aircraft(111, specs.ho229, false, 'Horten');
+  const origin = new THREE.Vector3(0, 1300, 0);
+  observer.spawn(origin, 0);
+  wing.spawn(origin, 0);
+  ctx.planes = [observer, wing];
+  const scan = z => {
+    wing.pos.z = z;
+    ctx.updateAI(observer, dt);
+    return observer.pilotPlan?.target;
+  };
+  assert.equal(scan(600), undefined, 'rear approach');
+  assert.equal(scan(-1501), undefined, 'outside visual range');
+  assert.equal(scan(-1500), wing.id, 'forward sighting');
+  const memory = observer.visualContacts.get(wing);
+  const velocity = wing.vel.clone();
+  wing.vel.x += 130;
+  assert.equal(scan(600), undefined, 'no live planner target during search');
+  assert.equal(memory.pos.z, -1500);
+  assert.ok(memory.vel.equals(velocity));
+  assert.ok(!observer.fireMG && !observer.fireCannon && !observer.duelState);
+  observer.aiManeuverTimer += 2;
+  observer.lastAttacker = wing;
+  observer.aiHitTimer = 3;
+  assert.equal(scan(600), undefined, 'lost contact, even with recent hit');
+  assert.equal(scan(101), undefined, 'outside immediate rear detection');
+  assert.equal(scan(100), wing.id, 'close reaction');
+  wing.spawn(origin, 0);
+  assert.equal(scan(600), undefined, 'no memory across respawns');
+  assert.equal(scan(-700), wing.id, 'reacquisition');
+  assert.ok(ctx.aiSeesAircraft(observer, fleet[0], 5000, 1), 'ordinary rear target');
+
+  wing.pos.set(850, 1300, 0);
+  observer.visualContacts = null;
+  for (let i = 0; i < 38; i++) assert.equal(scan(0), undefined, 'peripheral delay');
+  scan(500);
+  for (let i = 0; i < 38; i++) assert.equal(scan(0), undefined, 'interrupted scan resets delay');
+  for (let i = 0; i < 3; i++) scan(0);
+  assert.equal(scan(0), wing.id, 'peripheral acquisition');
+  wing.pos.x = 0;
+  const terrain = ctx.getTerrainHeight;
+  ctx.getTerrainHeight = (_, z) => Math.abs(z + 40) < 15 ? 310 : 0;
+  assert.equal(ctx.clearAircraftSight(new THREE.Vector3(0, 300, 0), new THREE.Vector3(0, 300, -80), 80),
+    false, 'ridge blocks even a close pass');
+  ctx.getTerrainHeight = terrain;
+  ctx.sightClouds = [{ centre: new THREE.Vector3(0, 1300, -300),
+    radius: new THREE.Vector3(95, 40, 100), range: 450 }];
+  assert.equal(scan(-700), undefined, 'intervening cloud');
+  assert.equal(scan(-450), wing.id, 'reduced cloud range');
+  ctx.sightClouds[0].centre.y += 60;
+  assert.equal(scan(-700), wing.id, 'clear below cloud');
+  delete ctx.sightClouds;
+
+  observer.lookBackUntil = 0;
+  observer.nextLookBack = observer.aiManeuverTimer + 6;
+  wing.throttle = 1;
+  assert.equal(scan(400), undefined, 'noise is not a sighting');
+  assert.ok(observer.nextLookBack < observer.aiManeuverTimer + 1.2);
+  observer.aiManeuverTimer = observer.nextLookBack;
+  assert.equal(scan(400), wing.id, 'rear glance');
+  observer.aiManeuverTimer = observer.lookBackUntil;
+  assert.equal(scan(400), undefined, 'glance ended');
+}
+
 // Verify the planner, not just the emergency controller. A fast jet needs
 // more room than the original fixed six seconds of height for a Split-S.
 const jet = fleet.find(a => a.spec.id === 'me262');

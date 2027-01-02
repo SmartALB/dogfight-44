@@ -29,6 +29,17 @@ for (const spec of Object.values(specs)) {
   near(scale.x, scale.y, `${id} instrument proportions`);
   const coaming = group.getObjectByProperty('renderOrder', 11);
   near(coaming.getWorldScale(scale).x * 0.51, halfWidth, `${id} coaming fit`);
+  if (id === 'ho229') {
+    // Both rows must fit beneath the sight in the normal 68° cockpit view.
+    const camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.15, 42000);
+    camera.position.copy(eye);
+    camera.updateMatrixWorld();
+    const corners = dash.geometry.attributes.position;
+    for (let i = 0; i < corners.count; i++) {
+      const p = new THREE.Vector3().fromBufferAttribute(corners, i).applyMatrix4(dash.matrixWorld).project(camera);
+      assert.ok(Math.abs(p.x) < 0.45 && p.y < -0.17 && p.y > -0.94, `Ho 229 gauge panel: ${p.toArray()}`);
+    }
+  }
 
   // Neither the nose nor a dorsal intake may block a straight-ahead shot.
   const ray = new THREE.Raycaster(eye, new THREE.Vector3(0, 0, -1), 0.01, 10);

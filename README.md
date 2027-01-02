@@ -1,29 +1,39 @@
 # Dogfight '44
 
-Fly WWII aircraft in your browser. Practice against drones, challenge an AI pilot or meet friends in a public or private arena. Inspired by the classic online game **Air Attack**.
+**[Play in your browser](https://smartalb.github.io/dogfight-44/)** · [itch.io](https://ometi.itch.io/dogfight-44) · [nsite](https://npub15cupas5lvxmxznggp6pfp0mpkud0zm72v25w8yy7h89tha3fu9zs63qlf0.nsite.lol/) · [Latest release](https://github.com/SmartALB/dogfight-44/releases/latest)
 
-**[Play Dogfight '44](https://smartalb.github.io/dogfight-44/)** · [Play on itch.io](https://ometi.itch.io/dogfight-44) · [Play on nsite](https://npub15cupas5lvxmxznggp6pfp0mpkud0zm72v25w8yy7h89tha3fu9zs63qlf0.nsite.lol/) · No installation or account required. Switch between English and German in the hangar.
+Dogfight '44 is a free, open-source WWII air combat game inspired by **Air Attack**. Fly solo against AI pilots, challenge friends online or join a squadron. Whether you're lining up your first shot or trying to shake a fighter off your tail, keep an eye on your speed and remember to check your six.
 
-**[Play the beta](https://45543rrr4hoe95os1mzce730mlbwx7kxcmwd1soo1rr4nngeo5beta.nsite.lol/)** to test changes merged into `develop`, or visit the **[Preview dashboard](https://45543rrr4hoe95os1mzce730mlbwx7kxcmwd1soo1rr4nngeo5feature.nsite.lol/)** to try individual features and bug fixes before they reach the beta.
+No install or account needed. Switch between **English** and **German** in the hangar.
 
 ![Cockpit view of a Spitfire pursuit with the lead indicator enabled](screenshots/duel-telemetry.webp)
 
 ## First flight
 
-Choose one of **35 aircraft** and select **Practice** to start in the air. Steer with `W` `A` `S` `D`, adjust throttle with `R` and `F`, and fire with `Space`. Press `H` for the lead indicator, `C` to switch cameras or `M` to change controls.
+1. Pick a fighter in the hangar and select **Practice**. You'll start airborne with unarmed drones as targets.
+2. Steer with `W` `A` `S` `D` and adjust throttle with `R` and `F`. Press `C` to switch between cockpit and chase view.
+3. Press `H` to see where to aim ahead of a moving target. Line up the lead indicator with your gunsight and fire with `Space`.
+
+Press `M` to switch between keyboard, mouse, touch, tilt and gamepad controls. [Full control list](docs/FLYING.md#controls)
 
 | Choose your aircraft | Fly in chase view |
 | :---: | :---: |
 | ![Aircraft selection in the hangar](screenshots/hangar.webp) | ![Fighter descending over a river](screenshots/chase-view.webp) |
 
-## Pilot guides
+## Flying and fighting
 
-**New to Nostr?** [Quick start in English](docs/NOSTR.md#english) · [Kurzanleitung auf Deutsch](docs/NOSTR.md#deutsch). You can also open the guide under **Sign in** in the hangar.
+Each aircraft handles differently. Try the same turn in two fighters and watch how much speed you lose. If your wings take damage, ease off the controls and head for a friendly airfield. Come to a stop on the runway to repair and reload.
+
+**Flying solo?** Practice against drones, take on an AI pilot in a duel or join a free-for-all or team battle. Choose the difficulty and flying style of your opponents.
+
+**Flying with friends?** Select **Multiplayer** in the hangar. Join a public arena or host a private match and share the invitation link. Guests can fly without signing in. You'll start on the runway, so hold `R` to throttle up.
+
+## Pilot guides
 
 | Guide | What you can do |
 | --- | --- |
-| [Flying and controls](docs/FLYING.md) | Learn the [controls](docs/FLYING.md#controls), repair at an airfield, fly a 40-pilot team battle or duel a [local LLM](docs/FLYING.md#local-llm-opponent). |
-| [Multiplayer](docs/MULTIPLAYER.md) | Join or host a 2–6 pilot arena, choose WebRTC or Nostr, and troubleshoot connections. |
+| [Flying and controls](docs/FLYING.md) | Learn to fly, aim and bring a damaged aircraft home. |
+| [Multiplayer](docs/MULTIPLAYER.md) | Join or host an arena and troubleshoot connections. |
 | [Pilot profiles and logbooks](docs/PILOTS.md) | Sign in with Amber or a browser signer, earn ranks and sync your logbook across devices. |
 | [Squadrons](docs/SQUADRONS.md) | Find a squadron, apply to join, review requests or found your own. |
 
@@ -31,7 +41,9 @@ Choose one of **35 aircraft** and select **Practice** to start in the air. Steer
 
 You can keep a local logbook as a guest. Sign in with Nostr to join a squadron or sync a personal logbook. **Squadron applications are public. Personal logbook contents are encrypted before sync.**
 
-Your aircraft displays your lifetime ranked kills in Roman numerals below the cockpit, and losses never erase earned marks. Your personal logbook saves nose art, squadron emblems, fuselage codes and names separately for each aircraft type and syncs them across devices when you enable Nostr sync.
+Give each aircraft its own name, nose art and squadron markings. Your logbook keeps track of your flights, and the victory marks below the cockpit show your lifetime ranked kills.
+
+**New to Nostr?** [Quick start in English](docs/NOSTR.md#english) · [Kurzanleitung auf Deutsch](docs/NOSTR.md#deutsch).
 
 | [Apply to join](docs/SQUADRONS.md#apply-to-join) | [Review requests](docs/SQUADRONS.md#manage-a-squadron) | [Track your flights](docs/PILOTS.md#your-logbook) |
 | :---: | :---: | :---: |
@@ -41,7 +53,11 @@ Your aircraft displays your lifetime ranked kills in Roman numerals below the co
 
 **Former Air Attack commander?** [Contact Ometi to reopen a historical squadron](docs/SQUADRONS.md#reopen-a-historical-squadron). Once authorized, the commander decides who joins. Pilots apply directly to the active squadron.
 
-## Running locally
+## Development
+
+**[Play the beta](https://45543rrr4hoe95os1mzce730mlbwx7kxcmwd1soo1rr4nngeo5beta.nsite.lol/)** to test changes merged into `develop`, or visit the **[Preview dashboard](https://45543rrr4hoe95os1mzce730mlbwx7kxcmwd1soo1rr4nngeo5feature.nsite.lol/)** to try individual features and bug fixes before they reach the beta.
+
+### Running locally
 
 Open `index.html` in a modern browser for solo play. No build step is required. For multiplayer or Nostr sign-in, run this from the project root with Node.js 22+:
 

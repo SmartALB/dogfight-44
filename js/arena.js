@@ -206,7 +206,12 @@ const arenaFlight = (() => {
   }
 
   const packMarkings = m => (typeof serializeAircraftMarkings === 'function' ? serializeAircraftMarkings(m) : null);
-  const unpackMarkings = raw => (typeof parseAircraftMarkings === 'function' ? parseAircraftMarkings(raw) : null);
+  function unpackMarkings(raw, proof) {
+    if (typeof parseAircraftMarkings !== 'function') return null;
+    const paint = parseAircraftMarkings(raw);
+    // Guests may share the base livery, but not custom artwork or text.
+    return proof ? paint : normalizeAircraftMarkings({ liveryId: paint.liveryId });
+  }
 
   function addRemotePlane(s, id, specId, callsign, team, kills, life, proof, markings, bot = false) {
     if (!Object.hasOwn(AIRCRAFT_SPECS, specId)) return null;
@@ -224,7 +229,7 @@ const arenaFlight = (() => {
       if (idx >= 0) planes.splice(idx, 1);
     }
     if (proof) peer.proof = proof;
-    const cleanMarkings = unpackMarkings(markings);
+    const cleanMarkings = unpackMarkings(markings, peer.proof);
     // Slot 0 is the host. Its local "YOU (...)" is not a guest-facing identity.
     const spec = AIRCRAFT_SPECS[specId];
     const cleanCallsign = peer.proof ? callsign : (typeof pilotID !== 'undefined' ? pilotID.clean(callsign) : '');
@@ -262,7 +267,7 @@ const arenaFlight = (() => {
   function fillSlot(s, id) {
     const team = pickTeam(s);
     const axis = team === 'ffa' ? id % 2 === 1 : team === 'axis';
-    const spec = axis ? 'bf109' : 'spitfire';
+    const spec = axis ? 'bf109' : 'p51';
     // Keep stale, unordered bot snapshots distinct from a new pilot's life 0.
     const bot = addRemotePlane(s, id, spec, '', team, 0, s.nextBotLife, null, null, true);
     s.nextBotLife += 10000;
@@ -322,11 +327,12 @@ const arenaFlight = (() => {
   function applySpawn(s, peerId, life, specId, rawMarkings) {
     const peer = s.peers.get(peerId);
     if (!peer || !peer.plane || peer.plane.alive || life !== peer.life + 1) return;
+    if (specId != null && !canFlyAircraft(specId, peer.proof)) return;
     peer.life = life;
     const nextSpecId = (typeof specId === 'string' && Object.hasOwn(AIRCRAFT_SPECS, specId)) ? specId : peer.plane.spec.id;
     // Missing paint from a legacy client must not carry a livery to another aircraft.
     const nextMarkings = rawMarkings !== undefined || nextSpecId !== peer.plane.spec.id
-      ? unpackMarkings(rawMarkings) : peer.markings;
+      ? unpackMarkings(rawMarkings, peer.proof) : peer.markings;
     const markingsChanged = typeof markingsKey === 'function'
       && markingsKey(nextMarkings) !== markingsKey(peer.markings);
     if (nextSpecId !== peer.plane.spec.id || markingsChanged) {
@@ -607,9 +613,10 @@ const arenaFlight = (() => {
           const nick = pilotID.clean(pkt[4]);
           if (nick) sender.callsign = nick;
         }
+        if (!canFlyAircraft(pkt[1], sender.proof)) return removePeer(s, fromId);
         rememberDuel(s, sender);
         sender.wideShots = s.data && pkt[3] === 'shots96';
-        const guestMarkings = unpackMarkings(pkt[5]);
+        const guestMarkings = unpackMarkings(pkt[5], sender.proof);
         addRemotePlane(s, fromId, pkt[1], sender.callsign, sender.team, 0, 0, null, guestMarkings);
         notify('joined', sender.callsign);
         // Only live arrivals carry this flag, not the initial roster sent on welcome.
@@ -645,7 +652,8 @@ const arenaFlight = (() => {
         broadcastCombat(s, ['down', fromId, victimLife, attackerId, cause], fromId);
       } else if (type === 'spawn') {
         const [, life, specId, rawMarkings] = pkt;
-        const safeMarkings = rawMarkings !== undefined ? packMarkings(unpackMarkings(rawMarkings)) : null;
+        if (specId != null && !canFlyAircraft(specId, sender.proof)) return removePeer(s, fromId);
+        const safeMarkings = rawMarkings !== undefined ? packMarkings(unpackMarkings(rawMarkings, sender.proof)) : null;
         applySpawn(s, fromId, life, specId, rawMarkings !== undefined ? safeMarkings : undefined);
         const out = ['spawn', fromId, life, specId];
         if (rawMarkings !== undefined) out.push(safeMarkings);
@@ -715,6 +723,7 @@ const arenaFlight = (() => {
         label = pilotID.verified(proof, s.host, s.expires, peerId === 0 ? s.host : pub);
         if (!label || (peerId !== 0 && pub === s.host)) return stop('signer');
       }
+      if (!canFlyAircraft(specId, proof)) return stop('signer');
       const peer = addRemotePlane(s, peerId, specId, label, team, kills, life, proof, rawMarkings,
         pkt[13] === true && !proof && peerId > 0);
       if (peer) {
@@ -1034,6 +1043,7 @@ const arenaFlight = (() => {
       chatRate: new Map(),
       chatSeen: new Set()
     };
+    if (!canFlyAircraft(playerPlane.spec.id, s.identity)) return stop('signer');
     if (s.identity) playerPlane.callsign = s.identity;
     display();
     if (s.isHost) startHost(s, room);
@@ -1280,6 +1290,7 @@ const arenaFlight = (() => {
   function respawn(specId) {
     const s = session;
     if (!s || !s.ready || playerPlane.alive) return false;
+    if (!canFlyAircraft(specId ?? playerPlane.spec.id, s.identity)) return false;
     clearRounds(hasLocalBots(s) ? playerPlane : null);
     s.credit = 0;
     s.collideCooldown = 0;
@@ -1326,6 +1337,7 @@ const arenaFlight = (() => {
     damage() {},
     get active() { return !!session; },
     get duelReference() { return firstDuel; },
+    get verifiedPilot() { return !!session?.identity; },
     get ready() { return !!session?.ready; },
     get isHostWithGuests() { return !!(session?.isHost && activeCount(session) > 1); },
     setLocked(flag) {

@@ -2,7 +2,12 @@
 
 [Dogfight '44](../README.md) · [Squadrons](SQUADRONS.md) · [Multiplayer](MULTIPLAYER.md)
 
-You can fly as a guest, keep a local logbook and join an arena without an account. Sign in with Nostr to use a verified callsign, join a squadron or sync a personal logbook. Your choice of WebRTC or Nostr for the game connection is independent of your pilot identity.
+| I want to… | Where to start |
+| --- | --- |
+| Fly solo or join an arena | Play as a guest. Choosing a Nostr relay for multiplayer doesn't sign you in. |
+| Keep my flights in this browser | Open [Logbook](#your-logbook) and enable **Save logbook on this device** before reloading. Everyone using this browser profile on this site shares that book. |
+| Use a verified callsign or join a squadron | [Sign in](#sign-in) with Nostr, then select your callsign to open **Pilot profile**. |
+| Continue my career on another device | [Set up a personal logbook](#sync-a-personal-logbook) with the same Nostr identity on both devices. |
 
 ## Sign in
 
@@ -37,11 +42,19 @@ Open **Logbook** in the hangar to see flight time, sorties, kills, losses, K/D, 
 
 <img src="../screenshots/pilot-logbook.webp" width="370" alt="Kestrel’s personal logbook: Night Owls, flight-time rank, three sorties and the Sync now button">
 
-*Example with a test pilot and sample flights.* Each launch or respawn counts once, including practice. Your favorite aircraft is the one with the most sorties. Online Arena and Legend duels award one point per ranked kill, minus one per loss and five per friendly kill. Squad-only training is unranked. Promotions require 1, 5, 15, 35, 75, 150, 300 and 500 points.
+*Example with a test pilot and sample flights.*
+
+### How flights and rank are counted
+
+- **Sorties:** Each launch or respawn counts once, including practice. Your favorite aircraft is the one with the most sorties.
+- **Rank points:** In Online Arena and Legend duels, earn one point per ranked kill. Lose one per loss and five per friendly kill. Squad-only training is unranked.
+- **Promotions:** The thresholds are 1, 5, 15, 35, 75, 150, 300 and 500 points.
 
 **Career (ranked kills)** is selected automatically at Nostr sign-in. Your earned victories appear in Roman numerals (e.g. **XII** for 12) on both sides below the cockpit. Click the **★** count in the hangar preview for a close-up; click again to return. Choose **None** to hide the markings. The number comes from your ranked victories, not the current match score. Losses and penalties do not remove earned marks. Your private career total is not sent to other pilots.
 
-**Shared logbook:** By default, new flights stay in memory until reload. **Save logbook on this device** imports older local entries and saves progress for everyone using this browser profile on this site. Turning it off deletes the saved copy after confirmation. **Delete logbook** also resets the current session.
+### Save flights in this browser
+
+By default, guest flights stay in memory until reload. **Save logbook on this device** imports older local entries and saves progress for everyone using this browser profile on this site. Turning it off deletes the saved copy after confirmation. **Delete logbook** also resets the current session.
 
 ## Public ace leaderboard
 
@@ -66,6 +79,8 @@ receive separate sortie IDs.
 ## Sync a personal logbook
 
 Use a signer that supports NIP-44. Sign in **before flying** on each device.
+
+> **Before switching devices:** Wait for sync confirmation on the device you just used. Import shared flights only once to avoid duplicate counts. Before clearing browser data, export a backup with **JSON ↓**.
 
 On first sign-in, choose **Enable career & sync** to enable the personal book and automatic sync in one step. Leave guest import unchecked unless the flights are yours and haven't been synced. **Play locally only** remembers your choice for this Nostr ID on this site without uploading your flights. You can change it later in **Logbook**. A fresh private session will ask again.
 

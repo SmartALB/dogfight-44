@@ -52,8 +52,11 @@ function fireProjectile(owner, isCannon, rounds) {
   const spread = isCannon ? (s.cannonSpread ?? 0.008) : (s.mgSpread ?? 0.014);
   const gravMult = isCannon ? (s.cannonGravity ?? 1.15) : (s.mgGravity ?? 1.0);
 
+  const muzzle = isCannon ? s.cannonMuzzle : s.mgMuzzle;
   for (const off of stations && rounds < stations.length ? stations.slice(0, rounds) : offsets) {
-    const pos = owner.pos.clone().addScaledVector(_fwd, 3.6).addScaledVector(_right, off);
+    const pos = muzzle
+      ? new THREE.Vector3(off, muzzle.y, muzzle.z).applyQuaternion(owner.quat).add(owner.pos)
+      : owner.pos.clone().addScaledVector(_fwd, 3.6).addScaledVector(_right, off);
     // Aircraft-specific ballistic dispersion + wing gun convergence
     const dir = _fwd.clone();
     dir.addScaledVector(_right, -off / conv);
@@ -98,8 +101,16 @@ function launchRound(owner, pos, vel, isCannon, gravMult, dmg, muzzleSpeed, shot
   mesh.position.copy(pos);
   mesh.lookAt(pos.x + vel.x, pos.y + vel.y, pos.z + vel.z);
   scene.add(mesh);
-  spawnParticle(pos, 'muzzle');
-  projectiles.push({ mesh, pos, vel, owner, side: owner.side, isCannon, gravMult, dmg,
+  let tracerGrowth = 0;
+  if (owner === playerPlane && s?.id === 'fw190d9' && !isCannon && inputOpts.cameraMode === 'cockpit') {
+    // Match the A-8 flash height and reach without moving the Dora's rounds (#169).
+    const offset = _v1.set(0, -s.mgMuzzle.y, -3.6 - s.mgMuzzle.z).applyQuaternion(owner.quat);
+    spawnParticle(offset.add(pos), 'muzzle');
+    // Show a short streak immediately, then extend it as the shot clears the nose.
+    mesh.scale.z = 0.1;
+    tracerGrowth = refSpeed / (tracerGlowGeoMG.parameters.depth / 2);
+  } else spawnParticle(pos, 'muzzle');
+  projectiles.push({ mesh, pos, vel, owner, side: owner.side, isCannon, gravMult, dmg, tracerGrowth,
     drag: bal.drag, initSpeed: Math.max(120, vel.length()), minDmgScale: bal.minDmgScale,
     life: bal.life, maxLife: bal.life, smokeCd: isCannon ? 0.035 : 0.09 });
 }
@@ -137,6 +148,7 @@ function updateRearGunner(p, dt) {
       if (d2 >= nearest || d2 < 25 ** 2) continue;
       rearAim.copy(other.pos).sub(p.pos).applyQuaternion(rearInv);
       if (!inRearArc(gun, rearAim)) continue;
+      if (other.spec.radarStealth && !clearAircraftSight(p.pos, other.pos, Math.sqrt(d2))) continue;
       nearest = d2;
       best = other;
     }
@@ -150,6 +162,7 @@ function updateRearGunner(p, dt) {
   if (!target?.alive || target.onGround || !isHostile(p, target)) return;
   const distance = target.pos.distanceTo(p.pos);
   if (distance > gun.range || distance < 25) return;
+  if (target.spec.radarStealth && !clearAircraftSight(p.pos, target.pos, distance)) return;
   rearAim.copy(target.pos).sub(p.pos).applyQuaternion(rearInv);
   if (!inRearArc(gun, rearAim)) return;
   const rearBal = getWeaponBallistics(gun.damage, gun.speed, false);
@@ -230,6 +243,13 @@ function classifyHitZone(tgt, hitPos) {
   _hitInvQ.copy(tgt.quat).invert();
   _hitLocal.applyQuaternion(_hitInvQ); // local: -Z nose/engine, +Z tail, +-X wings, +Y cockpit
   const side = _hitLocal.x < 0 ? 'L' : 'R';
+  if (tgt.spec?.flyingWing) {
+    const span = Math.abs(_hitLocal.x);
+    if (Math.abs(span - tgt.spec.jetSpacing) < 0.5 && _hitLocal.z < tgt.spec.jetOutletZ) return 'engine' + side;
+    if (span > 1.35) return 'wing' + side;
+    if (_hitLocal.y > 0.5 && Math.abs(_hitLocal.z + 1.84) < 1) return 'cockpit';
+    return 'fuselage';
+  }
   if (tgt.isTwin) {
     // Twins carry their engines in wing nacelles (about 2.3-2.6 m out); the nose holds guns.
     const span = Math.abs(_hitLocal.x);
@@ -310,6 +330,10 @@ function updateProjectiles(dt) {
     p.vel.y -= 9.81 * (p.gravMult || 1.0) * dt; // realistic weapon-specific ballistic drop!
     p.pos.addScaledVector(p.vel, dt);
     p.mesh.position.copy(p.pos);
+    if (p.tracerGrowth) {
+      p.mesh.scale.z = Math.min(1, p.mesh.scale.z + dt * p.tracerGrowth);
+      if (p.mesh.scale.z === 1) p.tracerGrowth = 0;
+    }
     // Align tracer streak along its curving ballistic trajectory
     p.mesh.lookAt(p.pos.x + p.vel.x, p.pos.y + p.vel.y, p.pos.z + p.vel.z);
 
@@ -832,6 +856,7 @@ function updateFlak(dt) {
       const dz = pl.pos.z - fb.pos.z;
       const hSq = dx * dx + dz * dz;
       if (hSq < bestDistSq) {
+        if (pl.spec?.radarStealth && !clearAircraftSight(fb.pos, pl.pos, fb.pos.distanceTo(pl.pos))) continue;
         bestDistSq = hSq;
         bestTgt = pl;
       }

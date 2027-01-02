@@ -181,6 +181,9 @@ function fly(book, seconds, ranked = true, lost = false, teamKill = false) {
     fleetBook.setPaint(id, { noseArt: 'yellow_theater', emblem: 'checkered_shield',
       code: 'A77', name: '翼'.repeat(14), liveryId: 'winter' }, 'eastern_1943');
   }
+  const paints = { fw190: 'jg300', fw190d9: 'jv44', ta152: 'green9' };
+  for (const [id, liveryId] of Object.entries(paints))
+    fleetBook.setPaint(id, { ...fleetBook.paintFor(id), liveryId });
   for (let i = 0; i < 8; i++) fly(fleetBook, 100);
   await run(fleetBook);
   const other = createBook(browser(), specs, owner);
@@ -188,6 +191,7 @@ function fly(book, seconds, ranked = true, lost = false, teamKill = false) {
   await run(other);
   for (const id of Object.keys(specs)) assert.equal(other.paintFor(id).name, '翼'.repeat(14));
   assert.equal(other.summary().totals.rankKills, 8);
+  for (const [id, paint] of Object.entries(paints)) assert.equal(other.paintFor(id).liveryId, paint);
   console.log('PASS: encrypted per-aircraft paint, identity isolation, edits while signing and selective reset');
   console.log('PASS: opt-in auto sync, offline retry, cross-origin rank and career marks');
   console.log('PASS: encrypted logbook, two devices, restore, opt-in, invalid signatures and revocation');
